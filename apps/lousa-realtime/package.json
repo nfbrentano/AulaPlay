@@ -13,7 +13,7 @@
   "dependencies": {
     "@lousa-viva/contracts": "workspace:*",
     "partykit": "^0.0.115",
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",
@@ -21,6 +21,6 @@
     "eslint": "^9.25.0",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.31.0",
-    "vitest": "^3.1.2"
+    "vitest": "^4.1.12"
   }
 }

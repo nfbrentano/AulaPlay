@@ -11,5 +11,13 @@
     "test": "command -v pnpm >/dev/null 2>&1 && pnpm -r test || corepack pnpm -r test",
     "build": "command -v pnpm >/dev/null 2>&1 && pnpm -r build || corepack pnpm -r build",
     "dev": "command -v pnpm >/dev/null 2>&1 && pnpm --filter @lousa-viva/web dev || corepack pnpm --filter @lousa-viva/web dev"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": "^7.1.1",
+      "postcss": "^8.5.34",
+      "undici": "^6.29.2",
+      "@typescript-eslint/typescript-estree>minimatch": "^11.0.10"
+    }
   }
 }
