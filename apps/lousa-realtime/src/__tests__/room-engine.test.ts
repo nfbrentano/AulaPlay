@@ -1,0 +1,496 @@
+import { performance } from "node:perf_hooks";
+import { describe, expect, it } from "vitest";
+import type { GameDeck } from "@lousa-viva/contracts";
+import { RoomEngine, type RoomTransport } from "../room-engine.js";
+
+function makeDeck(questionCount = 5): GameDeck {
+  return {
+    deckId: "deck_rt",
+    lessonId: "lsn_rt",
+    contentHash: "b".repeat(64),
+    title: "Aula Realtime",
+    metadata: {
+      subject: "Ciências",
+      grade: "7º Ano EF",
+      bnccCodes: ["EF07CI02"],
+      extractionMode: "deterministic",
+    },
+    createdAt: "2026-11-26T13:00:00.000Z",
+    questions: Array.from({ length: questionCount }, (_, idx) => ({
+      id: `q${idx + 1}`,
+      type: "multiple_choice" as const,
+      prompt: `Pergunta ${idx + 1}?`,
+      options: [
+        { id: "A" as const, text: "Correta" },
+        { id: "B" as const, text: "Errada B" },
+        { id: "C" as const, text: "Errada C" },
+        { id: "D" as const, text: "Errada D" },
+      ],
+      correctOptionId: "A" as const,
+      explanation: `Justificativa ${idx + 1}`,
+      timeLimitSeconds: 30 as const,
+      points: 1000,
+      confidence: "high" as const,
+    })),
+  };
+}
+
+function createHarness(options?: {
+  now?: () => number;
+  inactivityTtlMs?: number;
+  finishedTtlMs?: number;
+}) {
+  const sent = new Map<string, string[]>();
+  const closed = new Set<string>();
+
+  const transport: RoomTransport = {
+    send: (connectionId, serializedMessage) => {
+      const list = sent.get(connectionId) ?? [];
+      list.push(serializedMessage);
+      sent.set(connectionId, list);
+    },
+    close: (connectionId) => {
+      closed.add(connectionId);
+    },
+  };
+
+  const engine = new RoomEngine({
+    pin: "482910",
+    transport,
+    now: options?.now,
+    inactivityTtlMs: options?.inactivityTtlMs,
+    finishedTtlMs: options?.finishedTtlMs,
+  });
+
+  const getParsedMessages = (connectionId: string) =>
+    (sent.get(connectionId) ?? []).map(
+      (raw) => JSON.parse(raw) as Record<string, unknown>,
+    );
+
+  const getLastMessage = (connectionId: string) => {
+    const list = getParsedMessages(connectionId);
+    return list[list.length - 1];
+  };
+
+  return { engine, sent, closed, getParsedMessages, getLastMessage };
+}
+
+describe("RoomEngine (PartyKit authoritative realtime)", () => {
+  it("CT01 & CT03: generates safe nicknames on join and rejects uninitialized/expired rooms", () => {
+    const { engine, getLastMessage } = createHarness();
+
+    // Uninitialized room returns ROOM_CLOSED
+    engine.handleRawMessage(
+      "conn_early",
+      JSON.stringify({ type: "STUDENT_JOIN" }),
+    );
+    expect(getLastMessage("conn_early")?.type).toBe("ROOM_CLOSED");
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_1",
+        gameDeck: makeDeck(3),
+      }),
+    );
+
+    engine.handleRawMessage("s1", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const welcome = getLastMessage("s1");
+    expect(welcome?.type).toBe("STUDENT_WELCOME");
+    expect(typeof welcome?.nickname).toBe("string");
+    expect((welcome?.nickname as string).length).toBeGreaterThan(3);
+
+    const hostSync = getLastMessage("host_1") as { players?: unknown[] };
+    expect(hostSync.players).toHaveLength(1);
+  });
+
+  it("CT04: blocks profane custom nicknames and disconnects kicked players immediately", () => {
+    const { engine, closed, getLastMessage } = createHarness();
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_1",
+        gameDeck: makeDeck(2),
+        settings: {
+          safeNicknamesOnly: false,
+          mirrorOptionText: true,
+          maxPlayers: 60,
+        },
+      }),
+    );
+
+    // Profane nickname rejected
+    engine.handleRawMessage(
+      "bad_conn",
+      JSON.stringify({ type: "STUDENT_JOIN", nickname: "1d10t4" }),
+    );
+    expect(getLastMessage("bad_conn")).toMatchObject({
+      type: "ERROR",
+      code: "INVALID_NICKNAME",
+    });
+
+    // Valid student joins, then is kicked by host
+    engine.handleRawMessage(
+      "good_conn",
+      JSON.stringify({ type: "STUDENT_JOIN", nickname: "Turma 7A" }),
+    );
+    const welcome = getLastMessage("good_conn") as { playerId: string };
+    expect(welcome.playerId).toBeTruthy();
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_KICK_PLAYER",
+        hostToken: "host_secret",
+        playerId: welcome.playerId,
+      }),
+    );
+
+    expect(getLastMessage("good_conn")?.type).toBe("KICKED");
+    expect(closed.has("good_conn")).toBe(true);
+  });
+
+  it("CT05 & CT06: runs synchronized round, strips correctOptionId from student frames before reveal, and gives individual feedback", () => {
+    const { engine, getParsedMessages, getLastMessage } = createHarness();
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_1",
+        gameDeck: makeDeck(2),
+      }),
+    );
+
+    engine.handleRawMessage("s1", JSON.stringify({ type: "STUDENT_JOIN" }));
+    engine.handleRawMessage("s2", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const s1Token = (getLastMessage("s1") as { playerToken: string }).playerToken;
+    const s2Token = (getLastMessage("s2") as { playerToken: string }).playerToken;
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_START_GAME", hostToken: "host_secret" }),
+    );
+
+    // Anti-cheat inspection: no student frame before reveal contains correctOptionId
+    const preRevealFrames = [
+      ...getParsedMessages("s1"),
+      ...getParsedMessages("s2"),
+    ];
+    for (const frame of preRevealFrames) {
+      expect(JSON.stringify(frame)).not.toContain("correctOptionId");
+    }
+
+    // s1 answers A (correct), s2 answers B (wrong)
+    engine.handleRawMessage(
+      "s1",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: s1Token,
+        questionId: "q1",
+        optionId: "A",
+      }),
+    );
+    engine.handleRawMessage(
+      "s2",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: s2Token,
+        questionId: "q1",
+        optionId: "B",
+      }),
+    );
+
+    const hostAfterAnswers = getLastMessage("host_1") as {
+      answeredCount: number;
+    };
+    expect(hostAfterAnswers.answeredCount).toBe(2);
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_REVEAL_ANSWER", hostToken: "host_secret" }),
+    );
+
+    expect(getLastMessage("s1")).toMatchObject({
+      type: "ANSWER_REVEALED",
+      isCorrect: true,
+      correctOptionId: "A",
+    });
+    expect(
+      (getLastMessage("s1") as { pointsEarned: number }).pointsEarned,
+    ).toBeGreaterThanOrEqual(1000);
+
+    expect(getLastMessage("s2")).toMatchObject({
+      type: "ANSWER_REVEALED",
+      isCorrect: false,
+      pointsEarned: 0,
+      correctOptionId: "A",
+    });
+  });
+
+  it("CT07: ignores duplicate submissions and late answers past server deadline", () => {
+    let clockMs = 10_000;
+    const { engine, getParsedMessages, getLastMessage } = createHarness({
+      now: () => clockMs,
+    });
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_1",
+        gameDeck: makeDeck(2),
+      }),
+    );
+
+    engine.handleRawMessage("s1", JSON.stringify({ type: "STUDENT_JOIN" }));
+    engine.handleRawMessage("s2", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const s1Token = (getLastMessage("s1") as { playerToken: string }).playerToken;
+    const s2Token = (getLastMessage("s2") as { playerToken: string }).playerToken;
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_START_GAME", hostToken: "host_secret" }),
+    );
+
+    // s1 sends twice: 1st accepted (B), 2nd ignored (A)
+    engine.handleRawMessage(
+      "s1",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: s1Token,
+        questionId: "q1",
+        optionId: "B",
+      }),
+    );
+    engine.handleRawMessage(
+      "s1",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: s1Token,
+        questionId: "q1",
+        optionId: "A",
+      }),
+    );
+
+    const acceptedForS1 = getParsedMessages("s1").filter(
+      (m) => m.type === "ANSWER_ACCEPTED",
+    );
+    expect(acceptedForS1).toHaveLength(1);
+    expect(acceptedForS1[0]?.optionId).toBe("B");
+
+    // Advance server clock beyond 30s limit -> s2's late answer is rejected
+    clockMs += 31_000;
+    engine.handleRawMessage(
+      "s2",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: s2Token,
+        questionId: "q1",
+        optionId: "A",
+      }),
+    );
+
+    const acceptedForS2 = getParsedMessages("s2").filter(
+      (m) => m.type === "ANSWER_ACCEPTED",
+    );
+    expect(acceptedForS2).toHaveLength(0);
+  });
+
+  it("CT08: restores nickname, score, and active question on reconnect with playerToken", () => {
+    const { engine, getLastMessage } = createHarness();
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_1",
+        gameDeck: makeDeck(2),
+      }),
+    );
+
+    engine.handleRawMessage("s1_old", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const welcome1 = getLastMessage("s1_old") as {
+      playerId: string;
+      playerToken: string;
+      nickname: string;
+    };
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_START_GAME", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "s1_old",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: welcome1.playerToken,
+        questionId: "q1",
+        optionId: "A",
+      }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_REVEAL_ANSWER", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+    );
+
+    // Simulate network drop and reconnect from a new socket with same playerToken
+    engine.handleDisconnect("s1_old");
+    engine.handleRawMessage(
+      "s1_new",
+      JSON.stringify({
+        type: "STUDENT_JOIN",
+        playerToken: welcome1.playerToken,
+      }),
+    );
+
+    const recovered = getLastMessage("s1_new") as {
+      playerId: string;
+      nickname: string;
+      score: number;
+      phase: string;
+      currentQuestion?: { id: string };
+    };
+    expect(recovered.playerId).toBe(welcome1.playerId);
+    expect(recovered.nickname).toBe(welcome1.nickname);
+    expect(recovered.score).toBeGreaterThanOrEqual(1000);
+    expect(recovered.phase).toBe("QUESTION_ACTIVE");
+    expect(recovered.currentQuestion?.id).toBe("q2");
+  });
+
+  it("CT09: clears memory and closes room automatically after expiration TTL", () => {
+    let clockMs = 1_000;
+    const { engine, getLastMessage } = createHarness({
+      now: () => clockMs,
+      finishedTtlMs: 2_000,
+    });
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_1",
+        gameDeck: makeDeck(1),
+      }),
+    );
+    engine.handleRawMessage("s1", JSON.stringify({ type: "STUDENT_JOIN" }));
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_START_GAME", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_REVEAL_ANSWER", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+    );
+
+    expect(getLastMessage("host_1")?.phase).toBe("FINISHED");
+
+    // Advance past 2s TTL
+    clockMs += 2_500;
+    expect(engine.isExpired()).toBe(true);
+    engine.handleRawMessage("late_conn", JSON.stringify({ type: "STUDENT_JOIN" }));
+    expect(engine.isClosed()).toBe(true);
+    expect(engine.getPlayerCount()).toBe(0);
+    expect(getLastMessage("late_conn")?.type).toBe("ROOM_CLOSED");
+  });
+
+  it("CT10: handles 50 simultaneous students across 5 rounds with 100% delivery and P95 < 300ms", () => {
+    const { engine, getLastMessage } = createHarness();
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_load",
+        gameDeck: makeDeck(5),
+      }),
+    );
+
+    const playerTokens: string[] = [];
+    for (let i = 0; i < 50; i += 1) {
+      const connId = `student_${i}`;
+      engine.handleRawMessage(connId, JSON.stringify({ type: "STUDENT_JOIN" }));
+      const welcome = getLastMessage(connId) as { playerToken: string };
+      playerTokens.push(welcome.playerToken);
+    }
+    expect(engine.getPlayerCount()).toBe(50);
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_START_GAME", hostToken: "host_secret" }),
+    );
+
+    const latenciesMs: number[] = [];
+
+    for (let qIdx = 0; qIdx < 5; qIdx += 1) {
+      const questionId = `q${qIdx + 1}`;
+      for (let i = 0; i < 50; i += 1) {
+        const t0 = performance.now();
+        engine.handleRawMessage(
+          `student_${i}`,
+          JSON.stringify({
+            type: "STUDENT_SUBMIT_ANSWER",
+            playerToken: playerTokens[i]!,
+            questionId,
+            optionId: i % 2 === 0 ? "A" : "B",
+          }),
+        );
+        latenciesMs.push(performance.now() - t0);
+      }
+
+      const syncBeforeReveal = getLastMessage("host_1") as {
+        answeredCount: number;
+      };
+      expect(syncBeforeReveal.answeredCount).toBe(50);
+
+      engine.handleRawMessage(
+        "host_1",
+        JSON.stringify({ type: "HOST_REVEAL_ANSWER", hostToken: "host_secret" }),
+      );
+      engine.handleRawMessage(
+        "host_1",
+        JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+      );
+      if (qIdx < 4) {
+        engine.handleRawMessage(
+          "host_1",
+          JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+        );
+      }
+    }
+
+    const finalSync = getLastMessage("host_1") as {
+      phase: string;
+      summary?: { totalParticipants: number; overallAccuracy: number };
+    };
+    expect(finalSync.phase).toBe("FINISHED");
+    expect(finalSync.summary?.totalParticipants).toBe(50);
+    expect(finalSync.summary?.overallAccuracy).toBe(50);
+
+    latenciesMs.sort((a, b) => a - b);
+    const p95 = latenciesMs[Math.floor(latenciesMs.length * 0.95)]!;
+    expect(p95).toBeLessThan(300);
+  });
+});

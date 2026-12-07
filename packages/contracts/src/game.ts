@@ -1,0 +1,175 @@
+import { ZodError, z } from "zod";
+import { CallbackWebhookSchema, CanonicalLessonSourceSchema } from "./lesson.js";
+
+export const OptionIdSchema = z.enum(["A", "B", "C", "D"]);
+export type OptionId = z.infer<typeof OptionIdSchema>;
+
+export const GameQuestionOptionSchema = z.object({
+  id: OptionIdSchema,
+  text: z.string().trim().min(1),
+});
+
+export type GameQuestionOption = z.infer<typeof GameQuestionOptionSchema>;
+
+export const TimeLimitSecondsSchema = z.union([
+  z.literal(15),
+  z.literal(20),
+  z.literal(30),
+  z.literal(45),
+  z.literal(60),
+]);
+
+export type TimeLimitSeconds = z.infer<typeof TimeLimitSecondsSchema>;
+
+export const GameQuestionSchema = z
+  .object({
+    id: z.string().trim().min(1),
+    sourceSlideIndex: z.number().int().min(1).optional(),
+    type: z.enum(["multiple_choice", "true_false"]),
+    prompt: z.string().trim().min(1),
+    imageUrl: z.string().trim().min(1).optional(),
+    options: z.array(GameQuestionOptionSchema).min(2).max(4),
+    correctOptionId: OptionIdSchema,
+    explanation: z.string().optional(),
+    bnccCode: z.string().trim().min(1).optional(),
+    timeLimitSeconds: TimeLimitSecondsSchema.default(30),
+    points: z.number().int().positive().default(1000),
+    confidence: z.enum(["high", "needs_review"]),
+  })
+  .superRefine((question, ctx) => {
+    const seenIds = new Set<OptionId>();
+    for (const option of question.options) {
+      if (seenIds.has(option.id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["options"],
+          message: `Duplicate option id: ${option.id}`,
+        });
+      }
+      seenIds.add(option.id);
+    }
+
+    if (!seenIds.has(question.correctOptionId)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["correctOptionId"],
+        message: "correctOptionId must match one of the provided options",
+      });
+    }
+
+    if (question.type === "true_false" && question.options.length !== 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["options"],
+        message: "true_false questions must have exactly 2 options",
+      });
+    }
+  });
+
+export type GameQuestion = z.infer<typeof GameQuestionSchema>;
+
+export const GameDeckMetadataSchema = z.object({
+  subject: z.string().optional(),
+  grade: z.string().optional(),
+  bnccCodes: z.array(z.string().trim().min(1)),
+  extractionMode: z.enum(["deterministic", "ai_assisted", "ai_generated"]),
+});
+
+export type GameDeckMetadata = z.infer<typeof GameDeckMetadataSchema>;
+
+export const GameDeckSchema = z.object({
+  deckId: z.string().trim().min(1),
+  lessonId: z.string().trim().min(1),
+  contentHash: z.string().trim().min(1),
+  title: z.string().trim().min(1),
+  metadata: GameDeckMetadataSchema,
+  questions: z.array(GameQuestionSchema).min(1),
+  createdAt: z.string().datetime(),
+});
+
+export type GameDeck = z.infer<typeof GameDeckSchema>;
+
+export const GameSessionSchema = z.object({
+  sessionId: z.string().trim().min(1),
+  hostSecretHash: z.string().trim().min(1),
+  gameDeck: GameDeckSchema,
+  source: CanonicalLessonSourceSchema,
+  returnUrl: z.string().trim().min(1).optional(),
+  callbackWebhook: CallbackWebhookSchema.optional(),
+  createdAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+});
+
+export type GameSession = z.infer<typeof GameSessionSchema>;
+
+export const PublicGameSessionSchema = GameSessionSchema.omit({
+  hostSecretHash: true,
+  callbackWebhook: true,
+});
+
+export type PublicGameSession = z.infer<typeof PublicGameSessionSchema>;
+
+export function toPublicGameSession(session: GameSession): PublicGameSession {
+  const {
+    hostSecretHash: _ignoredHash,
+    callbackWebhook: _ignoredWebhook,
+    ...publicFields
+  } = session;
+  void _ignoredHash;
+  void _ignoredWebhook;
+  return publicFields;
+}
+
+export const GameSessionQuestionStatSchema = z.object({
+  questionId: z.string().trim().min(1),
+  prompt: z.string().trim().min(1),
+  correctOptionId: OptionIdSchema,
+  explanation: z.string().optional(),
+  bnccCode: z.string().trim().min(1).optional(),
+  totalAnswers: z.number().int().min(0),
+  correctAnswers: z.number().int().min(0),
+  accuracyPercent: z.number().min(0).max(100),
+});
+
+export type GameSessionQuestionStat = z.infer<typeof GameSessionQuestionStatSchema>;
+
+export const GameSessionTeamRankingSchema = z.object({
+  rank: z.number().int().min(1),
+  teamName: z.string().trim().min(1),
+  score: z.number().int().min(0),
+  correctCount: z.number().int().min(0),
+});
+
+export type GameSessionTeamRanking = z.infer<typeof GameSessionTeamRankingSchema>;
+
+export const GameSessionSummarySchema = z.object({
+  sessionId: z.string().trim().min(1),
+  deckId: z.string().trim().min(1),
+  lessonId: z.string().trim().min(1),
+  lessonTitle: z.string().trim().min(1),
+  subject: z.string().optional(),
+  grade: z.string().optional(),
+  bnccCodes: z.array(z.string().trim().min(1)),
+  mode: z.enum(["teams_board", "qr_live"]),
+  dynamic: z.enum(["team_battle", "classic", "collective_challenge"]),
+  totalParticipants: z.number().int().min(0),
+  overallAccuracy: z.number().min(0).max(100),
+  questionStats: z.array(GameSessionQuestionStatSchema).min(1),
+  teamRankings: z.array(GameSessionTeamRankingSchema).optional(),
+  completedAt: z.string().datetime(),
+  durationSeconds: z.number().int().min(0),
+});
+
+export type GameSessionSummary = z.infer<typeof GameSessionSummarySchema>;
+
+export interface FormattedValidationIssue {
+  path: string;
+  message: string;
+}
+
+export function formatZodErrors(error: ZodError): FormattedValidationIssue[] {
+  return error.issues.map((issue) => ({
+    path: issue.path.length > 0 ? issue.path.join(".") : "root",
+    message: issue.message,
+  }));
+}

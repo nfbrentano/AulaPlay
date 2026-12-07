@@ -1,0 +1,700 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { PublicGameSession } from "@lousa-viva/contracts";
+import {
+  buildGameSessionSummary,
+  createInitialMatchState,
+  gameReducer,
+  getActiveQuestions,
+  getCollectiveSelectedOption,
+  getCurrentQuestion,
+  mapArenaKeyToCommand,
+  type GameAction,
+  type MatchState,
+} from "@/lib/game-engine";
+import {
+  loadArenaThemePreference,
+  loadAudioMutedPreference,
+  loadMatchState,
+  saveArenaThemePreference,
+  saveAudioMutedPreference,
+  saveMatchState,
+  saveMatchSummary,
+} from "@/lib/match-storage";
+import { OPTION_PALETTE } from "@/lib/option-palette";
+import {
+  playFinishSound,
+  playRevealSound,
+  playSelectSound,
+  playWildcardSound,
+} from "@/lib/sound-effects";
+import { OptionShapeIcon } from "./OptionShapeIcon";
+
+interface ArenaClientProps {
+  sessionId: string;
+  initialSession: PublicGameSession | null;
+}
+
+export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
+  const router = useRouter();
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  const [state, setState] = useState<MatchState | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [imageFailed, setImageFailed] = useState(false);
+
+  // Hydrate state from local offline storage or session fallback
+  useEffect(() => {
+    setMuted(loadAudioMutedPreference());
+    const storedTheme = loadArenaThemePreference();
+    setTheme(storedTheme);
+
+    const existing = loadMatchState(sessionId);
+    if (existing) {
+      const normalized =
+        existing.phase === "LOBBY"
+          ? gameReducer(existing, { type: "START_GAME", nowMs: Date.now() })
+          : existing;
+      setState(normalized);
+      saveMatchState(normalized);
+      return;
+    }
+
+    if (initialSession) {
+      const started = gameReducer(createInitialMatchState(initialSession), {
+        type: "START_GAME",
+        nowMs: Date.now(),
+      });
+      setState(started);
+      saveMatchState(started);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}`);
+        if (!res.ok) {
+          if (!cancelled) setLoadFailed(true);
+          return;
+        }
+        const sessionData = (await res.json()) as PublicGameSession;
+        if (!cancelled) {
+          const started = gameReducer(createInitialMatchState(sessionData), {
+            type: "START_GAME",
+            nowMs: Date.now(),
+          });
+          setState(started);
+          saveMatchState(started);
+        }
+      } catch {
+        if (!cancelled) setLoadFailed(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSession, sessionId]);
+
+  const currentQuestion = state ? getCurrentQuestion(state) : undefined;
+
+  // Reset broken-image flag on question change
+  useEffect(() => {
+    setImageFailed(false);
+  }, [currentQuestion?.id]);
+
+  // Sync theme <meta name="color-scheme"> cleanly
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.setAttribute("content", theme);
+    }
+    saveArenaThemePreference(theme);
+  }, [theme]);
+
+  // Persist every state change & handle FINISHED transition
+  useEffect(() => {
+    if (!state) return;
+    saveMatchState(state);
+
+    if (state.phase === "FINISHED") {
+      const summary = buildGameSessionSummary(state);
+      saveMatchSummary(summary);
+      playFinishSound(muted);
+      router.replace(`/results/${state.sessionId}`);
+    }
+  }, [muted, router, state]);
+
+  // 1-second question countdown timer (purely local / offline)
+  useEffect(() => {
+    if (!state || state.phase !== "QUESTION_ACTIVE" || state.paused) {
+      return;
+    }
+    const interval = setInterval(() => {
+      setState((prev) => (prev ? gameReducer(prev, { type: "TICK_TIMER" }) : prev));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [state?.phase, state?.paused]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function dispatchAction(action: GameAction) {
+    setState((prev) => {
+      if (!prev) return prev;
+      const next = gameReducer(prev, action);
+      if (action.type === "SELECT_TEAM_OPTION") {
+        playSelectSound(muted);
+      } else if (
+        action.type === "ACTIVATE_WILDCARD_5050" ||
+        action.type === "ACTIVATE_WILDCARD_2X"
+      ) {
+        playWildcardSound(muted);
+      } else if (action.type === "REVEAL_ANSWER") {
+        const latest = next.questionRecords[next.questionRecords.length - 1];
+        playRevealSound(muted, (latest?.correctAnswers ?? 0) > 0);
+      }
+      return next;
+    });
+  }
+
+  function toggleMute() {
+    setMuted((prev) => {
+      const next = !prev;
+      saveAudioMutedPreference(next);
+      return next;
+    });
+  }
+
+  function toggleFullscreen() {
+    if (typeof document === "undefined") return;
+    if (!document.fullscreenElement) {
+      void rootRef.current?.requestFullscreen?.().catch(() => undefined);
+    } else {
+      void document.exitFullscreen?.().catch(() => undefined);
+    }
+  }
+
+  // Keyboard shortcuts: Space, 1-4, ArrowRight, M, F
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!state) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT")
+      ) {
+        return;
+      }
+
+      const cmd = mapArenaKeyToCommand(event.key, state);
+      if (!cmd) return;
+      if (event.key === " ") {
+        event.preventDefault();
+      }
+
+      switch (cmd.kind) {
+        case "SELECT_OPTION":
+          dispatchAction({
+            type: "SELECT_TEAM_OPTION",
+            teamId: state.activeTeamId,
+            optionId: cmd.optionId,
+          });
+          break;
+        case "TOGGLE_PAUSE":
+          dispatchAction({ type: "TOGGLE_PAUSE" });
+          break;
+        case "REVEAL_ANSWER":
+          dispatchAction({ type: "REVEAL_ANSWER" });
+          break;
+        case "ADVANCE_STEP":
+          dispatchAction({ type: "ADVANCE_STEP" });
+          break;
+        case "TOGGLE_MUTE":
+          toggleMute();
+          break;
+        case "TOGGLE_FULLSCREEN":
+          toggleFullscreen();
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  if (loadFailed) {
+    return (
+      <main className="mx-auto flex h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+          <h1 className="text-xl font-bold text-slate-900">
+            Partida não encontrada
+          </h1>
+          <Link
+            href="/"
+            className="mt-4 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Voltar ao início
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (!state || !currentQuestion) {
+    return (
+      <main className="flex h-dvh items-center justify-center">
+        <progress aria-label="Carregando arena" className="loading-spinner" />
+      </main>
+    );
+  }
+
+  const activeQuestions = getActiveQuestions(state.questions);
+  const isCollective = state.dynamic === "collective_challenge";
+  const collectiveSelectedOption = isCollective
+    ? getCollectiveSelectedOption(state)
+    : undefined;
+  const activeTeam =
+    state.teams.find((t) => t.id === state.activeTeamId) ?? state.teams[0]!;
+  const isRevealed = state.phase === "REVEAL_ANSWER";
+  const isScoreboard = state.phase === "SCOREBOARD";
+  const showImage = Boolean(currentQuestion.imageUrl) && !imageFailed;
+
+  const collectiveCorrectTotal = state.questionRecords.reduce(
+    (sum, rec) => sum + rec.correctAnswers,
+    0,
+  );
+  const collectiveTotal = state.questionRecords.reduce(
+    (sum, rec) => sum + rec.totalAnswers,
+    0,
+  );
+  const collectivePercent =
+    collectiveTotal > 0
+      ? Math.round((collectiveCorrectTotal / collectiveTotal) * 100)
+      : 0;
+
+  return (
+    <div
+      ref={rootRef}
+      data-arena-theme={theme}
+      style={{
+        backgroundColor: "var(--arena-bg)",
+        color: "var(--arena-text)",
+      }}
+      className="flex h-dvh w-screen flex-col overflow-hidden select-none"
+    >
+      {/* Top Bar 16:9 */}
+      <header
+        style={{
+          backgroundColor: "var(--arena-surface)",
+          borderColor: "var(--arena-border)",
+        }}
+        className="flex shrink-0 items-center justify-between gap-4 border-b px-5 py-2.5"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="rounded-lg bg-indigo-600 px-3 py-1 text-sm font-bold text-white">
+            Questão {state.currentQuestionIndex + 1}/{activeQuestions.length}
+          </span>
+          <h1 className="truncate text-base font-bold lg:text-lg">
+            {state.lessonTitle}
+          </h1>
+          {currentQuestion.bnccCode && (
+            <span className="hidden rounded-md bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-900 sm:inline-block">
+              {currentQuestion.bnccCode}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          {state.dynamic === "collective_challenge" && (
+            <span className="rounded-lg bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-950">
+              Meta 80% · Turma: {collectivePercent}%
+            </span>
+          )}
+
+          {state.phase === "QUESTION_ACTIVE" && (
+            <div className="flex items-center gap-2">
+              <span
+                aria-label="Tempo restante"
+                className={`rounded-lg px-3.5 py-1 font-mono text-lg font-extrabold ${
+                  state.timeLeftSeconds <= 5
+                    ? "bg-red-600 text-white"
+                    : "bg-slate-900 text-white"
+                }`}
+              >
+                {state.timeLeftSeconds}s
+              </span>
+              <button
+                type="button"
+                onClick={() => dispatchAction({ type: "TOGGLE_PAUSE" })}
+                className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+                style={{ borderColor: "var(--arena-border)" }}
+              >
+                {state.paused ? "Retomar (Espaço)" : "Pausar"}
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+            title="Alternar contraste claro/escuro"
+            className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+            style={{ borderColor: "var(--arena-border)" }}
+          >
+            {theme === "light" ? "Tema Escuro" : "Tema Claro"}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleMute}
+            title="Silenciar ou ativar sons (M)"
+            aria-pressed={muted}
+            className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+            style={{ borderColor: "var(--arena-border)" }}
+          >
+            {muted ? "Som: Mudo (M)" : "Som: Ligado (M)"}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title="Tela cheia (F)"
+            className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+            style={{ borderColor: "var(--arena-border)" }}
+          >
+            Tela Cheia (F)
+          </button>
+        </div>
+      </header>
+
+      {/* Main Stage (100% viewport without scroll) */}
+      {isScoreboard ? (
+        <main className="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-6 min-h-0">
+          {isCollective ? (
+            <>
+              <h2 className="text-3xl font-extrabold lg:text-4xl">
+                Progresso Coletivo da Turma
+              </h2>
+              <div
+                style={{
+                  backgroundColor: "var(--arena-surface)",
+                  borderColor: "var(--arena-border)",
+                }}
+                className="w-full max-w-2xl rounded-2xl border p-6 text-center shadow-sm"
+              >
+                <p className="font-mono text-5xl font-black text-emerald-600">
+                  {collectivePercent}%
+                </p>
+                <p className="mt-2 text-base font-semibold">
+                  {collectiveCorrectTotal} de {collectiveTotal} questões
+                  respondidas corretamente · Meta cooperativa: 80%
+                </p>
+                <progress
+                  className="collective-progress mt-4"
+                  max={100}
+                  value={collectivePercent}
+                  aria-label="Progresso coletivo de acertos da turma"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="text-3xl font-extrabold lg:text-4xl">
+                Placar Parcial
+              </h2>
+              <div className="grid w-full max-w-4xl gap-3 sm:grid-cols-2">
+                {[...state.teams]
+                  .sort((a, b) => b.score - a.score)
+                  .map((team, rankIdx) => (
+                    <div
+                      key={team.id}
+                      style={{
+                        backgroundColor: "var(--arena-surface)",
+                        borderColor: team.color,
+                      }}
+                      className="arena-motion flex items-center justify-between rounded-2xl border-l-8 px-6 py-4 shadow-sm"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="text-2xl font-black opacity-75">
+                          #{rankIdx + 1}
+                        </span>
+                        <span className="text-xl font-bold">{team.name}</span>
+                      </div>
+                      <span className="font-mono text-2xl font-black">
+                        {team.score} pts
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => dispatchAction({ type: "ADVANCE_STEP" })}
+            className="rounded-xl bg-indigo-600 px-8 py-3.5 text-lg font-bold text-white shadow hover:bg-indigo-500"
+          >
+            Próxima Questão (→)
+          </button>
+        </main>
+      ) : (
+        <main className="flex flex-1 flex-col gap-3 px-6 py-4 min-h-0">
+          {/* Team Selector & Wildcards Bar */}
+          {state.dynamic !== "collective_challenge" && (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {state.teams.map((team) => {
+                  const isActive = team.id === state.activeTeamId;
+                  const selectedOpt = state.selections[team.id];
+                  const has2x = state.doublePointsTeamIds.includes(team.id);
+
+                  return (
+                    <button
+                      key={team.id}
+                      type="button"
+                      onClick={() =>
+                        dispatchAction({
+                          type: "SET_ACTIVE_TEAM",
+                          teamId: team.id,
+                        })
+                      }
+                      style={{
+                        borderColor: isActive ? team.color : "var(--arena-border)",
+                        backgroundColor: isActive
+                          ? team.color
+                          : "var(--arena-surface)",
+                        color: isActive ? "#FFFFFF" : "var(--arena-text)",
+                      }}
+                      className="flex items-center gap-2 rounded-xl border-2 px-3.5 py-1.5 text-sm font-bold shadow-sm"
+                    >
+                      <span>{team.name}</span>
+                      <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-xs">
+                        {team.score}
+                      </span>
+                      {selectedOpt && (
+                        <span className="rounded bg-white px-1.5 py-0.5 text-xs font-black text-slate-900">
+                          {selectedOpt}
+                        </span>
+                      )}
+                      {has2x && (
+                        <span className="rounded bg-amber-300 px-1.5 py-0.5 text-xs font-black text-slate-950">
+                          2x
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {state.dynamic === "team_battle" &&
+                state.phase === "QUESTION_ACTIVE" && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={
+                        activeTeam.used5050 ||
+                        state.eliminatedOptionIds.length > 0 ||
+                        currentQuestion.options.length < 3
+                      }
+                      onClick={() =>
+                        dispatchAction({
+                          type: "ACTIVATE_WILDCARD_5050",
+                          teamId: activeTeam.id,
+                        })
+                      }
+                      className="rounded-lg border-2 border-amber-500 bg-amber-100 px-3 py-1.5 text-xs font-extrabold text-amber-950 disabled:opacity-40"
+                    >
+                      Curinga 50/50 ({activeTeam.name})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        activeTeam.used2x ||
+                        state.doublePointsTeamIds.includes(activeTeam.id)
+                      }
+                      onClick={() =>
+                        dispatchAction({
+                          type: "ACTIVATE_WILDCARD_2X",
+                          teamId: activeTeam.id,
+                        })
+                      }
+                      className="rounded-lg border-2 border-purple-500 bg-purple-100 px-3 py-1.5 text-xs font-extrabold text-purple-950 disabled:opacity-40"
+                    >
+                      Curinga 2x Pontos ({activeTeam.name})
+                    </button>
+                  </div>
+                )}
+            </div>
+          )}
+
+          {/* Prompt + Optional Slide Image */}
+          <section
+            style={{
+              backgroundColor: "var(--arena-surface)",
+              borderColor: "var(--arena-border)",
+            }}
+            className="flex flex-[1.2] items-center gap-6 rounded-2xl border p-5 shadow-sm min-h-0"
+          >
+            <div className="flex-1 min-w-0">
+              <p className="text-2xl font-extrabold leading-snug lg:text-[30px] xl:text-[34px]">
+                {currentQuestion.prompt}
+              </p>
+
+              {isRevealed && (
+                <div className="mt-3 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-2.5 text-emerald-950">
+                  <p className="text-sm font-extrabold">
+                    Por que esta é a resposta? (Correta:{" "}
+                    {currentQuestion.correctOptionId})
+                  </p>
+                  <p className="mt-0.5 text-sm font-medium">
+                    {currentQuestion.explanation ??
+                      "Resposta correta destacada conforme o conteúdo da aula."}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {showImage && (
+              <div className="flex h-full max-h-56 w-72 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={currentQuestion.imageUrl}
+                  alt="Ilustração da questão"
+                  onError={() => setImageFailed(true)}
+                  className="h-full w-full object-contain"
+                />
+              </div>
+            )}
+          </section>
+
+          {/* Options Grid (2x2) with Color + Letter + Shape */}
+          <section className="grid flex-1 grid-cols-2 gap-3 min-h-0">
+            {currentQuestion.options.map((option) => {
+              const spec = OPTION_PALETTE[option.id];
+              const isEliminated = state.eliminatedOptionIds.includes(
+                option.id,
+              );
+              const isCorrect = option.id === currentQuestion.correctOptionId;
+              const isClassPicked =
+                isCollective && collectiveSelectedOption === option.id;
+              const teamsPickingThis = isCollective
+                ? []
+                : state.teams.filter(
+                    (t) => state.selections[t.id] === option.id,
+                  );
+
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  disabled={isRevealed || isEliminated}
+                  aria-pressed={
+                    isCollective && !isRevealed ? isClassPicked : undefined
+                  }
+                  onClick={() =>
+                    dispatchAction({
+                      type: "SELECT_TEAM_OPTION",
+                      teamId: activeTeam.id,
+                      optionId: option.id,
+                    })
+                  }
+                  style={{
+                    backgroundColor: spec.bg,
+                    borderColor:
+                      isRevealed && isCorrect ? "#FACC15" : spec.border,
+                    color: spec.text,
+                  }}
+                  className={`arena-motion flex items-center justify-between gap-4 rounded-2xl border-4 px-5 py-3 text-left shadow-sm transition ${
+                    isEliminated ? "opacity-25 line-through" : ""
+                  } ${
+                    isRevealed && !isCorrect ? "opacity-45" : ""
+                  } ${
+                    isRevealed && isCorrect ? "ring-4 ring-yellow-300" : ""
+                  } ${
+                    !isRevealed && isClassPicked ? "ring-4 ring-white" : ""
+                  }`}
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black/25">
+                      <OptionShapeIcon shape={spec.shape} className="h-6 w-6" />
+                    </span>
+                    <span className="text-xl font-black shrink-0">
+                      {option.id}
+                    </span>
+                    <span className="line-clamp-2 text-lg font-bold lg:text-xl">
+                      {option.text}
+                    </span>
+                  </div>
+
+                  {isClassPicked && (
+                    <span className="shrink-0 rounded-md border-2 border-white bg-slate-950/85 px-2.5 py-1 text-xs font-extrabold text-white shadow-sm">
+                      Resposta da Turma
+                    </span>
+                  )}
+
+                  {teamsPickingThis.length > 0 && (
+                    <div className="flex shrink-0 flex-wrap gap-1">
+                      {teamsPickingThis.map((t) => (
+                        <span
+                          key={t.id}
+                          style={{ backgroundColor: t.color }}
+                          className="rounded-md border border-white px-2 py-0.5 text-xs font-extrabold text-white"
+                        >
+                          {t.name.replace(/^Equipe\s+/i, "")}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </section>
+
+          {/* Bottom Controls */}
+          <footer className="flex shrink-0 items-center justify-between gap-4 pt-1">
+            <p
+              style={{ color: "var(--arena-muted)" }}
+              className="text-xs font-medium"
+            >
+              Atalhos: <code>1–4</code>{" "}
+              {isCollective
+                ? "marcar resposta da turma"
+                : `marcar para ${activeTeam.name}`}{" "}
+              · <code>Espaço</code> pausar/revelar · <code>→</code> avançar ·{" "}
+              <code>M</code> mudo · <code>F</code> tela cheia
+            </p>
+
+            {state.phase === "QUESTION_ACTIVE" ? (
+              <button
+                type="button"
+                onClick={() => dispatchAction({ type: "REVEAL_ANSWER" })}
+                className="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-slate-800"
+              >
+                Revelar Gabarito (Espaço)
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => dispatchAction({ type: "ADVANCE_STEP" })}
+                className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-indigo-500"
+              >
+                {state.currentQuestionIndex >= activeQuestions.length - 1
+                  ? isCollective
+                    ? "Ver Resultado da Turma (→)"
+                    : "Ver Pódio e Resultados (→)"
+                  : isCollective
+                    ? "Próxima Questão (→)"
+                    : "Ver Placar (→)"}
+              </button>
+            )}
+          </footer>
+        </main>
+      )}
+    </div>
+  );
+}

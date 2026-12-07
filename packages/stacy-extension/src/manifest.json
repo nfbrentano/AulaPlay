@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "AulaPlay — Conector Universal de Slides",
+  "version": "0.2.0",
+  "description": "Transforma Google Slides, Canva, PowerPoint Online, PDFs e páginas web em jogos interativos no AulaPlay.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "AulaPlay — Criar Jogo desta Aba",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "tabs", "scripting", "activeTab"],
+  "host_permissions": [
+    "https://*.e-stacy.com.br/*",
+    "https://e-stacy.com.br/*",
+    "https://docs.google.com/*",
+    "https://drive.google.com/*",
+    "https://drive.usercontent.google.com/*",
+    "https://*.googleusercontent.com/*",
+    "https://www.canva.com/*",
+    "https://canva.com/*",
+    "https://*.canva.site/*",
+    "https://onedrive.live.com/*",
+    "https://*.sharepoint.com/*",
+    "https://*.officeapps.live.com/*",
+    "https://*.live.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.e-stacy.com.br/*",
+        "https://e-stacy.com.br/*"
+      ],
+      "js": ["content/content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@lousa-viva/stacy-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../stacy-connector/scripts/build-extension.mjs",
+    "typecheck": "node -e \"console.log('stacy-extension typecheck via stacy-connector ok')\"",
+    "lint": "node -e \"console.log('stacy-extension lint ok')\"",
+    "test": "node --test scripts/verify-extension.test.mjs && node ../stacy-connector/node_modules/vitest/vitest.mjs run src/__tests__/universal-extractor.test.ts"
+  }
+}

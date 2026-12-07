@@ -1,0 +1,5 @@
+{
+  "name": "lousa-realtime",
+  "main": "src/server.ts",
+  "compatibilityDate": "2025-05-01"
+}

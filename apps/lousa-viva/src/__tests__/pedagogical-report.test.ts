@@ -1,0 +1,155 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { GameSessionSummary } from "@lousa-viva/contracts/schemas";
+import {
+  ALL_MASTERED_MESSAGE,
+  analyzeThermometer,
+  buildSummaryCsv,
+} from "@/lib/pedagogical-report";
+import { validateReturnUrl } from "@/lib/url-safety";
+
+function makeSummary(
+  percentages: number[],
+  overrides: Partial<GameSessionSummary> = {},
+): GameSessionSummary {
+  const questionStats = percentages.map((pct, idx) => {
+    const totalAnswers = 20;
+    const correctAnswers = Math.round((pct / 100) * totalAnswers);
+    return {
+      questionId: `q${idx + 1}`,
+      prompt: `Questão ${idx + 1} sobre Fotossíntese e Respiração`,
+      correctOptionId: "A" as const,
+      explanation: `Explicação da questão ${idx + 1}.`,
+      bnccCode: `EF06CI0${idx + 1}`,
+      totalAnswers,
+      correctAnswers,
+      accuracyPercent: pct,
+    };
+  });
+
+  const avg = Math.round(
+    percentages.reduce((sum, p) => sum + p, 0) / percentages.length,
+  );
+
+  return {
+    sessionId: "sess_results_1",
+    deckId: "deck_1",
+    lessonId: "lsn_1",
+    lessonTitle: "Fotossíntese e Ecologia",
+    subject: "Ciências",
+    grade: "6º Ano EF",
+    bnccCodes: ["EF06CI01", "EF06CI02"],
+    mode: "teams_board",
+    dynamic: "team_battle",
+    totalParticipants: 4,
+    overallAccuracy: avg,
+    questionStats,
+    teamRankings: [
+      { rank: 1, teamName: "Equipe Azul", score: 3000, correctCount: 3 },
+      { rank: 1, teamName: "Equipe Verde", score: 3000, correctCount: 3 },
+      { rank: 3, teamName: "Equipe Amarela", score: 2000, correctCount: 2 },
+      { rank: 4, teamName: "Equipe Vermelha", score: 1000, correctCount: 1 },
+    ],
+    completedAt: "2026-11-26T13:00:00.000Z",
+    durationSeconds: 240,
+    ...overrides,
+  };
+}
+
+describe("Pedagogical Report, Podium & CSV Export", () => {
+  it("CT01: handles tied 1st place teams in podium analysis", () => {
+    const summary = makeSummary([100, 80, 90]);
+    const analysis = analyzeThermometer(summary);
+
+    expect(analysis.podium).toHaveLength(3);
+    expect(analysis.podium[0]?.rank).toBe(1);
+    expect(analysis.podium[1]?.rank).toBe(1);
+    expect(analysis.achievements.some((a) => a.id === "shared_podium")).toBe(
+      true,
+    );
+  });
+
+  it("CT02 & CT04: calculates 72% overall accuracy and orders Q2 (30%) and Q4 (55%) as Attention Points", () => {
+    const summary = makeSummary([100, 30, 85, 55, 90]);
+    const analysis = analyzeThermometer(summary);
+
+    expect(analysis.overallAccuracy).toBe(72);
+    expect(analysis.isAllMastered).toBe(false);
+    expect(analysis.attentionPoints.map((q) => q.questionId)).toEqual([
+      "q2",
+      "q4",
+    ]);
+    expect(analysis.attentionPoints[0]?.bnccCode).toBe("EF06CI02");
+    expect(analysis.attentionPoints[0]?.explanation).toContain(
+      "Explicação da questão 2",
+    );
+    expect(analysis.allAttentionQuestions.map((q) => q.questionId)).toEqual([
+      "q2",
+      "q4",
+    ]);
+    // Scoreboard stays untouched
+    expect(summary.teamRankings?.[0]?.score).toBe(3000);
+  });
+
+  it("CT03: shows positive celebratory state when all questions are >= 70%", () => {
+    const summary = makeSummary([75, 85, 90, 100]);
+    const analysis = analyzeThermometer(summary);
+
+    expect(analysis.isAllMastered).toBe(true);
+    expect(analysis.attentionPoints).toHaveLength(0);
+    expect(analysis.statusMessage).toBe(ALL_MASTERED_MESSAGE);
+  });
+
+  it("CT05: generates UTF-8 BOM CSV with PT-BR accents, zero PII, and clean print CSS", () => {
+    const summary = makeSummary([100, 30, 85]);
+    const csv = buildSummaryCsv(summary);
+
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("Fotossíntese e Ecologia");
+    expect(csv).toContain("Taxa Geral de Acerto (%),72");
+    expect(csv).toContain("EF06CI02");
+    expect(csv).not.toContain("Coruja Criativa");
+
+    const css = readFileSync(
+      resolve(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    expect(css).toContain("@media print");
+    expect(css).toContain(".no-print");
+    expect(css).toContain("display: none !important");
+  });
+
+  it("CT08: validates returnUrl safely and rejects javascript: links", () => {
+    const allowed = ["https://beta.e-stacy.com.br"];
+    expect(
+      validateReturnUrl(
+        "https://beta.e-stacy.com.br/aula/8742",
+        allowed,
+        false,
+      ),
+    ).toBe("https://beta.e-stacy.com.br/aula/8742");
+    expect(
+      validateReturnUrl("javascript:alert(1)", allowed, false),
+    ).toBeUndefined();
+  });
+
+  it("CT09: omits team podium and team tie badges in collective_challenge while tracking 80% class goal", () => {
+    const collectiveSummary = makeSummary([100, 100, 80, 100], {
+      dynamic: "collective_challenge",
+      totalParticipants: 1,
+    });
+    const analysis = analyzeThermometer(collectiveSummary);
+
+    expect(analysis.podium).toEqual([]);
+    expect(analysis.achievements.some((a) => a.id === "shared_podium")).toBe(
+      false,
+    );
+    expect(analysis.achievements.some((a) => a.id === "collective_goal")).toBe(
+      true,
+    );
+
+    const csv = buildSummaryCsv(collectiveSummary);
+    expect(csv).toContain("Modo,Turma Toda na Lousa");
+  });
+});

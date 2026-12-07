@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AulaPlay — Conector de Slides</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <div class="badge-row">
+          <span class="badge">AulaPlay</span>
+          <span id="platform-badge" class="platform-badge">Detectando...</span>
+        </div>
+        <h1>Criar Jogo desta Aba</h1>
+        <p id="subtitle" class="subtitle">
+          Funciona no Google Slides, Canva, PowerPoint Online, PDFs no
+          navegador e páginas web.
+        </p>
+      </header>
+
+      <button id="launch-btn" type="button" class="primary-btn" disabled>
+        ✨ Extrair Slides e Criar Jogo
+      </button>
+
+      <div id="vision-panel" class="vision-panel">
+        <p class="vision-title">Canva, PowerPoint ou Slide Visual?</p>
+        <div class="vision-actions">
+          <button id="vision-one-btn" type="button" class="secondary-btn full-btn" disabled>
+            📸 Capturar Slide Atual com IA (1 clique)
+          </button>
+          <button id="vision-hud-btn" type="button" class="secondary-btn full-btn" disabled>
+            🎞️ Ativar Capturador Multi-Slide (até 15)
+          </button>
+        </div>
+      </div>
+
+      <div id="status-box" role="status" aria-live="polite" class="status-box" hidden></div>
+
+      <hr class="divider" />
+
+      <form id="settings-form" class="settings-form">
+        <label for="origin-input">Endereço do AulaPlay</label>
+        <div class="input-row">
+          <input
+            id="origin-input"
+            type="url"
+            required
+            placeholder="http://localhost:3000"
+          />
+          <button type="submit" class="secondary-btn">Salvar</button>
+        </div>
+      </form>
+    </main>
+    <script src="popup.js" type="module"></script>
+  </body>
+</html>

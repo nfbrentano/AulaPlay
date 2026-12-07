@@ -1,0 +1,311 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type {
+  GameDeck,
+  PublicGameSession,
+  RealtimeHostStateSync,
+  RealtimeServerToHostMessage,
+} from "@lousa-viva/contracts/schemas";
+import { loadMatchState, saveMatchSummary } from "@/lib/match-storage";
+import { OPTION_PALETTE } from "@/lib/option-palette";
+import {
+  buildPartyWebSocketUrl,
+  loadQrRoomCredentials,
+} from "@/lib/realtime-client";
+import { playFinishSound, playRevealSound } from "@/lib/sound-effects";
+import { OptionShapeIcon } from "./OptionShapeIcon";
+
+interface QrLiveArenaClientProps {
+  sessionId: string;
+  pin: string;
+  initialSession: PublicGameSession | null;
+}
+
+export function QrLiveArenaClient({
+  sessionId,
+  pin,
+  initialSession,
+}: QrLiveArenaClientProps) {
+  const router = useRouter();
+  const wsRef = useRef<WebSocket | null>(null);
+  const hostTokenRef = useRef<string>("");
+
+  const [sync, setSync] = useState<RealtimeHostStateSync | null>(null);
+  const [deckTitle, setDeckTitle] = useState(
+    initialSession?.gameDeck.title ?? "AulaPlay · QR Code Ao Vivo",
+  );
+  const [secondsLeft, setSecondsLeft] = useState(30);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const creds = loadQrRoomCredentials(sessionId);
+    if (!creds || creds.pin !== pin) {
+      setConnectionError(
+        "Credenciais da sala realtime não encontradas nesta aba.",
+      );
+      return;
+    }
+
+    hostTokenRef.current = creds.hostToken;
+
+    const match = loadMatchState(sessionId);
+    const activeQuestions = match
+      ? match.questions.filter((q) => q.enabled)
+      : (initialSession?.gameDeck.questions ?? []);
+
+    if (match?.lessonTitle) {
+      setDeckTitle(match.lessonTitle);
+    }
+
+    const deck: GameDeck | null = initialSession
+      ? {
+          ...initialSession.gameDeck,
+          questions: activeQuestions.length > 0
+            ? activeQuestions
+            : initialSession.gameDeck.questions,
+        }
+      : null;
+
+    const ws = new WebSocket(buildPartyWebSocketUrl(creds.realtimeWsUrl, pin));
+    wsRef.current = ws;
+
+    ws.addEventListener("open", () => {
+      if (deck) {
+        ws.send(
+          JSON.stringify({
+            type: "HOST_INIT_ROOM",
+            hostToken: creds.hostToken,
+            sessionId,
+            gameDeck: deck,
+          }),
+        );
+      }
+      ws.send(
+        JSON.stringify({
+          type: "HOST_START_GAME",
+          hostToken: creds.hostToken,
+        }),
+      );
+    });
+
+    ws.addEventListener("message", (event) => {
+      try {
+        const msg = JSON.parse(String(event.data)) as RealtimeServerToHostMessage;
+        if (msg.type === "HOST_STATE_SYNC") {
+          setSync(msg);
+          if (msg.phase === "REVEAL_ANSWER") {
+            playRevealSound(false, true);
+          }
+          if (msg.phase === "FINISHED" && msg.summary) {
+            saveMatchSummary(msg.summary);
+            playFinishSound(false);
+            router.replace(`/results/${sessionId}`);
+          }
+        } else if (msg.type === "ERROR") {
+          setConnectionError(msg.message);
+        }
+      } catch {
+        // Ignore malformed frame
+      }
+    });
+
+    ws.addEventListener("error", () => {
+      setConnectionError(
+        "Não foi possível conectar ao servidor realtime PartyKit.",
+      );
+    });
+
+    return () => {
+      ws.close();
+      wsRef.current = null;
+    };
+  }, [initialSession, pin, router, sessionId]);
+
+  useEffect(() => {
+    if (!sync || sync.phase !== "QUESTION_ACTIVE" || !sync.currentQuestion) {
+      return;
+    }
+    const updateTimer = () => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((sync.currentQuestion!.deadlineMs - Date.now()) / 1000),
+      );
+      setSecondsLeft(remaining);
+    };
+    updateTimer();
+    const timer = setInterval(updateTimer, 500);
+    return () => clearInterval(timer);
+  }, [sync]);
+
+  function sendHostCommand(
+    type: "HOST_REVEAL_ANSWER" | "HOST_NEXT_STEP" | "HOST_START_GAME",
+  ) {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    wsRef.current.send(
+      JSON.stringify({
+        type,
+        hostToken: hostTokenRef.current,
+      }),
+    );
+  }
+
+  if (connectionError) {
+    return (
+      <main className="mx-auto flex h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
+        <div className="w-full rounded-2xl border border-red-200 bg-white p-8 shadow-sm">
+          <h1 className="text-xl font-bold text-red-900">
+            Conexão Realtime Indisponível
+          </h1>
+          <p className="mt-2 text-sm text-slate-700">{connectionError}</p>
+          <Link
+            href={`/lobby/${sessionId}`}
+            className="mt-5 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Voltar ao Lobby
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (!sync || !sync.currentQuestion) {
+    return (
+      <main className="flex h-dvh flex-col items-center justify-center gap-3">
+        <progress aria-label="Sincronizando sala ao vivo" className="loading-spinner" />
+        <p className="text-sm font-semibold text-slate-700">
+          Iniciando sala {pin} para dispositivos móveis...
+        </p>
+      </main>
+    );
+  }
+
+  const question = sync.currentQuestion;
+  const isRevealed = sync.phase === "REVEAL_ANSWER";
+  const isScoreboard = sync.phase === "SCOREBOARD";
+
+  return (
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="rounded-lg bg-indigo-600 px-3 py-1 text-sm font-bold text-white">
+            Questão {sync.currentQuestionIndex + 1}/{sync.totalQuestions}
+          </span>
+          <h1 className="truncate text-lg font-bold">{deckTitle}</h1>
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="rounded-lg bg-slate-100 px-3 py-1 font-mono text-sm font-bold">
+            PIN {pin}
+          </span>
+          <span className="rounded-lg bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-950">
+            Respostas: {sync.answeredCount}/{sync.connectedCount}
+          </span>
+          {sync.phase === "QUESTION_ACTIVE" && (
+            <span className="rounded-lg bg-slate-900 px-3.5 py-1 font-mono text-lg font-extrabold text-white">
+              {secondsLeft}s
+            </span>
+          )}
+        </div>
+      </header>
+
+      {isScoreboard ? (
+        <main className="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-6">
+          <h2 className="text-3xl font-extrabold">Top 5 da Turma</h2>
+          <div className="w-full max-w-2xl space-y-2.5">
+            {sync.top5.map((entry) => (
+              <div
+                key={entry.playerId}
+                className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-6 py-3.5 shadow-sm"
+              >
+                <span className="text-xl font-bold">
+                  #{entry.rank} · {entry.nickname}
+                </span>
+                <span className="font-mono text-xl font-black text-indigo-700">
+                  {entry.score} pts
+                </span>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => sendHostCommand("HOST_NEXT_STEP")}
+            className="rounded-xl bg-indigo-600 px-8 py-3.5 text-lg font-bold text-white"
+          >
+            Próxima Questão →
+          </button>
+        </main>
+      ) : (
+        <main className="flex flex-1 flex-col gap-4 px-6 py-5 min-h-0">
+          <section className="flex flex-1 flex-col justify-center rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <p className="text-2xl font-extrabold leading-snug lg:text-[32px]">
+              {question.prompt}
+            </p>
+            {isRevealed && (
+              <div className="mt-4 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-3 text-emerald-950">
+                <p className="text-sm font-extrabold">
+                  Gabarito Oficial: Alternativa {question.correctOptionId}
+                </p>
+                <p className="mt-0.5 text-sm">
+                  {question.explanation ??
+                    "Gabarito revelado para todos os dispositivos conectados."}
+                </p>
+              </div>
+            )}
+          </section>
+
+          <section className="grid shrink-0 grid-cols-4 gap-3">
+            {(["A", "B", "C", "D"] as const).map((optId) => {
+              const spec = OPTION_PALETTE[optId];
+              const count = sync.distribution[optId] ?? 0;
+              const isCorrect = optId === question.correctOptionId;
+              return (
+                <div
+                  key={optId}
+                  style={{
+                    backgroundColor: spec.bg,
+                    color: spec.text,
+                  }}
+                  className={`flex items-center justify-between rounded-2xl px-4 py-4 ${
+                    isRevealed && isCorrect ? "ring-4 ring-yellow-300" : ""
+                  } ${isRevealed && !isCorrect ? "opacity-50" : ""}`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <OptionShapeIcon shape={spec.shape} className="h-6 w-6" />
+                    <span className="text-xl font-black">{optId}</span>
+                  </div>
+                  <span className="rounded-lg bg-black/25 px-2.5 py-1 font-mono text-lg font-bold">
+                    {count}
+                  </span>
+                </div>
+              );
+            })}
+          </section>
+
+          <footer className="flex shrink-0 items-center justify-end gap-3">
+            {sync.phase === "QUESTION_ACTIVE" ? (
+              <button
+                type="button"
+                onClick={() => sendHostCommand("HOST_REVEAL_ANSWER")}
+                className="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white"
+              >
+                Revelar Gabarito
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => sendHostCommand("HOST_NEXT_STEP")}
+                className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white"
+              >
+                {sync.currentQuestionIndex >= sync.totalQuestions - 1
+                  ? "Ver Pódio e Termômetro →"
+                  : "Ver Top 5 →"}
+              </button>
+            )}
+          </footer>
+        </main>
+      )}
+    </div>
+  );
+}

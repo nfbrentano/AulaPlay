@@ -1,0 +1,734 @@
+import {
+  buildGoogleSlidesExportCandidates,
+  CAPTURE_COOLDOWN_MS,
+  checkVisionQueueBudget,
+  computeCaptureWaitMs,
+  downscaleCapturedDataUrl,
+  EXTERNAL_FETCH_TIMEOUT_MS,
+  fetchWithTimeout,
+  isDirectPdfUrl,
+  isRestrictedBrowserUrl,
+  LOUSA_API_TIMEOUT_MS,
+  MAX_VISION_SLIDES,
+  probeUrlIsPdf,
+  resolveDirectPdfDownloadUrl,
+} from "./sw-helpers.js";
+
+const DEFAULT_LOUSA_ORIGIN = "http://localhost:3000";
+const STORAGE_ORIGIN_KEY = "lousaOrigin";
+const VISION_QUEUE_STORAGE_KEY = "lousaVisionQueueByTab";
+const LAST_CAPTURE_SESSION_KEY = "lousaLastCaptureAtMs";
+const MAX_INLINE_FRAGMENT_CHARS = 240_000;
+const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
+
+function normalizeOrigin(rawOrigin) {
+  const cleaned = String(rawOrigin || DEFAULT_LOUSA_ORIGIN)
+    .trim()
+    .replace(/\/+$/, "");
+  return cleaned || DEFAULT_LOUSA_ORIGIN;
+}
+
+async function getConfiguredLousaOrigin() {
+  const stored = await chrome.storage.local.get({
+    [STORAGE_ORIGIN_KEY]: DEFAULT_LOUSA_ORIGIN,
+  });
+  return normalizeOrigin(stored[STORAGE_ORIGIN_KEY]);
+}
+
+function encodePayloadToBase64Url(payload) {
+  const json = JSON.stringify(payload);
+  const bytes = new TextEncoder().encode(json);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64ToUint8Array(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function captureVisibleTabSafely(windowId) {
+  const sessionStorage = chrome.storage?.session;
+  if (sessionStorage) {
+    try {
+      const stored = await sessionStorage.get(LAST_CAPTURE_SESSION_KEY);
+      const waitMs = computeCaptureWaitMs(
+        stored?.[LAST_CAPTURE_SESSION_KEY],
+        Date.now(),
+        CAPTURE_COOLDOWN_MS,
+      );
+      if (waitMs > 0) {
+        await sleep(waitMs);
+      }
+      await sessionStorage.set({ [LAST_CAPTURE_SESSION_KEY]: Date.now() });
+    } catch {
+      // Proceed even if session storage is temporarily unavailable
+    }
+  }
+
+  const rawDataUrl = await chrome.tabs.captureVisibleTab(windowId, {
+    format: "jpeg",
+    quality: 75,
+  });
+  return await downscaleCapturedDataUrl(rawDataUrl);
+}
+
+async function openPayloadInLousaViva(payload) {
+  const lousaOrigin = await getConfiguredLousaOrigin();
+  const encoded = encodePayloadToBase64Url(payload);
+
+  if (encoded.length <= MAX_INLINE_FRAGMENT_CHARS) {
+    const launchUrl = `${lousaOrigin}/launch?mode=fragment#payload=${encoded}`;
+    const tab = await chrome.tabs.create({ url: launchUrl, active: true });
+    return { ok: true, tabId: tab.id, lousaOrigin };
+  }
+
+  const res = await fetchWithTimeout(
+    `${lousaOrigin}/api/ingest/payload`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    {
+      timeoutMs: LOUSA_API_TIMEOUT_MS,
+      lousaOrigin,
+      targetLabel: "o AulaPlay",
+    },
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.sessionId) {
+    return {
+      ok: false,
+      error: data.message || "Não foi possível enviar os slides para o AulaPlay.",
+    };
+  }
+  const tab = await chrome.tabs.create({
+    url: `${lousaOrigin}/lobby/${data.sessionId}`,
+    active: true,
+  });
+  return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
+}
+
+async function uploadDocumentToLousaViva(bytes, filename, mimeType, title) {
+  const lousaOrigin = await getConfiguredLousaOrigin();
+  const formData = new FormData();
+  const blob = new Blob([bytes], { type: mimeType });
+  formData.set("file", blob, filename);
+  if (title && title.trim()) {
+    formData.set("title", title.trim());
+  }
+
+  const res = await fetchWithTimeout(
+    `${lousaOrigin}/api/ingest/document`,
+    {
+      method: "POST",
+      credentials: "include",
+      body: formData,
+    },
+    {
+      timeoutMs: LOUSA_API_TIMEOUT_MS,
+      lousaOrigin,
+      targetLabel: "o AulaPlay",
+    },
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.sessionId) {
+    return {
+      ok: false,
+      error:
+        data.message ||
+        "Não foi possível processar o documento enviado no AulaPlay.",
+    };
+  }
+
+  const tab = await chrome.tabs.create({
+    url: `${lousaOrigin}/lobby/${data.sessionId}`,
+    active: true,
+  });
+  return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
+}
+
+async function submitVisionImagesToLousaViva(images, title, returnUrl) {
+  const lousaOrigin = await getConfiguredLousaOrigin();
+  const res = await fetchWithTimeout(
+    `${lousaOrigin}/api/ingest/vision`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: title || "Slides Capturados",
+        ...(returnUrl ? { returnUrl } : {}),
+        images: images.map((dataUrl) => ({ dataUrl })),
+      }),
+    },
+    {
+      timeoutMs: LOUSA_API_TIMEOUT_MS,
+      lousaOrigin,
+      targetLabel: "o AulaPlay",
+    },
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.sessionId) {
+    return {
+      ok: false,
+      error:
+        data.message ||
+        "Não foi possível interpretar os slides capturados com IA.",
+    };
+  }
+
+  const tab = await chrome.tabs.create({
+    url: `${lousaOrigin}/lobby/${data.sessionId}`,
+    active: true,
+  });
+  return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
+}
+
+async function fetchPdfDirectly(pdfUrl, cleanTitle) {
+  if (/^file:\/\//i.test(pdfUrl)) {
+    const allowed = await chrome.extension.isAllowedFileSchemeAccess();
+    if (!allowed) {
+      return {
+        ok: false,
+        needsVision: true,
+        error:
+          "Para ler PDFs locais direto do arquivo, ative 'Permitir acesso a URLs de arquivo' nos detalhes da extensão em chrome://extensions — ou clique em 'Capturar Slide Atual com IA'.",
+      };
+    }
+  }
+
+  const targetUrl = resolveDirectPdfDownloadUrl(pdfUrl);
+  const res = await fetchWithTimeout(
+    targetUrl,
+    { credentials: "include" },
+    {
+      timeoutMs: EXTERNAL_FETCH_TIMEOUT_MS,
+      targetLabel: "o arquivo PDF",
+    },
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      needsVision: true,
+      error: `Não foi possível baixar o PDF (${res.status}). Tente a Captura Visual abaixo!`,
+    };
+  }
+
+  const buffer = await res.arrayBuffer();
+  if (buffer.byteLength === 0 || buffer.byteLength > MAX_DOCUMENT_BYTES) {
+    return {
+      ok: false,
+      error: "O PDF excede o limite de 15 MB ou está vazio.",
+    };
+  }
+
+  const bytes = new Uint8Array(buffer);
+  const isPdfMagic =
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46;
+  if (!isPdfMagic) {
+    return {
+      ok: false,
+      needsVision: true,
+      error:
+        "O endereço não retornou um PDF direto (pode exigir download manual). Use a Captura Visual ou importe o arquivo no AulaPlay.",
+    };
+  }
+
+  return await uploadDocumentToLousaViva(
+    bytes,
+    "slides-navegador.pdf",
+    "application/pdf",
+    cleanTitle,
+  );
+}
+
+async function extractAndLaunchFromTab(activeTab) {
+  const tabId = activeTab.id;
+  const tabUrl = activeTab.url || "";
+  const cleanTitle = (activeTab.title || "Slides da Aula").replace(/\.pdf$/i, "").trim();
+
+  if (isRestrictedBrowserUrl(tabUrl)) {
+    return {
+      ok: false,
+      error:
+        "Esta aba interna do navegador não permite leitura de slides. Abra um slide ou PDF para continuar.",
+    };
+  }
+
+  if (isDirectPdfUrl(tabUrl)) {
+    return await fetchPdfDirectly(tabUrl, cleanTitle);
+  }
+
+  // Inject universal frame extractor across all accessible frames (top page + iframes like PowerPoint).
+  // If scripting fails on an http(s) URL (e.g. Chrome PDF Viewer on an extensionless PDF URL like /pdf/1234),
+  // probe Content-Type for application/pdf and fall back to fetchPdfDirectly.
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      files: ["content/universal-frame.js"],
+    });
+  } catch (scriptErr) {
+    if (/^https?:\/\//i.test(tabUrl) && (await probeUrlIsPdf(tabUrl))) {
+      return await fetchPdfDirectly(tabUrl, cleanTitle);
+    }
+    throw scriptErr;
+  }
+
+  const frameRuns = await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: () => globalThis.__lousaExtractFrame?.() ?? null,
+  });
+
+  const frameResults = frameRuns
+    .map((entry) => ({ frameId: entry.frameId, result: entry.result }))
+    .filter((entry) => Boolean(entry.result));
+
+  const topFrame =
+    frameResults.find((f) => f.frameId === 0)?.result ?? frameResults[0]?.result;
+
+  if (topFrame?.kind === "google_slides") {
+    const accountPrefix = topFrame.accountPrefix || "";
+    // 1. Try service worker fetch first (bypasses cross-origin 302 redirects to *.googleusercontent.com while preserving cookies & /u/N/ prefix)
+    if (!topFrame.isPublished) {
+      const exportCandidates = buildGoogleSlidesExportCandidates(
+        topFrame.presentationId,
+        accountPrefix,
+      );
+      for (const cand of exportCandidates) {
+        try {
+          const res = await fetchWithTimeout(
+            cand.url,
+            { credentials: "include" },
+            {
+              timeoutMs: EXTERNAL_FETCH_TIMEOUT_MS,
+              targetLabel: "o Google Slides",
+            },
+          );
+          if (res.ok) {
+            const buf = await res.arrayBuffer();
+            if (buf.byteLength > 0 && buf.byteLength <= MAX_DOCUMENT_BYTES) {
+              const bytes = new Uint8Array(buf);
+              if (cand.magic.every((b, i) => bytes[i] === b)) {
+                return await uploadDocumentToLousaViva(
+                  bytes,
+                  `google-slides-${topFrame.presentationId}.${cand.ext}`,
+                  cand.mimeType,
+                  topFrame.title,
+                );
+              }
+            }
+          }
+        } catch {
+          // Try next strategy or in-tab fallback
+        }
+      }
+    }
+
+    // 2. Fallback to in-tab export/htmlpresent parsing
+    const [exportRun] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (id, title, isPub, acctPrefix) =>
+        globalThis.__lousaExportGoogleSlides?.(id, title, isPub, acctPrefix) ?? {
+          ok: false,
+          error: "Falha ao executar exportador do Google Slides.",
+        },
+      args: [
+        topFrame.presentationId,
+        topFrame.title,
+        topFrame.isPublished,
+        accountPrefix,
+      ],
+    });
+
+    const exported = exportRun?.result;
+    if (exported?.ok && exported.kind === "binary") {
+      return await uploadDocumentToLousaViva(
+        base64ToUint8Array(exported.dataBase64),
+        exported.filename,
+        exported.mimeType,
+        exported.title,
+      );
+    }
+    if (exported?.ok && exported.kind === "payload") {
+      return await openPayloadInLousaViva(exported.payload);
+    }
+    if (topFrame.fallbackPayload && topFrame.fallbackPayload.slides.length >= 2) {
+      return await openPayloadInLousaViva(topFrame.fallbackPayload);
+    }
+    return {
+      ok: false,
+      needsVision: true,
+      error:
+        exported?.error ||
+        "Não foi possível exportar automaticamente este Google Slides. Use a Captura Visual abaixo!",
+    };
+  }
+
+  const pdfFrame = frameResults.find((f) => f.result.kind === "pdf_url");
+  if (pdfFrame && pdfFrame.result.kind === "pdf_url") {
+    const { pdfUrl, title } = pdfFrame.result;
+    try {
+      const [tabPdfRun] = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [pdfFrame.frameId] },
+        func: (target) => globalThis.__lousaFetchSameOriginPdf?.(target) ?? null,
+        args: [pdfUrl],
+      });
+      if (tabPdfRun?.result?.ok && tabPdfRun.result.dataBase64) {
+        return await uploadDocumentToLousaViva(
+          base64ToUint8Array(tabPdfRun.result.dataBase64),
+          "slides-embutidos.pdf",
+          "application/pdf",
+          title,
+        );
+      }
+    } catch {
+      // Fallback to service worker fetch
+    }
+    return await fetchPdfDirectly(pdfUrl, title);
+  }
+
+  const payloadFrames = frameResults
+    .filter((f) => f.result.kind === "payload")
+    .map((f) => f.result);
+
+  if (payloadFrames.length > 0) {
+    // Pick the richest payload (highest total characters across extracted slides)
+    let best = payloadFrames[0];
+    let bestScore = -1;
+    for (const candidate of payloadFrames) {
+      const score = candidate.payload.slides.reduce(
+        (sum, s) => sum + (s.title?.length ?? 0) + (s.bodyText?.length ?? 0),
+        0,
+      );
+      if (score > bestScore) {
+        bestScore = score;
+        best = candidate;
+      }
+    }
+    return await openPayloadInLousaViva(best.payload);
+  }
+
+  const visionFrame = frameResults.find((f) => f.result.kind === "needs_vision");
+  if (visionFrame && visionFrame.result.kind === "needs_vision") {
+    return {
+      ok: false,
+      needsVision: true,
+      error: visionFrame.result.reason,
+    };
+  }
+
+  return {
+    ok: false,
+    needsVision: true,
+    error:
+      "Não encontramos texto de slides estruturados nesta página. Use a Captura Visual abaixo para ler a tela com IA!",
+  };
+}
+
+async function getVisionQueue(tabId) {
+  const data = await chrome.storage.local.get({
+    [VISION_QUEUE_STORAGE_KEY]: {},
+  });
+  const allQueues = data[VISION_QUEUE_STORAGE_KEY] || {};
+  const list = allQueues[String(tabId)];
+  return Array.isArray(list) ? list : [];
+}
+
+async function setVisionQueue(tabId, images) {
+  const data = await chrome.storage.local.get({
+    [VISION_QUEUE_STORAGE_KEY]: {},
+  });
+  const budget = checkVisionQueueBudget(
+    data[VISION_QUEUE_STORAGE_KEY] || {},
+    tabId,
+    images,
+  );
+  if (!budget.ok) {
+    throw new Error(
+      "Limite de armazenamento de capturas atingido. Clique em 'Gerar Jogo' com os slides já capturados ou limpe a fila.",
+    );
+  }
+  await chrome.storage.local.set({
+    [VISION_QUEUE_STORAGE_KEY]: budget.projected,
+  });
+}
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  await setVisionQueue(tabId, []);
+});
+
+chrome.runtime.onInstalled.addListener(async (details) => {
+  if (details.reason === "install") {
+    const current = await chrome.storage.local.get(STORAGE_ORIGIN_KEY);
+    if (!current[STORAGE_ORIGIN_KEY]) {
+      await chrome.storage.local.set({
+        [STORAGE_ORIGIN_KEY]: DEFAULT_LOUSA_ORIGIN,
+      });
+    }
+  }
+
+  try {
+    const existingTabs = await chrome.tabs.query({
+      url: ["https://*.e-stacy.com.br/*", "https://e-stacy.com.br/*"],
+    });
+    for (const tab of existingTabs) {
+      if (typeof tab.id === "number") {
+        try {
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: ["content/content.js"],
+          });
+        } catch {
+          // Ignore restricted or unloaded tabs
+        }
+      }
+    }
+  } catch {
+    // Ignore tab query errors during startup
+  }
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || typeof message !== "object") {
+    return false;
+  }
+
+  if (message.type === "LOUSA_OPEN_PAYLOAD") {
+    (async () => {
+      try {
+        const result = await openPayloadInLousaViva(message.payload);
+        sendResponse(result);
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Falha ao abrir o AulaPlay.",
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "LOUSA_LAUNCH_FROM_POPUP") {
+    (async () => {
+      try {
+        const [activeTab] = await chrome.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
+        if (!activeTab || typeof activeTab.id !== "number") {
+          sendResponse({
+            ok: false,
+            error: "Nenhuma aba ativa encontrada.",
+          });
+          return;
+        }
+        const result = await extractAndLaunchFromTab(activeTab);
+        sendResponse(result);
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          needsVision: true,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Não foi possível ler os slides desta aba.",
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "LOUSA_VISION_CAPTURE_AND_LAUNCH") {
+    (async () => {
+      try {
+        const [activeTab] = await chrome.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
+        if (!activeTab || typeof activeTab.id !== "number") {
+          sendResponse({ ok: false, error: "Nenhuma aba ativa encontrada." });
+          return;
+        }
+        if (isRestrictedBrowserUrl(activeTab.url || "")) {
+          sendResponse({
+            ok: false,
+            error: "Abra uma apresentação ou slide antes de capturar a tela.",
+          });
+          return;
+        }
+        const dataUrl = await captureVisibleTabSafely(activeTab.windowId);
+        const result = await submitVisionImagesToLousaViva(
+          [dataUrl],
+          activeTab.title,
+          activeTab.url,
+        );
+        sendResponse(result);
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Falha ao capturar e enviar a imagem do slide.",
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "LOUSA_OPEN_VISION_HUD") {
+    (async () => {
+      try {
+        const [activeTab] = await chrome.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
+        if (!activeTab || typeof activeTab.id !== "number") {
+          sendResponse({ ok: false, error: "Nenhuma aba ativa encontrada." });
+          return;
+        }
+        if (isRestrictedBrowserUrl(activeTab.url || "")) {
+          sendResponse({
+            ok: false,
+            error: "Não é possível exibir o capturador em páginas internas do Chrome.",
+          });
+          return;
+        }
+        await chrome.scripting.executeScript({
+          target: { tabId: activeTab.id },
+          files: ["content/capture-hud.js"],
+        });
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Use 'Capturar Slide Atual' diretamente aqui no popup (esta página bloqueia barras flutuantes).",
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "LOUSA_VISION_CAPTURE_CURRENT") {
+    (async () => {
+      try {
+        const tabId = sender.tab?.id;
+        const windowId = sender.tab?.windowId;
+        if (typeof tabId !== "number" || typeof windowId !== "number") {
+          sendResponse({ ok: false, error: "Aba de origem não identificada." });
+          return;
+        }
+        const existing = await getVisionQueue(tabId);
+        if (existing.length >= MAX_VISION_SLIDES) {
+          sendResponse({
+            ok: false,
+            error: `Limite de ${MAX_VISION_SLIDES} capturas atingido.`,
+            count: existing.length,
+          });
+          return;
+        }
+        const dataUrl = await captureVisibleTabSafely(windowId);
+        const next = [...existing, dataUrl];
+        await setVisionQueue(tabId, next);
+        sendResponse({ ok: true, count: next.length, max: MAX_VISION_SLIDES });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Falha ao capturar a imagem desta aba.",
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "LOUSA_VISION_GET_COUNT") {
+    (async () => {
+      const tabId = sender.tab?.id;
+      if (typeof tabId !== "number") {
+        sendResponse({ count: 0 });
+        return;
+      }
+      const existing = await getVisionQueue(tabId);
+      sendResponse({ count: existing.length, max: MAX_VISION_SLIDES });
+    })();
+    return true;
+  }
+
+  if (message.type === "LOUSA_VISION_CLEAR_QUEUE") {
+    (async () => {
+      const tabId = sender.tab?.id;
+      if (typeof tabId === "number") {
+        await setVisionQueue(tabId, []);
+      }
+      sendResponse({ ok: true, count: 0 });
+    })();
+    return true;
+  }
+
+  if (message.type === "LOUSA_VISION_SUBMIT_QUEUE") {
+    (async () => {
+      try {
+        const tabId = sender.tab?.id;
+        if (typeof tabId !== "number") {
+          sendResponse({ ok: false, error: "Aba não encontrada." });
+          return;
+        }
+        const images = await getVisionQueue(tabId);
+        if (images.length === 0) {
+          sendResponse({
+            ok: false,
+            error: "Nenhum slide capturado ainda.",
+          });
+          return;
+        }
+        const result = await submitVisionImagesToLousaViva(
+          images,
+          message.title || sender.tab?.title,
+          message.returnUrl || sender.tab?.url,
+        );
+        if (result.ok) {
+          await setVisionQueue(tabId, []);
+        }
+        sendResponse(result);
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Falha ao gerar jogo pelas capturas.",
+        });
+      }
+    })();
+    return true;
+  }
+
+  return false;
+});

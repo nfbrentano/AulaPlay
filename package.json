@@ -1,0 +1,15 @@
+{
+  "name": "stacy-addons",
+  "private": true,
+  "packageManager": "pnpm@10.10.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "command -v pnpm >/dev/null 2>&1 && pnpm -r typecheck || corepack pnpm -r typecheck",
+    "lint": "command -v pnpm >/dev/null 2>&1 && pnpm -r lint || corepack pnpm -r lint",
+    "test": "command -v pnpm >/dev/null 2>&1 && pnpm -r test || corepack pnpm -r test",
+    "build": "command -v pnpm >/dev/null 2>&1 && pnpm -r build || corepack pnpm -r build",
+    "dev": "command -v pnpm >/dev/null 2>&1 && pnpm --filter @lousa-viva/web dev || corepack pnpm --filter @lousa-viva/web dev"
+  }
+}

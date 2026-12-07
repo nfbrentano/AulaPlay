@@ -1,0 +1,429 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+/* Visually hidden utility keeping polite live regions in the accessibility tree */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Native <dialog> modal scroll containment (prevent-page-scroll-under-modal-dialog) */
+dialog.review-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.review-drawer:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.review-drawer::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(15, 23, 42, 0.55);
+}
+
+/* Arena projector high-contrast themes */
+[data-arena-theme="light"] {
+  color-scheme: light;
+  --arena-bg: #f8fafc;
+  --arena-surface: #ffffff;
+  --arena-text: #0f172a;
+  --arena-muted: #334155;
+  --arena-border: #cbd5e1;
+}
+
+[data-arena-theme="dark"] {
+  color-scheme: dark;
+  --arena-bg: #0b1120;
+  --arena-surface: #1e293b;
+  --arena-text: #f8fafc;
+  --arena-muted: #cbd5e1;
+  --arena-border: #334155;
+}
+
+/* Post-interaction form validation (:user-invalid + fallback) */
+.pin-error-msg {
+  display: none;
+  color: #b91c1c;
+  font-size: 0.875rem;
+  margin-top: 0.375rem;
+}
+
+.pin-input:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
+
+.pin-input:is(:user-invalid, .user-invalid-fallback) + .pin-error-msg {
+  display: block;
+}
+
+.pin-input:is(:user-valid, .user-valid-fallback) {
+  border-color: #15803d;
+}
+
+/* Determinate <progress> bar for cooperative class goal (modern-web-guidance) */
+progress.collective-progress {
+  --progress-bar-radius: 9999px;
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  display: block;
+  inline-size: 100%;
+  block-size: 0.875rem;
+  border-radius: var(--progress-bar-radius);
+  background: var(--progress-bar-track, #e2e8f0);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.1);
+}
+
+progress.collective-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.collective-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill, #059669);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s;
+}
+
+progress.collective-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill, #059669);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.collective-progress::-webkit-progress-value {
+    transition: none;
+  }
+
+  progress.collective-progress::-moz-progress-bar {
+    transition: none;
+  }
+}
+
+/* Accessible indeterminate <progress> spinner (modern-web-guidance) */
+@property --arc-start {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --arc-end {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --progress-dash-animation {
+  syntax: "*";
+  inherits: false;
+  initial-value: , progress-dash 3s ease-in-out infinite;
+}
+
+progress.loading-spinner:indeterminate::-webkit-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.loading-spinner:indeterminate::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+
+progress.loading-spinner:indeterminate::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.loading-spinner:indeterminate::slider-fill {
+  display: none;
+  background: none;
+}
+
+progress.loading-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  --size: 40px;
+  --thickness: 4px;
+  --spinner-color: #4f46e5;
+  --track-color: #e2e8f0;
+  --spinner-duration: 1.5s;
+  --_used-spinner-duration: var(--spinner-duration);
+
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  appearance: none;
+  background: conic-gradient(
+      from var(--_from),
+      var(--spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--track-color);
+  animation:
+    progress-spin var(--_used-spinner-duration) linear infinite
+    var(--progress-dash-animation, );
+}
+
+@supports (background-clip: border-area) {
+  progress.loading-spinner:indeterminate {
+    background-clip: border-area;
+    border: var(--thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.loading-spinner:indeterminate {
+    --clip-boundary: calc(100% - var(--thickness));
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent var(--clip-boundary),
+      black var(--clip-boundary)
+    );
+    border: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  progress.loading-spinner:indeterminate {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.loading-spinner:indeterminate {
+    --_used-spinner-duration: 6s;
+    --progress-dash-animation: ;
+    --arc-end: 158deg;
+  }
+
+  .arena-motion {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@keyframes progress-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes progress-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 3deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 358deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 363deg;
+  }
+}
+
+/* Responsive accessible table (responsive-table guide) */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(500px, 80vh);
+  container-type: inline-size;
+}
+
+.thermometer-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  --label-1: "Questão";
+  --label-2: "BNCC";
+  --label-3: "Gabarito";
+  --label-4: "Acertos";
+  --label-5: "Taxa";
+}
+
+.thermometer-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.thermometer-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  background: #ffffff;
+  text-align: left;
+}
+
+@container (width < 600px) {
+  .thermometer-table,
+  .thermometer-table thead,
+  .thermometer-table tbody,
+  .thermometer-table tr,
+  .thermometer-table th,
+  .thermometer-table td {
+    display: block;
+  }
+
+  .thermometer-table thead {
+    display: none;
+  }
+
+  .thermometer-table tr {
+    margin-block-end: 1rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    background: #ffffff;
+  }
+
+  .thermometer-table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: #f8fafc;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.5rem;
+  }
+
+  .thermometer-table td:nth-child(2)::before {
+    content: var(--label-2) ": ";
+    font-weight: 600;
+  }
+  .thermometer-table td:nth-child(3)::before {
+    content: var(--label-3) ": ";
+    font-weight: 600;
+  }
+  .thermometer-table td:nth-child(4)::before {
+    content: var(--label-4) ": ";
+    font-weight: 600;
+  }
+  .thermometer-table td:nth-child(5)::before {
+    content: var(--label-5) ": ";
+    font-weight: 600;
+  }
+}
+
+/* Modal dialog for reviewing missed questions */
+dialog.missed-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.missed-modal:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.missed-modal::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(15, 23, 42, 0.6);
+}
+
+/* Single-page clean A4 report print stylesheet */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .table-wrapper {
+    overflow: visible !important;
+    max-block-size: none !important;
+  }
+
+  .print-card {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+    break-inside: avoid;
+  }
+}
+
+/* Mobile form-factor adaptation (form-factor-adaptation guide) */
+:root {
+  --target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+:where(
+  button,
+  select,
+  textarea,
+  input:not([type="checkbox"], [type="radio"]),
+  [role="button"]
+) {
+  min-block-size: var(--target-size);
+  min-inline-size: var(--target-size);
+}
+
+body {
+  overflow-wrap: break-word;
+}
+
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+.mobile-safe-shell {
+  padding-top: max(1rem, env(safe-area-inset-top, 0px));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}

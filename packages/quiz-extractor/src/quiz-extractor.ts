@@ -1,0 +1,286 @@
+import {
+  CanonicalLessonPayloadSchema,
+  GameDeckSchema,
+  InMemorySessionStore,
+  sanitizeCanonicalLessonPayload,
+  type CanonicalLessonPayload,
+  type GameDeck,
+  type GameQuestion,
+  type SessionStore,
+} from "@lousa-viva/contracts";
+import { QuizExtractionError } from "./errors.js";
+import { computeContentHash, hasExtractablePedagogicalContent } from "./hash.js";
+import { extractLayer1Structured } from "./layer1-structured.js";
+import { extractLayer2Heuristic } from "./layer2-heuristic.js";
+import {
+  GeminiAiQuestionGenerator,
+  runAiGenerationWithTimeout,
+  validateAiQuestions,
+} from "./layer3-ai.js";
+import { buildLocalFallbackQuestions } from "./layer3-local-fallback.js";
+import {
+  AI_CACHE_TTL_SECONDS,
+  DEFAULT_AI_GENERATED_COUNT,
+  DEFAULT_AI_TIMEOUT_MS,
+  DEFAULT_GEMINI_MODEL,
+  DETERMINISTIC_CACHE_TTL_SECONDS,
+  MIN_DETERMINISTIC_QUESTIONS,
+  type AiGenerationRequest,
+  type AiQuestionGenerator,
+  type PartialQuizCandidate,
+  type QuizExtractorOptions,
+} from "./types.js";
+
+function buildCacheKey(contentHash: string): string {
+  return `quiz-deck:${contentHash}`;
+}
+
+function collectLessonBnccCodes(
+  payload: CanonicalLessonPayload,
+  questions: GameQuestion[],
+): string[] {
+  const codes = new Set<string>();
+  for (const code of payload.lesson.bnccCodes ?? []) {
+    const trimmed = code.trim().toUpperCase();
+    if (trimmed) {
+      codes.add(trimmed);
+    }
+  }
+  for (const q of questions) {
+    if (q.bnccCode) {
+      codes.add(q.bnccCode.trim().toUpperCase());
+    }
+  }
+  return [...codes];
+}
+
+function convertPartialToNeedsReviewQuestion(
+  candidate: PartialQuizCandidate,
+): GameQuestion {
+  const fallbackCorrectOptionId = candidate.options[0]!.id;
+  return {
+    id: `q_partial_s${candidate.sourceSlideIndex}`,
+    sourceSlideIndex: candidate.sourceSlideIndex,
+    type: candidate.type,
+    prompt: candidate.prompt,
+    ...(candidate.imageUrl ? { imageUrl: candidate.imageUrl } : {}),
+    options: candidate.options,
+    correctOptionId: fallbackCorrectOptionId,
+    explanation:
+      candidate.explanation ??
+      "Gabarito não identificado automaticamente; revise no Lobby antes de iniciar.",
+    ...(candidate.bnccCode ? { bnccCode: candidate.bnccCode } : {}),
+    timeLimitSeconds: 30,
+    points: 1000,
+    confidence: "needs_review",
+  };
+}
+
+export class QuizExtractor {
+  private readonly sessionStore: SessionStore;
+  private readonly aiGenerator: AiQuestionGenerator;
+  private readonly hasExplicitAiProvider: boolean;
+  private readonly aiTimeoutMs: number;
+  private readonly aiGeneratedCount: number;
+  private readonly now: () => Date;
+
+  constructor(options: QuizExtractorOptions = {}) {
+    const resolvedKey = (options.apiKey ?? process.env.GEMINI_API_KEY)?.trim();
+    this.sessionStore =
+      options.sessionStore ?? new InMemorySessionStore({ sweepIntervalMs: 0 });
+    this.aiTimeoutMs = options.aiTimeoutMs ?? DEFAULT_AI_TIMEOUT_MS;
+    this.aiGeneratedCount =
+      options.aiGeneratedCount ?? DEFAULT_AI_GENERATED_COUNT;
+    this.now = options.now ?? (() => new Date());
+    this.hasExplicitAiProvider = Boolean(options.aiGenerator || resolvedKey);
+    this.aiGenerator =
+      options.aiGenerator ??
+      new GeminiAiQuestionGenerator({
+        apiKey: resolvedKey,
+        model: options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_GEMINI_MODEL,
+        timeoutMs: this.aiTimeoutMs,
+      });
+  }
+
+  async extract(rawPayload: CanonicalLessonPayload): Promise<GameDeck> {
+    const parsedPayload = CanonicalLessonPayloadSchema.parse(rawPayload);
+    const payload = sanitizeCanonicalLessonPayload(parsedPayload);
+    const contentHash = computeContentHash(payload);
+    const cacheKey = buildCacheKey(contentHash);
+
+    const cachedDeck = await this.sessionStore.get<GameDeck>(cacheKey);
+    if (cachedDeck) {
+      return cachedDeck;
+    }
+
+    const layer1 = extractLayer1Structured(payload);
+    const layer2 = extractLayer2Heuristic(payload, layer1.consumedSlideIndexes);
+
+    const completeQuestions: GameQuestion[] = [
+      ...layer1.completeQuestions,
+      ...layer2.completeQuestions,
+    ];
+    const partialQuestions: PartialQuizCandidate[] = [
+      ...layer1.partialQuestions,
+      ...layer2.partialQuestions,
+    ];
+    const openQuestions = layer2.openQuestions;
+
+    const hasCandidatesForAssisted =
+      partialQuestions.length > 0 || openQuestions.length > 0;
+
+    if (
+      completeQuestions.length >= MIN_DETERMINISTIC_QUESTIONS ||
+      (completeQuestions.length >= 1 &&
+        !hasCandidatesForAssisted &&
+        payload.slides.length <= 4)
+    ) {
+      const deck = this.buildGameDeck(
+        payload,
+        contentHash,
+        "deterministic",
+        completeQuestions,
+      );
+      await this.sessionStore.set(
+        cacheKey,
+        deck,
+        DETERMINISTIC_CACHE_TTL_SECONDS,
+      );
+      return deck;
+    }
+
+    if (
+      !hasCandidatesForAssisted &&
+      completeQuestions.length === 0 &&
+      !hasExtractablePedagogicalContent(payload)
+    ) {
+      throw new QuizExtractionError(
+        "NO_EXTRACTABLE_CONTENT",
+        "A aula enviada não possui conteúdo textual suficiente para extração ou geração de perguntas.",
+        422,
+      );
+    }
+
+    const mode = hasCandidatesForAssisted ? "ai_assisted" : "ai_generated";
+
+    if (!this.hasExplicitAiProvider) {
+      const degradedPartials = partialQuestions.map(
+        convertPartialToNeedsReviewQuestion,
+      );
+      const existingQuestions = [...completeQuestions, ...degradedPartials];
+      if (existingQuestions.length > 0) {
+        return this.buildGameDeck(
+          payload,
+          contentHash,
+          completeQuestions.length > 0 ? "deterministic" : "ai_assisted",
+          existingQuestions,
+        );
+      }
+
+      const localFallback = buildLocalFallbackQuestions(
+        payload,
+        openQuestions,
+        this.aiGeneratedCount,
+      );
+      if (localFallback.length > 0) {
+        const deck = this.buildGameDeck(
+          payload,
+          contentHash,
+          mode,
+          localFallback,
+        );
+        await this.sessionStore.set(
+          cacheKey,
+          deck,
+          DETERMINISTIC_CACHE_TTL_SECONDS,
+        );
+        return deck;
+      }
+    }
+
+    const request: AiGenerationRequest = {
+      mode,
+      payload,
+      partialQuestions,
+      openQuestions,
+      targetCount:
+        mode === "ai_assisted"
+          ? partialQuestions.length + openQuestions.length
+          : this.aiGeneratedCount,
+    };
+
+    try {
+      const rawAiOutput = await runAiGenerationWithTimeout(
+        this.aiGenerator,
+        request,
+        this.aiTimeoutMs,
+      );
+      const aiQuestions = validateAiQuestions(rawAiOutput, payload, request);
+      const combinedQuestions = [...completeQuestions, ...aiQuestions];
+
+      const deck = this.buildGameDeck(
+        payload,
+        contentHash,
+        mode,
+        combinedQuestions,
+      );
+      await this.sessionStore.set(cacheKey, deck, AI_CACHE_TTL_SECONDS);
+      return deck;
+    } catch (aiError) {
+      console.warn(
+        "[quiz-extractor] Layer 3 AI extraction failed:",
+        aiError instanceof Error ? aiError.message : aiError,
+      );
+      const degradedPartials = partialQuestions.map(
+        convertPartialToNeedsReviewQuestion,
+      );
+      const degradedQuestions = [...completeQuestions, ...degradedPartials];
+
+      if (degradedQuestions.length > 0) {
+        return this.buildGameDeck(
+          payload,
+          contentHash,
+          completeQuestions.length > 0 ? "deterministic" : "ai_assisted",
+          degradedQuestions,
+        );
+      }
+
+      throw new QuizExtractionError(
+        "AI_EXTRACTION_UNAVAILABLE",
+        "Não foi possível gerar perguntas via IA no momento e a aula não possui questões prontas.",
+        503,
+      );
+    }
+  }
+
+  createDeck(
+    rawPayload: CanonicalLessonPayload,
+    extractionMode: "deterministic" | "ai_assisted" | "ai_generated",
+    questions: GameQuestion[],
+  ): GameDeck {
+    const contentHash = computeContentHash(rawPayload);
+    return this.buildGameDeck(rawPayload, contentHash, extractionMode, questions);
+  }
+
+  private buildGameDeck(
+    payload: CanonicalLessonPayload,
+    contentHash: string,
+    extractionMode: "deterministic" | "ai_assisted" | "ai_generated",
+    questions: GameQuestion[],
+  ): GameDeck {
+    return GameDeckSchema.parse({
+      deckId: `deck_${contentHash.slice(0, 16)}`,
+      lessonId: payload.lesson.id,
+      contentHash,
+      title: payload.lesson.title,
+      metadata: {
+        ...(payload.lesson.subject ? { subject: payload.lesson.subject } : {}),
+        ...(payload.lesson.grade ? { grade: payload.lesson.grade } : {}),
+        bnccCodes: collectLessonBnccCodes(payload, questions),
+        extractionMode,
+      },
+      questions,
+      createdAt: this.now().toISOString(),
+    });
+  }
+}
