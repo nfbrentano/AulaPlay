@@ -6,6 +6,10 @@ import {
   type SupportedImageMimeType,
 } from "@lousa-viva/quiz-extractor";
 import {
+  requireTeacherAuth,
+  type TeacherAuthGuardDeps,
+} from "./firebase-auth-server";
+import {
   HttpStatusError,
   ingestCanonicalPayload,
   parseOptionalTargetCount,
@@ -136,7 +140,9 @@ function parseImageEntry(
   };
 }
 
-export interface VisionIngestDependencies extends IngestDependencies {
+export interface VisionIngestDependencies
+  extends IngestDependencies,
+    TeacherAuthGuardDeps {
   multimodalExtractor?: {
     hasApiKey: () => boolean;
     extract: ReturnType<typeof getMultimodalSlideExtractor>["extract"];
@@ -146,6 +152,11 @@ export interface VisionIngestDependencies extends IngestDependencies {
 export function createVisionIngestHandler(deps: VisionIngestDependencies = {}) {
   return async function handleVisionIngest(request: Request): Promise<Response> {
     try {
+      const auth = await requireTeacherAuth(request, deps);
+      if (!auth.ok) {
+        return auth.response;
+      }
+
       const store = deps.sessionStore ?? getSessionStore();
       const rate = await checkIngestRateLimit(request, store);
       if (!rate.allowed) {

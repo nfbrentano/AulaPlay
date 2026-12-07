@@ -5,6 +5,10 @@ import {
   parsePlainTextToPayload,
 } from "./document-parser";
 import {
+  requireTeacherAuth,
+  type TeacherAuthGuardDeps,
+} from "./firebase-auth-server";
+import {
   HttpStatusError,
   ingestCanonicalPayload,
   parseOptionalTargetCount,
@@ -21,7 +25,9 @@ const TextIngestSchema = z.object({
   targetCount: z.union([z.number(), z.string()]).optional(),
 });
 
-export interface DocumentIngestDependencies extends IngestDependencies {
+export interface DocumentIngestDependencies
+  extends IngestDependencies,
+    TeacherAuthGuardDeps {
   multimodalPdfExtractor?: Pick<
     ReturnType<typeof getMultimodalSlideExtractor>,
     "hasApiKey" | "extract"
@@ -35,6 +41,11 @@ export function createDocumentIngestHandler(
     request: Request,
   ): Promise<Response> {
     try {
+      const auth = await requireTeacherAuth(request, deps);
+      if (!auth.ok) {
+        return auth.response;
+      }
+
       const store = deps.sessionStore ?? getSessionStore();
       const rate = await checkIngestRateLimit(request, store);
       if (!rate.allowed) {

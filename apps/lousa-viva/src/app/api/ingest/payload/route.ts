@@ -1,3 +1,4 @@
+import { requireTeacherAuth } from "@/lib/firebase-auth-server";
 import {
   ingestCanonicalPayload,
   parseOptionalTargetCount,
@@ -15,6 +16,11 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    const auth = await requireTeacherAuth(request);
+    if (!auth.ok) {
+      return auth.response;
+    }
+
     const rate = await checkIngestRateLimit(request, getSessionStore());
     if (!rate.allowed) {
       return rateLimitErrorResponse(rate.retryAfterSeconds);

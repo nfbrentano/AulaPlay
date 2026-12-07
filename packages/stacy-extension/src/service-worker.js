@@ -158,6 +158,15 @@ async function openPayloadInLousaViva(payload, targetCount, onStage) {
     },
   );
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    await chrome.tabs.create({ url: `${lousaOrigin}/login`, active: true });
+    return {
+      ok: false,
+      retryable: true,
+      error:
+        "Faça login como professor na aba do AulaPlay que abrimos e clique em 'Tentar novamente'.",
+    };
+  }
   if (!res.ok || !data.sessionId) {
     return {
       ok: false,
@@ -205,6 +214,15 @@ async function uploadDocumentToLousaViva(
     },
   );
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    await chrome.tabs.create({ url: `${lousaOrigin}/login`, active: true });
+    return {
+      ok: false,
+      retryable: true,
+      error:
+        "Faça login como professor na aba do AulaPlay que abrimos e clique em 'Tentar novamente'.",
+    };
+  }
   if (!res.ok || !data.sessionId) {
     return {
       ok: false,
@@ -252,6 +270,15 @@ async function submitVisionImagesToLousaViva(
     },
   );
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    await chrome.tabs.create({ url: `${lousaOrigin}/login`, active: true });
+    return {
+      ok: false,
+      retryable: true,
+      error:
+        "Faça login como professor na aba do AulaPlay que abrimos e clique em 'Tentar novamente' (sua fila de capturas foi preservada).",
+    };
+  }
   if (!res.ok || !data.sessionId) {
     return {
       ok: false,

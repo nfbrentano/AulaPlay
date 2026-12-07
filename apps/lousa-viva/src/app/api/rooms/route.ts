@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { requireTeacherAuth } from "@/lib/firebase-auth-server";
 import { provisionRealtimeRoom } from "@/lib/room-provisioning";
 
 export const runtime = "nodejs";
@@ -9,6 +10,11 @@ const CreateRoomSchema = z.object({
 });
 
 export async function POST(request: Request): Promise<Response> {
+  const auth = await requireTeacherAuth(request);
+  if (!auth.ok) {
+    return auth.response;
+  }
+
   let raw: unknown;
   try {
     raw = await request.json();

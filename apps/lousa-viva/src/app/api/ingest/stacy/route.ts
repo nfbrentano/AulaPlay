@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getAllowedStacyOrigins } from "@/lib/env";
+import { requireTeacherAuth } from "@/lib/firebase-auth-server";
 import {
   HttpStatusError,
   ingestCanonicalPayload,
@@ -26,6 +27,11 @@ const StacyIngestBodySchema = z.object({
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    const auth = await requireTeacherAuth(request);
+    if (!auth.ok) {
+      return auth.response;
+    }
+
     const rate = await checkIngestRateLimit(request, getSessionStore());
     if (!rate.allowed) {
       return rateLimitErrorResponse(rate.retryAfterSeconds);
