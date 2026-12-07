@@ -8,6 +8,7 @@ import {
 import {
   HttpStatusError,
   ingestCanonicalPayload,
+  parseOptionalTargetCount,
   readJsonBodyWithByteLimit,
   toErrorResponse,
   type IngestDependencies,
@@ -66,6 +67,7 @@ const VisionImageEntrySchema = z.object({
 const VisionIngestRequestSchema = z.object({
   title: z.string().trim().optional(),
   returnUrl: z.string().trim().optional(),
+  targetCount: z.union([z.number(), z.string()]).optional(),
   images: z
     .array(VisionImageEntrySchema)
     .min(1, "Envie ao menos 1 imagem de slide.")
@@ -172,16 +174,25 @@ export function createVisionIngestHandler(deps: VisionIngestDependencies = {}) {
         );
       }
 
+      const resolvedTargetCount = parseOptionalTargetCount(
+        parsedBody.data.targetCount,
+      );
       const extraction = await extractor.extract({
         kind: "images",
         title: parsedBody.data.title,
         returnUrl: parsedBody.data.returnUrl,
         images: normalizedImages,
+        ...(resolvedTargetCount !== undefined
+          ? { targetCount: resolvedTargetCount }
+          : {}),
       });
 
       const result = await ingestCanonicalPayload(extraction.payload, {
         ...deps,
         sessionStore: store,
+        ...(resolvedTargetCount !== undefined
+          ? { targetCount: resolvedTargetCount }
+          : {}),
         ...(extraction.preGeneratedQuestions.length > 0
           ? { preGeneratedQuestions: extraction.preGeneratedQuestions }
           : {}),

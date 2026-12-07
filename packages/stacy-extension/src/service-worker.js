@@ -3,23 +3,64 @@ import {
   CAPTURE_COOLDOWN_MS,
   checkVisionQueueBudget,
   computeCaptureWaitMs,
+  DEFAULT_TARGET_COUNT,
   downscaleCapturedDataUrl,
+  executeVisionQueueSubmission,
   EXTERNAL_FETCH_TIMEOUT_MS,
   fetchWithTimeout,
   isDirectPdfUrl,
   isRestrictedBrowserUrl,
   LOUSA_API_TIMEOUT_MS,
   MAX_VISION_SLIDES,
+  normalizeTargetCount,
+  popLastVisionSlideFromQueues,
   probeUrlIsPdf,
   resolveDirectPdfDownloadUrl,
 } from "./sw-helpers.js";
 
 const DEFAULT_LOUSA_ORIGIN = "http://localhost:3000";
 const STORAGE_ORIGIN_KEY = "lousaOrigin";
+const STORAGE_TARGET_COUNT_KEY = "lousaTargetCount";
 const VISION_QUEUE_STORAGE_KEY = "lousaVisionQueueByTab";
 const LAST_CAPTURE_SESSION_KEY = "lousaLastCaptureAtMs";
 const MAX_INLINE_FRAGMENT_CHARS = 240_000;
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
+
+async function getConfiguredTargetCount(override) {
+  if (override !== undefined && override !== null && override !== "") {
+    return normalizeTargetCount(override);
+  }
+  try {
+    const stored = await chrome.storage.local.get({
+      [STORAGE_TARGET_COUNT_KEY]: DEFAULT_TARGET_COUNT,
+    });
+    return normalizeTargetCount(stored[STORAGE_TARGET_COUNT_KEY]);
+  } catch {
+    return DEFAULT_TARGET_COUNT;
+  }
+}
+
+function notifyStage(tabId, stage, message) {
+  const payload = { type: "LOUSA_STAGE_UPDATE", stage, message };
+  try {
+    const runtimePromise = chrome.runtime.sendMessage(payload);
+    if (runtimePromise && typeof runtimePromise.catch === "function") {
+      runtimePromise.catch(() => {});
+    }
+  } catch {
+    // Ignore when popup is not listening
+  }
+  if (typeof tabId === "number") {
+    try {
+      const tabPromise = chrome.tabs.sendMessage(tabId, payload);
+      if (tabPromise && typeof tabPromise.catch === "function") {
+        tabPromise.catch(() => {});
+      }
+    } catch {
+      // Ignore when HUD is not mounted on tab
+    }
+  }
+}
 
 function normalizeOrigin(rawOrigin) {
   const cleaned = String(rawOrigin || DEFAULT_LOUSA_ORIGIN)
@@ -85,18 +126,25 @@ async function captureVisibleTabSafely(windowId) {
   return await downscaleCapturedDataUrl(rawDataUrl);
 }
 
-async function openPayloadInLousaViva(payload) {
+async function openPayloadInLousaViva(payload, targetCount, onStage) {
   const lousaOrigin = await getConfiguredLousaOrigin();
+  const safeTargetCount = await getConfiguredTargetCount(targetCount);
   const encoded = encodePayloadToBase64Url(payload);
 
   if (encoded.length <= MAX_INLINE_FRAGMENT_CHARS) {
-    const launchUrl = `${lousaOrigin}/launch?mode=fragment#payload=${encoded}`;
+    onStage?.("opening", "Abrindo Lobby...");
+    const targetParam =
+      safeTargetCount !== DEFAULT_TARGET_COUNT
+        ? `&targetCount=${safeTargetCount}`
+        : "";
+    const launchUrl = `${lousaOrigin}/launch?mode=fragment${targetParam}#payload=${encoded}`;
     const tab = await chrome.tabs.create({ url: launchUrl, active: true });
     return { ok: true, tabId: tab.id, lousaOrigin };
   }
 
+  onStage?.("generating", "Gerando perguntas com IA...");
   const res = await fetchWithTimeout(
-    `${lousaOrigin}/api/ingest/payload`,
+    `${lousaOrigin}/api/ingest/payload?targetCount=${safeTargetCount}`,
     {
       method: "POST",
       credentials: "include",
@@ -116,6 +164,7 @@ async function openPayloadInLousaViva(payload) {
       error: data.message || "Não foi possível enviar os slides para o AulaPlay.",
     };
   }
+  onStage?.("opening", "Abrindo Lobby...");
   const tab = await chrome.tabs.create({
     url: `${lousaOrigin}/lobby/${data.sessionId}`,
     active: true,
@@ -123,15 +172,25 @@ async function openPayloadInLousaViva(payload) {
   return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
 }
 
-async function uploadDocumentToLousaViva(bytes, filename, mimeType, title) {
+async function uploadDocumentToLousaViva(
+  bytes,
+  filename,
+  mimeType,
+  title,
+  targetCount,
+  onStage,
+) {
   const lousaOrigin = await getConfiguredLousaOrigin();
+  const safeTargetCount = await getConfiguredTargetCount(targetCount);
   const formData = new FormData();
   const blob = new Blob([bytes], { type: mimeType });
   formData.set("file", blob, filename);
+  formData.set("targetCount", String(safeTargetCount));
   if (title && title.trim()) {
     formData.set("title", title.trim());
   }
 
+  onStage?.("generating", "Gerando perguntas com IA...");
   const res = await fetchWithTimeout(
     `${lousaOrigin}/api/ingest/document`,
     {
@@ -155,6 +214,7 @@ async function uploadDocumentToLousaViva(bytes, filename, mimeType, title) {
     };
   }
 
+  onStage?.("opening", "Abrindo Lobby...");
   const tab = await chrome.tabs.create({
     url: `${lousaOrigin}/lobby/${data.sessionId}`,
     active: true,
@@ -162,8 +222,16 @@ async function uploadDocumentToLousaViva(bytes, filename, mimeType, title) {
   return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
 }
 
-async function submitVisionImagesToLousaViva(images, title, returnUrl) {
+async function submitVisionImagesToLousaViva(
+  images,
+  title,
+  returnUrl,
+  targetCount,
+  onStage,
+) {
   const lousaOrigin = await getConfiguredLousaOrigin();
+  const safeTargetCount = await getConfiguredTargetCount(targetCount);
+  onStage?.("generating", "Gerando perguntas com IA...");
   const res = await fetchWithTimeout(
     `${lousaOrigin}/api/ingest/vision`,
     {
@@ -172,6 +240,7 @@ async function submitVisionImagesToLousaViva(images, title, returnUrl) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title: title || "Slides Capturados",
+        targetCount: safeTargetCount,
         ...(returnUrl ? { returnUrl } : {}),
         images: images.map((dataUrl) => ({ dataUrl })),
       }),
@@ -186,12 +255,14 @@ async function submitVisionImagesToLousaViva(images, title, returnUrl) {
   if (!res.ok || !data.sessionId) {
     return {
       ok: false,
+      retryable: true,
       error:
         data.message ||
         "Não foi possível interpretar os slides capturados com IA.",
     };
   }
 
+  onStage?.("opening", "Abrindo Lobby...");
   const tab = await chrome.tabs.create({
     url: `${lousaOrigin}/lobby/${data.sessionId}`,
     active: true,
@@ -199,7 +270,7 @@ async function submitVisionImagesToLousaViva(images, title, returnUrl) {
   return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
 }
 
-async function fetchPdfDirectly(pdfUrl, cleanTitle) {
+async function fetchPdfDirectly(pdfUrl, cleanTitle, targetCount, onStage) {
   if (/^file:\/\//i.test(pdfUrl)) {
     const allowed = await chrome.extension.isAllowedFileSchemeAccess();
     if (!allowed) {
@@ -212,6 +283,7 @@ async function fetchPdfDirectly(pdfUrl, cleanTitle) {
     }
   }
 
+  onStage?.("reading", "Lendo slides...");
   const targetUrl = resolveDirectPdfDownloadUrl(pdfUrl);
   const res = await fetchWithTimeout(
     targetUrl,
@@ -257,10 +329,12 @@ async function fetchPdfDirectly(pdfUrl, cleanTitle) {
     "slides-navegador.pdf",
     "application/pdf",
     cleanTitle,
+    targetCount,
+    onStage,
   );
 }
 
-async function extractAndLaunchFromTab(activeTab) {
+async function extractAndLaunchFromTab(activeTab, targetCount, onStage) {
   const tabId = activeTab.id;
   const tabUrl = activeTab.url || "";
   const cleanTitle = (activeTab.title || "Slides da Aula").replace(/\.pdf$/i, "").trim();
@@ -273,8 +347,10 @@ async function extractAndLaunchFromTab(activeTab) {
     };
   }
 
+  onStage?.("reading", "Lendo slides...");
+
   if (isDirectPdfUrl(tabUrl)) {
-    return await fetchPdfDirectly(tabUrl, cleanTitle);
+    return await fetchPdfDirectly(tabUrl, cleanTitle, targetCount, onStage);
   }
 
   // Inject universal frame extractor across all accessible frames (top page + iframes like PowerPoint).
@@ -287,7 +363,7 @@ async function extractAndLaunchFromTab(activeTab) {
     });
   } catch (scriptErr) {
     if (/^https?:\/\//i.test(tabUrl) && (await probeUrlIsPdf(tabUrl))) {
-      return await fetchPdfDirectly(tabUrl, cleanTitle);
+      return await fetchPdfDirectly(tabUrl, cleanTitle, targetCount, onStage);
     }
     throw scriptErr;
   }
@@ -332,6 +408,8 @@ async function extractAndLaunchFromTab(activeTab) {
                   `google-slides-${topFrame.presentationId}.${cand.ext}`,
                   cand.mimeType,
                   topFrame.title,
+                  targetCount,
+                  onStage,
                 );
               }
             }
@@ -365,13 +443,19 @@ async function extractAndLaunchFromTab(activeTab) {
         exported.filename,
         exported.mimeType,
         exported.title,
+        targetCount,
+        onStage,
       );
     }
     if (exported?.ok && exported.kind === "payload") {
-      return await openPayloadInLousaViva(exported.payload);
+      return await openPayloadInLousaViva(exported.payload, targetCount, onStage);
     }
     if (topFrame.fallbackPayload && topFrame.fallbackPayload.slides.length >= 2) {
-      return await openPayloadInLousaViva(topFrame.fallbackPayload);
+      return await openPayloadInLousaViva(
+        topFrame.fallbackPayload,
+        targetCount,
+        onStage,
+      );
     }
     return {
       ok: false,
@@ -397,12 +481,14 @@ async function extractAndLaunchFromTab(activeTab) {
           "slides-embutidos.pdf",
           "application/pdf",
           title,
+          targetCount,
+          onStage,
         );
       }
     } catch {
       // Fallback to service worker fetch
     }
-    return await fetchPdfDirectly(pdfUrl, title);
+    return await fetchPdfDirectly(pdfUrl, title, targetCount, onStage);
   }
 
   const payloadFrames = frameResults
@@ -423,7 +509,7 @@ async function extractAndLaunchFromTab(activeTab) {
         best = candidate;
       }
     }
-    return await openPayloadInLousaViva(best.payload);
+    return await openPayloadInLousaViva(best.payload, targetCount, onStage);
   }
 
   const visionFrame = frameResults.find((f) => f.result.kind === "needs_vision");
@@ -514,7 +600,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "LOUSA_OPEN_PAYLOAD") {
     (async () => {
       try {
-        const result = await openPayloadInLousaViva(message.payload);
+        const result = await openPayloadInLousaViva(
+          message.payload,
+          message.targetCount,
+          (stage, msg) => notifyStage(sender.tab?.id, stage, msg),
+        );
         sendResponse(result);
       } catch (err) {
         sendResponse({
@@ -543,7 +633,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           return;
         }
-        const result = await extractAndLaunchFromTab(activeTab);
+        const result = await extractAndLaunchFromTab(
+          activeTab,
+          message.targetCount,
+          (stage, msg) => notifyStage(undefined, stage, msg),
+        );
         sendResponse(result);
       } catch (err) {
         sendResponse({
@@ -577,16 +671,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           return;
         }
+        const onStage = (stage, msg) => notifyStage(undefined, stage, msg);
+        onStage("reading", "Lendo slides...");
         const dataUrl = await captureVisibleTabSafely(activeTab.windowId);
         const result = await submitVisionImagesToLousaViva(
           [dataUrl],
           activeTab.title,
           activeTab.url,
+          message.targetCount,
+          onStage,
         );
         sendResponse(result);
       } catch (err) {
         sendResponse({
           ok: false,
+          retryable: true,
           error:
             err instanceof Error
               ? err.message
@@ -648,13 +747,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ok: false,
             error: `Limite de ${MAX_VISION_SLIDES} capturas atingido.`,
             count: existing.length,
+            lastPreview: existing[existing.length - 1] ?? null,
           });
           return;
         }
         const dataUrl = await captureVisibleTabSafely(windowId);
         const next = [...existing, dataUrl];
         await setVisionQueue(tabId, next);
-        sendResponse({ ok: true, count: next.length, max: MAX_VISION_SLIDES });
+        sendResponse({
+          ok: true,
+          count: next.length,
+          max: MAX_VISION_SLIDES,
+          lastPreview: dataUrl,
+        });
       } catch (err) {
         sendResponse({
           ok: false,
@@ -668,15 +773,59 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "LOUSA_VISION_POP_LAST") {
+    (async () => {
+      try {
+        const tabId = sender.tab?.id;
+        if (typeof tabId !== "number") {
+          sendResponse({ ok: false, error: "Aba de origem não identificada." });
+          return;
+        }
+        const data = await chrome.storage.local.get({
+          [VISION_QUEUE_STORAGE_KEY]: {},
+        });
+        const popped = popLastVisionSlideFromQueues(
+          data[VISION_QUEUE_STORAGE_KEY] || {},
+          tabId,
+        );
+        await chrome.storage.local.set({
+          [VISION_QUEUE_STORAGE_KEY]: popped.projected,
+        });
+        sendResponse({
+          ok: true,
+          removed: popped.removed,
+          count: popped.remainingCount,
+          max: MAX_VISION_SLIDES,
+          lastPreview: popped.lastPreview,
+        });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Não foi possível desfazer a última captura.",
+        });
+      }
+    })();
+    return true;
+  }
+
   if (message.type === "LOUSA_VISION_GET_COUNT") {
     (async () => {
       const tabId = sender.tab?.id;
+      const targetCount = await getConfiguredTargetCount();
       if (typeof tabId !== "number") {
-        sendResponse({ count: 0 });
+        sendResponse({ count: 0, max: MAX_VISION_SLIDES, lastPreview: null, targetCount });
         return;
       }
       const existing = await getVisionQueue(tabId);
-      sendResponse({ count: existing.length, max: MAX_VISION_SLIDES });
+      sendResponse({
+        count: existing.length,
+        max: MAX_VISION_SLIDES,
+        lastPreview: existing.length > 0 ? existing[existing.length - 1] : null,
+        targetCount,
+      });
     })();
     return true;
   }
@@ -687,45 +836,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (typeof tabId === "number") {
         await setVisionQueue(tabId, []);
       }
-      sendResponse({ ok: true, count: 0 });
+      sendResponse({ ok: true, count: 0, lastPreview: null });
     })();
     return true;
   }
 
   if (message.type === "LOUSA_VISION_SUBMIT_QUEUE") {
     (async () => {
-      try {
-        const tabId = sender.tab?.id;
-        if (typeof tabId !== "number") {
-          sendResponse({ ok: false, error: "Aba não encontrada." });
-          return;
-        }
-        const images = await getVisionQueue(tabId);
-        if (images.length === 0) {
-          sendResponse({
-            ok: false,
-            error: "Nenhum slide capturado ainda.",
-          });
-          return;
-        }
-        const result = await submitVisionImagesToLousaViva(
-          images,
-          message.title || sender.tab?.title,
-          message.returnUrl || sender.tab?.url,
-        );
-        if (result.ok) {
-          await setVisionQueue(tabId, []);
-        }
-        sendResponse(result);
-      } catch (err) {
-        sendResponse({
-          ok: false,
-          error:
-            err instanceof Error
-              ? err.message
-              : "Falha ao gerar jogo pelas capturas.",
-        });
+      const tabId = sender.tab?.id;
+      if (typeof tabId !== "number") {
+        sendResponse({ ok: false, error: "Aba não encontrada." });
+        return;
       }
+      const resolvedTargetCount = await getConfiguredTargetCount(
+        message.targetCount,
+      );
+      if (message.targetCount !== undefined) {
+        await chrome.storage.local
+          .set({ [STORAGE_TARGET_COUNT_KEY]: resolvedTargetCount })
+          .catch(() => {});
+      }
+      const result = await executeVisionQueueSubmission({
+        tabId,
+        getQueue: getVisionQueue,
+        setQueue: setVisionQueue,
+        submitImages: submitVisionImagesToLousaViva,
+        title: message.title || sender.tab?.title,
+        returnUrl: message.returnUrl || sender.tab?.url,
+        targetCount: resolvedTargetCount,
+        onStage: (stage, msg) => notifyStage(tabId, stage, msg),
+      });
+      sendResponse(result);
     })();
     return true;
   }

@@ -5,9 +5,12 @@ import {
   checkVisionQueueBudget,
   computeCaptureWaitMs,
   downscaleCapturedDataUrl,
+  executeVisionQueueSubmission,
   fetchWithTimeout,
   isDirectPdfUrl,
   MAX_VISION_SLIDES,
+  normalizeTargetCount,
+  popLastVisionSlideFromQueues,
   probeUrlIsPdf,
   resolveDirectPdfDownloadUrl,
 } from "../sw-helpers.js";
@@ -187,5 +190,105 @@ describe("Extension Service Worker Helpers (CT01, CT02, CT03, CT04, RF06)", () =
       CAPTURE_COOLDOWN_MS - 200,
     );
     expect(computeCaptureWaitMs(9_000, 10_000, CAPTURE_COOLDOWN_MS)).toBe(0);
+  });
+
+  it("CT01 (UX): popLastVisionSlideFromQueues removes only the last captured slide and preserves earlier slides", () => {
+    const initialQueues = {
+      "42": [
+        "data:image/jpeg;base64,SLIDE_1",
+        "data:image/jpeg;base64,SLIDE_2",
+        "data:image/jpeg;base64,SLIDE_3",
+      ],
+      "99": ["data:image/jpeg;base64,OTHER_TAB"],
+    };
+
+    const afterPop = popLastVisionSlideFromQueues(initialQueues, 42);
+    expect(afterPop.removed).toBe(true);
+    expect(afterPop.remainingCount).toBe(2);
+    expect(afterPop.lastPreview).toBe("data:image/jpeg;base64,SLIDE_2");
+    expect(afterPop.projected["42"]).toEqual([
+      "data:image/jpeg;base64,SLIDE_1",
+      "data:image/jpeg;base64,SLIDE_2",
+    ]);
+    expect(afterPop.projected["99"]).toEqual([
+      "data:image/jpeg;base64,OTHER_TAB",
+    ]);
+
+    // Popping down to empty removes the tab key cleanly
+    const singleQueue = { "42": ["data:image/jpeg;base64,ONLY_ONE"] };
+    const emptied = popLastVisionSlideFromQueues(singleQueue, 42);
+    expect(emptied.removed).toBe(true);
+    expect(emptied.remainingCount).toBe(0);
+    expect(emptied.lastPreview).toBeNull();
+    expect(emptied.projected["42"]).toBeUndefined();
+  });
+
+  it("CT03 (UX): executeVisionQueueSubmission preserves queue in storage on 503 failure and clears only on success", async () => {
+    const storageQueues: Record<string, string[]> = {
+      "77": [
+        "data:image/jpeg;base64,FRAME_1",
+        "data:image/jpeg;base64,FRAME_2",
+      ],
+    };
+    const getQueue = vi.fn(async (tabId: number) => storageQueues[String(tabId)] ?? []);
+    const setQueue = vi.fn(async (tabId: number, imgs: string[]) => {
+      if (imgs.length === 0) {
+        delete storageQueues[String(tabId)];
+      } else {
+        storageQueues[String(tabId)] = imgs;
+      }
+    });
+    const stages: string[] = [];
+
+    // 1. Simulate 503 error response -> queue MUST remain intact
+    const failedResult = await executeVisionQueueSubmission({
+      tabId: 77,
+      getQueue,
+      setQueue,
+      title: "Aula Canva",
+      returnUrl: "https://www.canva.com/design/abc",
+      targetCount: 10,
+      onStage: (stage) => stages.push(stage),
+      submitImages: async (_images, _title, _url, targetCount) => {
+        expect(targetCount).toBe(10);
+        return {
+          ok: false,
+          error: "Erro 503: serviço de IA temporariamente indisponível.",
+        };
+      },
+    });
+
+    expect(failedResult.ok).toBe(false);
+    expect(failedResult.retryable).toBe(true);
+    expect(failedResult.preservedCount).toBe(2);
+    expect(setQueue).not.toHaveBeenCalled();
+    expect(storageQueues["77"]).toHaveLength(2);
+    expect(stages).toEqual(["reading", "generating"]);
+
+    // 2. Retry succeeds -> queue is cleared
+    const okResult = await executeVisionQueueSubmission({
+      tabId: 77,
+      getQueue,
+      setQueue,
+      title: "Aula Canva",
+      returnUrl: "https://www.canva.com/design/abc",
+      targetCount: 10,
+      submitImages: async (images) => {
+        expect(images).toHaveLength(2);
+        return { ok: true, sessionId: "sess_ok123" };
+      },
+    });
+
+    expect(okResult.ok).toBe(true);
+    expect(setQueue).toHaveBeenCalledWith(77, []);
+    expect(storageQueues["77"]).toBeUndefined();
+  });
+
+  it("RF04 (UX): normalizeTargetCount clamps values safely between 1 and 10 with default 6", () => {
+    expect(normalizeTargetCount(undefined)).toBe(6);
+    expect(normalizeTargetCount(4)).toBe(4);
+    expect(normalizeTargetCount("10")).toBe(10);
+    expect(normalizeTargetCount(25)).toBe(10);
+    expect(normalizeTargetCount(-3)).toBe(6);
   });
 });

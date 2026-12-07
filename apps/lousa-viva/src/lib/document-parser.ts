@@ -310,6 +310,7 @@ async function tryMultimodalPdfFallback(
   buffer: Uint8Array,
   title: string,
   multimodalPdfExtractor?: Pick<GeminiMultimodalSlideExtractor, "hasApiKey" | "extract">,
+  targetCount?: number,
 ): Promise<ParsedDocumentResult | null> {
   if (
     !multimodalPdfExtractor?.hasApiKey() ||
@@ -323,6 +324,7 @@ async function tryMultimodalPdfFallback(
     kind: "pdf",
     title,
     pdfBase64: Buffer.from(buffer).toString("base64"),
+    ...(targetCount !== undefined ? { targetCount } : {}),
   });
   return {
     payload: aiResult.payload,
@@ -337,6 +339,7 @@ async function parsePdfBufferWithOptions(
   title: string,
   multimodalPdfExtractor?: Pick<GeminiMultimodalSlideExtractor, "hasApiKey" | "extract">,
   unpdfExtractor?: (buf: Uint8Array) => Promise<string[]>,
+  targetCount?: number,
 ): Promise<ParsedDocumentResult> {
   let pages: string[];
   try {
@@ -356,6 +359,7 @@ async function parsePdfBufferWithOptions(
         buffer,
         title,
         multimodalPdfExtractor,
+        targetCount,
       );
       if (fallback) {
         return fallback;
@@ -401,6 +405,7 @@ async function parsePdfBufferWithOptions(
         buffer,
         title,
         multimodalPdfExtractor,
+        targetCount,
       );
       if (fallback) {
         return fallback;
@@ -506,6 +511,7 @@ export async function parseDocumentWithOptionalQuestions(input: {
   buffer: Uint8Array;
   filename: string;
   titleOverride?: string;
+  targetCount?: number;
   multimodalPdfExtractor?: Pick<GeminiMultimodalSlideExtractor, "hasApiKey" | "extract">;
   unpdfExtractor?: (buf: Uint8Array) => Promise<string[]>;
 }): Promise<ParsedDocumentResult> {
@@ -563,6 +569,7 @@ export async function parseDocumentWithOptionalQuestions(input: {
     fallbackTitle,
     input.multimodalPdfExtractor,
     input.unpdfExtractor,
+    input.targetCount,
   );
 }
 

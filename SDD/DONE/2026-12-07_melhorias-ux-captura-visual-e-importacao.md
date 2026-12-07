@@ -1,6 +1,6 @@
 # [FEAT] Melhorias de Experiência na Captura Visual, Importação de Imagens e Geração de Perguntas
 
-> **Status:** Rascunho
+> **Status:** Concluída
 > **Autor:** Antigravity · **Revisor:** Natanael · **Criada em:** 2026-12-07 · **Atualizada em:** 2026-12-07
 
 ## Detalhes da Atividade
@@ -45,12 +45,12 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que o professor capturou 4 slides no HUD Multi-Slide, quando clica em **"Desfazer última"**, então apenas o 4º slide é removido da fila no `chrome.storage.local` e o contador passa para `3/15`.
-- [ ] **CA02:** Dado que o professor está na tela inicial (`/`), quando seleciona ou cola (`Ctrl+V`/`Cmd+V`) de 1 a 15 imagens (`.png`, `.jpg`, `.webp`) e clica em **"Importar e Gerar Jogo"**, então o app envia as imagens para `POST /api/ingest/vision` e redireciona para `/lobby/[sessionId]`.
-- [ ] **CA03:** Dado que uma submissão da fila de capturas falha por timeout ou erro `503`, quando o erro é exibido no HUD/popup, então a fila capturada **não** é apagada, permitindo tentar novamente em 1 clique.
-- [ ] **CA04:** Dado que o professor selecionou `10 questões` antes de importar slides expositivos ou imagens, quando a IA gera o baralho, então `targetCount: 10` é enviado ao extrator (limitado ao teto seguro de 10 questões).
-- [ ] **CA05:** Dado o comando `next build` em `apps/lousa-viva`, quando executado após instalar `eslint-plugin-react-hooks`, então o build finaliza com exit code `0` e sem erro `Cannot find module 'eslint-plugin-react-hooks'`.
-- [ ] **CA06:** Dado que o professor cola um arquivo não-imagem (ex.: `.exe` ou `.svg`) na área de importação da tela inicial, então o arquivo é rejeitado com mensagem clara sem enviar requisição inválida ao servidor (caso negativo).
+- [x] **CA01:** Dado que o professor capturou 4 slides no HUD Multi-Slide, quando clica em **"Desfazer última"**, então apenas o 4º slide é removido da fila no `chrome.storage.local` e o contador passa para `3/15`.
+- [x] **CA02:** Dado que o professor está na tela inicial (`/`), quando seleciona ou cola (`Ctrl+V`/`Cmd+V`) de 1 a 15 imagens (`.png`, `.jpg`, `.webp`) e clica em **"Importar e Gerar Jogo"**, então o app envia as imagens para `POST /api/ingest/vision` e redireciona para `/lobby/[sessionId]`.
+- [x] **CA03:** Dado que uma submissão da fila de capturas falha por timeout ou erro `503`, quando o erro é exibido no HUD/popup, então a fila capturada **não** é apagada, permitindo tentar novamente em 1 clique.
+- [x] **CA04:** Dado que o professor selecionou `10 questões` antes de importar slides expositivos ou imagens, quando a IA gera o baralho, então `targetCount: 10` é enviado ao extrator (limitado ao teto seguro de 10 questões).
+- [x] **CA05:** Dado o comando `next build` em `apps/lousa-viva`, quando executado após instalar `eslint-plugin-react-hooks`, então o build finaliza com exit code `0` e sem erro `Cannot find module 'eslint-plugin-react-hooks'`.
+- [x] **CA06:** Dado que o professor cola um arquivo não-imagem (ex.: `.exe` ou `.svg`) na área de importação da tela inicial, então o arquivo é rejeitado com mensagem clara sem enviar requisição inválida ao servidor (caso negativo).
 
 ## O que a atividade não inclui
 
@@ -67,8 +67,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta |
 |---|--------|-----------------------------|-------------|----------|
-| D01 | Deseja priorizar primeiro os bugfixes de estabilidade (`2026-12-07_fix-estabilidade-conector-multimodal-e-storage.md`) antes das melhorias de UX? | PO / Usuário | Não | Aguardando validação do usuário. |
-| D02 | Quais opções de quantidade de questões fazem mais sentido no seletor rápido (`4 / 6 / 10` ou `5 / 8 / 12`)? | PO / Usuário | Não | Sugestão padrão: `4 / 6 / 10`. |
+| D01 | Deseja priorizar primeiro os bugfixes de estabilidade (`2026-12-07_fix-estabilidade-conector-multimodal-e-storage.md`) antes das melhorias de UX? | PO / Usuário | Não | Concluído anteriormente (`SDD/DONE/2026-12-07_fix-estabilidade-conector-multimodal-e-storage.md`). |
+| D02 | Quais opções de quantidade de questões fazem mais sentido no seletor rápido (`4 / 6 / 10` ou `5 / 8 / 12`)? | PO / Usuário | Não | Adotado o padrão sugerido: `4 / 6 / 10`. |
 
 ## Sugestões de casos de teste
 

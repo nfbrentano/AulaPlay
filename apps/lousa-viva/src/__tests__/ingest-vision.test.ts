@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemorySessionStore } from "@lousa-viva/contracts";
 import { createVisionIngestHandler } from "@/lib/vision-ingest";
 import { parseDocumentWithOptionalQuestions } from "@/lib/document-parser";
+import {
+  filterSlideImageBatch,
+  MAX_LAUNCHER_IMAGES,
+  validateSlideImageFile,
+} from "@/lib/client-image-ingest";
 
 describe("Vision & Visual PDF Ingestion", () => {
   beforeEach(() => {
@@ -252,5 +257,124 @@ describe("Vision & Visual PDF Ingestion", () => {
 
     expect(multimodalExtract).toHaveBeenCalledTimes(1);
     expect(parsed.payload.lesson.title).toBe("Geografia — Canva PDF");
+  });
+
+  it("CT02 & CA06 (UX): filters launcher slide images rejecting .svg/.exe locally and accepts valid PNG/JPG/WebP up to 15", () => {
+    const validPng1 = { name: "slide-1.png", type: "image/png", size: 120_000 };
+    const validPng2 = { name: "slide-2.png", type: "image/png", size: 140_000 };
+    const invalidSvg = { name: "diagrama.svg", type: "image/svg+xml", size: 2_048 };
+    const invalidExe = { name: "instalador.exe", type: "application/x-msdownload", size: 40_000 };
+
+    expect(validateSlideImageFile(validPng1).ok).toBe(true);
+    expect(validateSlideImageFile(invalidSvg).ok).toBe(false);
+    expect(validateSlideImageFile(invalidExe).ok).toBe(false);
+
+    const filtered = filterSlideImageBatch(
+      [validPng1, invalidSvg, validPng2, invalidExe],
+      0,
+      MAX_LAUNCHER_IMAGES,
+    );
+    expect(filtered.accepted).toHaveLength(2);
+    expect(filtered.rejectedMessages).toHaveLength(2);
+    expect(filtered.rejectedMessages[0]).toMatch(/\.svg|suportado/i);
+    expect(filtered.rejectedMessages[1]).toMatch(/instalador\.exe|suportado/i);
+    expect(filtered.truncatedCount).toBe(0);
+
+    // Enforces 15-image cap when queue already has 14 slides
+    const capped = filterSlideImageBatch([validPng1, validPng2], 14, 15);
+    expect(capped.accepted).toHaveLength(1);
+    expect(capped.truncatedCount).toBe(1);
+  });
+
+  it("CT04 (UX): forwards targetCount (clamped 1..10) through POST /api/ingest/vision to the multimodal extractor", async () => {
+    const receivedTargetCounts: Array<number | undefined> = [];
+    const mockExtract = vi.fn(async (input: { targetCount?: number }) => {
+      receivedTargetCounts.push(input.targetCount);
+      return {
+        payload: {
+          schemaVersion: "1.0" as const,
+          source: "manual_import" as const,
+          lesson: {
+            id: "images_tc_1",
+            title: "História Geral",
+            language: "pt-BR" as const,
+          },
+          slides: [
+            {
+              index: 1,
+              kind: "content" as const,
+              title: "Revolução Industrial",
+              bodyText: "Máquinas a vapor transformaram a produção têxtil no século XVIII.",
+            },
+          ],
+        },
+        preGeneratedQuestions: [
+          {
+            id: "q_tc_1",
+            sourceSlideIndex: 1,
+            type: "multiple_choice" as const,
+            prompt: "O que impulsionou a primeira Revolução Industrial?",
+            options: [
+              { id: "A" as const, text: "Máquinas a vapor" },
+              { id: "B" as const, text: "Internet" },
+              { id: "C" as const, text: "Energia nuclear" },
+              { id: "D" as const, text: "Satélites" },
+            ],
+            correctOptionId: "A" as const,
+            timeLimitSeconds: 30 as const,
+            points: 1000,
+            confidence: "needs_review" as const,
+          },
+        ],
+      };
+    });
+
+    const handler = createVisionIngestHandler({
+      sessionStore: globalThis.__lousaSessionStore,
+      multimodalExtractor: {
+        hasApiKey: () => true,
+        extract: mockExtract,
+      },
+    });
+
+    const tinyPngBase64 = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
+    ]).toString("base64");
+
+    // 1. Explicit targetCount = 10
+    const res10 = await handler(
+      new Request("http://localhost:3000/api/ingest/vision", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "10.3.4.1",
+        },
+        body: JSON.stringify({
+          title: "Revolução Industrial",
+          targetCount: 10,
+          images: [{ dataUrl: `data:image/png;base64,${tinyPngBase64}` }],
+        }),
+      }),
+    );
+    expect(res10.status).toBe(201);
+
+    // 2. Overflow targetCount = 25 -> clamped to 10
+    const res25 = await handler(
+      new Request("http://localhost:3000/api/ingest/vision", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "10.3.4.2",
+        },
+        body: JSON.stringify({
+          title: "Revolução Industrial",
+          targetCount: 25,
+          images: [{ dataUrl: `data:image/png;base64,${tinyPngBase64}` }],
+        }),
+      }),
+    );
+    expect(res25.status).toBe(201);
+
+    expect(receivedTargetCounts).toEqual([10, 10]);
   });
 });

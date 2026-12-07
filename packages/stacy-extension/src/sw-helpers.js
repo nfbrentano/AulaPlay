@@ -1,4 +1,6 @@
 export const MAX_VISION_SLIDES = 15;
+export const DEFAULT_TARGET_COUNT = 6;
+export const ALLOWED_TARGET_COUNTS = [4, 6, 10];
 export const MAX_VISION_WIDTH = 1280;
 export const VISION_JPEG_QUALITY = 0.72;
 export const MAX_QUEUE_TOTAL_CHARS = 7_500_000;
@@ -6,6 +8,14 @@ export const CAPTURE_COOLDOWN_MS = 650;
 export const EXTERNAL_FETCH_TIMEOUT_MS = 15_000;
 export const PDF_PROBE_TIMEOUT_MS = 8_000;
 export const LOUSA_API_TIMEOUT_MS = 45_000;
+
+export function normalizeTargetCount(value) {
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return DEFAULT_TARGET_COUNT;
+  }
+  return Math.max(1, Math.min(10, Math.round(numeric)));
+}
 
 export function isRestrictedBrowserUrl(rawUrl) {
   if (!rawUrl) return true;
@@ -245,6 +255,94 @@ export function checkVisionQueueBudget(
     maxTotalChars,
     projected,
   };
+}
+
+export function popLastVisionSlideFromQueues(allQueues, tabId) {
+  const key = String(tabId);
+  const currentList = Array.isArray(allQueues?.[key]) ? allQueues[key] : [];
+  if (currentList.length === 0) {
+    const projected = { ...(allQueues || {}) };
+    delete projected[key];
+    return {
+      removed: false,
+      remainingCount: 0,
+      lastPreview: null,
+      projected,
+    };
+  }
+
+  const nextList = currentList.slice(0, -1);
+  const projected = { ...(allQueues || {}) };
+  if (nextList.length === 0) {
+    delete projected[key];
+  } else {
+    projected[key] = nextList;
+  }
+
+  return {
+    removed: true,
+    remainingCount: nextList.length,
+    lastPreview: nextList.length > 0 ? nextList[nextList.length - 1] : null,
+    projected,
+  };
+}
+
+export async function executeVisionQueueSubmission({
+  tabId,
+  getQueue,
+  setQueue,
+  submitImages,
+  title,
+  returnUrl,
+  targetCount,
+  onStage,
+}) {
+  onStage?.("reading", "Lendo slides...");
+  const images = await getQueue(tabId);
+  if (!Array.isArray(images) || images.length === 0) {
+    return {
+      ok: false,
+      error: "Nenhum slide capturado ainda.",
+      preservedCount: 0,
+    };
+  }
+
+  const safeTargetCount = normalizeTargetCount(targetCount);
+  try {
+    onStage?.("generating", "Gerando perguntas com IA...");
+    const result = await submitImages(
+      images,
+      title,
+      returnUrl,
+      safeTargetCount,
+      onStage,
+    );
+    if (result?.ok) {
+      await setQueue(tabId, []);
+      return {
+        ...result,
+        preservedCount: 0,
+      };
+    }
+    return {
+      ok: false,
+      retryable: true,
+      preservedCount: images.length,
+      error:
+        result?.error ||
+        "Falha ao gerar jogo pelas capturas. Sua fila foi preservada para tentar novamente.",
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      retryable: true,
+      preservedCount: images.length,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Falha ao gerar jogo pelas capturas. Sua fila foi preservada para tentar novamente.",
+    };
+  }
 }
 
 export function computeCaptureWaitMs(

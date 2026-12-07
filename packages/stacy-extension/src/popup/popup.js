@@ -1,5 +1,7 @@
 const DEFAULT_LOUSA_ORIGIN = "http://localhost:3000";
+const DEFAULT_TARGET_COUNT = 6;
 const STORAGE_ORIGIN_KEY = "lousaOrigin";
+const STORAGE_TARGET_COUNT_KEY = "lousaTargetCount";
 
 const launchBtn = document.getElementById("launch-btn");
 const visionOneBtn = document.getElementById("vision-one-btn");
@@ -7,8 +9,12 @@ const visionHudBtn = document.getElementById("vision-hud-btn");
 const visionPanel = document.getElementById("vision-panel");
 const platformBadge = document.getElementById("platform-badge");
 const statusBox = document.getElementById("status-box");
+const retryBtn = document.getElementById("retry-btn");
 const settingsForm = document.getElementById("settings-form");
 const originInput = document.getElementById("origin-input");
+const countRadios = Array.from(
+  document.querySelectorAll('input[name="target-count"]'),
+);
 
 let cachedTabOriginPattern = null;
 let cachedNeedsTabPermission = false;
@@ -16,12 +22,18 @@ let cachedLousaOriginPattern = null;
 let cachedNeedsLousaPermission = false;
 let cachedIsRestricted = false;
 let cachedPlatform = "web";
+let selectedTargetCount = DEFAULT_TARGET_COUNT;
+let lastFailedAction = null;
+let actionInFlight = false;
 
-function showStatus(message, isError) {
+function showStatus(message, isError, { allowRetry = false } = {}) {
   if (!statusBox) return;
   statusBox.hidden = false;
   statusBox.className = `status-box ${isError ? "status-err" : "status-ok"}`;
   statusBox.textContent = message;
+  if (retryBtn) {
+    retryBtn.hidden = !(isError && allowRetry && lastFailedAction);
+  }
 }
 
 function classifyUrlPlatform(rawUrl) {
@@ -80,6 +92,7 @@ function setAllActionButtonsDisabled(disabled) {
   if (launchBtn) launchBtn.disabled = disabled;
   if (visionOneBtn) visionOneBtn.disabled = disabled;
   if (visionHudBtn) visionHudBtn.disabled = disabled;
+  if (retryBtn) retryBtn.disabled = disabled;
 }
 
 function requestMissingPermissionsSync() {
@@ -110,13 +123,46 @@ async function ensureRequiredHostPermissions() {
   return granted;
 }
 
+chrome.runtime.onMessage.addListener((message) => {
+  if (
+    actionInFlight &&
+    message &&
+    message.type === "LOUSA_STAGE_UPDATE" &&
+    typeof message.message === "string"
+  ) {
+    showStatus(message.message, false);
+  }
+});
+
+for (const radio of countRadios) {
+  radio.addEventListener("change", async () => {
+    if (!radio.checked) return;
+    const parsed = Number(radio.value);
+    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 10) {
+      selectedTargetCount = parsed;
+      await chrome.storage.local.set({
+        [STORAGE_TARGET_COUNT_KEY]: selectedTargetCount,
+      });
+    }
+  });
+}
+
 async function initPopup() {
   const stored = await chrome.storage.local.get({
     [STORAGE_ORIGIN_KEY]: DEFAULT_LOUSA_ORIGIN,
+    [STORAGE_TARGET_COUNT_KEY]: DEFAULT_TARGET_COUNT,
   });
   const lousaOrigin = stored[STORAGE_ORIGIN_KEY] || DEFAULT_LOUSA_ORIGIN;
   if (originInput) {
     originInput.value = lousaOrigin;
+  }
+
+  const storedQty = Number(stored[STORAGE_TARGET_COUNT_KEY]);
+  if (Number.isFinite(storedQty) && storedQty >= 1 && storedQty <= 10) {
+    selectedTargetCount = storedQty;
+    for (const radio of countRadios) {
+      radio.checked = Number(radio.value) === selectedTargetCount;
+    }
   }
 
   const lousaCheck = await computeMissingPermission(lousaOrigin);
@@ -156,6 +202,129 @@ async function initPopup() {
   setAllActionButtonsDisabled(false);
 }
 
+async function runLaunchFromPopup() {
+  if (cachedIsRestricted || actionInFlight) return;
+  const permGranted = await ensureRequiredHostPermissions();
+  if (!permGranted) {
+    showStatus(
+      "Permissão negada para ler esta aba. Aceite o acesso ao site para extrair os slides.",
+      true,
+    );
+    return;
+  }
+
+  actionInFlight = true;
+  lastFailedAction = null;
+  setAllActionButtonsDisabled(true);
+  showStatus("Lendo slides...", false);
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: "LOUSA_LAUNCH_FROM_POPUP",
+      targetCount: selectedTargetCount,
+    });
+    if (!result || !result.ok) {
+      if (result?.needsVision && visionPanel) {
+        visionPanel.classList.add("highlight");
+      }
+      lastFailedAction = runLaunchFromPopup;
+      showStatus(
+        result?.error || "Não foi possível extrair os slides desta aba.",
+        true,
+        { allowRetry: true },
+      );
+      return;
+    }
+    showStatus("Abrindo Lobby...", false);
+    window.close();
+  } catch {
+    lastFailedAction = runLaunchFromPopup;
+    showStatus("Erro ao comunicar com a extensão.", true, { allowRetry: true });
+  } finally {
+    actionInFlight = false;
+    setAllActionButtonsDisabled(false);
+  }
+}
+
+async function runVisionCaptureAndLaunch() {
+  if (cachedIsRestricted || actionInFlight) return;
+  const permGranted = await ensureRequiredHostPermissions();
+  if (!permGranted) {
+    showStatus("Permissão necessária para capturar esta aba.", true);
+    return;
+  }
+
+  actionInFlight = true;
+  lastFailedAction = null;
+  setAllActionButtonsDisabled(true);
+  showStatus("Lendo slides...", false);
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: "LOUSA_VISION_CAPTURE_AND_LAUNCH",
+      targetCount: selectedTargetCount,
+    });
+    if (!result || !result.ok) {
+      lastFailedAction = runVisionCaptureAndLaunch;
+      showStatus(
+        result?.error || "Falha ao processar a captura do slide.",
+        true,
+        { allowRetry: true },
+      );
+      return;
+    }
+    showStatus("Abrindo Lobby...", false);
+    window.close();
+  } catch {
+    lastFailedAction = runVisionCaptureAndLaunch;
+    showStatus("Erro ao capturar slide.", true, { allowRetry: true });
+  } finally {
+    actionInFlight = false;
+    setAllActionButtonsDisabled(false);
+  }
+}
+
+async function runOpenVisionHud() {
+  if (cachedIsRestricted || actionInFlight) return;
+  const permGranted = await ensureRequiredHostPermissions();
+  if (!permGranted) {
+    showStatus("Permissão necessária para ativar o capturador na aba.", true);
+    return;
+  }
+
+  if (cachedPlatform === "pdf") {
+    showStatus(
+      "Dica: no visualizador de PDF use 'Extrair Slides' ou 'Capturar Slide Atual'.",
+      false,
+    );
+  }
+
+  actionInFlight = true;
+  lastFailedAction = null;
+  setAllActionButtonsDisabled(true);
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: "LOUSA_OPEN_VISION_HUD",
+    });
+    if (!result || !result.ok) {
+      lastFailedAction = runOpenVisionHud;
+      showStatus(
+        result?.error || "Não foi possível abrir o capturador nesta aba.",
+        true,
+        { allowRetry: true },
+      );
+      return;
+    }
+    window.close();
+  } catch {
+    lastFailedAction = runOpenVisionHud;
+    showStatus("Erro ao ativar o capturador multi-slide.", true, {
+      allowRetry: true,
+    });
+  } finally {
+    actionInFlight = false;
+    setAllActionButtonsDisabled(false);
+  }
+}
+
 if (settingsForm && originInput) {
   settingsForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -184,108 +353,21 @@ if (settingsForm && originInput) {
 }
 
 if (launchBtn) {
-  launchBtn.addEventListener("click", async () => {
-    if (cachedIsRestricted) return;
-    const permGranted = await ensureRequiredHostPermissions();
-    if (!permGranted) {
-      showStatus(
-        "Permissão negada para ler esta aba. Aceite o acesso ao site para extrair os slides.",
-        true,
-      );
-      return;
-    }
-
-    setAllActionButtonsDisabled(true);
-    showStatus("Extraindo slides da aba atual...", false);
-    try {
-      const result = await chrome.runtime.sendMessage({
-        type: "LOUSA_LAUNCH_FROM_POPUP",
-      });
-      if (!result || !result.ok) {
-        if (result?.needsVision && visionPanel) {
-          visionPanel.classList.add("highlight");
-        }
-        showStatus(
-          result?.error || "Não foi possível extrair os slides desta aba.",
-          true,
-        );
-        return;
-      }
-      showStatus("Jogo aberto em nova aba!", false);
-      window.close();
-    } catch {
-      showStatus("Erro ao comunicar com a extensão.", true);
-    } finally {
-      setAllActionButtonsDisabled(false);
-    }
-  });
+  launchBtn.addEventListener("click", () => void runLaunchFromPopup());
 }
 
 if (visionOneBtn) {
-  visionOneBtn.addEventListener("click", async () => {
-    if (cachedIsRestricted) return;
-    const permGranted = await ensureRequiredHostPermissions();
-    if (!permGranted) {
-      showStatus("Permissão necessária para capturar esta aba.", true);
-      return;
-    }
-
-    setAllActionButtonsDisabled(true);
-    showStatus("Capturando slide atual e gerando quiz com IA...", false);
-    try {
-      const result = await chrome.runtime.sendMessage({
-        type: "LOUSA_VISION_CAPTURE_AND_LAUNCH",
-      });
-      if (!result || !result.ok) {
-        showStatus(
-          result?.error || "Falha ao processar a captura do slide.",
-          true,
-        );
-        return;
-      }
-      showStatus("Jogo criado pela IA!", false);
-      window.close();
-    } catch {
-      showStatus("Erro ao capturar slide.", true);
-    } finally {
-      setAllActionButtonsDisabled(false);
-    }
-  });
+  visionOneBtn.addEventListener("click", () => void runVisionCaptureAndLaunch());
 }
 
 if (visionHudBtn) {
-  visionHudBtn.addEventListener("click", async () => {
-    if (cachedIsRestricted) return;
-    const permGranted = await ensureRequiredHostPermissions();
-    if (!permGranted) {
-      showStatus("Permissão necessária para ativar o capturador na aba.", true);
-      return;
-    }
+  visionHudBtn.addEventListener("click", () => void runOpenVisionHud());
+}
 
-    if (cachedPlatform === "pdf") {
-      showStatus(
-        "Dica: no visualizador de PDF use 'Extrair Slides' ou 'Capturar Slide Atual'.",
-        false,
-      );
-    }
-
-    setAllActionButtonsDisabled(true);
-    try {
-      const result = await chrome.runtime.sendMessage({
-        type: "LOUSA_OPEN_VISION_HUD",
-      });
-      if (!result || !result.ok) {
-        showStatus(
-          result?.error || "Não foi possível abrir o capturador nesta aba.",
-          true,
-        );
-        return;
-      }
-      window.close();
-    } catch {
-      showStatus("Erro ao ativar o capturador multi-slide.", true);
-    } finally {
-      setAllActionButtonsDisabled(false);
+if (retryBtn) {
+  retryBtn.addEventListener("click", () => {
+    if (typeof lastFailedAction === "function") {
+      void lastFailedAction();
     }
   });
 }

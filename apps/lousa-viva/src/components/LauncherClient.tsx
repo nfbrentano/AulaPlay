@@ -1,25 +1,45 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import type { GameDeck } from "@lousa-viva/contracts";
 import {
   buildBookmarkletCode,
   buildBookmarkletHref,
 } from "@lousa-viva/stacy-connector";
-import type { DemoLessonEntry } from "@/data/demo-lessons";
+import {
+  compressImageFileToJpegDataUrl,
+  extractClipboardFiles,
+  filterSlideImageBatch,
+  MAX_LAUNCHER_IMAGES,
+} from "@/lib/client-image-ingest";
 import { hydrateMatchFromIngest } from "@/lib/match-storage";
 import { validatePin } from "@/lib/pin";
 
 interface LauncherClientProps {
-  demos: readonly DemoLessonEntry[];
   simulatorEnabled: boolean;
 }
 
-export function LauncherClient({
-  demos,
-  simulatorEnabled,
-}: LauncherClientProps) {
+interface SelectedSlideImage {
+  id: string;
+  file: File;
+  name: string;
+  previewUrl: string;
+}
+
+const TARGET_COUNT_OPTIONS = [4, 6, 10] as const;
+type TargetCountOption = (typeof TARGET_COUNT_OPTIONS)[number];
+
+export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("");
@@ -28,6 +48,13 @@ export function LauncherClient({
   const [textInput, setTextInput] = useState("");
   const [lessonTitle, setLessonTitle] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedImages, setSelectedImages] = useState<SelectedSlideImage[]>([]);
+  const [targetCount, setTargetCount] = useState<TargetCountOption>(6);
+  const [imageStatusAnnouncement, setImageStatusAnnouncement] = useState("");
+  const [imageRejectionError, setImageRejectionError] = useState<string | null>(
+    null,
+  );
+  const [isDraggingImages, setIsDraggingImages] = useState(false);
 
   const [pinValue, setPinValue] = useState("");
   const [pinTouched, setPinTouched] = useState(false);
@@ -38,9 +65,24 @@ export function LauncherClient({
   const [bookmarkletHint, setBookmarkletHint] = useState(false);
 
   const pinInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const bookmarkletLinkRef = useRef<HTMLAnchorElement>(null);
+  const selectedImagesRef = useRef<SelectedSlideImage[]>([]);
   const [bookmarkletHref, setBookmarkletHref] = useState<string>("");
   const [consoleSnippet, setConsoleSnippet] = useState<string>("");
+
+  useEffect(() => {
+    selectedImagesRef.current = selectedImages;
+  }, [selectedImages]);
+
+  useEffect(() => {
+    return () => {
+      for (const item of selectedImagesRef.current) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const origin = window.location.origin;
@@ -54,52 +96,172 @@ export function LauncherClient({
     }
   }, [bookmarkletHref]);
 
-  async function handleDemoLaunch(demo: DemoLessonEntry) {
-    setIngestError(null);
-    setIsLoading(true);
-    setLoadingMessage(`Preparando "${demo.title}"...`);
-    try {
-      const response = await fetch("/api/ingest/payload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(demo.payload),
-      });
-      const data = (await response.json()) as {
-        sessionId?: string;
-        gameDeck?: GameDeck;
-        message?: string;
-      };
-      if (!response.ok || !data.sessionId) {
-        setIngestError(data.message ?? "Não foi possível abrir a aula demo.");
-        setIsLoading(false);
+  const appendSlideImages = useCallback(
+    (incomingFiles: File[], sourceLabel: "selecionada" | "colada") => {
+      if (incomingFiles.length === 0) return;
+
+      const currentCount = selectedImagesRef.current.length;
+      const { accepted, rejectedMessages, truncatedCount } =
+        filterSlideImageBatch(incomingFiles, currentCount, MAX_LAUNCHER_IMAGES);
+
+      if (rejectedMessages.length > 0) {
+        setImageRejectionError(rejectedMessages.join(" "));
+      } else {
+        setImageRejectionError(null);
+      }
+
+      if (accepted.length === 0) {
+        if (truncatedCount > 0) {
+          setImageRejectionError(
+            `Limite máximo de ${MAX_LAUNCHER_IMAGES} imagens atingido.`,
+          );
+        }
         return;
       }
-      if (data.gameDeck) {
-        hydrateMatchFromIngest({
-          sessionId: data.sessionId,
-          gameDeck: data.gameDeck,
-          source: "demo",
-        });
+
+      const newItems: SelectedSlideImage[] = accepted.map((file, idx) => ({
+        id: `img_${Date.now().toString(36)}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        name:
+          file.name?.trim() ||
+          `slide-${currentCount + idx + 1}.${file.type === "image/webp" ? "webp" : file.type === "image/jpeg" ? "jpg" : "png"}`,
+        previewUrl: URL.createObjectURL(file),
+      }));
+
+      setSelectedFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
       }
-      router.push(`/lobby/${data.sessionId}`);
-    } catch {
-      setIngestError("Falha de conexão ao preparar a aula demo.");
-      setIsLoading(false);
+      setIngestError(null);
+
+      const nextTotal = currentCount + newItems.length;
+      setSelectedImages((prev) => [...prev, ...newItems]);
+
+      const pluralVerb =
+        newItems.length === 1
+          ? `1 imagem ${sourceLabel}`
+          : `${newItems.length} imagens ${sourceLabel}s`;
+      const truncationHint =
+        truncatedCount > 0
+          ? ` (${truncatedCount} ignorada(s) pelo limite de ${MAX_LAUNCHER_IMAGES}).`
+          : ".";
+      setImageStatusAnnouncement(
+        `${pluralVerb}. Total na fila: ${nextTotal}/${MAX_LAUNCHER_IMAGES}${truncationHint}`,
+      );
+    },
+    [],
+  );
+
+  // Global paste listener for Ctrl+V / Cmd+V screenshots/image files anywhere on the Launcher
+  useEffect(() => {
+    const onWindowPaste = (event: globalThis.ClipboardEvent) => {
+      const files = extractClipboardFiles(event.clipboardData);
+      if (files.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      appendSlideImages(files, "colada");
+    };
+
+    window.addEventListener("paste", onWindowPaste);
+    return () => {
+      window.removeEventListener("paste", onWindowPaste);
+    };
+  }, [appendSlideImages]);
+
+  function handleImageFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const files = event.target.files ? Array.from(event.target.files) : [];
+    appendSlideImages(files, "selecionada");
+    event.target.value = "";
+  }
+
+  function handleImageDropZonePaste(event: ClipboardEvent<HTMLDivElement>) {
+    const files = extractClipboardFiles(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    appendSlideImages(files, "colada");
+  }
+
+  function handleImageDragOver(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setIsDraggingImages(true);
+  }
+
+  function handleImageDragLeave() {
+    setIsDraggingImages(false);
+  }
+
+  function handleImageDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setIsDraggingImages(false);
+    const files = event.dataTransfer?.files
+      ? Array.from(event.dataTransfer.files)
+      : [];
+    appendSlideImages(files, "selecionada");
+  }
+
+  function handleRemoveImage(imageId: string) {
+    setSelectedImages((prev) => {
+      const target = prev.find((item) => item.id === imageId);
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      const next = prev.filter((item) => item.id !== imageId);
+      setImageStatusAnnouncement(
+        next.length > 0
+          ? `Imagem removida. Restam ${next.length}/${MAX_LAUNCHER_IMAGES} slides.`
+          : "Todas as imagens de slides foram removidas.",
+      );
+      return next;
+    });
+  }
+
+  function handleClearAllImages() {
+    for (const item of selectedImages) {
+      URL.revokeObjectURL(item.previewUrl);
     }
+    setSelectedImages([]);
+    setImageRejectionError(null);
+    setImageStatusAnnouncement("Fila de imagens limpa.");
   }
 
   async function handleImportSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIngestError(null);
+    setImageRejectionError(null);
     setIsLoading(true);
-    setLoadingMessage("Extraindo perguntas e montando o jogo...");
 
     try {
       let response: Response;
 
-      if (selectedFile) {
+      if (selectedImages.length > 0) {
+        setLoadingMessage(
+          `Comprimindo ${selectedImages.length} imagem(ns) de slides...`,
+        );
+        const compressedImages: Array<{ dataUrl: string }> = [];
+        for (const item of selectedImages) {
+          const dataUrl = await compressImageFileToJpegDataUrl(item.file);
+          compressedImages.push({ dataUrl });
+        }
+
+        setLoadingMessage(
+          `Lendo slides e gerando ${targetCount} perguntas com IA...`,
+        );
+        response = await fetch("/api/ingest/vision", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(lessonTitle.trim() ? { title: lessonTitle.trim() } : {}),
+            targetCount,
+            images: compressedImages,
+          }),
+        });
+      } else if (selectedFile) {
+        setLoadingMessage("Extraindo perguntas e montando o jogo...");
         const formData = new FormData();
         formData.set("file", selectedFile);
+        formData.set("targetCount", String(targetCount));
         if (lessonTitle.trim()) {
           formData.set("title", lessonTitle.trim());
         }
@@ -108,9 +270,12 @@ export function LauncherClient({
           body: formData,
         });
       } else {
+        setLoadingMessage("Extraindo perguntas e montando o jogo...");
         const trimmed = textInput.trim();
         if (!trimmed) {
-          setIngestError("Cole o texto/JSON da aula ou selecione um arquivo.");
+          setIngestError(
+            "Envie/cole imagens de slides, selecione um arquivo (.pdf, .pptx, .txt, .json) ou cole o texto da aula.",
+          );
           setIsLoading(false);
           return;
         }
@@ -124,17 +289,21 @@ export function LauncherClient({
             setIsLoading(false);
             return;
           }
-          response = await fetch("/api/ingest/payload", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(parsedJson),
-          });
+          response = await fetch(
+            `/api/ingest/payload?targetCount=${targetCount}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(parsedJson),
+            },
+          );
         } else {
           response = await fetch("/api/ingest/document", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               text: trimmed,
+              targetCount,
               ...(lessonTitle.trim() ? { title: lessonTitle.trim() } : {}),
             }),
           });
@@ -239,8 +408,8 @@ export function LauncherClient({
             Transforme sua aula em jogo em 1 clique
           </h1>
           <p className="mt-1 text-base text-slate-600">
-            Escolha uma aula pronta, importe PDF/PowerPoint ou conecte slides do
-            navegador (Google Slides, Canva, PowerPoint Online, PDFs e web).
+            Importe imagens/prints, PDF ou PowerPoint, ou conecte slides direto
+            do navegador (Google Slides, Canva, PowerPoint Online, PDFs e web).
           </p>
         </div>
         {simulatorEnabled && (
@@ -284,121 +453,153 @@ export function LauncherClient({
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-3">
-        {/* Bloco 1: 4 Aulas Demo */}
+      <div className="grid gap-8 lg:grid-cols-3 lg:items-start">
+        {/* Bloco 1: Importar Aula */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
-          <h2 className="text-xl font-bold text-slate-900">
-            1. Testar com Aulas Prontas (Demo)
+          <h2 id="import-heading" className="text-xl font-bold text-slate-900">
+            1. Importar Aula (Imagens/Prints, PDF, PPTX, Texto ou JSON)
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Clique em qualquer aula abaixo para extrair perguntas e abrir o Lobby
-            instantaneamente.
-          </p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            {demos.map((demo) => (
-              <button
-                key={demo.id}
-                type="button"
-                disabled={isLoading}
-                onClick={() => void handleDemoLaunch(demo)}
-                className="flex flex-col items-start rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-left transition hover:border-indigo-400 hover:bg-indigo-50/50 disabled:opacity-60"
-              >
-                <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">
-                  {demo.badge}
-                </span>
-                <span className="mt-2 text-base font-bold text-slate-900">
-                  {demo.title}
-                </span>
-                <span className="mt-1 text-xs text-slate-600">
-                  {demo.description}
-                </span>
-                <span className="mt-3 text-xs font-semibold text-indigo-700">
-                  {demo.questionCount} questões · Abrir em 1 clique →
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Bloco 4: Entrar como Aluno via PIN */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold text-slate-900">
-            4. Entrar como Aluno
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Tem o código projetado na lousa? Digite o PIN da sala para participar.
+            Envie ou cole (<code>Ctrl+V</code> / <code>Cmd+V</code>) até{" "}
+            {MAX_LAUNCHER_IMAGES} imagens de slides (funciona em qualquer
+            navegador ou tablet), suba um arquivo (<code>.pdf</code>,{" "}
+            <code>.pptx</code>, <code>.txt</code>, <code>.json</code>) ou cole o
+            texto abaixo.
           </p>
 
-          <form onSubmit={handlePinSubmit} noValidate className="mt-5">
-            <label
-              htmlFor="student-pin"
-              className="block text-sm font-semibold text-slate-800"
-            >
-              PIN da sala
-            </label>
-            <span id="pin-hint" className="mt-0.5 block text-xs text-slate-500">
-              Formato: 6 dígitos numéricos (ex.: 482910)
-            </span>
-            <input
-              ref={pinInputRef}
-              id="student-pin"
-              name="pin"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              required
-              value={pinValue}
-              aria-invalid={pinInvalid ? "true" : "false"}
-              aria-describedby={pinInvalid ? "pin-hint pin-error" : "pin-hint"}
-              data-error="pin-error"
-              onChange={(e) => {
-                const next = e.target.value;
-                setPinValue(next);
-                if (pinTouched) {
-                  syncPinValidity(next, false);
-                }
-              }}
-              onBlur={() => {
-                setPinTouched(true);
-                syncPinValidity(pinValue, true);
-              }}
-              placeholder="000000"
-              className={`pin-input mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-center font-mono text-2xl tracking-widest text-slate-900 focus:border-indigo-500 focus:outline-none ${
-                pinTouched && pinInvalid ? "user-invalid-fallback" : ""
+          <form
+            onSubmit={handleImportSubmit}
+            aria-labelledby="import-heading"
+            className="mt-5 space-y-4"
+          >
+            {/* Upload e Colagem direta de Imagens de Slides (RF02 + RNF01 + RNF02) */}
+            <div
+              onPaste={handleImageDropZonePaste}
+              onDragOver={handleImageDragOver}
+              onDragLeave={handleImageDragLeave}
+              onDrop={handleImageDrop}
+              className={`rounded-xl border-2 border-dashed p-4 transition ${
+                isDraggingImages
+                  ? "border-indigo-500 bg-indigo-50"
+                  : "border-slate-300 bg-slate-50/70"
               }`}
-            />
-            <div id="pin-error" className="pin-error-msg">
-              <span role="img" aria-label="Erro">
-                ⚠️
-              </span>{" "}
-              Digite exatamente 6 dígitos numéricos para entrar na sala.
+            >
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <label
+                    htmlFor="lesson-images"
+                    className="block text-sm font-semibold text-slate-800"
+                  >
+                    Imagens ou prints de slides (até {MAX_LAUNCHER_IMAGES})
+                  </label>
+                  <p
+                    id="lesson-images-hint"
+                    className="mt-0.5 text-xs text-slate-600"
+                  >
+                    Aceita <code>.png</code>, <code>.jpg</code> e{" "}
+                    <code>.webp</code>. Arraste aqui, selecione ou aperte{" "}
+                    <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold">
+                      Ctrl+V
+                    </kbd>{" "}
+                    /{" "}
+                    <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold">
+                      Cmd+V
+                    </kbd>{" "}
+                    para colar prints do Canva ou PowerPoint.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <input
+                    ref={imageInputRef}
+                    id="lesson-images"
+                    name="images"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    multiple
+                    aria-describedby="lesson-images-hint"
+                    onChange={handleImageFileChange}
+                    className="sr-only"
+                  />
+                  <button
+                    type="button"
+                    disabled={
+                      isLoading || selectedImages.length >= MAX_LAUNCHER_IMAGES
+                    }
+                    onClick={() => imageInputRef.current?.click()}
+                    className="rounded-lg border border-indigo-300 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+                  >
+                    Selecionar imagens ({selectedImages.length}/
+                    {MAX_LAUNCHER_IMAGES})
+                  </button>
+                  {selectedImages.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={handleClearAllImages}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {imageRejectionError && (
+                <div
+                  role="alert"
+                  className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-900"
+                >
+                  {imageRejectionError}
+                </div>
+              )}
+
+              <div
+                role="status"
+                aria-live="polite"
+                className={
+                  imageStatusAnnouncement
+                    ? "mt-2 text-xs font-medium text-indigo-800"
+                    : "visually-hidden"
+                }
+              >
+                {imageStatusAnnouncement}
+              </div>
+
+              {selectedImages.length > 0 && (
+                <ul
+                  role="list"
+                  className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                >
+                  {selectedImages.map((img, idx) => (
+                    <li
+                      key={img.id}
+                      className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={img.previewUrl}
+                        alt={`Slide ${idx + 1}: ${img.name}`}
+                        className="h-20 w-full rounded object-cover bg-slate-100"
+                      />
+                      <div className="mt-1.5 flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-semibold text-slate-700">
+                          Slide {idx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(img.id)}
+                          aria-label={`Remover slide ${idx + 1} (${img.name})`}
+                          className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
-            <button
-              type="submit"
-              className="mt-4 w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
-            >
-              Entrar na Sala
-            </button>
-          </form>
-
-          <div aria-live="polite" className="visually-hidden">
-            {liveAnnouncement}
-          </div>
-        </section>
-
-        {/* Bloco 2: Importar Aula */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
-          <h2 className="text-xl font-bold text-slate-900">
-            2. Importar Aula (PDF, PPTX, Texto ou JSON)
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Envie um arquivo exportado da aula (`.pdf`, `.pptx`, `.txt`, `.json`
-            até 15 MB) ou cole o texto/JSON abaixo.
-          </p>
-
-          <form onSubmit={handleImportSubmit} className="mt-5 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label
@@ -409,6 +610,7 @@ export function LauncherClient({
                 </label>
                 <input
                   id="lesson-title"
+                  name="title"
                   type="text"
                   value={lessonTitle}
                   onChange={(e) => setLessonTitle(e.target.value)}
@@ -422,19 +624,62 @@ export function LauncherClient({
                   htmlFor="lesson-file"
                   className="block text-sm font-medium text-slate-700"
                 >
-                  Arquivo da aula
+                  Ou arquivo da aula (.pdf, .pptx, .txt, .json)
                 </label>
                 <input
+                  ref={fileInputRef}
                   id="lesson-file"
+                  name="file"
                   type="file"
                   accept=".pdf,.pptx,.txt,.json"
-                  onChange={(e) =>
-                    setSelectedFile(e.target.files?.[0] ?? null)
-                  }
+                  onChange={(e) => {
+                    const nextFile = e.target.files?.[0] ?? null;
+                    setSelectedFile(nextFile);
+                    if (nextFile && selectedImages.length > 0) {
+                      handleClearAllImages();
+                    }
+                  }}
                   className="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
                 />
               </div>
             </div>
+
+            {/* Seletor de quantidade de questões (IA) — radio buttons acessíveis (RF04 + RNF01) */}
+            <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-700">
+                Quantidade de questões (geração com IA)
+              </legend>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {TARGET_COUNT_OPTIONS.map((qty) => {
+                  const radioId = `target-count-${qty}`;
+                  const isSelected = targetCount === qty;
+                  return (
+                    <label
+                      key={qty}
+                      htmlFor={radioId}
+                      className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
+                        isSelected
+                          ? "border-indigo-600 bg-indigo-50 text-indigo-900"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <input
+                        id={radioId}
+                        type="radio"
+                        name="targetCount"
+                        value={qty}
+                        checked={isSelected}
+                        onChange={() => setTargetCount(qty)}
+                        className="accent-indigo-600"
+                      />
+                      <span>
+                        {qty} questões{qty === 6 ? " (padrão)" : ""}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
 
             <div>
               <label
@@ -445,6 +690,7 @@ export function LauncherClient({
               </label>
               <textarea
                 id="lesson-text"
+                name="text"
                 rows={4}
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
@@ -453,24 +699,33 @@ export function LauncherClient({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-3">
-              {selectedFile ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {selectedImages.length > 0 ? (
+                <span className="text-xs font-semibold text-indigo-700">
+                  {selectedImages.length} imagem(ns) pronta(s) para leitura
+                  visual ({targetCount} questões).
+                </span>
+              ) : selectedFile ? (
                 <button
                   type="button"
-                  onClick={() => setSelectedFile(null)}
+                  onClick={() => {
+                    setSelectedFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
                   className="text-xs font-medium text-slate-600 underline"
                 >
                   Remover arquivo ({selectedFile.name})
                 </button>
               ) : (
                 <span className="text-xs text-slate-500">
-                  Suporta até 15 MB para documentos e 512 KB para JSON direto.
+                  Até 15 imagens comprimidas automaticamente, 15 MB para
+                  documentos ou 512 KB para JSON.
                 </span>
               )}
               <button
                 type="submit"
                 disabled={isLoading}
-                className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+                className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
               >
                 Importar e Gerar Jogo
               </button>
@@ -478,11 +733,13 @@ export function LauncherClient({
           </form>
         </section>
 
-        {/* Bloco 3: Conectar Slides do Navegador (Extensão MV3 + Favorito/Console) */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold text-slate-900">
-            3. Conectar Slides do Navegador
-          </h2>
+        {/* Coluna lateral: Conectar Slides + Entrar como Aluno */}
+        <div className="space-y-8">
+          {/* Bloco 2: Conectar Slides do Navegador (Extensão MV3 + Favorito/Console) */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-bold text-slate-900">
+              2. Conectar Slides do Navegador
+            </h2>
           <p className="mt-1 text-sm text-slate-600">
             Use direto no <strong>Google Slides</strong>,{" "}
             <strong>Canva</strong>, <strong>PowerPoint Online</strong>,{" "}
@@ -576,6 +833,75 @@ export function LauncherClient({
             </div>
           </details>
         </section>
+
+          {/* Bloco 3: Entrar como Aluno via PIN */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-bold text-slate-900">
+              3. Entrar como Aluno
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Tem o código projetado na lousa? Digite o PIN da sala para participar.
+            </p>
+
+            <form onSubmit={handlePinSubmit} noValidate className="mt-5">
+              <label
+                htmlFor="student-pin"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                PIN da sala
+              </label>
+              <span id="pin-hint" className="mt-0.5 block text-xs text-slate-500">
+                Formato: 6 dígitos numéricos (ex.: 482910)
+              </span>
+              <input
+                ref={pinInputRef}
+                id="student-pin"
+                name="pin"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                value={pinValue}
+                aria-invalid={pinInvalid ? "true" : "false"}
+                aria-describedby={pinInvalid ? "pin-hint pin-error" : "pin-hint"}
+                data-error="pin-error"
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setPinValue(next);
+                  if (pinTouched) {
+                    syncPinValidity(next, false);
+                  }
+                }}
+                onBlur={() => {
+                  setPinTouched(true);
+                  syncPinValidity(pinValue, true);
+                }}
+                placeholder="000000"
+                className={`pin-input mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-center font-mono text-2xl tracking-widest text-slate-900 focus:border-indigo-500 focus:outline-none ${
+                  pinTouched && pinInvalid ? "user-invalid-fallback" : ""
+                }`}
+              />
+              <div id="pin-error" className="pin-error-msg">
+                <span role="img" aria-label="Erro">
+                  ⚠️
+                </span>{" "}
+                Digite exatamente 6 dígitos numéricos para entrar na sala.
+              </div>
+
+              <button
+                type="submit"
+                className="mt-4 w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                Entrar na Sala
+              </button>
+            </form>
+
+            <div aria-live="polite" className="visually-hidden">
+              {liveAnnouncement}
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   );

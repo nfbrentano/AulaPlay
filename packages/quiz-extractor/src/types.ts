@@ -8,8 +8,32 @@ export const EXTRACTOR_VERSION = "1.0.0";
 export const DETERMINISTIC_CACHE_TTL_SECONDS = 86_400; // 24 hours
 export const AI_CACHE_TTL_SECONDS = 604_800; // 7 days
 export const MIN_DETERMINISTIC_QUESTIONS = 3;
+export const MIN_AI_TARGET_COUNT = 1;
+export const MAX_AI_TARGET_COUNT = 10;
 export const DEFAULT_AI_GENERATED_COUNT = 6;
+export const AI_TARGET_COUNT_OPTIONS = [4, 6, 10] as const;
 export const DEFAULT_AI_TIMEOUT_MS = 8_000;
+
+export function clampAiTargetCount(
+  value: number | undefined,
+  fallback: number = DEFAULT_AI_GENERATED_COUNT,
+): number {
+  const safeFallback = Math.max(
+    MIN_AI_TARGET_COUNT,
+    Math.min(MAX_AI_TARGET_COUNT, Math.round(fallback)),
+  );
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return safeFallback;
+  }
+  return Math.max(
+    MIN_AI_TARGET_COUNT,
+    Math.min(MAX_AI_TARGET_COUNT, Math.round(value)),
+  );
+}
+
+export interface QuizExtractCallOptions {
+  targetCount?: number;
+}
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const MAX_AI_PROMPT_LENGTH = 180;
 export const MAX_AI_OPTION_LENGTH = 90;

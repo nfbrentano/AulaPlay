@@ -46,6 +46,9 @@ export function LaunchClient({
 
   useEffect(() => {
     const fragmentResult = extractFragmentPayloadFromHash(window.location.hash);
+    const targetCountParam = new URLSearchParams(window.location.search).get(
+      "targetCount",
+    );
 
     if (mode === "fragment" || fragmentResult.present) {
       cleanCurrentLocationUrl();
@@ -78,7 +81,10 @@ export function LaunchClient({
 
       void (async () => {
         try {
-          const response = await fetch("/api/ingest/payload", {
+          const ingestUrl = targetCountParam
+            ? `/api/ingest/payload?targetCount=${encodeURIComponent(targetCountParam)}`
+            : "/api/ingest/payload";
+          const response = await fetch(ingestUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(fragmentResult.payload),

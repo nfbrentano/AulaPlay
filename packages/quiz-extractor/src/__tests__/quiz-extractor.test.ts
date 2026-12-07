@@ -335,4 +335,48 @@ describe("QuizExtractor 3-layer pipeline", () => {
       "B",
     ]);
   });
+
+  it("CT04 (UX): respects per-call targetCount (clamped 1..10) and isolates cache entries by targetCount", async () => {
+    const requestedCounts: number[] = [];
+    const store = new InMemorySessionStore({ sweepIntervalMs: 0 });
+    const extractor = new QuizExtractor({
+      sessionStore: store,
+      aiGenerator: {
+        async generate(request) {
+          requestedCounts.push(request.targetCount);
+          return {
+            questions: Array.from({ length: request.targetCount }, (_, idx) => ({
+              sourceSlideIndex: 1,
+              type: "multiple_choice",
+              prompt: `Pergunta #${idx + 1} sobre energia renovável?`,
+              options: [
+                { id: "A", text: "Solar e eólica" },
+                { id: "B", text: "Carvão mineral" },
+                { id: "C", text: "Petróleo bruto" },
+                { id: "D", text: "Gás natural fóssil" },
+              ],
+              correctOptionId: "A",
+            })),
+          };
+        },
+      },
+    });
+
+    const deck4 = await extractor.extract(fixtureExpository12, {
+      targetCount: 4,
+    });
+    expect(deck4.questions).toHaveLength(4);
+
+    const deck10 = await extractor.extract(fixtureExpository12, {
+      targetCount: 18, // clamped to 10
+    });
+    expect(deck10.questions).toHaveLength(10);
+
+    // Repeating targetCount: 4 hits cache without invoking AI again
+    const deck4Cached = await extractor.extract(fixtureExpository12, {
+      targetCount: 4,
+    });
+    expect(deck4Cached.questions).toHaveLength(4);
+    expect(requestedCounts).toEqual([4, 10]);
+  });
 });

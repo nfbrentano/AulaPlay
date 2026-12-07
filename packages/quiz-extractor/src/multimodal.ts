@@ -18,7 +18,11 @@ import {
   type InteractionsClientLike,
   type MultimodalInputPart,
 } from "./layer3-ai.js";
-import { DEFAULT_AI_GENERATED_COUNT, DEFAULT_GEMINI_MODEL } from "./types.js";
+import {
+  clampAiTargetCount,
+  DEFAULT_AI_GENERATED_COUNT,
+  DEFAULT_GEMINI_MODEL,
+} from "./types.js";
 
 export const DEFAULT_MULTIMODAL_TIMEOUT_MS = 30_000;
 export const MAX_MULTIMODAL_IMAGES = 15;
@@ -122,15 +126,14 @@ function buildMultimodalPrompt(input: MultimodalExtractionInput, targetCount: nu
     .join("\n");
 }
 
-function buildMediaParts(input: MultimodalExtractionInput): MultimodalInputPart[] {
-  const targetCount = Math.max(
-    1,
-    Math.min(10, input.targetCount ?? DEFAULT_AI_GENERATED_COUNT),
-  );
+function buildMediaParts(
+  input: MultimodalExtractionInput,
+  resolvedTargetCount: number,
+): MultimodalInputPart[] {
   const parts: MultimodalInputPart[] = [
     {
       type: "text",
-      text: buildMultimodalPrompt(input, targetCount),
+      text: buildMultimodalPrompt(input, resolvedTargetCount),
     },
   ];
 
@@ -256,7 +259,11 @@ export class GeminiMultimodalSlideExtractor {
       );
     }
 
-    const parts = buildMediaParts(input);
+    const resolvedTargetCount = clampAiTargetCount(
+      input.targetCount,
+      DEFAULT_AI_GENERATED_COUNT,
+    );
+    const parts = buildMediaParts(input, resolvedTargetCount);
     const client = this.clientFactory(resolvedKey);
 
     let outputText: string | null | undefined;
@@ -405,8 +412,7 @@ export class GeminiMultimodalSlideExtractor {
             payload: sanitizedPayload,
             partialQuestions: [],
             openQuestions: [],
-            targetCount:
-              input.targetCount ?? DEFAULT_AI_GENERATED_COUNT,
+            targetCount: resolvedTargetCount,
           },
         );
         const q = validatedSingle[0];

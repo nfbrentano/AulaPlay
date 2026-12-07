@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
 import { InMemorySessionStore } from "@lousa-viva/contracts";
+import { QuizExtractor } from "@lousa-viva/quiz-extractor";
 import { POST as ingestDocumentPost } from "@/app/api/ingest/document/route";
+import { createDocumentIngestHandler } from "@/lib/document-ingest";
 import {
   MAX_DOCUMENT_UPLOAD_BYTES,
   parseDocumentUpload,
@@ -280,5 +282,82 @@ describe("Document parser & /api/ingest/document", () => {
       }),
     );
     expect(blankRes.status).toBe(422);
+  });
+
+  it("CT04 (UX): forwards targetCount (clamped 1..10) from /api/ingest/document to QuizExtractor and multimodal PDF fallback", async () => {
+    const receivedTargetCounts: number[] = [];
+    const mockAiGenerator = {
+      generate: vi.fn(async (req: { targetCount: number }) => {
+        receivedTargetCounts.push(req.targetCount);
+        return {
+          questions: [
+            {
+              sourceSlideIndex: 1,
+              type: "multiple_choice",
+              prompt: "O que é a fotossíntese nas plantas?",
+              options: [
+                { id: "A", text: "Conversão de luz em energia química" },
+                { id: "B", text: "Digestão de proteínas animais" },
+                { id: "C", text: "Evaporação de minerais do solo" },
+                { id: "D", text: "Quebra de rochas vulcânicas" },
+              ],
+              correctOptionId: "A",
+              explanation: "A clorofila absorve luz solar para produzir glicose.",
+            },
+          ],
+        };
+      }),
+    };
+
+    const extractor = new QuizExtractor({
+      sessionStore: globalThis.__lousaSessionStore,
+      aiGenerator: mockAiGenerator,
+    });
+
+    const handler = createDocumentIngestHandler({
+      sessionStore: globalThis.__lousaSessionStore,
+      quizExtractor: extractor,
+    });
+
+    // 1. JSON text ingest with targetCount: 10
+    const textRes = await handler(
+      new Request("http://localhost:3000/api/ingest/document", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "10.2.3.1",
+        },
+        body: JSON.stringify({
+          title: "Fotossíntese",
+          targetCount: 10,
+          text: "Slide 1: Fotossíntese\nAs plantas convertem energia solar, água e gás carbônico em glicose e oxigênio.\n---\nSlide 2: Clorofila\nPigmento verde presente nos cloroplastos responsável por absorver luz.",
+        }),
+      }),
+    );
+    expect(textRes.status).toBe(201);
+
+    // 2. Multipart FormData with targetCount: 99 (clamped to 10)
+    const formData = new FormData();
+    formData.set(
+      "file",
+      new File(
+        [
+          "Slide 1: Ciclo da Água\nA água evapora dos oceanos, forma nuvens por condensação e retorna como precipitação.",
+        ],
+        "ciclo-agua.txt",
+        { type: "text/plain" },
+      ),
+    );
+    formData.set("targetCount", "99");
+    const formRes = await handler(
+      new Request("http://localhost:3000/api/ingest/document", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.2.3.2" },
+        body: formData,
+      }),
+    );
+    expect(formRes.status).toBe(201);
+
+    expect(receivedTargetCounts).toEqual([10, 10]);
   });
 });

@@ -11,7 +11,22 @@ import {
   type GameSession,
   type SessionStore,
 } from "@lousa-viva/contracts";
-import { QuizExtractionError, type QuizExtractor } from "@lousa-viva/quiz-extractor";
+import {
+  clampAiTargetCount,
+  QuizExtractionError,
+  type QuizExtractor,
+} from "@lousa-viva/quiz-extractor";
+
+export function parseOptionalTargetCount(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === "") {
+    return undefined;
+  }
+  const numeric = typeof raw === "number" ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(numeric)) {
+    return undefined;
+  }
+  return clampAiTargetCount(numeric);
+}
 import {
   getAllowedMediaHosts,
   getAllowedStacyOrigins,
@@ -84,6 +99,7 @@ export interface IngestDependencies {
   sessionStore?: SessionStore;
   quizExtractor?: QuizExtractor;
   preGeneratedQuestions?: GameQuestion[];
+  targetCount?: number;
   allowedMediaHosts?: string[];
   allowedStacyOrigins?: string[];
   allowedWebhookHosts?: string[];
@@ -166,6 +182,7 @@ export async function ingestCanonicalPayload(
     delete preparedPayload.callbackWebhook;
   }
 
+  const resolvedTargetCount = parseOptionalTargetCount(deps.targetCount);
   const extractor = deps.quizExtractor ?? getQuizExtractor();
   let gameDeck: GameDeck;
   try {
@@ -178,7 +195,12 @@ export async function ingestCanonicalPayload(
             "ai_generated",
             deps.preGeneratedQuestions,
           )
-        : await extractor.extract(preparedPayload);
+        : await extractor.extract(
+            preparedPayload,
+            resolvedTargetCount !== undefined
+              ? { targetCount: resolvedTargetCount }
+              : undefined,
+          );
   } catch (error) {
     if (isQuizExtractionError(error)) {
       const missingGeminiKey =

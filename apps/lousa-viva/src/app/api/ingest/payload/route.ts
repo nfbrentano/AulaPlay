@@ -1,5 +1,6 @@
 import {
   ingestCanonicalPayload,
+  parseOptionalTargetCount,
   readJsonBodyWithByteLimit,
   toErrorResponse,
 } from "@/lib/ingest-service";
@@ -19,8 +20,15 @@ export async function POST(request: Request): Promise<Response> {
       return rateLimitErrorResponse(rate.retryAfterSeconds);
     }
 
+    const url = new URL(request.url);
+    const targetCount = parseOptionalTargetCount(
+      url.searchParams.get("targetCount"),
+    );
+
     const rawBody = await readJsonBodyWithByteLimit(request);
-    const result = await ingestCanonicalPayload(rawBody);
+    const result = await ingestCanonicalPayload(rawBody, {
+      ...(targetCount !== undefined ? { targetCount } : {}),
+    });
 
     return Response.json(
       {

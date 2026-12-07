@@ -20,6 +20,24 @@
         </p>
       </header>
 
+      <fieldset class="count-fieldset">
+        <legend>Questões geradas por IA</legend>
+        <div class="count-options">
+          <label class="count-option" for="qty-4">
+            <input id="qty-4" type="radio" name="target-count" value="4" />
+            <span>4</span>
+          </label>
+          <label class="count-option" for="qty-6">
+            <input id="qty-6" type="radio" name="target-count" value="6" checked />
+            <span>6 (padrão)</span>
+          </label>
+          <label class="count-option" for="qty-10">
+            <input id="qty-10" type="radio" name="target-count" value="10" />
+            <span>10</span>
+          </label>
+        </div>
+      </fieldset>
+
       <button id="launch-btn" type="button" class="primary-btn" disabled>
         ✨ Extrair Slides e Criar Jogo
       </button>
@@ -37,6 +55,9 @@
       </div>
 
       <div id="status-box" role="status" aria-live="polite" class="status-box" hidden></div>
+      <button id="retry-btn" type="button" class="retry-btn" hidden>
+        🔄 Tentar novamente
+      </button>
 
       <hr class="divider" />
 

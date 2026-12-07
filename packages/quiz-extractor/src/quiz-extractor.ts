@@ -20,6 +20,7 @@ import {
 import { buildLocalFallbackQuestions } from "./layer3-local-fallback.js";
 import {
   AI_CACHE_TTL_SECONDS,
+  clampAiTargetCount,
   DEFAULT_AI_GENERATED_COUNT,
   DEFAULT_AI_TIMEOUT_MS,
   DEFAULT_GEMINI_MODEL,
@@ -28,11 +29,14 @@ import {
   type AiGenerationRequest,
   type AiQuestionGenerator,
   type PartialQuizCandidate,
+  type QuizExtractCallOptions,
   type QuizExtractorOptions,
 } from "./types.js";
 
-function buildCacheKey(contentHash: string): string {
-  return `quiz-deck:${contentHash}`;
+function buildCacheKey(contentHash: string, targetCount: number): string {
+  return targetCount === DEFAULT_AI_GENERATED_COUNT
+    ? `quiz-deck:${contentHash}`
+    : `quiz-deck:${contentHash}:n${targetCount}`;
 }
 
 function collectLessonBnccCodes(
@@ -102,11 +106,18 @@ export class QuizExtractor {
       });
   }
 
-  async extract(rawPayload: CanonicalLessonPayload): Promise<GameDeck> {
+  async extract(
+    rawPayload: CanonicalLessonPayload,
+    callOptions: QuizExtractCallOptions = {},
+  ): Promise<GameDeck> {
     const parsedPayload = CanonicalLessonPayloadSchema.parse(rawPayload);
     const payload = sanitizeCanonicalLessonPayload(parsedPayload);
     const contentHash = computeContentHash(payload);
-    const cacheKey = buildCacheKey(contentHash);
+    const resolvedTargetCount = clampAiTargetCount(
+      callOptions.targetCount,
+      this.aiGeneratedCount,
+    );
+    const cacheKey = buildCacheKey(contentHash, resolvedTargetCount);
 
     const cachedDeck = await this.sessionStore.get<GameDeck>(cacheKey);
     if (cachedDeck) {
@@ -180,7 +191,7 @@ export class QuizExtractor {
       const localFallback = buildLocalFallbackQuestions(
         payload,
         openQuestions,
-        this.aiGeneratedCount,
+        resolvedTargetCount,
       );
       if (localFallback.length > 0) {
         const deck = this.buildGameDeck(
@@ -206,7 +217,7 @@ export class QuizExtractor {
       targetCount:
         mode === "ai_assisted"
           ? partialQuestions.length + openQuestions.length
-          : this.aiGeneratedCount,
+          : resolvedTargetCount,
     };
 
     try {
