@@ -517,16 +517,16 @@ export function AdminClient() {
                 >
                   Modelo Gemini
                 </label>
-                <input
+                <select
                   id="ai-key-model"
-                  type="text"
-                  required
-                  maxLength={80}
                   value={keyModel}
                   onChange={(e) => setKeyModel(e.target.value)}
-                  placeholder="gemini-2.5-flash"
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
+                >
+                  <option value="gemini-2.5-flash">gemini-2.5-flash (Recomendado)</option>
+                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+                  <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                </select>
               </div>
 
               <div>
@@ -546,6 +546,9 @@ export function AdminClient() {
                   placeholder="AIza..."
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Use uma chave do Google AI Studio (inicia com <code>AIza...</code>, gratuita em aistudio.google.com/apikey) ou Vertex AI Express (<code>AQ...</code> com API ativada no GCP).
+                </p>
               </div>
 
               <div>

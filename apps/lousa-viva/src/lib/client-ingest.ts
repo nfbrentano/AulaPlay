@@ -544,7 +544,10 @@ export async function ingestSlideImagesWithKeyClient(
     throw new Error("Nenhuma imagem válida foi encontrada para enviar ao Gemini.");
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(options.apiKey)}`;
+  const isVertexExpressKey = options.apiKey.trim().startsWith("AQ.");
+  const endpoint = isVertexExpressKey
+    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(options.apiKey)}`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(options.apiKey)}`;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 30_000);
 
