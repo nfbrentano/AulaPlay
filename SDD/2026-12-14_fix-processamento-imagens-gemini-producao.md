@@ -1,6 +1,6 @@
 # [FIX] Processamento de Imagens com Gemini em Produção (`/aiKeys` + Índices + Parser Resiliente)
 
-> **Status:** Em execução
+> **Status:** Concluída
 > **Autor:** Antigravity · **Revisor:** Natanael · **Criada em:** 2026-12-14 · **Atualizada em:** 2026-12-14
 
 ## Detalhes da Atividade
@@ -27,7 +27,7 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** `firestore.indexes.json` contém os 2 índices compostos de `aiKeys` e é implantado sem erros em `aulaplay-web`.
-- [ ] **CA02:** `ingestSlideImagesWithKeyClient` extrai corretamente perguntas de imagens tanto com JSON puro quanto com JSON envolvido em ```` ```json ... ``` ````.
-- [ ] **CA03:** Chamada real à API Gemini (`generateContent` com `inlineData` de imagem) retorna `HTTP 200` e JSON válido de perguntas.
-- [ ] **CA04:** `typecheck`, `test`, `build:static`, `scan-static-secrets.mjs` e deploy no Firebase Hosting + GitHub passam sem erros.
+- [x] **CA01:** `firestore.indexes.json` contém os 2 índices compostos de `aiKeys` e é implantado sem erros em `aulaplay-web`.
+- [x] **CA02:** `ingestSlideImagesWithKeyClient` extrai corretamente perguntas de imagens tanto com JSON puro quanto com JSON envolvido em ```` ```json ... ``` ````.
+- [x] **CA03:** Chamada real à API Gemini (`generateContent` com `inlineData` de imagem) retorna `HTTP 200` e JSON válido de perguntas.
+- [x] **CA04:** `typecheck`, `test`, `build:static`, `scan-static-secrets.mjs` e deploy no Firebase Hosting + GitHub passam sem erros.

@@ -94,6 +94,47 @@ describe("Static export client-side ingest & Firebase Hosting config", () => {
     fetchMock.mockRestore();
   });
 
+  it("extracts questions from slide images when Gemini returns pure JSON without markdown fence", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: "Sistema Solar",
+                      questions: [
+                        {
+                          prompt: "Qual é o maior planeta do Sistema Solar?",
+                          options: ["Terra", "Marte", "Júpiter", "Vênus"],
+                          correctIndex: 2,
+                          explanation: "Júpiter é o maior planeta do Sistema Solar.",
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const result = await ingestSlideImagesWithKeyClient(
+      [{ dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" }],
+      { apiKey: "AIzaSyTestKey123456", model: "gemini-3.5-flash-lite", targetCount: 4 },
+    );
+
+    expect(result.sessionId).toMatch(/^sess_/);
+    expect(result.gameDeck.title).toBe("Sistema Solar");
+    expect(result.gameDeck.questions[0]?.correctOptionId).toBe("C");
+    fetchMock.mockRestore();
+  });
+
   it("surfaces detailed Gemini API error messages when request fails", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
