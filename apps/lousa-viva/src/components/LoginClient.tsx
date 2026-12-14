@@ -135,7 +135,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 py-12">
       <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
         <header className="text-center">
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
@@ -192,6 +192,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
               id="teacher-email"
               name="email"
               type="email"
+              enterKeyHint="next"
               autoComplete="email"
               autoCorrect="off"
               autoCapitalize="none"
@@ -200,7 +201,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="professor@escola.edu.br"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500"
             />
           </div>
 
@@ -225,13 +226,14 @@ export function LoginClient({ rawNext }: LoginClientProps) {
               id="teacher-password"
               name="password"
               type="password"
+              enterKeyHint="done"
               autoComplete="current-password"
               required
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500"
             />
           </div>
 

@@ -221,7 +221,7 @@ export function AdminClient() {
 
   if (loading || checkingAdmin) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-4xl items-center justify-center px-6">
+      <main className="mx-auto flex min-h-dvh max-w-4xl items-center justify-center px-6">
         <p className="text-sm font-medium text-slate-600">
           Verificando permissões de administrador...
         </p>
@@ -231,7 +231,7 @@ export function AdminClient() {
 
   if (!user || !isAdmin) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 text-center">
+      <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">
             Acesso restrito a administradores
@@ -357,7 +357,7 @@ export function AdminClient() {
                   value={teacherName}
                   onChange={(e) => setTeacherName(e.target.value)}
                   placeholder="Prof. Ana Silva"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
                 />
               </div>
 
@@ -375,7 +375,7 @@ export function AdminClient() {
                   value={teacherEmail}
                   onChange={(e) => setTeacherEmail(e.target.value)}
                   placeholder="ana@escola.edu.br"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
                 />
               </div>
 
@@ -394,7 +394,7 @@ export function AdminClient() {
                   value={teacherPassword}
                   onChange={(e) => setTeacherPassword(e.target.value)}
                   placeholder="Mínimo 6 caracteres"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
                 />
               </div>
 
@@ -506,7 +506,7 @@ export function AdminClient() {
                   value={keyLabel}
                   onChange={(e) => setKeyLabel(e.target.value)}
                   placeholder="Gemini Escola - Turma A"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
                 />
               </div>
 
@@ -521,7 +521,7 @@ export function AdminClient() {
                   id="ai-key-model"
                   value={keyModel}
                   onChange={(e) => setKeyModel(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
                 >
                   <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recomendado)</option>
                   <option value="gemini-3.5-flash">gemini-3.5-flash</option>
@@ -544,7 +544,7 @@ export function AdminClient() {
                   value={keySecret}
                   onChange={(e) => setKeySecret(e.target.value)}
                   placeholder="AQ... ou AIza..."
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
                   Cole sua chave de autorização do Google AI Studio (<code>AQ...</code> ou <code>AIza...</code>, gerada em aistudio.google.com/api-keys).
@@ -566,7 +566,7 @@ export function AdminClient() {
                       e.target.value === "teacher" ? "teacher" : "all_teachers",
                     )
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
                 >
                   <option value="all_teachers">Todos os professores</option>
                   <option value="teacher">Professor específico</option>
@@ -585,7 +585,7 @@ export function AdminClient() {
                     id="ai-key-teacher"
                     value={assignedTeacherUid}
                     onChange={(e) => setAssignedTeacherUid(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
                   >
                     <option value="">Selecione um professor...</option>
                     {teachers.map((t) => (

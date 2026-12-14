@@ -42,4 +42,50 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(arenaSource).toContain("h-dvh w-screen flex-col overflow-hidden");
     expect(arenaSource).toContain("text-[30px]");
   });
+
+  it("Touch & Mouse UX: globals.css enforces manipulation, reduced-motion press, isolated hover, focus-visible and 44px coarse targets", () => {
+    const css = readFileSync(
+      resolve(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    expect(css).toContain("touch-action: manipulation");
+    expect(css).toContain("-webkit-tap-highlight-color: transparent");
+    expect(css).toContain("scale: 0.97");
+    expect(css).toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(css).toContain("@media (hover: hover) and (pointer: fine)");
+    expect(css).toContain(":focus-visible");
+    expect(css).toContain("nav a");
+    expect(css).toContain('label:has(input[type="checkbox"], input[type="radio"])');
+    expect(css).toContain("scroll-padding-bottom");
+  });
+
+  it("Touch & Mouse UX: Arena, Controller, PinEntry and Login expose responsive grids, select-none, enterKeyHint and dvh", () => {
+    const arenaSource = readFileSync(
+      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
+      "utf8",
+    );
+    const controllerSource = readFileSync(
+      resolve(process.cwd(), "src/components/StudentControllerClient.tsx"),
+      "utf8",
+    );
+    const pinEntrySource = readFileSync(
+      resolve(process.cwd(), "src/components/StudentPinEntryClient.tsx"),
+      "utf8",
+    );
+    const loginSource = readFileSync(
+      resolve(process.cwd(), "src/components/LoginClient.tsx"),
+      "utf8",
+    );
+
+    expect(arenaSource).toContain("grid-cols-1 sm:grid-cols-2");
+    expect(arenaSource).toContain("snap-x snap-proximity");
+    expect(arenaSource).toContain("select-none");
+    expect(arenaSource).toContain("pointer-fine-only");
+    expect(controllerSource).toContain("select-none");
+    expect(controllerSource).toContain('enterKeyHint="send"');
+    expect(pinEntrySource).toContain('enterKeyHint="go"');
+    expect(loginSource).toContain('enterKeyHint="done"');
+    expect(loginSource).not.toContain("focus:outline-none");
+    expect(loginSource).not.toContain("min-h-screen");
+  });
 });

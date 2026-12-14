@@ -380,9 +380,13 @@ dialog.missed-modal::backdrop {
   }
 }
 
-/* Mobile form-factor adaptation (form-factor-adaptation guide) */
+/* Mobile form-factor adaptation & natural interactions (form-factor-adaptation + natural-interactions) */
 :root {
   --target-size: 24px;
+}
+
+html {
+  scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 @media (pointer: coarse) {
@@ -396,10 +400,60 @@ dialog.missed-modal::backdrop {
   select,
   textarea,
   input:not([type="checkbox"], [type="radio"]),
-  [role="button"]
+  [role="button"],
+  nav a,
+  label:has(input[type="checkbox"], input[type="radio"])
 ) {
   min-block-size: var(--target-size);
   min-inline-size: var(--target-size);
+}
+
+:where(
+  [role="button"],
+  nav a,
+  label:has(input[type="checkbox"], input[type="radio"])
+) {
+  display: inline-flex;
+  align-items: center;
+}
+
+:where(button, a, [role="button"], summary, label) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, [role="button"]):not(:disabled) {
+  cursor: pointer;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid CanvasText;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, [role="button"]) {
+    transition: box-shadow 150ms ease-out, scale 120ms ease-out;
+  }
+
+  :where(button, [role="button"]):not(:disabled):active {
+    scale: 0.97;
+  }
+}
+
+.pointer-fine-only {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pointer-fine-only {
+    display: initial;
+  }
+
+  .arena-option-btn:not(:disabled):hover {
+    box-shadow: 0 8px 20px -4px rgb(15 23 42 / 0.25);
+    filter: brightness(1.04);
+  }
 }
 
 body {

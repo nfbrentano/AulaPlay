@@ -3,7 +3,7 @@ import { isStacySimulatorEnabled } from "@/lib/env";
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-slate-50">
+    <main className="min-h-dvh bg-slate-50">
       <LauncherClient simulatorEnabled={isStacySimulatorEnabled()} />
     </main>
   );

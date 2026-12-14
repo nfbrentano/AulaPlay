@@ -10,6 +10,7 @@ import type {
 import { useAuth } from "@/components/AuthProvider";
 import {
   buildApiUrl,
+  getOptionalApiBaseUrl,
   shouldUseClientSideIngest,
 } from "@/lib/client-ingest";
 import {
@@ -132,7 +133,10 @@ export function ResultsClient({
         }
       }
 
-      if (!shouldUseClientSideIngest()) {
+      if (
+        !shouldUseClientSideIngest() &&
+        (initialSession || getOptionalApiBaseUrl())
+      ) {
         // Fire-and-forget BFF finish persistence + optional webhook; ignore offline errors
         void fetch(buildApiUrl(`/api/sessions/${sessionId}/finish`), {
           method: "POST",
@@ -207,7 +211,7 @@ export function ResultsClient({
 
   if (!hydrated) {
     return (
-      <main className="flex min-h-screen items-center justify-center">
+      <main className="flex min-h-dvh items-center justify-center">
         <progress aria-label="Carregando resultados" className="loading-spinner" />
       </main>
     );
@@ -215,7 +219,7 @@ export function ResultsClient({
 
   if (!summary) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 text-center">
+      <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">
             Resumo da partida não encontrado
@@ -243,7 +247,7 @@ export function ResultsClient({
   const collectiveGoalReached = analysis.overallAccuracy >= 80;
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-8 text-slate-900">
+    <main className="min-h-dvh bg-slate-50 px-6 py-8 text-slate-900">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Cabeçalho e Ações Finais */}
         <header className="print-card flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

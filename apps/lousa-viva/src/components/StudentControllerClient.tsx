@@ -407,6 +407,7 @@ export function StudentControllerClient({
           <form onSubmit={handleNicknameRetry} className="mt-4 space-y-3">
             <input
               type="text"
+              enterKeyHint="send"
               value={customNickInput}
               onChange={(e) => setCustomNickInput(e.target.value)}
               maxLength={24}
@@ -459,7 +460,7 @@ export function StudentControllerClient({
                   disabled={selectedOption !== null}
                   onClick={() => handleOptionClick(opt.id)}
                   style={{ backgroundColor: ui.bg }}
-                  className={`flex min-h-[72px] min-w-[64px] items-center gap-4 rounded-2xl px-5 py-3 text-left text-white shadow-sm transition ${
+                  className={`arena-option-btn select-none flex min-h-[72px] min-w-[64px] items-center gap-4 rounded-2xl px-5 py-3 text-left text-white shadow-sm transition ${
                     selectedOption !== null && !isChosen ? "opacity-45" : ""
                   } ${isChosen ? "ring-4 ring-yellow-300" : ""}`}
                 >

@@ -349,7 +349,7 @@ export function LobbyClient({
 
   if (loadFailed) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 text-center">
+      <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">
             Sessão não encontrada ou expirada
@@ -371,7 +371,7 @@ export function LobbyClient({
 
   if (!current) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-lg items-center justify-center px-6">
+      <main className="mx-auto flex min-h-dvh max-w-lg items-center justify-center px-6">
         <progress aria-label="Carregando lobby" className="loading-spinner" />
       </main>
     );
@@ -380,7 +380,7 @@ export function LobbyClient({
   const activeQuestions = getActiveQuestions(current.questions);
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-8">
+    <main className="min-h-dvh bg-slate-50 px-6 py-8">
       <div className="mx-auto max-w-6xl">
         {/* Cabeçalho da Aula */}
         <header className="mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -719,7 +719,7 @@ export function LobbyClient({
                           color: e.target.value,
                         })
                       }
-                      className="h-7 w-7 cursor-pointer rounded border-0 bg-transparent p-0"
+                      className="h-9 w-9 cursor-pointer rounded border-0 bg-transparent p-1"
                     />
                     <input
                       type="text"
@@ -733,7 +733,7 @@ export function LobbyClient({
                           color: team.color,
                         })
                       }
-                      className="flex-1 bg-transparent text-sm font-semibold text-slate-900 focus:outline-none"
+                      className="flex-1 bg-transparent text-sm font-semibold text-slate-900"
                     />
                   </div>
                 ))}

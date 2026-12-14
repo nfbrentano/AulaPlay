@@ -45,6 +45,7 @@ export function StudentPinEntryClient() {
               id="join-pin"
               type="text"
               inputMode="numeric"
+              enterKeyHint="go"
               pattern="[0-9]{6}"
               maxLength={6}
               required

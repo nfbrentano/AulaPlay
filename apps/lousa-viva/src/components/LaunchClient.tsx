@@ -450,7 +450,7 @@ export function LaunchClient({
   }, [allowedStacyOrigins, mode, nonce, openerOriginParam, router, safeReturnUrl]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center px-6 py-16 text-center">
+    <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center px-6 py-16 text-center">
       {!errorMessage ? (
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <progress

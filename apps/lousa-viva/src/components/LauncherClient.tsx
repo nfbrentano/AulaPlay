@@ -343,6 +343,44 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     setIsLoading(true);
 
     try {
+      const runVisionWithFirestoreKey = async (aiKey: {
+        apiKey: string;
+        model: string;
+      }) => {
+        setLoadingMessage(
+          `Comprimindo ${selectedImages.length} imagem(ns) de slides...`,
+        );
+        const compressedImages: Array<{ dataUrl: string }> = [];
+        for (const item of selectedImages) {
+          const dataUrl = await compressImageFileToJpegDataUrl(item.file);
+          compressedImages.push({ dataUrl });
+        }
+
+        setLoadingMessage(
+          `Lendo slides com IA (${aiKey.model}) e gerando ${targetCount} perguntas...`,
+        );
+        const visionResult = await ingestSlideImagesWithKeyClient(
+          compressedImages,
+          {
+            apiKey: aiKey.apiKey,
+            model: aiKey.model,
+            targetCount,
+            titleOverride: lessonTitle.trim() || undefined,
+          },
+        );
+        if (user?.uid) {
+          void saveTeacherDeck(
+            user.uid,
+            visionResult.gameDeck,
+            "vision_upload",
+          ).catch(() => {});
+          void saveTeacherSession(user.uid, visionResult.publicSession, {
+            status: "lobby",
+          }).catch(() => {});
+        }
+        router.push(`/lobby/${visionResult.sessionId}`);
+      };
+
       if (shouldUseClientSideIngest()) {
         if (selectedImages.length > 0) {
           const aiKey = user?.uid
@@ -354,38 +392,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             return;
           }
 
-          setLoadingMessage(
-            `Comprimindo ${selectedImages.length} imagem(ns) de slides...`,
-          );
-          const compressedImages: Array<{ dataUrl: string }> = [];
-          for (const item of selectedImages) {
-            const dataUrl = await compressImageFileToJpegDataUrl(item.file);
-            compressedImages.push({ dataUrl });
-          }
-
-          setLoadingMessage(
-            `Lendo slides com IA (${aiKey.model}) e gerando ${targetCount} perguntas...`,
-          );
-          const visionResult = await ingestSlideImagesWithKeyClient(
-            compressedImages,
-            {
-              apiKey: aiKey.apiKey,
-              model: aiKey.model,
-              targetCount,
-              titleOverride: lessonTitle.trim() || undefined,
-            },
-          );
-          if (user?.uid) {
-            void saveTeacherDeck(
-              user.uid,
-              visionResult.gameDeck,
-              "vision_upload",
-            ).catch(() => {});
-            void saveTeacherSession(user.uid, visionResult.publicSession, {
-              status: "lobby",
-            }).catch(() => {});
-          }
-          router.push(`/lobby/${visionResult.sessionId}`);
+          await runVisionWithFirestoreKey(aiKey);
           return;
         }
 
@@ -446,6 +453,14 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       let response: Response;
 
       if (selectedImages.length > 0) {
+        const aiKey = user?.uid
+          ? await getActiveAiKeyForTeacher(user.uid)
+          : null;
+        if (aiKey) {
+          await runVisionWithFirestoreKey(aiKey);
+          return;
+        }
+
         setLoadingMessage(
           `Comprimindo ${selectedImages.length} imagem(ns) de slides...`,
         );
@@ -1093,7 +1108,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   event.preventDefault();
                   setBookmarkletHint(true);
                 }}
-                className="inline-flex cursor-grab items-center justify-center rounded-lg border-2 border-dashed border-indigo-400 bg-indigo-50 px-4 py-2 text-center text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                className="pointer-fine-only inline-flex cursor-grab items-center justify-center rounded-lg border-2 border-dashed border-indigo-400 bg-indigo-50 px-4 py-2 text-center text-xs font-bold text-indigo-800 hover:bg-indigo-100"
               >
                 Abrir no AulaPlay
               </a>
@@ -1148,6 +1163,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 name="pin"
                 type="text"
                 inputMode="numeric"
+                enterKeyHint="go"
                 pattern="[0-9]{6}"
                 maxLength={6}
                 required
@@ -1167,7 +1183,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   syncPinValidity(pinValue, true);
                 }}
                 placeholder="000000"
-                className={`pin-input mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-center font-mono text-2xl tracking-widest text-slate-900 focus:border-indigo-500 focus:outline-none ${
+                className={`pin-input mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-center font-mono text-2xl tracking-widest text-slate-900 focus:border-indigo-500 ${
                   pinTouched && pinInvalid ? "user-invalid-fallback" : ""
                 }`}
               />

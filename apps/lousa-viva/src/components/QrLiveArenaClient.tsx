@@ -255,7 +255,7 @@ export function QrLiveArenaClient({
             )}
           </section>
 
-          <section className="grid shrink-0 grid-cols-4 gap-3">
+          <section className="grid shrink-0 grid-cols-2 sm:grid-cols-4 gap-3">
             {(["A", "B", "C", "D"] as const).map((optId) => {
               const spec = OPTION_PALETTE[optId];
               const count = sync.distribution[optId] ?? 0;

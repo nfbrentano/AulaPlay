@@ -468,7 +468,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           {/* Team Selector & Wildcards Bar */}
           {state.dynamic !== "collective_challenge" && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="region"
+                aria-label="Equipes"
+                className="flex max-w-full items-center gap-2 overflow-x-auto pb-1 snap-x snap-proximity"
+              >
                 {state.teams.map((team) => {
                   const isActive = team.id === state.activeTeamId;
                   const selectedOpt = state.selections[team.id];
@@ -491,7 +495,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                           : "var(--arena-surface)",
                         color: isActive ? "#FFFFFF" : "var(--arena-text)",
                       }}
-                      className="flex items-center gap-2 rounded-xl border-2 px-3.5 py-1.5 text-sm font-bold shadow-sm"
+                      className="flex shrink-0 snap-start items-center gap-2 rounded-xl border-2 px-3.5 py-1.5 text-sm font-bold shadow-sm"
                     >
                       <span>{team.name}</span>
                       <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-xs">
@@ -593,8 +597,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             )}
           </section>
 
-          {/* Options Grid (2x2) with Color + Letter + Shape */}
-          <section className="grid flex-1 grid-cols-2 gap-3 min-h-0">
+          {/* Options Grid (responsive 1col mobile -> 2x2) with Color + Letter + Shape */}
+          <section className="grid flex-1 grid-cols-1 sm:grid-cols-2 gap-3 min-h-0">
             {currentQuestion.options.map((option) => {
               const spec = OPTION_PALETTE[option.id];
               const isEliminated = state.eliminatedOptionIds.includes(
@@ -630,7 +634,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                       isRevealed && isCorrect ? "#FACC15" : spec.border,
                     color: spec.text,
                   }}
-                  className={`arena-motion flex items-center justify-between gap-4 rounded-2xl border-4 px-5 py-3 text-left shadow-sm transition ${
+                  className={`arena-motion arena-option-btn select-none flex items-center justify-between gap-4 rounded-2xl border-4 px-5 py-3 text-left shadow-sm transition ${
                     isEliminated ? "opacity-25 line-through" : ""
                   } ${
                     isRevealed && !isCorrect ? "opacity-45" : ""
@@ -677,10 +681,10 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           </section>
 
           {/* Bottom Controls */}
-          <footer className="flex shrink-0 items-center justify-between gap-4 pt-1">
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-4 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
             <p
               style={{ color: "var(--arena-muted)" }}
-              className="text-xs font-medium"
+              className="pointer-fine-only text-xs font-medium"
             >
               Atalhos: <code>1–4</code>{" "}
               {isCollective
