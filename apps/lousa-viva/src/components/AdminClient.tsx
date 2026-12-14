@@ -1,0 +1,693 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useAuth } from "@/components/AuthProvider";
+import { UserMenu } from "@/components/UserMenu";
+import {
+  checkIsAdmin,
+  createAiKey,
+  createTeacherAccountAsAdmin,
+  deleteAiKey,
+  listAiKeysForAdmin,
+  listTeachersForAdmin,
+  sendTeacherPasswordReset,
+  setTeacherActiveStatus,
+  toggleAiKeyActive,
+  type AdminAiKeyRecord,
+  type AdminTeacherRecord,
+} from "@/lib/admin-firestore";
+import { translateFirebaseAuthError } from "@/lib/firebase-auth-shared";
+
+type AdminTab = "teachers" | "ai_keys";
+
+function maskApiKey(key: string): string {
+  if (key.length <= 10) return "••••••••";
+  return `${key.slice(0, 6)}••••••${key.slice(-4)}`;
+}
+
+export function AdminClient() {
+  const { user, loading } = useAuth();
+  const [checkingAdmin, setCheckingAdmin] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [tab, setTab] = useState<AdminTab>("teachers");
+
+  const [teachers, setTeachers] = useState<AdminTeacherRecord[]>([]);
+  const [aiKeys, setAiKeys] = useState<AdminAiKeyRecord[]>([]);
+  const [loadingData, setLoadingData] = useState(false);
+
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Create teacher form
+  const [teacherName, setTeacherName] = useState("");
+  const [teacherEmail, setTeacherEmail] = useState("");
+  const [teacherPassword, setTeacherPassword] = useState("");
+  const [creatingTeacher, setCreatingTeacher] = useState(false);
+
+  // Create AI key form
+  const [keyLabel, setKeyLabel] = useState("");
+  const [keyModel, setKeyModel] = useState("gemini-2.5-flash");
+  const [keySecret, setKeySecret] = useState("");
+  const [keyScope, setKeyScope] = useState<"all_teachers" | "teacher">(
+    "all_teachers",
+  );
+  const [assignedTeacherUid, setAssignedTeacherUid] = useState("");
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
+
+  const loadAdminData = useCallback(async () => {
+    setLoadingData(true);
+    try {
+      const [teacherList, keyList] = await Promise.all([
+        listTeachersForAdmin(50),
+        listAiKeysForAdmin(50),
+      ]);
+      setTeachers(teacherList);
+      setAiKeys(keyList);
+    } catch {
+      setErrorMsg("Não foi possível carregar os dados do painel admin.");
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user?.uid) {
+      setIsAdmin(false);
+      setCheckingAdmin(false);
+      return;
+    }
+
+    let cancelled = false;
+    setCheckingAdmin(true);
+    void checkIsAdmin(user.uid)
+      .then((ok) => {
+        if (cancelled) return;
+        setIsAdmin(ok);
+        setCheckingAdmin(false);
+        if (ok) {
+          void loadAdminData();
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsAdmin(false);
+          setCheckingAdmin(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAdminData, loading, user?.uid]);
+
+  async function handleCreateTeacher(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user?.uid || creatingTeacher) return;
+
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setCreatingTeacher(true);
+    try {
+      const created = await createTeacherAccountAsAdmin(user.uid, {
+        displayName: teacherName,
+        email: teacherEmail,
+        password: teacherPassword,
+      });
+      setTeachers((prev) => [created, ...prev]);
+      setTeacherName("");
+      setTeacherEmail("");
+      setTeacherPassword("");
+      setSuccessMsg(
+        `Professor "${created.displayName}" (${created.email}) criado com sucesso.`,
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && !("code" in err)
+          ? err.message
+          : translateFirebaseAuthError(err),
+      );
+    } finally {
+      setCreatingTeacher(false);
+    }
+  }
+
+  async function handleToggleTeacher(teacher: AdminTeacherRecord) {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const next = !teacher.active;
+      await setTeacherActiveStatus(teacher.uid, next);
+      setTeachers((prev) =>
+        prev.map((t) => (t.uid === teacher.uid ? { ...t, active: next } : t)),
+      );
+    } catch {
+      setErrorMsg("Não foi possível atualizar o status do professor.");
+    }
+  }
+
+  async function handleResetTeacherPassword(email: string) {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await sendTeacherPasswordReset(email);
+      setSuccessMsg(`E-mail de redefinição de senha enviado para ${email}.`);
+    } catch (err) {
+      setErrorMsg(translateFirebaseAuthError(err));
+    }
+  }
+
+  async function handleCreateAiKey(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user?.uid || creatingKey) return;
+
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    if (keyScope === "teacher" && !assignedTeacherUid) {
+      setErrorMsg("Selecione o professor para chave individual.");
+      return;
+    }
+
+    setCreatingKey(true);
+    try {
+      const created = await createAiKey(user.uid, {
+        label: keyLabel,
+        provider: "gemini",
+        model: keyModel,
+        apiKey: keySecret,
+        scope: keyScope,
+        assignedToUid: keyScope === "teacher" ? assignedTeacherUid : null,
+      });
+      setAiKeys((prev) => [created, ...prev]);
+      setKeyLabel("");
+      setKeySecret("");
+      setSuccessMsg(`Chave de IA "${created.label}" salva com sucesso.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível salvar a chave de IA.",
+      );
+    } finally {
+      setCreatingKey(false);
+    }
+  }
+
+  async function handleToggleKey(item: AdminAiKeyRecord) {
+    setErrorMsg(null);
+    try {
+      const next = !item.active;
+      await toggleAiKeyActive(item.keyId, next);
+      setAiKeys((prev) =>
+        prev.map((k) => (k.keyId === item.keyId ? { ...k, active: next } : k)),
+      );
+    } catch {
+      setErrorMsg("Não foi possível atualizar a chave de IA.");
+    }
+  }
+
+  async function handleDeleteKey(keyId: string) {
+    setErrorMsg(null);
+    try {
+      await deleteAiKey(keyId);
+      setAiKeys((prev) => prev.filter((k) => k.keyId !== keyId));
+    } catch {
+      setErrorMsg("Não foi possível remover a chave de IA.");
+    }
+  }
+
+  if (loading || checkingAdmin) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-4xl items-center justify-center px-6">
+        <p className="text-sm font-medium text-slate-600">
+          Verificando permissões de administrador...
+        </p>
+      </main>
+    );
+  }
+
+  if (!user || !isAdmin) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 text-center">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+          <h1 className="text-xl font-bold text-slate-900">
+            Acesso restrito a administradores
+          </h1>
+          <p className="mt-2 text-sm text-slate-600">
+            Sua conta atual não possui permissão de administrador no Firestore.
+          </p>
+          {user?.uid && (
+            <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs text-slate-700">
+              UID: {user.uid}
+            </p>
+          )}
+          <Link
+            href="/"
+            className="mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+          >
+            Voltar ao início
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl px-6 py-10">
+      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
+            AulaPlay · Administração
+          </span>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            Painel do Administrador
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Cadastre professores e gerencie chaves de acesso à IA (Gemini).
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+          >
+            ← Voltar para Lousa
+          </Link>
+          <UserMenu />
+        </div>
+      </header>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      {successMsg && (
+        <div
+          role="status"
+          className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
+        >
+          {successMsg}
+        </div>
+      )}
+
+      <div
+        role="tablist"
+        aria-label="Seções do painel administrativo"
+        className="mb-6 inline-flex rounded-xl bg-slate-200/70 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "teachers"}
+          onClick={() => setTab("teachers")}
+          className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            tab === "teachers"
+              ? "bg-white text-slate-900 shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Professores ({teachers.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "ai_keys"}
+          onClick={() => setTab("ai_keys")}
+          className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            tab === "ai_keys"
+              ? "bg-white text-slate-900 shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Chaves de IA ({aiKeys.length})
+        </button>
+      </div>
+
+      {tab === "teachers" ? (
+        <div className="grid gap-8 lg:grid-cols-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+            <h2 className="text-lg font-bold text-slate-900">
+              Cadastrar Professor
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Cria a conta no Firebase Auth e libera o acesso no Firestore sem
+              desconectar sua sessão.
+            </p>
+            <form onSubmit={handleCreateTeacher} className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="new-teacher-name"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Nome do professor
+                </label>
+                <input
+                  id="new-teacher-name"
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={teacherName}
+                  onChange={(e) => setTeacherName(e.target.value)}
+                  placeholder="Prof. Ana Silva"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-teacher-email"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  E-mail
+                </label>
+                <input
+                  id="new-teacher-email"
+                  type="email"
+                  required
+                  value={teacherEmail}
+                  onChange={(e) => setTeacherEmail(e.target.value)}
+                  placeholder="ana@escola.edu.br"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-teacher-password"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Senha inicial
+                </label>
+                <input
+                  id="new-teacher-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={teacherPassword}
+                  onChange={(e) => setTeacherPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={creatingTeacher}
+                className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+              >
+                {creatingTeacher ? "Cadastrando..." : "Criar conta de professor"}
+              </button>
+            </form>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">
+                Professores Cadastrados
+              </h2>
+              <button
+                type="button"
+                onClick={() => void loadAdminData()}
+                className="text-xs font-semibold text-indigo-700 hover:underline"
+              >
+                Atualizar
+              </button>
+            </div>
+
+            {loadingData ? (
+              <p className="mt-4 text-sm text-slate-500">Carregando...</p>
+            ) : teachers.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                Nenhum professor cadastrado ainda.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-200">
+                {teachers.map((teacher) => (
+                  <li
+                    key={teacher.uid}
+                    className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-slate-900">
+                          {teacher.displayName}
+                        </p>
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            teacher.active
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {teacher.active ? "Ativo" : "Inativo"}
+                        </span>
+                      </div>
+                      <p className="truncate text-xs text-slate-600">
+                        {teacher.email}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {teacher.email && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleResetTeacherPassword(teacher.email)
+                          }
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          Redefinir senha
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleTeacher(teacher)}
+                        className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        {teacher.active ? "Desativar" : "Ativar"}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      ) : (
+        <div className="grid gap-8 lg:grid-cols-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+            <h2 className="text-lg font-bold text-slate-900">
+              Nova Chave de Acesso à IA
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Configure uma chave Gemini no Firestore para liberar extração
+              multimodal para todos os professores ou um professor específico.
+            </p>
+            <form onSubmit={handleCreateAiKey} className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="ai-key-label"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Nome da chave
+                </label>
+                <input
+                  id="ai-key-label"
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={keyLabel}
+                  onChange={(e) => setKeyLabel(e.target.value)}
+                  placeholder="Gemini Escola - Turma A"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ai-key-model"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Modelo Gemini
+                </label>
+                <input
+                  id="ai-key-model"
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={keyModel}
+                  onChange={(e) => setKeyModel(e.target.value)}
+                  placeholder="gemini-2.5-flash"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ai-key-secret"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Chave de API (Gemini)
+                </label>
+                <input
+                  id="ai-key-secret"
+                  type="password"
+                  required
+                  minLength={10}
+                  value={keySecret}
+                  onChange={(e) => setKeySecret(e.target.value)}
+                  placeholder="AIza..."
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ai-key-scope"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Quem pode usar
+                </label>
+                <select
+                  id="ai-key-scope"
+                  value={keyScope}
+                  onChange={(e) =>
+                    setKeyScope(
+                      e.target.value === "teacher" ? "teacher" : "all_teachers",
+                    )
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="all_teachers">Todos os professores</option>
+                  <option value="teacher">Professor específico</option>
+                </select>
+              </div>
+
+              {keyScope === "teacher" && (
+                <div>
+                  <label
+                    htmlFor="ai-key-teacher"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Professor autorizado
+                  </label>
+                  <select
+                    id="ai-key-teacher"
+                    value={assignedTeacherUid}
+                    onChange={(e) => setAssignedTeacherUid(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option value="">Selecione um professor...</option>
+                    {teachers.map((t) => (
+                      <option key={t.uid} value={t.uid}>
+                        {t.displayName} ({t.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={creatingKey}
+                className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+              >
+                {creatingKey ? "Salvando..." : "Salvar chave de IA"}
+              </button>
+            </form>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-3">
+            <h2 className="text-lg font-bold text-slate-900">
+              Chaves de IA Cadastradas
+            </h2>
+
+            {loadingData ? (
+              <p className="mt-4 text-sm text-slate-500">Carregando...</p>
+            ) : aiKeys.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                Nenhuma chave de IA cadastrada ainda.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-200">
+                {aiKeys.map((item) => {
+                  const revealed = Boolean(revealedKeys[item.keyId]);
+                  const assignedTeacher = item.assignedToUid
+                    ? teachers.find((t) => t.uid === item.assignedToUid)
+                    : null;
+                  return (
+                    <li
+                      key={item.keyId}
+                      className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-slate-900">
+                            {item.label}
+                          </p>
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              item.active
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-200 text-slate-700"
+                            }`}
+                          >
+                            {item.active ? "Ativa" : "Inativa"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-600">
+                          Modelo: <code>{item.model}</code> ·{" "}
+                          {item.scope === "all_teachers"
+                            ? "Todos os professores"
+                            : `Professor: ${assignedTeacher?.displayName ?? item.assignedToUid}`}
+                        </p>
+                        <p className="mt-1 font-mono text-xs text-slate-500">
+                          {revealed ? item.apiKey : maskApiKey(item.apiKey)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedKeys((prev) => ({
+                              ...prev,
+                              [item.keyId]: !revealed,
+                            }))
+                          }
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          {revealed ? "Ocultar" : "Ver"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleKey(item)}
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          {item.active ? "Desativar" : "Ativar"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteKey(item.keyId)}
+                          className="rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                        >
+                          Excluir
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}

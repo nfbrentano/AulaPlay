@@ -30,9 +30,11 @@ import {
   ingestDeckClient,
   ingestDocumentFileClient,
   ingestPlainTextClient,
+  ingestSlideImagesWithKeyClient,
   shouldUseClientSideIngest,
   STATIC_VISION_GUIDANCE_MESSAGE,
 } from "@/lib/client-ingest";
+import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import { hydrateMatchFromIngest } from "@/lib/match-storage";
 import { validatePin } from "@/lib/pin";
 import {
@@ -343,8 +345,47 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     try {
       if (shouldUseClientSideIngest()) {
         if (selectedImages.length > 0) {
-          setIngestError(STATIC_VISION_GUIDANCE_MESSAGE);
-          setIsLoading(false);
+          const aiKey = user?.uid
+            ? await getActiveAiKeyForTeacher(user.uid)
+            : null;
+          if (!aiKey) {
+            setIngestError(STATIC_VISION_GUIDANCE_MESSAGE);
+            setIsLoading(false);
+            return;
+          }
+
+          setLoadingMessage(
+            `Comprimindo ${selectedImages.length} imagem(ns) de slides...`,
+          );
+          const compressedImages: Array<{ dataUrl: string }> = [];
+          for (const item of selectedImages) {
+            const dataUrl = await compressImageFileToJpegDataUrl(item.file);
+            compressedImages.push({ dataUrl });
+          }
+
+          setLoadingMessage(
+            `Lendo slides com IA (${aiKey.model}) e gerando ${targetCount} perguntas...`,
+          );
+          const visionResult = await ingestSlideImagesWithKeyClient(
+            compressedImages,
+            {
+              apiKey: aiKey.apiKey,
+              model: aiKey.model,
+              targetCount,
+              titleOverride: lessonTitle.trim() || undefined,
+            },
+          );
+          if (user?.uid) {
+            void saveTeacherDeck(
+              user.uid,
+              visionResult.gameDeck,
+              "vision_upload",
+            ).catch(() => {});
+            void saveTeacherSession(user.uid, visionResult.publicSession, {
+              status: "lobby",
+            }).catch(() => {});
+          }
+          router.push(`/lobby/${visionResult.sessionId}`);
           return;
         }
 

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { checkIsAdmin } from "@/lib/admin-firestore";
 import { useAuth } from "./AuthProvider";
 
 function getInitials(nameOrEmail: string): string {
@@ -16,6 +18,25 @@ function getInitials(nameOrEmail: string): string {
 export function UserMenu() {
   const { user, loading, isConfigured, signOutTeacher } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    if (!isConfigured || !user?.uid) {
+      setIsAdmin(false);
+      return;
+    }
+    let cancelled = false;
+    void checkIsAdmin(user.uid)
+      .then((ok) => {
+        if (!cancelled) setIsAdmin(ok);
+      })
+      .catch(() => {
+        if (!cancelled) setIsAdmin(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isConfigured, user?.uid]);
 
   if (!isConfigured || loading || !user) {
     return null;
@@ -62,6 +83,14 @@ export function UserMenu() {
           </p>
         )}
       </div>
+      {isAdmin && (
+        <Link
+          href="/admin"
+          className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+        >
+          Admin
+        </Link>
+      )}
       <button
         type="button"
         disabled={signingOut}

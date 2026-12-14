@@ -498,3 +498,131 @@ export async function ingestDocumentFileClient(
     "Formato não suportado. Use .pptx, .pdf (com texto), .txt ou .json.",
   );
 }
+
+export async function ingestSlideImagesWithKeyClient(
+  images: Array<{ dataUrl: string }>,
+  options: {
+    apiKey: string;
+    model: string;
+    targetCount?: number;
+    titleOverride?: string;
+  },
+): Promise<ClientIngestResult> {
+  const targetCount = clampAiTargetCount(options.targetCount ?? 6);
+  const parts: Array<
+    { text: string } | { inlineData: { mimeType: string; data: string } }
+  > = [
+    {
+      text: [
+        `Analise as ${images.length} imagens de slides abaixo e gere exatamente ${targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
+        `Responda APENAS com um JSON válido no formato:`,
+        `{"title":"Título da aula","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
+      ].join("\n"),
+    },
+  ];
+
+  for (const img of images) {
+    const match = img.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (!match?.[1] || !match[2]) continue;
+    parts.push({
+      inlineData: {
+        mimeType: match[1],
+        data: match[2],
+      },
+    });
+  }
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(options.apiKey)}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        temperature: 0.3,
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      `A API Gemini retornou erro (${res.status}). Verifique a chave de IA no painel Admin.`,
+    );
+  }
+
+  const rawJson = (await res.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+  const textResponse =
+    rawJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+
+  let parsed: {
+    title?: string;
+    questions?: Array<{
+      prompt?: string;
+      options?: string[];
+      correctIndex?: number;
+      explanation?: string;
+    }>;
+  };
+  try {
+    parsed = JSON.parse(textResponse) as typeof parsed;
+  } catch {
+    throw new Error("A resposta da IA não veio em JSON válido. Tente novamente.");
+  }
+
+  const validQuestions = (parsed.questions ?? []).filter(
+    (q) =>
+      typeof q.prompt === "string" &&
+      q.prompt.trim().length > 0 &&
+      Array.isArray(q.options) &&
+      q.options.length === 4,
+  );
+
+  if (validQuestions.length === 0) {
+    throw new Error("A IA não conseguiu extrair perguntas válidas das imagens.");
+  }
+
+  const slides: CanonicalSlide[] = validQuestions.map((q, idx) => ({
+    index: idx + 1,
+    kind: "quiz",
+    title: `Questão ${idx + 1}`,
+    bodyText: q.prompt!.trim(),
+    structuredQuiz: {
+      question: q.prompt!.trim(),
+      options: q.options!.slice(0, 4).map((o) => String(o).trim() || "Opção"),
+      correctIndex:
+        typeof q.correctIndex === "number" &&
+        q.correctIndex >= 0 &&
+        q.correctIndex <= 3
+          ? q.correctIndex
+          : 0,
+      ...(q.explanation?.trim()
+        ? { explanation: q.explanation.trim().slice(0, 280) }
+        : {}),
+    },
+  }));
+
+  const payload: CanonicalLessonPayload = {
+    schemaVersion: "1.0",
+    source: "manual_import",
+    lesson: {
+      id: `vision_${Date.now().toString(36)}`,
+      title:
+        options.titleOverride?.trim() ||
+        parsed.title?.trim() ||
+        "Slides capturados com IA",
+      language: "pt-BR",
+    },
+    slides,
+  };
+
+  return ingestCanonicalPayloadClient(payload, {
+    targetCount,
+    titleOverride: options.titleOverride,
+    source: "manual_import",
+  });
+}

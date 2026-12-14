@@ -8,15 +8,22 @@ rules_version = '2';
 //   - Firebase Auth (Google Sign-In and Email/Password) exclusively for teachers.
 //   - Students join games via QR Code / PIN without accounts and never access Firestore.
 //
+// Collection: /admins/{uid}
+// Document ID: Firebase Auth UID (string, 1..128 chars)
+// Access: Owner or Admin get; Admin paginated list (limit <= 50).
+//         Create, update, delete denied from client SDKs (Console / Admin SDK only).
+//
 // Collection: /teachers/{uid}
 // Document ID: Firebase Auth UID (string, 1..128 chars)
-// Access: Owner-only get, create, update. No list of all teachers. No delete.
+// Access: Owner or Admin get, create, update; Admin paginated list (limit <= 50) and delete.
 // Fields:
-//   - uid: string (required, immutable, must equal path {uid} and request.auth.uid)
+//   - uid: string (required, immutable, must equal path {uid})
 //   - email: string (required, valid email format, 1..320 chars)
 //   - displayName: string (required, 0..120 chars)
 //   - photoURL: string | null (optional/nullable, valid http(s) URL, <= 1000 chars)
 //   - provider: string (required, enum: 'google.com' | 'password')
+//   - active: bool (optional)
+//   - createdBy: string (optional, 1..128 chars)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - lastLoginAt: timestamp (required, must equal request.time on create and update)
 //
@@ -63,6 +70,24 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - expiresAt: timestamp (required, must be > request.time on create and update)
 //
+// Collection: /aiKeys/{keyId}
+// Document ID: Key identifier (string, 1..80 chars)
+// Access: Admin full CRUD (list capped at limit <= 50).
+//         Authenticated teachers may get or paginated-list active keys scoped to
+//         'all_teachers' or assigned specifically to their own UID.
+// Fields:
+//   - keyId: string (required, immutable, must equal path {keyId}, 1..80 chars)
+//   - label: string (required, 1..120 chars)
+//   - provider: string (required, enum: 'gemini')
+//   - model: string (required, 1..80 chars)
+//   - apiKey: string (required, 10..300 chars)
+//   - scope: string (required, enum: 'all_teachers' | 'teacher')
+//   - assignedToUid: string | null (optional/nullable, <= 128 chars)
+//   - active: bool (required)
+//   - createdBy: string (required, immutable, 1..128 chars)
+//   - createdAt: timestamp (required, immutable, must equal request.time on create)
+//   - updatedAt: timestamp (required, must equal request.time on create and update)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -82,16 +107,19 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // Verify UID field matches authenticated user on create
-    function uidUnchanged() {
-      return !('uid' in request.resource.data) ||
-        request.resource.data.uid == request.auth.uid;
+    // Check if the authenticated user has Admin privileges via custom claim or /admins/{uid}
+    function isAdmin() {
+      return isAuthenticated() &&
+        (request.auth.token.role == 'admin' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
-    // Ensure UID field is not modified on update
-    function uidNotModified() {
-      return !('uid' in request.resource.data) ||
-        request.resource.data.uid == resource.data.uid;
+    // Validate pagination cap (1..50) on list queries
+    function isValidPaginationQuery() {
+      return request.query.limit != null &&
+        request.query.limit is int &&
+        request.query.limit > 0 &&
+        request.query.limit <= 50;
     }
 
     // Validate that all required fields exist in the incoming document
@@ -163,6 +191,8 @@ service cloud.firestore {
           'displayName',
           'photoURL',
           'provider',
+          'active',
+          'createdBy',
           'createdAt',
           'lastLoginAt'
         ]) &&
@@ -174,13 +204,55 @@ service cloud.firestore {
           'createdAt',
           'lastLoginAt'
         ]) &&
-        data.uid is string && data.uid == uid && data.uid == request.auth.uid &&
+        data.uid is string && data.uid == uid && (isOwner(uid) || isAdmin()) &&
         data.email is string && data.email.size() > 0 && data.email.size() <= 320 && isValidEmail(data.email) &&
         data.displayName is string && data.displayName.size() <= 120 &&
         isNullableUrlWithin(data, 'photoURL', 1000) &&
         data.provider is string && data.provider in ['google.com', 'password'] &&
+        (!('active' in data) || data.active is bool) &&
+        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128)) &&
         data.createdAt is timestamp &&
         data.lastLoginAt is timestamp;
+    }
+
+    function isValidAiKey(data, keyId) {
+      return keyId.size() > 0 && keyId.size() <= 80 &&
+        hasOnlyAllowedFields([
+          'keyId',
+          'label',
+          'provider',
+          'model',
+          'apiKey',
+          'scope',
+          'assignedToUid',
+          'active',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'keyId',
+          'label',
+          'provider',
+          'model',
+          'apiKey',
+          'scope',
+          'active',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keyId is string && data.keyId == keyId &&
+        data.label is string && data.label.size() > 0 && data.label.size() <= 120 &&
+        data.provider is string && data.provider in ['gemini'] &&
+        data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
+        data.apiKey is string && data.apiKey.size() >= 10 && data.apiKey.size() <= 300 &&
+        data.scope is string && data.scope in ['all_teachers', 'teacher'] &&
+        isNullableStringWithin(data, 'assignedToUid', 128) &&
+        data.active is bool &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     function isValidDeck(data, deckId) {
@@ -287,26 +359,31 @@ service cloud.firestore {
     // Collection Rules
     // ===============================================================
 
-    // Teacher profiles (contains PII — strictly owner-only, no collection listing)
-    match /teachers/{uid} {
-      allow get: if isOwner(uid);
-      allow list: if false;
+    // Admin registry (provisioned only via Firebase Console / Admin SDK)
+    match /admins/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin() && isValidPaginationQuery();
+      allow create, update, delete: if false;
+    }
 
-      allow create: if isOwner(uid) &&
-        uidUnchanged() &&
+    // Teacher profiles (contains PII — owner or admin access, admin paginated list/delete)
+    match /teachers/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin() && isValidPaginationQuery();
+
+      allow create: if (isOwner(uid) || isAdmin()) &&
         isValidTeacher(request.resource.data, uid) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.lastLoginAt == request.time;
 
-      allow update: if isOwner(uid) &&
-        uidNotModified() &&
+      allow update: if (isOwner(uid) || isAdmin()) &&
         isValidTeacher(request.resource.data, uid) &&
         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
         request.resource.data.uid == resource.data.uid &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.lastLoginAt == request.time;
 
-      allow delete: if false;
+      allow delete: if isAdmin();
 
       // Teacher's saved game decks (strictly owner-only, paginated list <= 50)
       match /decks/{deckId} {
@@ -368,6 +445,34 @@ service cloud.firestore {
 
       allow delete: if isAuthenticated() &&
         resource.data.ownerUid == request.auth.uid;
+    }
+
+    // AI Access Keys (admin-managed; active keys readable by scoped teachers)
+    match /aiKeys/{keyId} {
+      allow get: if isAdmin() ||
+        (isAuthenticated() &&
+          resource.data.active == true &&
+          (resource.data.scope == 'all_teachers' ||
+            resource.data.assignedToUid == request.auth.uid));
+
+      allow list: if isValidPaginationQuery() &&
+        (isAdmin() ||
+          (isAuthenticated() &&
+            resource.data.active == true &&
+            (resource.data.scope == 'all_teachers' ||
+              resource.data.assignedToUid == request.auth.uid)));
+
+      allow create: if isAdmin() &&
+        isValidAiKey(request.resource.data, keyId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidAiKey(request.resource.data, keyId) &&
+        areImmutableFieldsUnchanged(['keyId', 'createdBy', 'createdAt']) &&
+        request.resource.data.updatedAt == request.time;
+
+      allow delete: if isAdmin();
     }
 
     // Default deny-all fallback for any unmatched path
