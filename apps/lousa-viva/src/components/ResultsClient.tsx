@@ -7,6 +7,11 @@ import type {
   GameSessionSummary,
   PublicGameSession,
 } from "@lousa-viva/contracts/schemas";
+import { useAuth } from "@/components/AuthProvider";
+import {
+  buildApiUrl,
+  shouldUseClientSideIngest,
+} from "@/lib/client-ingest";
 import {
   createInitialMatchState,
   gameReducer,
@@ -21,6 +26,11 @@ import {
   analyzeThermometer,
   buildSummaryCsv,
 } from "@/lib/pedagogical-report";
+import { resolveDynamicRouteParam } from "@/lib/route-params";
+import {
+  loadTeacherSession,
+  saveTeacherSession,
+} from "@/lib/teacher-firestore";
 import { ReviewMissedModal } from "./ReviewMissedModal";
 
 interface ResultsClientProps {
@@ -37,12 +47,18 @@ const RANK_STYLES: Record<number, string> = {
 };
 
 export function ResultsClient({
-  sessionId,
+  sessionId: propSessionId,
   initialSummary,
   initialSession,
   safeReturnUrl,
 }: ResultsClientProps) {
+  const sessionId = resolveDynamicRouteParam(
+    propSessionId,
+    "session",
+    /^\/results\/([^/]+)/,
+  );
   const router = useRouter();
+  const { user } = useAuth();
   const [summary, setSummary] = useState<GameSessionSummary | null>(
     initialSummary,
   );
@@ -50,24 +66,86 @@ export function ResultsClient({
   const [reviewOpen, setReviewOpen] = useState(false);
 
   useEffect(() => {
-    const localSummary = loadMatchSummary(sessionId);
-    const activeSummary = localSummary ?? initialSummary;
-    if (activeSummary) {
-      setSummary(activeSummary);
-    }
-    setHydrated(true);
+    let cancelled = false;
+    void (async () => {
+      let activeSummary = loadMatchSummary(sessionId) ?? initialSummary;
 
-    if (!activeSummary) {
-      return;
-    }
+      if (!activeSummary && shouldUseClientSideIngest() && user?.uid) {
+        const saved = await loadTeacherSession(user.uid, sessionId).catch(
+          () => null,
+        );
+        if (saved?.summary) {
+          activeSummary = saved.summary;
+        }
+      }
 
-    // Fire-and-forget BFF finish persistence + optional webhook; ignore offline errors
-    void fetch(`/api/sessions/${sessionId}/finish`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(activeSummary),
-    }).catch(() => undefined);
-  }, [initialSummary, sessionId]);
+      if (cancelled) return;
+      if (activeSummary) {
+        setSummary(activeSummary);
+      }
+      setHydrated(true);
+
+      if (!activeSummary) {
+        return;
+      }
+
+      if (user?.uid) {
+        const localMatch = loadMatchState(sessionId);
+        const sessionToSave: PublicGameSession | null =
+          initialSession ??
+          (localMatch
+            ? {
+                sessionId,
+                source: localMatch.source,
+                gameDeck: {
+                  deckId: localMatch.deckId,
+                  lessonId: localMatch.lessonId,
+                  contentHash: "local",
+                  title: localMatch.lessonTitle,
+                  metadata: {
+                    subject: localMatch.subject,
+                    grade: localMatch.grade,
+                    bnccCodes: localMatch.bnccCodes,
+                    extractionMode: "deterministic",
+                  },
+                  questions: localMatch.questions,
+                  createdAt: new Date(
+                    localMatch.startedAtMs ?? Date.now(),
+                  ).toISOString(),
+                },
+                createdAt: new Date(
+                  localMatch.startedAtMs ?? Date.now(),
+                ).toISOString(),
+                expiresAt: new Date(
+                  Date.now() + 4 * 60 * 60 * 1000,
+                ).toISOString(),
+                ...(localMatch.returnUrl
+                  ? { returnUrl: localMatch.returnUrl }
+                  : {}),
+              }
+            : null);
+        if (sessionToSave) {
+          void saveTeacherSession(user.uid, sessionToSave, {
+            status: "finished",
+            summary: activeSummary,
+          }).catch(() => {});
+        }
+      }
+
+      if (!shouldUseClientSideIngest()) {
+        // Fire-and-forget BFF finish persistence + optional webhook; ignore offline errors
+        void fetch(buildApiUrl(`/api/sessions/${sessionId}/finish`), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(activeSummary),
+        }).catch(() => undefined);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSession, initialSummary, sessionId, user?.uid]);
 
   function handleDownloadCsv() {
     if (!summary) return;
@@ -90,13 +168,22 @@ export function ResultsClient({
   async function handlePlayAgain() {
     let sessionToReplay = initialSession;
     if (!sessionToReplay) {
-      try {
-        const res = await fetch(`/api/sessions/${sessionId}`);
-        if (res.ok) {
-          sessionToReplay = (await res.json()) as PublicGameSession;
+      if (shouldUseClientSideIngest() && user?.uid) {
+        const saved = await loadTeacherSession(user.uid, sessionId).catch(
+          () => null,
+        );
+        if (saved?.session) {
+          sessionToReplay = saved.session;
         }
-      } catch {
-        // Offline fallback handled below
+      } else if (!shouldUseClientSideIngest()) {
+        try {
+          const res = await fetch(buildApiUrl(`/api/sessions/${sessionId}`));
+          if (res.ok) {
+            sessionToReplay = (await res.json()) as PublicGameSession;
+          }
+        } catch {
+          // Offline fallback handled below
+        }
       }
     }
 

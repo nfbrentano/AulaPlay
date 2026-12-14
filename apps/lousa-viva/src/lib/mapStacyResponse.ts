@@ -5,7 +5,7 @@ import {
   type CanonicalLessonSource,
   type CanonicalSlide,
 } from "@lousa-viva/contracts";
-import { HttpStatusError } from "./ingest-service";
+import { HttpStatusError } from "./http-error";
 
 interface FlexibleRawSlide {
   index?: number;

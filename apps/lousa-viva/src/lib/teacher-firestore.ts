@@ -12,13 +12,18 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
-  type Timestamp,
 } from "firebase/firestore";
-import type { GameDeck } from "@lousa-viva/contracts";
+import type {
+  GameDeck,
+  GameSessionSummary,
+  PublicGameSession,
+} from "@lousa-viva/contracts";
 import { getFirebaseDb, isFirebaseClientConfigured } from "./firebase-client";
 
 const MAX_SERIALIZED_DECK_CHARS = 145_000;
+const MAX_SERIALIZED_SESSION_CHARS = 145_000;
 const MAX_RECENT_DECKS_LIMIT = 10;
 
 export interface SavedTeacherDeck {
@@ -191,4 +196,171 @@ export async function deleteTeacherDeck(
   }
   const db = getFirebaseDb();
   await deleteDoc(doc(db, "teachers", uid, "decks", deckId));
+}
+
+export type TeacherSessionStatus = "lobby" | "playing" | "finished";
+
+export async function saveTeacherSession(
+  uid: string,
+  session: PublicGameSession,
+  options: {
+    status?: TeacherSessionStatus;
+    summary?: GameSessionSummary | null;
+  } = {},
+): Promise<void> {
+  if (!isFirebaseClientConfigured() || !uid || !session.sessionId) {
+    return;
+  }
+
+  const safeSessionId = session.sessionId.trim().slice(0, 80);
+  const safeDeckId = session.gameDeck.deckId.trim().slice(0, 80);
+  if (!safeSessionId || !safeDeckId) return;
+
+  const gameSessionJson = JSON.stringify(session);
+  const summaryJson = options.summary ? JSON.stringify(options.summary) : null;
+  const totalLen = gameSessionJson.length + (summaryJson?.length ?? 0);
+  if (totalLen > MAX_SERIALIZED_SESSION_CHARS) {
+    return;
+  }
+
+  const db = getFirebaseDb();
+  const sessionRef = doc(db, "teachers", uid, "sessions", safeSessionId);
+  const existing = await getDoc(sessionRef);
+
+  const status: TeacherSessionStatus =
+    options.status ?? (options.summary ? "finished" : "lobby");
+
+  const baseFields = {
+    deckId: safeDeckId,
+    title: session.gameDeck.title.trim().slice(0, 180) || "Aula sem título",
+    status,
+    gameSessionJson,
+    summaryJson,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (existing.exists()) {
+    await updateDoc(sessionRef, baseFields);
+  } else {
+    await setDoc(sessionRef, {
+      sessionId: safeSessionId,
+      ...baseFields,
+      createdAt: serverTimestamp(),
+    });
+  }
+}
+
+export async function loadTeacherSession(
+  uid: string,
+  sessionId: string,
+): Promise<{
+  session: PublicGameSession;
+  summary: GameSessionSummary | null;
+} | null> {
+  if (!isFirebaseClientConfigured() || !uid || !sessionId) {
+    return null;
+  }
+
+  const safeSessionId = sessionId.trim().slice(0, 80);
+  if (!safeSessionId) return null;
+
+  const db = getFirebaseDb();
+  const snap = await getDoc(doc(db, "teachers", uid, "sessions", safeSessionId));
+  if (!snap.exists()) {
+    return null;
+  }
+
+  const data = snap.data() as {
+    gameSessionJson?: string;
+    summaryJson?: string | null;
+  };
+  if (!data.gameSessionJson) {
+    return null;
+  }
+
+  try {
+    const session = JSON.parse(data.gameSessionJson) as PublicGameSession;
+    const summary = data.summaryJson
+      ? (JSON.parse(data.summaryJson) as GameSessionSummary)
+      : null;
+    if (!session || typeof session !== "object" || !session.gameDeck) {
+      return null;
+    }
+    return { session, summary };
+  } catch {
+    return null;
+  }
+}
+
+export async function publishPublicRoom(
+  uid: string,
+  input: {
+    pin: string;
+    realtimeWsUrl: string;
+    deckTitle: string;
+    ttlSeconds?: number;
+  },
+): Promise<void> {
+  if (!isFirebaseClientConfigured() || !uid) {
+    return;
+  }
+  if (!/^[0-9]{6}$/.test(input.pin)) {
+    throw new Error("PIN inválido para sala pública.");
+  }
+
+  const ttlMs = Math.max(60, input.ttlSeconds ?? 4 * 60 * 60) * 1000;
+  const db = getFirebaseDb();
+  const roomRef = doc(db, "publicRooms", input.pin);
+
+  await setDoc(roomRef, {
+    pin: input.pin,
+    ownerUid: uid,
+    realtimeWsUrl: input.realtimeWsUrl.trim().slice(0, 500),
+    deckTitle: input.deckTitle.trim().slice(0, 180) || "AulaPlay",
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + ttlMs),
+  });
+}
+
+export async function lookupPublicRoom(pin: string): Promise<{
+  exists: true;
+  pin: string;
+  realtimeWsUrl: string;
+  deckTitle?: string;
+} | null> {
+  if (!isFirebaseClientConfigured() || !/^[0-9]{6}$/.test(pin)) {
+    return null;
+  }
+
+  const db = getFirebaseDb();
+  const snap = await getDoc(doc(db, "publicRooms", pin));
+  if (!snap.exists()) {
+    return null;
+  }
+
+  const data = snap.data() as {
+    pin?: string;
+    realtimeWsUrl?: string;
+    deckTitle?: string;
+    expiresAt?: Timestamp;
+  };
+
+  if (
+    data.expiresAt &&
+    typeof data.expiresAt.toMillis === "function" &&
+    data.expiresAt.toMillis() <= Date.now()
+  ) {
+    return null;
+  }
+
+  if (!data.realtimeWsUrl) {
+    return null;
+  }
+
+  return {
+    exists: true,
+    pin: data.pin ?? pin,
+    realtimeWsUrl: data.realtimeWsUrl,
+    ...(data.deckTitle ? { deckTitle: data.deckTitle } : {}),
+  };
 }

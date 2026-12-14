@@ -1,0 +1,81 @@
+name: Deploy AulaPlay to Firebase (Spark Free)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  build-test-and-deploy:
+    name: Build, Test & Deploy (aulaplay-web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm --filter @lousa-viva/contracts --filter @lousa-viva/quiz-extractor --filter @lousa-viva/stacy-connector build
+
+      - name: Typecheck & Test
+        run: |
+          pnpm -r typecheck
+          pnpm -r test
+
+      - name: Build static bundle for Firebase Hosting
+        env:
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'aulaplay-web.firebaseapp.com' }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'aulaplay-web' }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'aulaplay-web.firebasestorage.app' }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '519456372933' }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID || '1:519456372933:web:998ad65c38d8458fced8ac' }}
+          NEXT_PUBLIC_REALTIME_WS_URL: ${{ vars.NEXT_PUBLIC_REALTIME_WS_URL }}
+          NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
+        run: pnpm --filter @lousa-viva/web build:static
+
+      - name: Scan static bundle for leaked secrets
+        run: node apps/lousa-viva/scripts/scan-static-secrets.mjs
+
+      - name: Deploy PR Preview Channel
+        if: github.event_name == 'pull_request' && secrets.FIREBASE_SERVICE_ACCOUNT_AULAPLAY_WEB != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AULAPLAY_WEB }}
+          projectId: aulaplay-web
+
+      - name: Deploy Firestore Rules, Indexes & Firebase Hosting (Live)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AULAPLAY_WEB }}
+        run: |
+          if [ -z "$FIREBASE_SA_JSON" ]; then
+            echo "::error::Missing secret FIREBASE_SERVICE_ACCOUNT_AULAPLAY_WEB"
+            exit 1
+          fi
+          SA_FILE="$(mktemp)"
+          trap 'rm -f "$SA_FILE"' EXIT
+          printf '%s' "$FIREBASE_SA_JSON" > "$SA_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
+          npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes,hosting --project aulaplay-web --non-interactive

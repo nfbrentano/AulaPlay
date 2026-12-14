@@ -31,6 +31,9 @@ import {
   playSelectSound,
   playWildcardSound,
 } from "@/lib/sound-effects";
+import { useAuth } from "@/components/AuthProvider";
+import { buildApiUrl, shouldUseClientSideIngest } from "@/lib/client-ingest";
+import { loadTeacherSession } from "@/lib/teacher-firestore";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 
 interface ArenaClientProps {
@@ -40,6 +43,7 @@ interface ArenaClientProps {
 
 export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const rootRef = useRef<HTMLDivElement>(null);
 
   const [state, setState] = useState<MatchState | null>(null);
@@ -78,7 +82,24 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch(`/api/sessions/${sessionId}`);
+        if (shouldUseClientSideIngest()) {
+          if (user?.uid) {
+            const saved = await loadTeacherSession(user.uid, sessionId);
+            if (!cancelled && saved?.session) {
+              const started = gameReducer(
+                createInitialMatchState(saved.session),
+                { type: "START_GAME", nowMs: Date.now() },
+              );
+              setState(started);
+              saveMatchState(started);
+              return;
+            }
+          }
+          if (!cancelled) setLoadFailed(true);
+          return;
+        }
+
+        const res = await fetch(buildApiUrl(`/api/sessions/${sessionId}`));
         if (!res.ok) {
           if (!cancelled) setLoadFailed(true);
           return;

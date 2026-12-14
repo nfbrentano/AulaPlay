@@ -24,12 +24,22 @@ import {
   filterSlideImageBatch,
   MAX_LAUNCHER_IMAGES,
 } from "@/lib/client-image-ingest";
+import {
+  buildApiUrl,
+  ingestCanonicalPayloadClient,
+  ingestDeckClient,
+  ingestDocumentFileClient,
+  ingestPlainTextClient,
+  shouldUseClientSideIngest,
+  STATIC_VISION_GUIDANCE_MESSAGE,
+} from "@/lib/client-ingest";
 import { hydrateMatchFromIngest } from "@/lib/match-storage";
 import { validatePin } from "@/lib/pin";
 import {
   deleteTeacherDeck,
   listRecentTeacherDecks,
   saveTeacherDeck,
+  saveTeacherSession,
   type SavedTeacherDeck,
 } from "@/lib/teacher-firestore";
 
@@ -140,7 +150,20 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     setIsLoading(true);
     setLoadingMessage(`Reabrindo "${saved.title}"...`);
     try {
-      const response = await fetch("/api/sessions/from-deck", {
+      if (shouldUseClientSideIngest()) {
+        const result = ingestDeckClient(saved.gameDeck, {
+          source: "manual_import",
+        });
+        if (user?.uid) {
+          void saveTeacherSession(user.uid, result.publicSession, {
+            status: "lobby",
+          }).catch(() => {});
+        }
+        router.push(`/lobby/${result.sessionId}`);
+        return;
+      }
+
+      const response = await fetch(buildApiUrl("/api/sessions/from-deck"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ gameDeck: saved.gameDeck }),
@@ -318,6 +341,67 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     setIsLoading(true);
 
     try {
+      if (shouldUseClientSideIngest()) {
+        if (selectedImages.length > 0) {
+          setIngestError(STATIC_VISION_GUIDANCE_MESSAGE);
+          setIsLoading(false);
+          return;
+        }
+
+        let clientResult;
+        if (selectedFile) {
+          setLoadingMessage("Extraindo perguntas e montando o jogo no navegador...");
+          clientResult = await ingestDocumentFileClient(selectedFile, {
+            targetCount,
+            titleOverride: lessonTitle.trim() || undefined,
+          });
+        } else {
+          setLoadingMessage("Extraindo perguntas e montando o jogo no navegador...");
+          const trimmed = textInput.trim();
+          if (!trimmed) {
+            setIngestError(
+              "Selecione um arquivo (.pptx, .pdf com texto, .txt, .json) ou cole o texto da aula.",
+            );
+            setIsLoading(false);
+            return;
+          }
+          if (trimmed.startsWith("{")) {
+            let parsedJson: unknown;
+            try {
+              parsedJson = JSON.parse(trimmed);
+            } catch {
+              setIngestError("O JSON colado está malformado.");
+              setIsLoading(false);
+              return;
+            }
+            clientResult = await ingestCanonicalPayloadClient(parsedJson, {
+              targetCount,
+              titleOverride: lessonTitle.trim() || undefined,
+              source: "manual_import",
+            });
+          } else {
+            clientResult = await ingestPlainTextClient(trimmed, {
+              targetCount,
+              titleOverride: lessonTitle.trim() || undefined,
+            });
+          }
+        }
+
+        if (user?.uid) {
+          void saveTeacherDeck(
+            user.uid,
+            clientResult.gameDeck,
+            "manual_import",
+          ).catch(() => {});
+          void saveTeacherSession(user.uid, clientResult.publicSession, {
+            status: "lobby",
+          }).catch(() => {});
+        }
+
+        router.push(`/lobby/${clientResult.sessionId}`);
+        return;
+      }
+
       let response: Response;
 
       if (selectedImages.length > 0) {
@@ -333,7 +417,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         setLoadingMessage(
           `Lendo slides e gerando ${targetCount} perguntas com IA...`,
         );
-        response = await fetch("/api/ingest/vision", {
+        response = await fetch(buildApiUrl("/api/ingest/vision"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -350,7 +434,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         if (lessonTitle.trim()) {
           formData.set("title", lessonTitle.trim());
         }
-        response = await fetch("/api/ingest/document", {
+        response = await fetch(buildApiUrl("/api/ingest/document"), {
           method: "POST",
           body: formData,
         });
@@ -375,7 +459,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             return;
           }
           response = await fetch(
-            `/api/ingest/payload?targetCount=${targetCount}`,
+            buildApiUrl(`/api/ingest/payload?targetCount=${targetCount}`),
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -383,7 +467,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             },
           );
         } else {
-          response = await fetch("/api/ingest/document", {
+          response = await fetch(buildApiUrl("/api/ingest/document"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -424,8 +508,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       }
 
       router.push(`/lobby/${data.sessionId}`);
-    } catch {
-      setIngestError("Erro de rede ao importar a aula.");
+    } catch (err) {
+      setIngestError(
+        err instanceof Error && shouldUseClientSideIngest()
+          ? err.message
+          : "Erro de rede ao importar a aula.",
+      );
       setIsLoading(false);
     }
   }

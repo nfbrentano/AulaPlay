@@ -173,3 +173,43 @@ export function stripSensitiveParamsFromUrl(currentHref: string): string {
 
   return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 }
+
+export function validateReturnUrl(
+  rawUrl: string | undefined,
+  allowedOrigins: string[],
+  isDev: boolean = process.env.NODE_ENV !== "production",
+): string | undefined {
+  if (!rawUrl) {
+    return undefined;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+
+  if (parsed.username || parsed.password) {
+    return undefined;
+  }
+
+  const isLocalDevHttp =
+    isDev &&
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+
+  if (parsed.protocol !== "https:" && !isLocalDevHttp) {
+    return undefined;
+  }
+
+  if (!isOriginAllowed(parsed.origin, allowedOrigins)) {
+    return undefined;
+  }
+
+  return parsed.toString();
+}

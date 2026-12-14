@@ -8,7 +8,9 @@ import { getAllowedStacyOrigins } from "@/lib/env";
 import { getSessionStore } from "@/lib/session-store";
 import { validateReturnUrl } from "@/lib/url-safety";
 
-export const dynamic = "force-dynamic";
+export function generateStaticParams() {
+  return [{ sessionId: "session" }];
+}
 
 interface ResultsPageProps {
   params: Promise<{ sessionId: string }>;
@@ -16,12 +18,14 @@ interface ResultsPageProps {
 
 export default async function ResultsPage({ params }: ResultsPageProps) {
   const { sessionId } = await params;
-  const store = getSessionStore();
+  const isStaticBuild = process.env.NEXT_STATIC_EXPORT === "true";
 
-  const [session, serverSummary] = await Promise.all([
-    store.get<GameSession>(`session:${sessionId}`),
-    store.get<GameSessionSummary>(`summary:${sessionId}`),
-  ]);
+  const [session, serverSummary] = isStaticBuild
+    ? [null, null]
+    : await Promise.all([
+        getSessionStore().get<GameSession>(`session:${sessionId}`),
+        getSessionStore().get<GameSessionSummary>(`summary:${sessionId}`),
+      ]);
 
   const publicSession = session ? toPublicGameSession(session) : null;
   const safeReturnUrl = validateReturnUrl(

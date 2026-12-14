@@ -131,7 +131,7 @@ export function buildLocalFallbackQuestions(
           })),
           correctOptionId,
           explanation:
-            "Alternativas montadas localmente a partir dos slides (revise o gabarito no Lobby ou configure GEMINI_API_KEY).",
+            "Alternativas montadas localmente a partir dos slides (revise o gabarito no Lobby ou ative a IA no servidor).",
           ...(openQ.bnccCode ?? lessonBncc
             ? { bnccCode: openQ.bnccCode ?? lessonBncc }
             : {}),

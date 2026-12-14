@@ -9,6 +9,13 @@ import type {
   RealtimeHostStateSync,
   RealtimeServerToHostMessage,
 } from "@lousa-viva/contracts/schemas";
+import QRCode from "qrcode";
+import { useAuth } from "@/components/AuthProvider";
+import {
+  buildApiUrl,
+  shouldUseClientSideIngest,
+} from "@/lib/client-ingest";
+import { getRealtimeWsUrl } from "@/lib/env";
 import {
   createInitialMatchState,
   gameReducer,
@@ -24,6 +31,11 @@ import {
   saveQrRoomCredentials,
   type QrRoomCredentials,
 } from "@/lib/realtime-client";
+import { resolveDynamicRouteParam } from "@/lib/route-params";
+import {
+  loadTeacherSession,
+  publishPublicRoom,
+} from "@/lib/teacher-firestore";
 import { QuestionReviewDrawer } from "./QuestionReviewDrawer";
 
 interface LobbyClientProps {
@@ -65,11 +77,17 @@ function initState(
 }
 
 export function LobbyClient({
-  sessionId,
+  sessionId: propSessionId,
   initialSession,
   safeReturnUrl,
 }: LobbyClientProps) {
+  const sessionId = resolveDynamicRouteParam(
+    propSessionId,
+    "session",
+    /^\/lobby\/([^/]+)/,
+  );
   const router = useRouter();
+  const { user } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -108,7 +126,21 @@ export function LobbyClient({
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch(`/api/sessions/${sessionId}`);
+        if (shouldUseClientSideIngest()) {
+          if (user?.uid) {
+            const saved = await loadTeacherSession(user.uid, sessionId);
+            if (!cancelled && saved?.session) {
+              const created = createInitialMatchState(saved.session);
+              setHydratedState(created);
+              saveMatchState(created);
+              return;
+            }
+          }
+          if (!cancelled) setLoadFailed(true);
+          return;
+        }
+
+        const res = await fetch(buildApiUrl(`/api/sessions/${sessionId}`));
         if (!res.ok) {
           if (!cancelled) setLoadFailed(true);
           return;
@@ -127,7 +159,7 @@ export function LobbyClient({
     return () => {
       cancelled = true;
     };
-  }, [sessionId, state]);
+  }, [sessionId, state, user?.uid]);
 
   const current = state ?? hydratedState;
 
@@ -208,7 +240,41 @@ export function LobbyClient({
     setQrError(null);
     setQrProvisioning(true);
     try {
-      const res = await fetch("/api/rooms", {
+      if (shouldUseClientSideIngest()) {
+        if (!user?.uid) {
+          setQrError("Faça login como professor para criar uma sala QR Code.");
+          return;
+        }
+        const pin = String(Math.floor(100_000 + Math.random() * 900_000));
+        const hostToken =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+        const realtimeWsUrl = getRealtimeWsUrl();
+        const joinUrl = `${window.location.origin}/j/${pin}`;
+        const qrSvg = await QRCode.toString(joinUrl, {
+          type: "svg",
+          width: 280,
+          margin: 2,
+        });
+        await publishPublicRoom(user.uid, {
+          pin,
+          realtimeWsUrl,
+          deckTitle: current?.lessonTitle ?? hydratedState?.lessonTitle ?? "AulaPlay",
+        });
+        const roomData: QrRoomCredentials = {
+          pin,
+          joinUrl,
+          qrSvg,
+          hostToken,
+          realtimeWsUrl,
+        };
+        setQrRoom(roomData);
+        saveQrRoomCredentials(sessionId, roomData);
+        return;
+      }
+
+      const res = await fetch(buildApiUrl("/api/rooms"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId }),

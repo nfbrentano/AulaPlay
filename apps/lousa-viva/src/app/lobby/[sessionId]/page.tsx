@@ -4,7 +4,9 @@ import { getAllowedStacyOrigins } from "@/lib/env";
 import { getSessionStore } from "@/lib/session-store";
 import { validateReturnUrl } from "@/lib/url-safety";
 
-export const dynamic = "force-dynamic";
+export function generateStaticParams() {
+  return [{ sessionId: "session" }];
+}
 
 interface LobbyPageProps {
   params: Promise<{ sessionId: string }>;
@@ -12,9 +14,10 @@ interface LobbyPageProps {
 
 export default async function LobbyPage({ params }: LobbyPageProps) {
   const { sessionId } = await params;
-  const session = await getSessionStore().get<GameSession>(
-    `session:${sessionId}`,
-  );
+  const isStaticBuild = process.env.NEXT_STATIC_EXPORT === "true";
+  const session = isStaticBuild
+    ? null
+    : await getSessionStore().get<GameSession>(`session:${sessionId}`);
 
   const publicSession = session ? toPublicGameSession(session) : null;
   const safeReturnUrl = validateReturnUrl(

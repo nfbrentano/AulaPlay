@@ -4,17 +4,28 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CanonicalLessonSource, GameDeck } from "@lousa-viva/contracts";
+import { useAuth } from "@/components/AuthProvider";
+import {
+  buildApiUrl,
+  ingestCanonicalPayloadClient,
+  shouldUseClientSideIngest,
+} from "@/lib/client-ingest";
 import {
   extractFragmentPayloadFromHash,
   extractTokenFromLocation,
   isOriginAllowed,
   isValidPostMessagePayloadEvent,
   stripSensitiveParamsFromUrl,
+  validateReturnUrl,
 } from "@/lib/launch-protocol";
 import { hydrateMatchFromIngest } from "@/lib/match-storage";
+import {
+  saveTeacherDeck,
+  saveTeacherSession,
+} from "@/lib/teacher-firestore";
 
 interface LaunchClientProps {
-  mode: "fragment" | "postmessage" | "deeplink" | "invalid";
+  mode?: "fragment" | "postmessage" | "deeplink" | "invalid";
   nonce?: string;
   lessonId?: string;
   openerOriginParam?: string;
@@ -31,20 +42,78 @@ function cleanCurrentLocationUrl(): void {
 }
 
 export function LaunchClient({
-  mode,
-  nonce,
-  lessonId,
-  openerOriginParam,
-  safeReturnUrl,
+  mode: propMode,
+  nonce: propNonce,
+  lessonId: propLessonId,
+  openerOriginParam: propOpenerOriginParam,
+  safeReturnUrl: propSafeReturnUrl,
   allowedStacyOrigins,
 }: LaunchClientProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const [statusMessage, setStatusMessage] = useState(
     "Conectando com os slides da aula...",
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const [queryResolved, setQueryResolved] = useState<{
+    ready: boolean;
+    mode: "fragment" | "postmessage" | "deeplink" | "invalid";
+    nonce?: string;
+    lessonId?: string;
+    openerOriginParam?: string;
+    safeReturnUrl?: string;
+  }>(() =>
+    propMode
+      ? {
+          ready: true,
+          mode: propMode,
+          nonce: propNonce,
+          lessonId: propLessonId,
+          openerOriginParam: propOpenerOriginParam,
+          safeReturnUrl: propSafeReturnUrl,
+        }
+      : {
+          ready: false,
+          mode: "invalid",
+        },
+  );
+
   useEffect(() => {
+    if (propMode) return;
+    const sp = new URLSearchParams(window.location.search);
+    const rawMode = sp.get("mode") ?? undefined;
+    const qNonce = sp.get("nonce") ?? undefined;
+    const qLessonId = sp.get("lessonId") ?? undefined;
+    const qOpenerOrigin = sp.get("openerOrigin") ?? undefined;
+    const qReturnUrl = validateReturnUrl(
+      sp.get("returnUrl") ?? undefined,
+      allowedStacyOrigins,
+    );
+    const derivedMode =
+      rawMode === "fragment"
+        ? "fragment"
+        : rawMode === "postmessage" && Boolean(qNonce)
+          ? "postmessage"
+          : Boolean(qLessonId)
+            ? "deeplink"
+            : "invalid";
+
+    setQueryResolved({
+      ready: true,
+      mode: derivedMode,
+      nonce: qNonce,
+      lessonId: qLessonId,
+      openerOriginParam: qOpenerOrigin,
+      safeReturnUrl: qReturnUrl,
+    });
+  }, [allowedStacyOrigins, propMode]);
+
+  const { mode, nonce, lessonId, openerOriginParam, safeReturnUrl } =
+    queryResolved;
+
+  useEffect(() => {
+    if (!queryResolved.ready) return;
     const fragmentResult = extractFragmentPayloadFromHash(window.location.hash);
     const targetCountParam = new URLSearchParams(window.location.search).get(
       "targetCount",
@@ -81,9 +150,29 @@ export function LaunchClient({
 
       void (async () => {
         try {
-          const ingestUrl = targetCountParam
-            ? `/api/ingest/payload?targetCount=${encodeURIComponent(targetCountParam)}`
-            : "/api/ingest/payload";
+          const rawSource = (fragmentResult.payload as { source?: CanonicalLessonSource } | null)?.source;
+
+          if (shouldUseClientSideIngest()) {
+            const targetNum = targetCountParam ? Number(targetCountParam) : undefined;
+            const result = await ingestCanonicalPayloadClient(fragmentResult.payload, {
+              ...(Number.isFinite(targetNum) ? { targetCount: targetNum } : {}),
+              source: rawSource ?? "bookmarklet",
+              ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
+            });
+            if (cancelled) return;
+            if (user?.uid) {
+              void saveTeacherDeck(user.uid, result.gameDeck, rawSource ?? "bookmarklet").catch(() => {});
+              void saveTeacherSession(user.uid, result.publicSession, { status: "lobby" }).catch(() => {});
+            }
+            router.replace(`/lobby/${result.sessionId}`);
+            return;
+          }
+
+          const ingestUrl = buildApiUrl(
+            targetCountParam
+              ? `/api/ingest/payload?targetCount=${encodeURIComponent(targetCountParam)}`
+              : "/api/ingest/payload",
+          );
           const response = await fetch(ingestUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -104,7 +193,6 @@ export function LaunchClient({
           }
 
           if (data.gameDeck) {
-            const rawSource = (fragmentResult.payload as { source?: CanonicalLessonSource } | null)?.source;
             hydrateMatchFromIngest({
               sessionId: data.sessionId,
               gameDeck: data.gameDeck,
@@ -114,9 +202,13 @@ export function LaunchClient({
           }
 
           router.replace(`/lobby/${data.sessionId}`);
-        } catch {
+        } catch (err) {
           if (!cancelled) {
-            setErrorMessage("Erro ao enviar os slides recebidos para o servidor.");
+            setErrorMessage(
+              err instanceof Error && shouldUseClientSideIngest()
+                ? err.message
+                : "Erro ao enviar os slides recebidos para o servidor.",
+            );
           }
         }
       })();
@@ -133,7 +225,7 @@ export function LaunchClient({
       );
     }
     return undefined;
-  }, [allowedStacyOrigins, mode, nonce, openerOriginParam, router, safeReturnUrl]);
+  }, [allowedStacyOrigins, mode, nonce, openerOriginParam, queryResolved.ready, router, safeReturnUrl, user?.uid]);
 
   useEffect(() => {
     if (mode !== "deeplink" || !lessonId) {
@@ -291,7 +383,22 @@ export function LaunchClient({
       setStatusMessage("Slides recebidos! Extraindo perguntas...");
 
       try {
-        const response = await fetch("/api/ingest/payload", {
+        const rawSource = (check.payload as { source?: CanonicalLessonSource } | null)?.source;
+
+        if (shouldUseClientSideIngest()) {
+          const result = await ingestCanonicalPayloadClient(check.payload, {
+            source: rawSource ?? "stacy_postmessage",
+            ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
+          });
+          if (user?.uid) {
+            void saveTeacherDeck(user.uid, result.gameDeck, rawSource ?? "stacy_postmessage").catch(() => {});
+            void saveTeacherSession(user.uid, result.publicSession, { status: "lobby" }).catch(() => {});
+          }
+          router.replace(`/lobby/${result.sessionId}`);
+          return;
+        }
+
+        const response = await fetch(buildApiUrl("/api/ingest/payload"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(check.payload),
@@ -309,7 +416,6 @@ export function LaunchClient({
         }
 
         if (data.gameDeck) {
-          const rawSource = (check.payload as { source?: CanonicalLessonSource } | null)?.source;
           hydrateMatchFromIngest({
             sessionId: data.sessionId,
             gameDeck: data.gameDeck,

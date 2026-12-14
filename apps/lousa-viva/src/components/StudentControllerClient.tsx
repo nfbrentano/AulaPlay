@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { isStaticExportMode } from "@/lib/client-ingest";
+import { resolveDynamicRouteParam } from "@/lib/route-params";
+import { lookupPublicRoom } from "@/lib/teacher-firestore";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 
 type OptionId = "A" | "B" | "C" | "D";
@@ -74,10 +77,27 @@ const OPTION_UI: Record<
 };
 
 export function StudentControllerClient({
-  pin,
-  roomExists,
-  realtimeWsUrl,
+  pin: propPin,
+  roomExists: propRoomExists,
+  realtimeWsUrl: propRealtimeWsUrl,
 }: StudentControllerClientProps) {
+  const pin = resolveDynamicRouteParam(propPin, "000000", /^\/j\/([^/]+)/);
+  const needsClientRoomLookup =
+    isStaticExportMode() || propPin === "000000";
+
+  const [resolvedRoom, setResolvedRoom] = useState<{
+    checked: boolean;
+    exists: boolean;
+    wsUrl: string;
+  }>(() =>
+    needsClientRoomLookup
+      ? { checked: false, exists: false, wsUrl: propRealtimeWsUrl }
+      : { checked: true, exists: propRoomExists, wsUrl: propRealtimeWsUrl },
+  );
+
+  const roomExists = resolvedRoom.exists;
+  const realtimeWsUrl = resolvedRoom.wsUrl;
+
   const wsRef = useRef<WebSocket | null>(null);
   const playerTokenRef = useRef<string>("");
   const reconnectAttemptRef = useRef(0);
@@ -93,7 +113,7 @@ export function StudentControllerClient({
     | "FINISHED"
     | "NOT_FOUND"
     | "KICKED"
-  >(roomExists ? "CONNECTING" : "NOT_FOUND");
+  >(needsClientRoomLookup || propRoomExists ? "CONNECTING" : "NOT_FOUND");
 
   const [nickname, setNickname] = useState("");
   const [customNickInput, setCustomNickInput] = useState("");
@@ -110,7 +130,47 @@ export function StudentControllerClient({
   const [errorText, setErrorText] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!roomExists) {
+    if (!needsClientRoomLookup || resolvedRoom.checked) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const room = await lookupPublicRoom(pin);
+        if (cancelled) return;
+        if (room) {
+          setResolvedRoom({
+            checked: true,
+            exists: true,
+            wsUrl: room.realtimeWsUrl,
+          });
+        } else {
+          setResolvedRoom({
+            checked: true,
+            exists: false,
+            wsUrl: propRealtimeWsUrl,
+          });
+          setStatus("NOT_FOUND");
+        }
+      } catch {
+        if (!cancelled) {
+          setResolvedRoom({
+            checked: true,
+            exists: false,
+            wsUrl: propRealtimeWsUrl,
+          });
+          setStatus("NOT_FOUND");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [needsClientRoomLookup, pin, propRealtimeWsUrl, resolvedRoom.checked]);
+
+  useEffect(() => {
+    if (!resolvedRoom.checked || !roomExists) {
       return;
     }
 

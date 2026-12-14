@@ -32,7 +32,18 @@ type AuthMode = "signin" | "signup";
 export function LoginClient({ rawNext }: LoginClientProps) {
   const router = useRouter();
   const { user, loading, syncServerSession } = useAuth();
-  const safeNext = sanitizeNextPath(rawNext);
+  const [resolvedRawNext, setResolvedRawNext] = useState<string | undefined>(
+    rawNext,
+  );
+  useEffect(() => {
+    if (rawNext === undefined && typeof window !== "undefined") {
+      const nextParam = new URLSearchParams(window.location.search).get("next");
+      if (nextParam) {
+        setResolvedRawNext(nextParam);
+      }
+    }
+  }, [rawNext]);
+  const safeNext = sanitizeNextPath(resolvedRawNext);
   const firebaseReady = isFirebaseClientConfigured();
 
   const [mode, setMode] = useState<AuthMode>("signin");

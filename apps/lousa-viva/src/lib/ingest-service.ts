@@ -41,22 +41,11 @@ import {
   validateReturnUrl,
 } from "./url-safety";
 
+import { HttpStatusError } from "./http-error";
+export { HttpStatusError };
+
 export const MAX_JSON_PAYLOAD_BYTES = 512 * 1024; // 512 KB
 export const HOST_SECRET_COOKIE_NAME = "lousa_host_secret";
-
-export class HttpStatusError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly details?: unknown;
-
-  constructor(status: number, code: string, message: string, details?: unknown) {
-    super(message);
-    this.name = "HttpStatusError";
-    this.status = status;
-    this.code = code;
-    this.details = details;
-  }
-}
 
 export async function readJsonBodyWithByteLimit(
   request: Request,

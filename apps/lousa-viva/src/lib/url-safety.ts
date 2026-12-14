@@ -1,46 +1,7 @@
-import { isOriginAllowed } from "./launch-protocol";
+import { validateReturnUrl } from "./launch-protocol";
 import { isHostAllowed, signMediaUrl } from "./media-proxy";
 export { validatePin } from "./pin";
-
-export function validateReturnUrl(
-  rawUrl: string | undefined,
-  allowedOrigins: string[],
-  isDev: boolean = process.env.NODE_ENV !== "production",
-): string | undefined {
-  if (!rawUrl) {
-    return undefined;
-  }
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return undefined;
-  }
-
-  if (parsed.username || parsed.password) {
-    return undefined;
-  }
-
-  const isLocalDevHttp =
-    isDev &&
-    parsed.protocol === "http:" &&
-    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
-
-  if (parsed.protocol !== "https:" && !isLocalDevHttp) {
-    return undefined;
-  }
-
-  if (!isOriginAllowed(parsed.origin, allowedOrigins)) {
-    return undefined;
-  }
-
-  return parsed.toString();
-}
+export { validateReturnUrl };
 
 export function validateCallbackWebhookUrl(
   rawUrl: string,

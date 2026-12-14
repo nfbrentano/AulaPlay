@@ -37,6 +37,32 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - updatedAt: timestamp (required, must equal request.time on create and update)
 //
+// Subcollection: /teachers/{uid}/sessions/{sessionId}
+// Document ID: Session identifier (string, 1..80 chars)
+// Access: Owner-only get, list (capped at limit <= 50), create, update, delete.
+// Fields:
+//   - sessionId: string (required, immutable, must equal path {sessionId}, 1..80 chars)
+//   - deckId: string (required, 1..80 chars)
+//   - title: string (required, 1..180 chars)
+//   - status: string (required, enum: 'lobby' | 'playing' | 'finished')
+//   - gameSessionJson: string (required, serialized GameSession JSON, 1..150000 chars)
+//   - summaryJson: string | null (optional/nullable, <= 150000 chars;
+//       combined gameSessionJson.size() + summaryJson.size() <= 150000)
+//   - createdAt: timestamp (required, immutable, must equal request.time on create)
+//   - updatedAt: timestamp (required, must equal request.time on create and update)
+//
+// Collection: /publicRooms/{pin}
+// Document ID: 6-digit numeric PIN (string, matches '^[0-9]{6}$')
+// Access: Public unitary get (for anonymous students on /j/<pin>), no collection list.
+//         Authenticated teacher create; owner-only update and delete.
+// Fields (NO student PII):
+//   - pin: string (required, immutable, must equal path {pin}, matches '^[0-9]{6}$')
+//   - ownerUid: string (required, immutable, must equal request.auth.uid, 1..128 chars)
+//   - realtimeWsUrl: string (required, 1..500 chars, matches '^wss?://.*')
+//   - deckTitle: string (required, 1..180 chars)
+//   - createdAt: timestamp (required, immutable, must equal request.time on create)
+//   - expiresAt: timestamp (required, must be > request.time on create and update)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -117,6 +143,14 @@ service cloud.firestore {
         request.query.limit <= 50;
     }
 
+    // Validate pagination cap on session list queries to protect Spark free-tier quota
+    function isValidSessionListQuery() {
+      return request.query.limit != null &&
+        request.query.limit is int &&
+        request.query.limit > 0 &&
+        request.query.limit <= 50;
+    }
+
     // ===============================================================
     // Domain Validators (Called in BOTH create and update rules)
     // ===============================================================
@@ -182,6 +216,73 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSession(data, sessionId) {
+      return sessionId.size() > 0 && sessionId.size() <= 80 &&
+        hasOnlyAllowedFields([
+          'sessionId',
+          'deckId',
+          'title',
+          'status',
+          'gameSessionJson',
+          'summaryJson',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'sessionId',
+          'deckId',
+          'title',
+          'status',
+          'gameSessionJson',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.sessionId is string && data.sessionId == sessionId &&
+        data.deckId is string && data.deckId.size() > 0 && data.deckId.size() <= 80 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+        data.status is string && data.status in ['lobby', 'playing', 'finished'] &&
+        data.gameSessionJson is string && data.gameSessionJson.size() > 0 && data.gameSessionJson.size() <= 150000 &&
+        (
+          !('summaryJson' in data) ||
+          data.summaryJson == null ||
+          (
+            data.summaryJson is string &&
+            data.summaryJson.size() <= 150000 &&
+            data.gameSessionJson.size() + data.summaryJson.size() <= 150000
+          )
+        ) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicRoom(data, pin) {
+      return pin.matches('^[0-9]{6}$') &&
+        hasOnlyAllowedFields([
+          'pin',
+          'ownerUid',
+          'realtimeWsUrl',
+          'deckTitle',
+          'createdAt',
+          'expiresAt'
+        ]) &&
+        hasRequiredFields([
+          'pin',
+          'ownerUid',
+          'realtimeWsUrl',
+          'deckTitle',
+          'createdAt',
+          'expiresAt'
+        ]) &&
+        data.pin is string && data.pin == pin && data.pin.matches('^[0-9]{6}$') &&
+        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.ownerUid == request.auth.uid &&
+        data.realtimeWsUrl is string && data.realtimeWsUrl.size() > 0 && data.realtimeWsUrl.size() <= 500 &&
+        data.realtimeWsUrl.matches('^wss?://.*') &&
+        data.deckTitle is string && data.deckTitle.size() > 0 && data.deckTitle.size() <= 180 &&
+        data.createdAt is timestamp &&
+        data.expiresAt is timestamp && data.expiresAt > request.time;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -226,6 +327,47 @@ service cloud.firestore {
 
         allow delete: if isOwner(uid);
       }
+
+      // Teacher's game sessions (strictly owner-only, paginated list <= 50)
+      match /sessions/{sessionId} {
+        allow get: if isOwner(uid);
+        allow list: if isOwner(uid) && isValidSessionListQuery();
+
+        allow create: if isOwner(uid) &&
+          isValidSession(request.resource.data, sessionId) &&
+          request.resource.data.createdAt == request.time &&
+          request.resource.data.updatedAt == request.time;
+
+        allow update: if isOwner(uid) &&
+          isValidSession(request.resource.data, sessionId) &&
+          areImmutableFieldsUnchanged(['sessionId', 'createdAt']) &&
+          request.resource.data.sessionId == resource.data.sessionId &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt == request.time;
+
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Public game rooms by 6-digit PIN (unitary get for anonymous students, no listing, no student PII)
+    match /publicRooms/{pin} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        isValidPublicRoom(request.resource.data, pin) &&
+        request.resource.data.createdAt == request.time;
+
+      allow update: if isAuthenticated() &&
+        resource.data.ownerUid == request.auth.uid &&
+        isValidPublicRoom(request.resource.data, pin) &&
+        areImmutableFieldsUnchanged(['pin', 'ownerUid', 'createdAt']) &&
+        request.resource.data.pin == resource.data.pin &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isAuthenticated() &&
+        resource.data.ownerUid == request.auth.uid;
     }
 
     // Default deny-all fallback for any unmatched path

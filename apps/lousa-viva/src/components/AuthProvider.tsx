@@ -19,6 +19,7 @@ import {
   getFirebaseAuth,
   isFirebaseClientConfigured,
 } from "@/lib/firebase-client";
+import { shouldUseClientSideIngest } from "@/lib/client-ingest";
 import { isProtectedTeacherPage } from "@/lib/firebase-auth-shared";
 
 interface AuthContextValue {
@@ -53,6 +54,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const idToken = await firebaseUser.getIdToken();
       if (!idToken) return false;
+      if (shouldUseClientSideIngest()) {
+        lastSyncedTokenRef.current = idToken;
+        return true;
+      }
       if (lastSyncedTokenRef.current === idToken) {
         return true;
       }
@@ -85,7 +90,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await syncServerSession(nextUser);
       } else if (lastSyncedTokenRef.current) {
         lastSyncedTokenRef.current = null;
-        await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
+        if (!shouldUseClientSideIngest()) {
+          await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
+        }
       }
       setLoading(false);
 
@@ -107,7 +114,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await signOut(getFirebaseAuth());
       }
     } finally {
-      await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
+      if (!shouldUseClientSideIngest()) {
+        await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
+      }
       setUser(null);
       router.replace("/login");
     }

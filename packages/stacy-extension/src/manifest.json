@@ -36,6 +36,8 @@
     "https://*.sharepoint.com/*",
     "https://*.officeapps.live.com/*",
     "https://*.live.com/*",
+    "https://aulaplay-web.web.app/*",
+    "https://aulaplay-web.firebaseapp.com/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
