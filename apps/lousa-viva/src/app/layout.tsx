@@ -8,6 +8,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  colorScheme: "light dark",
 };
 
 export const metadata: Metadata = {
@@ -18,10 +19,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR">
-      <head>
-        <meta name="color-scheme" content="light dark" />
-      </head>
+    <html lang="pt-BR" suppressHydrationWarning>
       <body className="min-h-dvh antialiased">
         <ServiceWorkerCleanup />
         <AuthProvider>{children}</AuthProvider>
