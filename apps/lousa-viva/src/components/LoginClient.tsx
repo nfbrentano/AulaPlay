@@ -5,10 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
-  GoogleAuthProvider,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signInWithPopup,
   updateProfile,
   type User,
 } from "firebase/auth";
@@ -81,25 +79,6 @@ export function LoginClient({ rawNext }: LoginClientProps) {
     }
 
     router.replace(safeNext);
-  }
-
-  async function handleGoogleSignIn() {
-    if (!firebaseReady || busy) return;
-    setErrorMessage(null);
-    setInfoMessage(null);
-    setBusy(true);
-
-    try {
-      const auth = getFirebaseAuth();
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      const result = await signInWithPopup(auth, provider);
-      await finalizeTeacherLogin(result.user);
-    } catch (err) {
-      setErrorMessage(translateFirebaseAuthError(err));
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
@@ -224,53 +203,10 @@ export function LoginClient({ rawNext }: LoginClientProps) {
           </div>
         )}
 
-        <div className="mt-6">
-          <button
-            type="button"
-            disabled={!firebaseReady || busy}
-            onClick={() => void handleGoogleSignIn()}
-            className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
-          >
-            <svg
-              aria-hidden="true"
-              className="h-5 w-5"
-              viewBox="0 0 24 24"
-            >
-              <path
-                fill="#4285F4"
-                d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89Z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3.02c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.12A12 12 0 0 0 12 24Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.27V6.61H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.12Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.12c.95-2.84 3.6-4.96 6.72-4.96Z"
-              />
-            </svg>
-            <span>
-              {busy ? "Autenticando..." : "Continuar com Google"}
-            </span>
-          </button>
-        </div>
-
-        <div className="my-5 flex items-center gap-3">
-          <div className="h-px flex-1 bg-slate-200" />
-          <span className="text-xs font-medium uppercase tracking-wide text-slate-400">
-            ou com e-mail
-          </span>
-          <div className="h-px flex-1 bg-slate-200" />
-        </div>
-
         <div
           role="group"
           aria-label="Alternar entre entrar e criar conta"
-          className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1"
+          className="mt-6 mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1"
         >
           <button
             type="button"
@@ -406,7 +342,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
             {busy
               ? "Processando..."
               : mode === "signin"
-                ? "Entrar com e-mail"
+                ? "Entrar"
                 : "Criar conta e entrar"}
           </button>
         </form>
