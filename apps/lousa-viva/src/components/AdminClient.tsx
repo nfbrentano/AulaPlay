@@ -47,7 +47,7 @@ export function AdminClient() {
 
   // Create AI key form
   const [keyLabel, setKeyLabel] = useState("");
-  const [keyModel, setKeyModel] = useState("gemini-2.5-flash");
+  const [keyModel, setKeyModel] = useState("gemini-3.5-flash-lite");
   const [keySecret, setKeySecret] = useState("");
   const [keyScope, setKeyScope] = useState<"all_teachers" | "teacher">(
     "all_teachers",
@@ -523,9 +523,9 @@ export function AdminClient() {
                   onChange={(e) => setKeyModel(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                 >
-                  <option value="gemini-2.5-flash">gemini-2.5-flash (Recomendado)</option>
-                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-                  <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recomendado)</option>
+                  <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+                  <option value="gemini-2.5-flash">gemini-2.5-flash (Legado)</option>
                 </select>
               </div>
 
@@ -543,11 +543,11 @@ export function AdminClient() {
                   minLength={10}
                   value={keySecret}
                   onChange={(e) => setKeySecret(e.target.value)}
-                  placeholder="AIza..."
+                  placeholder="AQ... ou AIza..."
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Use uma chave do Google AI Studio (inicia com <code>AIza...</code>, gratuita em aistudio.google.com/apikey) ou Vertex AI Express (<code>AQ...</code> com API ativada no GCP).
+                  Cole sua chave de autorização do Google AI Studio (<code>AQ...</code> ou <code>AIza...</code>, gerada em aistudio.google.com/api-keys).
                 </p>
               </div>
 

@@ -191,7 +191,7 @@ export async function createAiKey(
   },
 ): Promise<AdminAiKeyRecord> {
   const label = input.label.trim().slice(0, 120);
-  const model = input.model.trim().slice(0, 80) || "gemini-2.5-flash";
+  const model = input.model.trim().slice(0, 80) || "gemini-3.5-flash-lite";
   const apiKey = input.apiKey.trim();
   if (!label) {
     throw new Error("Informe um nome/rótulo para a chave de IA.");
@@ -269,7 +269,7 @@ export async function listAiKeysForAdmin(
       keyId: data.keyId ?? docSnap.id,
       label: data.label ?? "Chave IA",
       provider: data.provider ?? "gemini",
-      model: data.model ?? "gemini-2.5-flash",
+      model: data.model ?? "gemini-3.5-flash-lite",
       apiKey: data.apiKey ?? "",
       scope: data.scope ?? "all_teachers",
       assignedToUid: data.assignedToUid ?? null,
@@ -328,7 +328,7 @@ export async function getActiveAiKeyForTeacher(
       if (data.apiKey) {
         return {
           apiKey: data.apiKey,
-          model: data.model ?? "gemini-2.5-flash",
+          model: data.model ?? "gemini-3.5-flash-lite",
           label: data.label ?? "Chave pessoal",
         };
       }
@@ -351,7 +351,7 @@ export async function getActiveAiKeyForTeacher(
       if (data.apiKey) {
         return {
           apiKey: data.apiKey,
-          model: data.model ?? "gemini-2.5-flash",
+          model: data.model ?? "gemini-3.5-flash-lite",
           label: data.label ?? "Chave compartilhada",
         };
       }
