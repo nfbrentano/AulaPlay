@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildApiUrl,
   ingestCanonicalPayloadClient,
   ingestDeckClient,
   ingestPlainTextClient,
+  ingestSlideImagesWithKeyClient,
   shouldUseClientSideIngest,
   STATIC_VISION_GUIDANCE_MESSAGE,
 } from "@/lib/client-ingest";
@@ -42,10 +43,72 @@ describe("Static export client-side ingest & Firebase Hosting config", () => {
     );
   });
 
-  it("CT05: exposes clear PT-BR guidance message when vision capture has no BFF", () => {
-    expect(STATIC_VISION_GUIDANCE_MESSAGE).toContain("NEXT_PUBLIC_API_BASE_URL");
+  it("CT05: exposes clear PT-BR guidance message when vision capture has no BFF or AI key", () => {
+    expect(STATIC_VISION_GUIDANCE_MESSAGE).toContain("/admin");
     expect(STATIC_VISION_GUIDANCE_MESSAGE).toContain(".pptx");
     expect(STATIC_VISION_GUIDANCE_MESSAGE).toContain("Aulas Demo");
+  });
+
+  it("extracts questions from slide images using Gemini key (with markdown fence resilience)", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: [
+                      "```json",
+                      JSON.stringify({
+                        title: "Ciclo da Água",
+                        questions: [
+                          {
+                            prompt: "Qual processo transforma água líquida em vapor?",
+                            options: ["Condensação", "Evaporação", "Precipitação", "Infiltração"],
+                            correctIndex: 1,
+                            explanation: "O calor do sol promove a evaporação.",
+                          },
+                        ],
+                      }),
+                      "```",
+                    ].join("\n"),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const result = await ingestSlideImagesWithKeyClient(
+      [{ dataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/" }],
+      { apiKey: "AIzaSyTestKey123456", model: "gemini-3.5-flash-lite", targetCount: 4 },
+    );
+
+    expect(result.sessionId).toMatch(/^sess_/);
+    expect(result.gameDeck.title).toBe("Ciclo da Água");
+    expect(result.gameDeck.questions[0]?.correctOptionId).toBe("B");
+    fetchMock.mockRestore();
+  });
+
+  it("surfaces detailed Gemini API error messages when request fails", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ error: { message: "API key not valid" } }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await expect(
+      ingestSlideImagesWithKeyClient(
+        [{ dataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/" }],
+        { apiKey: "invalid_key_123", model: "gemini-3.5-flash-lite" },
+      ),
+    ).rejects.toThrow("API key not valid");
+    fetchMock.mockRestore();
   });
 
   it("extracts a GameDeck and PublicGameSession from plain text in browser mode", async () => {

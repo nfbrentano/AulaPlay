@@ -25,7 +25,7 @@ import { coerceFlexibleLessonInput } from "./mapStacyResponse";
 import { hydrateMatchFromIngest } from "./match-storage";
 
 export const STATIC_VISION_GUIDANCE_MESSAGE =
-  "A captura puramente visual (imagens avulsas ou prints) requer um servidor BFF com Gemini configurado (NEXT_PUBLIC_API_BASE_URL). No modo gratuito 100% no navegador, exporte seus slides como .pptx, .pdf com texto selecionável, cole o texto/JSON da aula ou teste uma das Aulas Demo abaixo.";
+  "Nenhuma chave de IA Gemini ativa foi encontrada para sua conta. Peça ao administrador para cadastrar uma chave em /admin (aba Chaves de IA), ou exporte seus slides como .pptx, .pdf com texto selecionável, cole o texto/JSON da aula ou teste uma das Aulas Demo abaixo.";
 
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 const MAX_PPTX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
@@ -499,6 +499,12 @@ export async function ingestDocumentFileClient(
   );
 }
 
+function stripMarkdownJsonFence(raw: string): string {
+  const trimmed = raw.trim();
+  const fenceMatch = trimmed.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i);
+  return fenceMatch?.[1]?.trim() ?? trimmed;
+}
+
 export async function ingestSlideImagesWithKeyClient(
   images: Array<{ dataUrl: string }>,
   options: {
@@ -521,9 +527,11 @@ export async function ingestSlideImagesWithKeyClient(
     },
   ];
 
+  let imageCount = 0;
   for (const img of images) {
     const match = img.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
     if (!match?.[1] || !match[2]) continue;
+    imageCount += 1;
     parts.push({
       inlineData: {
         mimeType: match[1],
@@ -532,22 +540,53 @@ export async function ingestSlideImagesWithKeyClient(
     });
   }
 
+  if (imageCount === 0) {
+    throw new Error("Nenhuma imagem válida foi encontrada para enviar ao Gemini.");
+  }
+
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(options.apiKey)}`;
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.3,
-      },
-    }),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30_000);
+
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.3,
+        },
+      }),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(
+        "O Gemini demorou mais de 30s para responder. Tente enviar menos imagens por vez.",
+      );
+    }
+    throw new Error("Falha de conexão ao chamar a API do Gemini.");
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (!res.ok) {
+    let apiErrorDetail = "";
+    try {
+      const errBody = (await res.json()) as {
+        error?: { message?: string };
+      };
+      if (errBody?.error?.message) {
+        apiErrorDetail = `: ${errBody.error.message}`;
+      }
+    } catch {
+      // Ignore non-JSON error body
+    }
     throw new Error(
-      `A API Gemini retornou erro (${res.status}). Verifique a chave de IA no painel Admin.`,
+      `A API Gemini retornou erro (${res.status})${apiErrorDetail}. Verifique a chave e o modelo no painel Admin.`,
     );
   }
 
@@ -556,8 +595,10 @@ export async function ingestSlideImagesWithKeyClient(
       content?: { parts?: Array<{ text?: string }> };
     }>;
   };
-  const textResponse =
-    rawJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+  const textResponse = (rawJson.candidates?.[0]?.content?.parts ?? [])
+    .map((part) => part.text ?? "")
+    .join("\n")
+    .trim();
 
   let parsed: {
     title?: string;
@@ -569,7 +610,7 @@ export async function ingestSlideImagesWithKeyClient(
     }>;
   };
   try {
-    parsed = JSON.parse(textResponse) as typeof parsed;
+    parsed = JSON.parse(stripMarkdownJsonFence(textResponse)) as typeof parsed;
   } catch {
     throw new Error("A resposta da IA não veio em JSON válido. Tente novamente.");
   }
