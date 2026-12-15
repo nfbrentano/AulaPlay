@@ -12,10 +12,6 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import type { GameDeck } from "@lousa-viva/contracts";
-import {
-  buildBookmarkletCode,
-  buildBookmarkletHref,
-} from "@lousa-viva/stacy-connector";
 import { DEMO_LESSONS, type DemoLessonEntry } from "@/data/demo-lessons";
 import { useAuth } from "@/components/AuthProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -87,17 +83,11 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   );
   const [isDraggingImages, setIsDraggingImages] = useState(false);
 
-  const [copiedBookmarklet, setCopiedBookmarklet] = useState(false);
-  const [copiedConsoleCode, setCopiedConsoleCode] = useState(false);
-  const [bookmarkletHint, setBookmarkletHint] = useState(false);
   const [extensionDetailsOpen, setExtensionDetailsOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
-  const bookmarkletLinkRef = useRef<HTMLAnchorElement>(null);
   const selectedImagesRef = useRef<SelectedSlideImage[]>([]);
-  const [bookmarkletHref, setBookmarkletHref] = useState<string>("");
-  const [consoleSnippet, setConsoleSnippet] = useState<string>("");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -115,18 +105,6 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       }
     };
   }, []);
-
-  useEffect(() => {
-    const origin = window.location.origin;
-    setBookmarkletHref(buildBookmarkletHref(origin));
-    setConsoleSnippet(buildBookmarkletCode(origin));
-  }, []);
-
-  useEffect(() => {
-    if (bookmarkletHref && bookmarkletLinkRef.current) {
-      bookmarkletLinkRef.current.setAttribute("href", bookmarkletHref);
-    }
-  }, [bookmarkletHref]);
 
   useEffect(() => {
     if (!user?.uid) {
@@ -641,35 +619,6 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     }
   }
 
-  function handleBookmarkletDragStart(event: DragEvent<HTMLAnchorElement>) {
-    if (!bookmarkletHref) return;
-    event.dataTransfer.effectAllowed = "copyLink";
-    event.dataTransfer.setData("text/uri-list", bookmarkletHref);
-    event.dataTransfer.setData("text/plain", bookmarkletHref);
-  }
-
-  async function handleCopyBookmarklet() {
-    if (!bookmarkletHref) return;
-    try {
-      await navigator.clipboard.writeText(bookmarkletHref);
-      setCopiedBookmarklet(true);
-      setTimeout(() => setCopiedBookmarklet(false), 2500);
-    } catch {
-      setCopiedBookmarklet(false);
-    }
-  }
-
-  async function handleCopyConsoleSnippet() {
-    if (!consoleSnippet) return;
-    try {
-      await navigator.clipboard.writeText(consoleSnippet);
-      setCopiedConsoleCode(true);
-      setTimeout(() => setCopiedConsoleCode(false), 2500);
-    } catch {
-      setCopiedConsoleCode(false);
-    }
-  }
-
   return (
     <div className="mobile-safe-shell mx-auto max-w-6xl lg:py-10">
       <header className="mb-6 sm:mb-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1135,7 +1084,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
 
         {/* Coluna lateral: Conectar Slides */}
         <div className="space-y-6 sm:space-y-8">
-          {/* Bloco 2: Conectar Slides do Navegador (Extensão MV3 + Favorito/Console) */}
+          {/* Bloco 2: Conectar Slides do Navegador (Extensão Chrome) */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
               2. Conectar Slides do Navegador
@@ -1189,64 +1138,6 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   Baixar Extensão AulaPlay (.zip)
                 </a>
               </div>
-
-              <details className="mt-4 rounded-xl border border-slate-200 bg-white/80 p-3 dark:border-slate-700 dark:bg-slate-900/80">
-                <summary className="cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
-                  Alternativas sem extensão (Console F12 ou Favorito)
-                </summary>
-
-                <div className="mt-3 flex flex-col gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyConsoleSnippet()}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                  >
-                    {copiedConsoleCode
-                      ? "Script copiado! Na página dos slides aperte F12 → Console → Cole e Enter."
-                      : "Copiar script rápido para Console (F12)"}
-                  </button>
-
-                  <a
-                    ref={(node) => {
-                      bookmarkletLinkRef.current = node;
-                      if (node && bookmarkletHref) {
-                        node.setAttribute("href", bookmarkletHref);
-                      }
-                    }}
-                    draggable
-                    onDragStart={handleBookmarkletDragStart}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      setBookmarkletHint(true);
-                    }}
-                    className="pointer-fine-only inline-flex cursor-grab items-center justify-center rounded-lg border-2 border-dashed border-indigo-400 bg-indigo-50 px-4 py-2 text-center text-xs font-bold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
-                  >
-                    Abrir no AulaPlay
-                  </a>
-
-                  {bookmarkletHint && (
-                    <p
-                      role="status"
-                      className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
-                    >
-                      Nota: se o Chrome ou a política de segurança da página
-                      bloquear o favorito <code>javascript:</code>, use a{" "}
-                      <strong>Extensão Chrome</strong> acima ou o{" "}
-                      <strong>script de Console (F12)</strong>.
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyBookmarklet()}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                  >
-                    {copiedBookmarklet
-                      ? "URL copiada! Clique com botão direito na Barra de Favoritos → Adicionar página."
-                      : "Copiar URL do Favorito (Bookmarklet)"}
-                  </button>
-                </div>
-              </details>
             </details>
           </section>
         </div>

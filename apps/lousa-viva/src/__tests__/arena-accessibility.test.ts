@@ -437,4 +437,16 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       expect(src.toLowerCase()).not.toContain("gemini");
     }
   });
+
+  it("UI Cleanup: removes Alternativas sem extensão (Console F12 / Favorito) from LauncherClient", () => {
+    const launcherSource = readFileSync(
+      resolve(process.cwd(), "src/components/LauncherClient.tsx"),
+      "utf8",
+    );
+    expect(launcherSource).not.toContain("Alternativas sem extensão");
+    expect(launcherSource).not.toContain("Console (F12)");
+    expect(launcherSource).not.toContain("Favorito");
+    expect(launcherSource).not.toContain("buildBookmarkletCode");
+    expect(launcherSource).not.toContain("buildBookmarkletHref");
+  });
 });
