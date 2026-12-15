@@ -337,4 +337,31 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(css).toMatch(/:root\s*\{\s*color-scheme:\s*light;\s*\}/);
     expect(arenaSource).toContain('meta.setAttribute("content", "light")');
   });
+
+  it("Dialog Close Fix: no <dialog> element overrides native closed display:none with flex/block/grid classes", () => {
+    const css = readFileSync(
+      resolve(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    expect(css).toContain("dialog.review-drawer[open]");
+
+    const dialogFiles = [
+      "QuestionReviewDrawer.tsx",
+      "ReviewMissedModal.tsx",
+      "ArenaClient.tsx",
+    ];
+    for (const file of dialogFiles) {
+      const src = readFileSync(
+        resolve(process.cwd(), "src/components", file),
+        "utf8",
+      );
+      const dialogMatch = src.match(/<dialog[\s\S]*?className="([^"]+)"/);
+      expect(dialogMatch, `Missing <dialog> className in ${file}`).not.toBeNull();
+      const classes = dialogMatch![1]!.split(/\s+/);
+      expect(classes).not.toContain("flex");
+      expect(classes).not.toContain("inline-flex");
+      expect(classes).not.toContain("block");
+      expect(classes).not.toContain("grid");
+    }
+  });
 });

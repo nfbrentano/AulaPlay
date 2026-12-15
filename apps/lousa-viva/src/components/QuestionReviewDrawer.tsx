@@ -132,7 +132,7 @@ export function QuestionReviewDrawer({
       ref={dialogRef}
       aria-labelledby="review-drawer-title"
       {...closedByProps}
-      className="review-drawer fixed inset-x-0 bottom-0 top-auto sm:inset-y-0 sm:left-auto sm:right-0 m-0 sm:ml-auto flex max-h-[92dvh] sm:h-dvh sm:max-h-dvh w-full sm:max-w-2xl flex-col rounded-t-2xl sm:rounded-none border-t sm:border-t-0 sm:border-l border-slate-200 bg-white p-0 text-slate-900 shadow-2xl"
+      className="review-drawer fixed inset-x-0 bottom-0 top-auto sm:inset-y-0 sm:left-auto sm:right-0 m-0 sm:ml-auto max-h-[92dvh] sm:h-dvh sm:max-h-dvh w-full sm:max-w-2xl rounded-t-2xl sm:rounded-none border-t sm:border-t-0 sm:border-l border-slate-200 bg-white p-0 text-slate-900 shadow-2xl"
     >
       <div className="shrink-0 border-b border-slate-200 px-4 py-2.5 sm:px-6 sm:py-4">
         <div className="flex items-center justify-between gap-2">
@@ -147,7 +147,12 @@ export function QuestionReviewDrawer({
           </div>
           <button
             type="button"
-            onClick={() => dialogRef.current?.close()}
+            onClick={() => {
+              if (dialogRef.current?.open) {
+                dialogRef.current.close();
+              }
+              onClose();
+            }}
             aria-label="Fechar revisão de perguntas"
             className="shrink-0 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
           >
