@@ -25,6 +25,33 @@ import { getFirebaseDb, isFirebaseClientConfigured } from "./firebase-client";
 const MAX_SERIALIZED_DECK_CHARS = 145_000;
 const MAX_SERIALIZED_SESSION_CHARS = 145_000;
 const MAX_RECENT_DECKS_LIMIT = 10;
+const MAX_HISTORY_SESSIONS_LIMIT = 20;
+
+export class TeacherAccountDisabledError extends Error {
+  constructor(
+    message = "Esta conta de professor foi desativada pelo administrador.",
+  ) {
+    super(message);
+    this.name = "TeacherAccountDisabledError";
+  }
+}
+
+export async function checkTeacherAccountActive(uid: string): Promise<boolean> {
+  if (!isFirebaseClientConfigured() || !uid) {
+    return true;
+  }
+  try {
+    const db = getFirebaseDb();
+    const snap = await getDoc(doc(db, "teachers", uid));
+    if (!snap.exists()) {
+      return true;
+    }
+    const data = snap.data() as { active?: unknown } | undefined;
+    return data?.active !== false;
+  } catch {
+    return true;
+  }
+}
 
 export interface SavedTeacherDeck {
   deckId: string;
@@ -70,6 +97,10 @@ export async function syncTeacherProfile(user: User): Promise<void> {
   };
 
   if (existing.exists()) {
+    const existingData = existing.data() as { active?: unknown } | undefined;
+    if (existingData?.active === false) {
+      throw new TeacherAccountDisabledError();
+    }
     await updateDoc(teacherRef, profileFields);
   } else {
     await setDoc(teacherRef, {
@@ -200,6 +231,16 @@ export async function deleteTeacherDeck(
 
 export type TeacherSessionStatus = "lobby" | "playing" | "finished";
 
+export interface SavedTeacherSessionEntry {
+  sessionId: string;
+  deckId: string;
+  title: string;
+  status: TeacherSessionStatus;
+  session: PublicGameSession;
+  summary: GameSessionSummary | null;
+  updatedAtIso: string;
+}
+
 export async function saveTeacherSession(
   uid: string,
   session: PublicGameSession,
@@ -290,6 +331,65 @@ export async function loadTeacherSession(
   } catch {
     return null;
   }
+}
+
+export async function listTeacherSessions(
+  uid: string,
+  maxItems: number = MAX_HISTORY_SESSIONS_LIMIT,
+): Promise<SavedTeacherSessionEntry[]> {
+  if (!isFirebaseClientConfigured() || !uid) {
+    return [];
+  }
+
+  const db = getFirebaseDb();
+  const safeLimit = Math.max(1, Math.min(MAX_HISTORY_SESSIONS_LIMIT, maxItems));
+  const sessionsQuery = query(
+    collection(db, "teachers", uid, "sessions"),
+    orderBy("updatedAt", "desc"),
+    limit(safeLimit),
+  );
+
+  const snap = await getDocs(sessionsQuery);
+  const items: SavedTeacherSessionEntry[] = [];
+
+  for (const docSnap of snap.docs) {
+    const data = docSnap.data() as {
+      sessionId?: string;
+      deckId?: string;
+      title?: string;
+      status?: TeacherSessionStatus;
+      gameSessionJson?: string;
+      summaryJson?: string | null;
+      updatedAt?: Timestamp;
+    };
+
+    if (!data.gameSessionJson) continue;
+    try {
+      const session = JSON.parse(data.gameSessionJson) as PublicGameSession;
+      if (!session || typeof session !== "object" || !session.gameDeck) {
+        continue;
+      }
+      const summary = data.summaryJson
+        ? (JSON.parse(data.summaryJson) as GameSessionSummary)
+        : null;
+      items.push({
+        sessionId: data.sessionId ?? docSnap.id,
+        deckId: data.deckId ?? session.gameDeck.deckId,
+        title: data.title ?? session.gameDeck.title,
+        status: data.status ?? (summary ? "finished" : "lobby"),
+        session,
+        summary,
+        updatedAtIso:
+          data.updatedAt && typeof data.updatedAt.toDate === "function"
+            ? data.updatedAt.toDate().toISOString()
+            : (summary?.completedAt ?? session.createdAt),
+      });
+    } catch {
+      // Skip malformed legacy entries safely
+    }
+  }
+
+  return items;
 }
 
 export async function publishPublicRoom(

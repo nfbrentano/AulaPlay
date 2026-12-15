@@ -1,4 +1,4 @@
-const DEFAULT_LOUSA_ORIGIN = "http://localhost:3000";
+const DEFAULT_LOUSA_ORIGIN = "https://aulaplay-web.web.app";
 const DEFAULT_TARGET_COUNT = 6;
 const STORAGE_ORIGIN_KEY = "lousaOrigin";
 const STORAGE_TARGET_COUNT_KEY = "lousaTargetCount";

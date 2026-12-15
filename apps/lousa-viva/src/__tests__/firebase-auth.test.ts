@@ -62,6 +62,7 @@ describe("Firebase Auth, Route Guards, Server Token Verification & Firestore Rul
 
     // Protected teacher routes
     expect(isProtectedTeacherPage("/")).toBe(true);
+    expect(isProtectedTeacherPage("/history")).toBe(true);
     expect(isProtectedTeacherPage("/launch")).toBe(true);
     expect(isProtectedTeacherPage("/lobby/sess_123")).toBe(true);
     expect(isProtectedTeacherPage("/play/sess_123")).toBe(true);

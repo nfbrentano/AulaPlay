@@ -52,6 +52,7 @@ export function isProtectedTeacherPage(pathname: string): boolean {
   return (
     pathname === "/" ||
     pathname === "/admin" ||
+    pathname === "/history" ||
     pathname === "/launch" ||
     pathname.startsWith("/lobby/") ||
     pathname.startsWith("/play/") ||

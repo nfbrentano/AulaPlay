@@ -1,14 +1,17 @@
 import {
+  buildExtensionLaunchUrl,
   buildGoogleSlidesExportCandidates,
   CAPTURE_COOLDOWN_MS,
   checkVisionQueueBudget,
   computeCaptureWaitMs,
+  DEFAULT_PRODUCTION_LOUSA_ORIGIN,
   DEFAULT_TARGET_COUNT,
   downscaleCapturedDataUrl,
   executeVisionQueueSubmission,
   EXTERNAL_FETCH_TIMEOUT_MS,
   fetchWithTimeout,
   isDirectPdfUrl,
+  isFirebaseStaticHostingOrigin,
   isRestrictedBrowserUrl,
   LOUSA_API_TIMEOUT_MS,
   MAX_VISION_SLIDES,
@@ -16,9 +19,10 @@ import {
   popLastVisionSlideFromQueues,
   probeUrlIsPdf,
   resolveDirectPdfDownloadUrl,
+  splitStringIntoChunks,
 } from "./sw-helpers.js";
 
-const DEFAULT_LOUSA_ORIGIN = "http://localhost:3000";
+const DEFAULT_LOUSA_ORIGIN = DEFAULT_PRODUCTION_LOUSA_ORIGIN;
 const STORAGE_ORIGIN_KEY = "lousaOrigin";
 const STORAGE_TARGET_COUNT_KEY = "lousaTargetCount";
 const VISION_QUEUE_STORAGE_KEY = "lousaVisionQueueByTab";
@@ -96,6 +100,208 @@ function base64ToUint8Array(base64) {
   return bytes;
 }
 
+function uint8ArrayToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function createLaunchNonce() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `ext_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function deliverChunksToLaunchTab(tabId, nonce, chunks) {
+  const results = await chrome.scripting.executeScript({
+    target: { tabId },
+    args: [nonce, chunks],
+    func: (expectedNonce, payloadChunks) =>
+      new Promise((resolve) => {
+        let done = false;
+        let retryTimer = null;
+        let maxTimer = null;
+
+        const finish = (ok) => {
+          if (done) return;
+          done = true;
+          if (retryTimer) clearInterval(retryTimer);
+          if (maxTimer) clearTimeout(maxTimer);
+          window.removeEventListener("message", onReply);
+          resolve(ok);
+        };
+
+        const sendAll = () => {
+          if (done) return;
+          try {
+            if (payloadChunks.length === 1) {
+              const parsed = JSON.parse(payloadChunks[0]);
+              window.postMessage(
+                {
+                  type: "LOUSA_EXTENSION_HANDOFF",
+                  nonce: expectedNonce,
+                  handoff: parsed,
+                },
+                window.location.origin,
+              );
+            } else {
+              for (let i = 0; i < payloadChunks.length; i += 1) {
+                window.postMessage(
+                  {
+                    type: "LOUSA_EXTENSION_CHUNK",
+                    nonce: expectedNonce,
+                    chunkIndex: i,
+                    totalChunks: payloadChunks.length,
+                    data: payloadChunks[i],
+                  },
+                  window.location.origin,
+                );
+              }
+            }
+          } catch {
+            // Keep retrying until page listener confirms receipt
+          }
+        };
+
+        const onReply = (event) => {
+          if (event.origin !== window.location.origin || !event.data) return;
+          if (
+            event.data.type === "LOUSA_EXTENSION_RECEIVED" &&
+            event.data.nonce === expectedNonce
+          ) {
+            finish(true);
+            return;
+          }
+          if (
+            event.data.type === "LOUSA_EXTENSION_LISTENING" &&
+            event.data.nonce === expectedNonce
+          ) {
+            sendAll();
+          }
+        };
+
+        window.addEventListener("message", onReply);
+        sendAll();
+        retryTimer = setInterval(sendAll, 350);
+        maxTimer = setTimeout(() => finish(false), 12_000);
+      }),
+  });
+  return Boolean(results?.[0]?.result);
+}
+
+async function handoffToExtensionLaunchTab(
+  lousaOrigin,
+  safeTargetCount,
+  handoffPayload,
+  onStage,
+) {
+  const normalizedOrigin = normalizeOrigin(lousaOrigin);
+  const nonce = createLaunchNonce();
+  const launchUrl = buildExtensionLaunchUrl(normalizedOrigin, {
+    nonce,
+    targetCount: safeTargetCount,
+  });
+  const chunks = splitStringIntoChunks(JSON.stringify(handoffPayload));
+
+  onStage?.("opening", "Abrindo AulaPlay no navegador...");
+  const tab = await chrome.tabs.create({ url: launchUrl, active: true });
+  const targetTabId = tab?.id;
+  if (typeof targetTabId !== "number") {
+    return {
+      ok: false,
+      retryable: true,
+      error: "Não foi possível abrir uma nova aba do AulaPlay.",
+    };
+  }
+
+  return await new Promise((resolve) => {
+    let settled = false;
+    let delivering = false;
+    let timeoutId = null;
+
+    const cleanup = () => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+
+    const finish = (outcome) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(outcome);
+    };
+
+    const maybeDeliver = async (tabObj) => {
+      if (settled || delivering) return;
+      const currentUrl = tabObj?.url || "";
+      if (
+        tabObj?.status === "complete" &&
+        currentUrl.startsWith(`${normalizedOrigin}/launch`)
+      ) {
+        delivering = true;
+        try {
+          const delivered = await deliverChunksToLaunchTab(
+            targetTabId,
+            nonce,
+            chunks,
+          );
+          if (delivered) {
+            finish({ ok: true, tabId: targetTabId, lousaOrigin: normalizedOrigin });
+          } else {
+            finish({
+              ok: false,
+              retryable: true,
+              error:
+                "A aba do AulaPlay não respondeu à transferência da extensão. Tente novamente.",
+            });
+          }
+        } catch (err) {
+          finish({
+            ok: false,
+            retryable: true,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Falha ao transferir slides para a aba do AulaPlay.",
+          });
+        }
+      }
+    };
+
+    const onUpdated = (updatedTabId, _changeInfo, updatedTab) => {
+      if (updatedTabId !== targetTabId) return;
+      void maybeDeliver(updatedTab);
+    };
+
+    const onRemoved = (removedTabId) => {
+      if (removedTabId !== targetTabId) return;
+      finish({
+        ok: false,
+        retryable: true,
+        error: "A aba do AulaPlay foi fechada antes de concluir a transferência.",
+      });
+    };
+
+    timeoutId = setTimeout(() => {
+      finish({
+        ok: false,
+        retryable: true,
+        error:
+          "Tempo esgotado aguardando o carregamento ou login no AulaPlay. Conclua o login e tente novamente.",
+      });
+    }, 90_000);
+
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
+    void chrome.tabs.get(targetTabId).then(maybeDeliver).catch(() => {});
+  });
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -126,6 +332,70 @@ async function captureVisibleTabSafely(windowId) {
   return await downscaleCapturedDataUrl(rawDataUrl);
 }
 
+async function submitApiOrExtensionHandoff({
+  lousaOrigin,
+  safeTargetCount,
+  handoffPayload,
+  apiPath,
+  buildFetchOptions,
+  unauthorizedMessage,
+  defaultErrorMessage,
+  retryableOnApiError = false,
+  onStage,
+}) {
+  if (isFirebaseStaticHostingOrigin(lousaOrigin)) {
+    return await handoffToExtensionLaunchTab(
+      lousaOrigin,
+      safeTargetCount,
+      handoffPayload,
+      onStage,
+    );
+  }
+
+  onStage?.("generating", "Gerando perguntas com IA...");
+  const res = await fetchWithTimeout(
+    `${lousaOrigin}${apiPath}`,
+    buildFetchOptions(),
+    {
+      timeoutMs: LOUSA_API_TIMEOUT_MS,
+      lousaOrigin,
+      targetLabel: "o AulaPlay",
+    },
+  );
+  if (res.status === 404 || res.status === 405) {
+    return await handoffToExtensionLaunchTab(
+      lousaOrigin,
+      safeTargetCount,
+      handoffPayload,
+      onStage,
+    );
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    await chrome.tabs.create({ url: `${lousaOrigin}/login`, active: true });
+    return {
+      ok: false,
+      retryable: true,
+      error: unauthorizedMessage,
+    };
+  }
+  if (!res.ok || !data.sessionId) {
+    return {
+      ok: false,
+      ...(retryableOnApiError ? { retryable: true } : {}),
+      error: data.message || defaultErrorMessage,
+    };
+  }
+
+  onStage?.("opening", "Abrindo Lobby...");
+  const tab = await chrome.tabs.create({
+    url: `${lousaOrigin}/lobby/${data.sessionId}`,
+    active: true,
+  });
+  return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
+}
+
 async function openPayloadInLousaViva(payload, targetCount, onStage) {
   const lousaOrigin = await getConfiguredLousaOrigin();
   const safeTargetCount = await getConfiguredTargetCount(targetCount);
@@ -142,43 +412,26 @@ async function openPayloadInLousaViva(payload, targetCount, onStage) {
     return { ok: true, tabId: tab.id, lousaOrigin };
   }
 
-  onStage?.("generating", "Gerando perguntas com IA...");
-  const res = await fetchWithTimeout(
-    `${lousaOrigin}/api/ingest/payload?targetCount=${safeTargetCount}`,
-    {
+  return await submitApiOrExtensionHandoff({
+    lousaOrigin,
+    safeTargetCount,
+    handoffPayload: {
+      kind: "payload",
+      payload,
+      targetCount: safeTargetCount,
+    },
+    apiPath: `/api/ingest/payload?targetCount=${safeTargetCount}`,
+    buildFetchOptions: () => ({
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-    },
-    {
-      timeoutMs: LOUSA_API_TIMEOUT_MS,
-      lousaOrigin,
-      targetLabel: "o AulaPlay",
-    },
-  );
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    await chrome.tabs.create({ url: `${lousaOrigin}/login`, active: true });
-    return {
-      ok: false,
-      retryable: true,
-      error:
-        "Faça login como professor na aba do AulaPlay que abrimos e clique em 'Tentar novamente'.",
-    };
-  }
-  if (!res.ok || !data.sessionId) {
-    return {
-      ok: false,
-      error: data.message || "Não foi possível enviar os slides para o AulaPlay.",
-    };
-  }
-  onStage?.("opening", "Abrindo Lobby...");
-  const tab = await chrome.tabs.create({
-    url: `${lousaOrigin}/lobby/${data.sessionId}`,
-    active: true,
+    }),
+    unauthorizedMessage:
+      "Faça login como professor na aba do AulaPlay que abrimos e clique em 'Tentar novamente'.",
+    defaultErrorMessage: "Não foi possível enviar os slides para o AulaPlay.",
+    onStage,
   });
-  return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
 }
 
 async function uploadDocumentToLousaViva(
@@ -191,53 +444,39 @@ async function uploadDocumentToLousaViva(
 ) {
   const lousaOrigin = await getConfiguredLousaOrigin();
   const safeTargetCount = await getConfiguredTargetCount(targetCount);
-  const formData = new FormData();
-  const blob = new Blob([bytes], { type: mimeType });
-  formData.set("file", blob, filename);
-  formData.set("targetCount", String(safeTargetCount));
-  if (title && title.trim()) {
-    formData.set("title", title.trim());
-  }
 
-  onStage?.("generating", "Gerando perguntas com IA...");
-  const res = await fetchWithTimeout(
-    `${lousaOrigin}/api/ingest/document`,
-    {
-      method: "POST",
-      credentials: "include",
-      body: formData,
+  return await submitApiOrExtensionHandoff({
+    lousaOrigin,
+    safeTargetCount,
+    handoffPayload: {
+      kind: "document",
+      fileBase64: uint8ArrayToBase64(bytes),
+      filename,
+      mimeType,
+      ...(title && title.trim() ? { title: title.trim() } : {}),
+      targetCount: safeTargetCount,
     },
-    {
-      timeoutMs: LOUSA_API_TIMEOUT_MS,
-      lousaOrigin,
-      targetLabel: "o AulaPlay",
+    apiPath: "/api/ingest/document",
+    buildFetchOptions: () => {
+      const formData = new FormData();
+      const blob = new Blob([bytes], { type: mimeType });
+      formData.set("file", blob, filename);
+      formData.set("targetCount", String(safeTargetCount));
+      if (title && title.trim()) {
+        formData.set("title", title.trim());
+      }
+      return {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      };
     },
-  );
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    await chrome.tabs.create({ url: `${lousaOrigin}/login`, active: true });
-    return {
-      ok: false,
-      retryable: true,
-      error:
-        "Faça login como professor na aba do AulaPlay que abrimos e clique em 'Tentar novamente'.",
-    };
-  }
-  if (!res.ok || !data.sessionId) {
-    return {
-      ok: false,
-      error:
-        data.message ||
-        "Não foi possível processar o documento enviado no AulaPlay.",
-    };
-  }
-
-  onStage?.("opening", "Abrindo Lobby...");
-  const tab = await chrome.tabs.create({
-    url: `${lousaOrigin}/lobby/${data.sessionId}`,
-    active: true,
+    unauthorizedMessage:
+      "Faça login como professor na aba do AulaPlay que abrimos e clique em 'Tentar novamente'.",
+    defaultErrorMessage:
+      "Não foi possível processar o documento enviado no AulaPlay.",
+    onStage,
   });
-  return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
 }
 
 async function submitVisionImagesToLousaViva(
@@ -249,10 +488,19 @@ async function submitVisionImagesToLousaViva(
 ) {
   const lousaOrigin = await getConfiguredLousaOrigin();
   const safeTargetCount = await getConfiguredTargetCount(targetCount);
-  onStage?.("generating", "Gerando perguntas com IA...");
-  const res = await fetchWithTimeout(
-    `${lousaOrigin}/api/ingest/vision`,
-    {
+
+  return await submitApiOrExtensionHandoff({
+    lousaOrigin,
+    safeTargetCount,
+    handoffPayload: {
+      kind: "vision",
+      title: title || "Slides Capturados",
+      targetCount: safeTargetCount,
+      ...(returnUrl ? { returnUrl } : {}),
+      images: images.map((dataUrl) => ({ dataUrl })),
+    },
+    apiPath: "/api/ingest/vision",
+    buildFetchOptions: () => ({
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -262,39 +510,14 @@ async function submitVisionImagesToLousaViva(
         ...(returnUrl ? { returnUrl } : {}),
         images: images.map((dataUrl) => ({ dataUrl })),
       }),
-    },
-    {
-      timeoutMs: LOUSA_API_TIMEOUT_MS,
-      lousaOrigin,
-      targetLabel: "o AulaPlay",
-    },
-  );
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    await chrome.tabs.create({ url: `${lousaOrigin}/login`, active: true });
-    return {
-      ok: false,
-      retryable: true,
-      error:
-        "Faça login como professor na aba do AulaPlay que abrimos e clique em 'Tentar novamente' (sua fila de capturas foi preservada).",
-    };
-  }
-  if (!res.ok || !data.sessionId) {
-    return {
-      ok: false,
-      retryable: true,
-      error:
-        data.message ||
-        "Não foi possível interpretar os slides capturados com IA.",
-    };
-  }
-
-  onStage?.("opening", "Abrindo Lobby...");
-  const tab = await chrome.tabs.create({
-    url: `${lousaOrigin}/lobby/${data.sessionId}`,
-    active: true,
+    }),
+    unauthorizedMessage:
+      "Faça login como professor na aba do AulaPlay que abrimos e clique em 'Tentar novamente' (sua fila de capturas foi preservada).",
+    defaultErrorMessage:
+      "Não foi possível interpretar os slides capturados com IA.",
+    retryableOnApiError: true,
+    onStage,
   });
-  return { ok: true, tabId: tab.id, sessionId: data.sessionId, lousaOrigin };
 }
 
 async function fetchPdfDirectly(pdfUrl, cleanTitle, targetCount, onStage) {

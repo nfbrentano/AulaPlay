@@ -199,3 +199,94 @@ export function sanitizeWebhookSummaryPayload(
     durationSeconds: summary.durationSeconds,
   });
 }
+
+export interface BnccHistoryStat {
+  bnccCode: string;
+  sessionCount: number;
+  questionCount: number;
+  avgAccuracyPercent: number;
+  attentionCount: number;
+}
+
+/**
+ * Aggregates class performance across finished sessions by BNCC code (no PII).
+ */
+export function aggregateBnccHistorySummary(
+  summaries: readonly GameSessionSummary[],
+): BnccHistoryStat[] {
+  const buckets = new Map<
+    string,
+    {
+      sessions: Set<string>;
+      questionCount: number;
+      accuracySum: number;
+      attentionCount: number;
+    }
+  >();
+
+  for (const summary of summaries) {
+    for (const stat of summary.questionStats) {
+      const codes = stat.bnccCode
+        ? [stat.bnccCode.trim().toUpperCase()]
+        : summary.bnccCodes.map((c) => c.trim().toUpperCase());
+
+      for (const code of codes) {
+        if (!code) continue;
+        const current = buckets.get(code) ?? {
+          sessions: new Set<string>(),
+          questionCount: 0,
+          accuracySum: 0,
+          attentionCount: 0,
+        };
+        current.sessions.add(summary.sessionId);
+        current.questionCount += 1;
+        current.accuracySum += stat.accuracyPercent;
+        if (stat.accuracyPercent < ATTENTION_THRESHOLD_PERCENT) {
+          current.attentionCount += 1;
+        }
+        buckets.set(code, current);
+      }
+    }
+  }
+
+  return [...buckets.entries()]
+    .map(([bnccCode, data]) => ({
+      bnccCode,
+      sessionCount: data.sessions.size,
+      questionCount: data.questionCount,
+      avgAccuracyPercent: Math.round(data.accuracySum / data.questionCount),
+      attentionCount: data.attentionCount,
+    }))
+    .sort((a, b) => a.avgAccuracyPercent - b.avgAccuracyPercent);
+}
+
+export function filterHistorySessions<
+  T extends {
+    title: string;
+    session: { gameDeck: { metadata: { subject?: string; grade?: string; bnccCodes: string[] } } };
+    summary: GameSessionSummary | null;
+    status: string;
+  },
+>(entries: readonly T[], searchQuery: string): T[] {
+  const finished = entries.filter(
+    (item) => item.status === "finished" || item.summary !== null,
+  );
+  const needle = searchQuery.trim().toLowerCase();
+  if (!needle) {
+    return finished;
+  }
+
+  return finished.filter((item) => {
+    const meta = item.session.gameDeck.metadata;
+    const haystack = [
+      item.title,
+      meta.subject ?? "",
+      meta.grade ?? "",
+      ...(meta.bnccCodes ?? []),
+      ...(item.summary?.questionStats.map((q) => q.bnccCode ?? "") ?? []),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(needle);
+  });
+}

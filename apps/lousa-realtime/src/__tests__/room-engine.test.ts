@@ -493,4 +493,82 @@ describe("RoomEngine (PartyKit authoritative realtime)", () => {
     const p95 = latenciesMs[Math.floor(latenciesMs.length * 0.95)]!;
     expect(p95).toBeLessThan(300);
   });
+
+  it("RF01 (CA02): HOST_STATE_SYNC includes exact 2 options for true_false and 4 options for multiple_choice", () => {
+    const { engine, getLastMessage } = createHarness();
+    const mixedDeck: GameDeck = {
+      ...makeDeck(1),
+      questions: [
+        {
+          id: "q_tf",
+          type: "true_false",
+          prompt: "A Terra gira em torno do Sol.",
+          options: [
+            { id: "A", text: "Verdadeiro" },
+            { id: "B", text: "Falso" },
+          ],
+          correctOptionId: "A",
+          timeLimitSeconds: 20,
+          points: 1000,
+          confidence: "high",
+        },
+        makeDeck(1).questions[0]!,
+      ],
+    };
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_tf",
+        gameDeck: mixedDeck,
+      }),
+    );
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_START_GAME", hostToken: "host_secret" }),
+    );
+    const firstSync = getLastMessage("host_1") as {
+      phase: string;
+      currentQuestion?: {
+        id: string;
+        type: string;
+        options?: Array<{ id: string; text: string }>;
+      };
+    };
+    expect(firstSync.phase).toBe("QUESTION_ACTIVE");
+    expect(firstSync.currentQuestion?.options).toHaveLength(2);
+    expect(firstSync.currentQuestion?.options?.map((o) => o.id)).toEqual(["A", "B"]);
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_REVEAL_ANSWER", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+    );
+
+    const secondSync = getLastMessage("host_1") as {
+      phase: string;
+      currentQuestion?: {
+        id: string;
+        options?: Array<{ id: string; text: string }>;
+      };
+    };
+    expect(secondSync.phase).toBe("QUESTION_ACTIVE");
+    expect(secondSync.currentQuestion?.options).toHaveLength(4);
+    expect(secondSync.currentQuestion?.options?.map((o) => o.id)).toEqual([
+      "A",
+      "B",
+      "C",
+      "D",
+    ]);
+  });
 });

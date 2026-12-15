@@ -1,5 +1,5 @@
-import { StudentPinEntryClient } from "@/components/StudentPinEntryClient";
+import { StudentModeDisabledNotice } from "@/components/StudentModeDisabledNotice";
 
 export default function StudentPinPage() {
-  return <StudentPinEntryClient />;
+  return <StudentModeDisabledNotice />;
 }

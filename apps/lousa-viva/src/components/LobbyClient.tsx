@@ -1,40 +1,36 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type {
-  GameDeck,
-  PublicGameSession,
-  RealtimeHostStateSync,
-  RealtimeServerToHostMessage,
-} from "@lousa-viva/contracts/schemas";
-import QRCode from "qrcode";
+import type { PublicGameSession } from "@lousa-viva/contracts/schemas";
 import { useAuth } from "@/components/AuthProvider";
+import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
+  consumeClientIngestWarning,
+  regenerateSingleQuestionWithKeyClient,
   shouldUseClientSideIngest,
+  STATIC_VISION_GUIDANCE_MESSAGE,
 } from "@/lib/client-ingest";
-import { getRealtimeWsUrl } from "@/lib/env";
+import {
+  buildGameDeckFromMatchState,
+  downloadGameDeckFile,
+} from "@/lib/deck-portability";
 import {
   createInitialMatchState,
   gameReducer,
   getActiveQuestions,
   type AnswerTurnMode,
+  type EditableDeckQuestion,
   type GameDynamic,
-  type GameMode,
   type MatchState,
 } from "@/lib/game-engine";
 import { loadMatchState, saveMatchState } from "@/lib/match-storage";
-import {
-  buildPartyWebSocketUrl,
-  saveQrRoomCredentials,
-  type QrRoomCredentials,
-} from "@/lib/realtime-client";
 import { resolveDynamicRouteParam } from "@/lib/route-params";
 import {
   loadTeacherSession,
-  publishPublicRoom,
+  saveTeacherDeck,
 } from "@/lib/teacher-firestore";
 import { QuestionReviewDrawer } from "./QuestionReviewDrawer";
 
@@ -90,16 +86,7 @@ export function LobbyClient({
   const { user } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-
-  const [selectedMode, setSelectedMode] = useState<GameMode>("teams_board");
-  const [qrRoom, setQrRoom] = useState<QrRoomCredentials | null>(null);
-  const [qrProvisioning, setQrProvisioning] = useState(false);
-  const [qrError, setQrError] = useState<string | null>(null);
-  const [safeNicknamesOnly, setSafeNicknamesOnly] = useState(true);
-  const [mirrorOptionText, setMirrorOptionText] = useState(true);
-  const [realtimeSync, setRealtimeSync] =
-    useState<RealtimeHostStateSync | null>(null);
-  const qrWsRef = useRef<WebSocket | null>(null);
+  const [ingestWarning, setIngestWarning] = useState<string | null>(null);
 
   const [state, dispatch] = useReducer(
     (prev: MatchState | null, action: Parameters<typeof gameReducer>[1]) =>
@@ -109,6 +96,13 @@ export function LobbyClient({
   );
 
   const [hydratedState, setHydratedState] = useState<MatchState | null>(state);
+
+  useEffect(() => {
+    const warning = consumeClientIngestWarning(sessionId);
+    if (warning) {
+      setIngestWarning(warning);
+    }
+  }, [sessionId]);
 
   useEffect(() => {
     if (state) {
@@ -173,178 +167,65 @@ export function LobbyClient({
     }
   }
 
-  useEffect(() => {
-    if (selectedMode !== "qr_live" || !qrRoom || !current) {
-      return;
-    }
-
-    const active = getActiveQuestions(current.questions);
-    const deckPayload: GameDeck = {
-      deckId: current.deckId,
-      lessonId: current.lessonId,
-      contentHash: current.deckId,
-      title: current.lessonTitle,
-      metadata: {
-        ...(current.subject ? { subject: current.subject } : {}),
-        ...(current.grade ? { grade: current.grade } : {}),
-        bnccCodes: current.bnccCodes,
-        extractionMode: "deterministic",
-      },
-      questions: active,
-      createdAt: new Date().toISOString(),
-    };
-
-    const ws = new WebSocket(
-      buildPartyWebSocketUrl(qrRoom.realtimeWsUrl, qrRoom.pin),
-    );
-    qrWsRef.current = ws;
-
-    ws.addEventListener("open", () => {
-      ws.send(
-        JSON.stringify({
-          type: "HOST_INIT_ROOM",
-          hostToken: qrRoom.hostToken,
-          sessionId,
-          gameDeck: deckPayload,
-          settings: {
-            safeNicknamesOnly,
-            mirrorOptionText,
-            maxPlayers: 60,
-          },
-        }),
-      );
-    });
-
-    ws.addEventListener("message", (event) => {
-      try {
-        const msg = JSON.parse(String(event.data)) as RealtimeServerToHostMessage;
-        if (msg.type === "HOST_STATE_SYNC") {
-          setRealtimeSync(msg);
-        }
-      } catch {
-        // Ignore non-JSON frames
-      }
-    });
-
-    return () => {
-      ws.close();
-      qrWsRef.current = null;
-    };
-  }, [qrRoom, selectedMode]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function handleSelectMode(mode: GameMode) {
-    setSelectedMode(mode);
-    if (mode !== "qr_live" || qrRoom) {
-      return;
-    }
-    setQrError(null);
-    setQrProvisioning(true);
-    try {
-      if (shouldUseClientSideIngest()) {
-        if (!user?.uid) {
-          setQrError("Faça login como professor para criar uma sala QR Code.");
-          return;
-        }
-        const pin = String(Math.floor(100_000 + Math.random() * 900_000));
-        const hostToken =
-          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-        const realtimeWsUrl = getRealtimeWsUrl();
-        const joinUrl = `${window.location.origin}/j/${pin}`;
-        const qrSvg = await QRCode.toString(joinUrl, {
-          type: "svg",
-          width: 280,
-          margin: 2,
-        });
-        await publishPublicRoom(user.uid, {
-          pin,
-          realtimeWsUrl,
-          deckTitle: current?.lessonTitle ?? hydratedState?.lessonTitle ?? "AulaPlay",
-        });
-        const roomData: QrRoomCredentials = {
-          pin,
-          joinUrl,
-          qrSvg,
-          hostToken,
-          realtimeWsUrl,
-        };
-        setQrRoom(roomData);
-        saveQrRoomCredentials(sessionId, roomData);
-        return;
-      }
-
-      const res = await fetch(buildApiUrl("/api/rooms"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId }),
-      });
-      const data = (await res.json()) as QrRoomCredentials & { message?: string };
-      if (!res.ok || !data.pin) {
-        setQrError(data.message ?? "Não foi possível criar a sala QR Code.");
-      } else {
-        setQrRoom(data);
-        saveQrRoomCredentials(sessionId, data);
-      }
-    } catch {
-      setQrError("Falha de rede ao criar sala QR Code.");
-    } finally {
-      setQrProvisioning(false);
-    }
-  }
-
-  function updateQrSettings(nextSafe: boolean, nextMirror: boolean) {
-    setSafeNicknamesOnly(nextSafe);
-    setMirrorOptionText(nextMirror);
-    if (
-      qrRoom &&
-      qrWsRef.current &&
-      qrWsRef.current.readyState === WebSocket.OPEN
-    ) {
-      qrWsRef.current.send(
-        JSON.stringify({
-          type: "HOST_UPDATE_SETTINGS",
-          hostToken: qrRoom.hostToken,
-          settings: {
-            safeNicknamesOnly: nextSafe,
-            mirrorOptionText: nextMirror,
-          },
-        }),
-      );
-    }
-  }
-
-  function handleKickPlayer(playerId: string) {
-    if (
-      !qrRoom ||
-      !qrWsRef.current ||
-      qrWsRef.current.readyState !== WebSocket.OPEN
-    ) {
-      return;
-    }
-    qrWsRef.current.send(
-      JSON.stringify({
-        type: "HOST_KICK_PLAYER",
-        hostToken: qrRoom.hostToken,
-        playerId,
-      }),
-    );
-  }
-
   function handleStartGame() {
     if (!current) return;
-    if (selectedMode === "qr_live" && qrRoom) {
-      saveQrRoomCredentials(sessionId, qrRoom);
-      saveMatchState(current);
-      router.push(`/play/${sessionId}?mode=qr_live&pin=${qrRoom.pin}`);
-      return;
-    }
     const started = gameReducer(current, {
       type: "START_GAME",
       nowMs: Date.now(),
     });
     saveMatchState(started);
     router.push(`/play/${sessionId}`);
+  }
+
+  async function handleSaveDeckToAccount(asCopy: boolean) {
+    if (!current || !user?.uid) {
+      throw new Error("Faça login como professor para salvar o baralho.");
+    }
+    const deck = buildGameDeckFromMatchState(current, { asCopy });
+    await saveTeacherDeck(user.uid, deck, current.source);
+    const updatedState: MatchState = {
+      ...current,
+      deckId: deck.deckId,
+      lessonId: deck.lessonId,
+      lessonTitle: deck.title,
+      bnccCodes: deck.metadata.bnccCodes,
+    };
+    setHydratedState(updatedState);
+    saveMatchState(updatedState);
+  }
+
+  function handleExportCurrentDeck() {
+    if (!current) return;
+    const deck = buildGameDeckFromMatchState(current);
+    downloadGameDeckFile(deck);
+  }
+
+  async function handleRegenerateQuestionWithAi(
+    question: EditableDeckQuestion,
+  ) {
+    if (!current) return;
+    const aiKey = user?.uid
+      ? await getActiveAiKeyForTeacher(user.uid)
+      : null;
+    if (!aiKey) {
+      throw new Error(STATIC_VISION_GUIDANCE_MESSAGE);
+    }
+    const fresh = await regenerateSingleQuestionWithKeyClient(
+      question,
+      current.lessonTitle,
+      aiKey,
+    );
+    safeDispatch({
+      type: "UPDATE_QUESTION",
+      questionId: question.id,
+      patch: {
+        prompt: fresh.prompt,
+        options: fresh.options,
+        correctOptionId: fresh.correctOptionId,
+        explanation: fresh.explanation,
+        bnccCode: fresh.bnccCode,
+      },
+    });
   }
 
   if (loadFailed) {
@@ -386,32 +267,11 @@ export function LobbyClient({
         <header className="mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={selectedMode === "teams_board"}
-                onClick={() => void handleSelectMode("teams_board")}
-                className={`rounded-full px-3.5 py-1 text-xs font-semibold ${
-                  selectedMode === "teams_board"
-                    ? "bg-emerald-600 text-white"
-                    : "border border-slate-300 bg-white text-slate-700"
-                }`}
-              >
+              <span className="rounded-full bg-emerald-600 px-3.5 py-1 text-xs font-semibold text-white">
                 {current.dynamic === "collective_challenge"
                   ? "Turma na Lousa (Zero-Celular)"
                   : "Equipes na Lousa (Zero-Celular)"}
-              </button>
-              <button
-                type="button"
-                aria-pressed={selectedMode === "qr_live"}
-                onClick={() => void handleSelectMode("qr_live")}
-                className={`rounded-full px-3.5 py-1 text-xs font-semibold ${
-                  selectedMode === "qr_live"
-                    ? "bg-indigo-600 text-white"
-                    : "border border-slate-300 bg-white text-slate-700"
-                }`}
-              >
-                QR Code Ao Vivo (Celulares)
-              </button>
+              </span>
               {current.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
                   {current.subject}
@@ -451,6 +311,13 @@ export function LobbyClient({
             )}
             <button
               type="button"
+              onClick={handleExportCurrentDeck}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              Exportar .aulaplay.json
+            </button>
+            <button
+              type="button"
               onClick={() => setDrawerOpen(true)}
               className="rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100"
             >
@@ -466,109 +333,24 @@ export function LobbyClient({
           </div>
         </header>
 
-        {selectedMode === "qr_live" && (
-          <section className="mb-6 rounded-2xl border-2 border-indigo-200 bg-white p-6 shadow-sm">
-            <div className="grid gap-6 lg:grid-cols-3">
-              <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-5 text-center">
-                {qrProvisioning && (
-                  <progress
-                    aria-label="Gerando sala QR Code"
-                    className="loading-spinner"
-                  />
-                )}
-                {qrError && (
-                  <p className="text-sm font-semibold text-red-700">
-                    {qrError}
-                  </p>
-                )}
-                {qrRoom && (
-                  <>
-                    <div
-                      aria-label={`QR Code para entrar na sala ${qrRoom.pin}`}
-                      className="rounded-xl bg-white p-3 shadow-sm"
-                      dangerouslySetInnerHTML={{ __html: qrRoom.qrSvg }}
-                    />
-                    <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      PIN da Sala
-                    </p>
-                    <p className="font-mono text-4xl font-black tracking-widest text-indigo-700">
-                      {qrRoom.pin}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-600 break-all">
-                      {qrRoom.joinUrl}
-                    </p>
-                  </>
-                )}
-              </div>
-
-              <div className="space-y-4 lg:col-span-2">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-900">
-                      Participantes Conectados ({realtimeSync?.players.length ?? 0})
-                    </h2>
-                    <p className="text-xs text-slate-600">
-                      Sem cadastro e sem coleta de dados pessoais (LGPD).
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-4 rounded-xl bg-slate-50 p-4">
-                  <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                    <input
-                      type="checkbox"
-                      checked={safeNicknamesOnly}
-                      onChange={(e) =>
-                        updateQrSettings(e.target.checked, mirrorOptionText)
-                      }
-                      className="h-4 w-4 accent-indigo-600"
-                    />
-                    Apelidos Seguros Automáticos (LGPD)
-                  </label>
-
-                  <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                    <input
-                      type="checkbox"
-                      checked={mirrorOptionText}
-                      onChange={(e) =>
-                        updateQrSettings(safeNicknamesOnly, e.target.checked)
-                      }
-                      className="h-4 w-4 accent-indigo-600"
-                    />
-                    Espelhar texto das alternativas no celular
-                  </label>
-                </div>
-
-                <div className="min-h-24 rounded-xl border border-slate-200 p-4">
-                  {!realtimeSync || realtimeSync.players.length === 0 ? (
-                    <p className="text-sm text-slate-500">
-                      Aguardando alunos escanearem o QR Code ou acessarem{" "}
-                      <code>/j</code>...
-                    </p>
-                  ) : (
-                    <ul className="flex flex-wrap gap-2">
-                      {realtimeSync.players.map((player) => (
-                        <li
-                          key={player.playerId}
-                          className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm font-semibold text-slate-800"
-                        >
-                          <span>{player.nickname}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleKickPlayer(player.playerId)}
-                            aria-label={`Remover ${player.nickname}`}
-                            className="rounded-full bg-red-100 px-1.5 py-0.5 text-xs font-bold text-red-800 hover:bg-red-200"
-                          >
-                            ×
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
+        {ingestWarning && (
+          <div
+            role="status"
+            className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm"
+          >
+            <div>
+              <p className="font-bold">Aviso sobre a geração das perguntas</p>
+              <p className="mt-0.5 text-amber-900">{ingestWarning}</p>
             </div>
-          </section>
+            <button
+              type="button"
+              onClick={() => setIngestWarning(null)}
+              aria-label="Dispensar aviso"
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              Fechar
+            </button>
+          </div>
         )}
 
         <div className="grid gap-6 lg:grid-cols-3">
@@ -786,6 +568,10 @@ export function LobbyClient({
         questions={current.questions}
         dispatch={safeDispatch}
         onClose={() => setDrawerOpen(false)}
+        canSaveDeck={Boolean(user?.uid)}
+        onSaveDeck={handleSaveDeckToAccount}
+        onExportDeck={handleExportCurrentDeck}
+        onRegenerateQuestion={handleRegenerateQuestionWithAi}
       />
     </main>
   );

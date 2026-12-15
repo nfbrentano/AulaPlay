@@ -1,3 +1,5 @@
+export const DEFAULT_PRODUCTION_LOUSA_ORIGIN = "https://aulaplay-web.web.app";
+export const EXTENSION_HANDOFF_CHUNK_CHARS = 190_000;
 export const MAX_VISION_SLIDES = 15;
 export const DEFAULT_TARGET_COUNT = 6;
 export const ALLOWED_TARGET_COUNTS = [4, 6, 10];
@@ -414,4 +416,54 @@ export async function probeUrlIsPdf(
   } catch {
     return false;
   }
+}
+
+export function isFirebaseStaticHostingOrigin(rawOrigin) {
+  try {
+    const parsed = new URL(String(rawOrigin || "").trim());
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "aulaplay-web.web.app" ||
+      host === "aulaplay-web.firebaseapp.com" ||
+      /^aulaplay-web--[a-z0-9-]+\.web\.app$/.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function splitStringIntoChunks(
+  rawText,
+  chunkSize = EXTENSION_HANDOFF_CHUNK_CHARS,
+) {
+  const safeText = String(rawText ?? "");
+  const safeSize =
+    typeof chunkSize === "number" && Number.isFinite(chunkSize) && chunkSize > 0
+      ? Math.floor(chunkSize)
+      : EXTENSION_HANDOFF_CHUNK_CHARS;
+  if (safeText.length <= safeSize) {
+    return [safeText];
+  }
+  const chunks = [];
+  for (let offset = 0; offset < safeText.length; offset += safeSize) {
+    chunks.push(safeText.slice(offset, offset + safeSize));
+  }
+  return chunks;
+}
+
+export function buildExtensionLaunchUrl(
+  lousaOrigin,
+  { nonce, targetCount = DEFAULT_TARGET_COUNT } = {},
+) {
+  const normalizedOrigin =
+    String(lousaOrigin || DEFAULT_PRODUCTION_LOUSA_ORIGIN)
+      .trim()
+      .replace(/\/+$/, "") || DEFAULT_PRODUCTION_LOUSA_ORIGIN;
+  const safeTargetCount = normalizeTargetCount(targetCount);
+  const params = new URLSearchParams({
+    mode: "extension",
+    nonce: String(nonce || ""),
+    targetCount: String(safeTargetCount),
+  });
+  return `${normalizedOrigin}/launch?${params.toString()}`;
 }

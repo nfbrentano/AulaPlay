@@ -441,15 +441,13 @@ html {
   }
 }
 
-.pointer-fine-only {
-  display: none;
+@media (hover: none), (pointer: coarse) {
+  .pointer-fine-only {
+    display: none;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .pointer-fine-only {
-    display: initial;
-  }
-
   .arena-option-btn:not(:disabled):hover {
     box-shadow: 0 8px 20px -4px rgb(15 23 42 / 0.25);
     filter: brightness(1.04);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PublicGameSession } from "@lousa-viva/contracts";
 import {
   buildGameSessionSummary,
+  canDeleteQuestion,
   canDisableQuestion,
   createInitialMatchState,
   gameReducer,
@@ -406,5 +407,95 @@ describe("Lobby & Arena FSM Engine", () => {
     expect(replayed.questionRecords).toEqual([]);
     expect(replayed.selections).toEqual({});
     expect(replayed.teams.every((t) => t.score === 0 && !t.used5050 && !t.used2x)).toBe(true);
+  });
+
+  it("CT03 (RF03): supports ADD_QUESTION, DUPLICATE_QUESTION, DELETE_QUESTION and protects the last active question", () => {
+    let state = createInitialMatchState(createTestSession());
+    expect(state.questions).toHaveLength(2);
+
+    state = gameReducer(state, { type: "ADD_QUESTION" });
+    expect(state.questions).toHaveLength(3);
+    expect(state.questions[2]?.enabled).toBe(true);
+
+    state = gameReducer(state, {
+      type: "DUPLICATE_QUESTION",
+      questionId: "q1",
+    });
+    expect(state.questions).toHaveLength(4);
+    expect(state.questions[1]?.prompt).toContain("(Cópia)");
+
+    state = gameReducer(state, {
+      type: "UPDATE_QUESTION",
+      questionId: "q1",
+      patch: {
+        explanation: "Explicação atualizada",
+        bnccCode: "EF06CI05",
+      },
+    });
+    expect(state.questions[0]?.explanation).toBe("Explicação atualizada");
+    expect(state.questions[0]?.bnccCode).toBe("EF06CI05");
+
+    // Delete until only 1 active question remains
+    for (const extra of state.questions.slice(1)) {
+      state = gameReducer(state, {
+        type: "DELETE_QUESTION",
+        questionId: extra.id,
+      });
+    }
+    expect(state.questions).toHaveLength(1);
+    expect(canDeleteQuestion(state.questions, "q1")).toBe(false);
+
+    // Deleting last active question must be ignored cleanly
+    const blocked = gameReducer(state, {
+      type: "DELETE_QUESTION",
+      questionId: "q1",
+    });
+    expect(blocked.questions).toHaveLength(1);
+  });
+
+  it("CT05 (RF05): Arena CLEAR_SELECTION, ADD_TIME (+15s), and PICK_RANDOM_TEAM work accurately", () => {
+    let state = createInitialMatchState(createTestSession());
+    state = gameReducer(state, { type: "SET_TURN_MODE", turnMode: "turn_based" });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    const initialTeam = state.activeTeamId;
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: initialTeam,
+      optionId: "A",
+    });
+    expect(state.selections[initialTeam]).toBe("A");
+
+    state = gameReducer(state, {
+      type: "CLEAR_SELECTION",
+      teamId: initialTeam,
+    });
+    expect(state.selections[initialTeam]).toBeUndefined();
+
+    const baseTime = state.timeLeftSeconds;
+    state = gameReducer(state, { type: "ADD_TIME", seconds: 15 });
+    expect(state.timeLeftSeconds).toBe(baseTime + 15);
+
+    // Clamped at 180s max
+    for (let i = 0; i < 15; i += 1) {
+      state = gameReducer(state, { type: "ADD_TIME", seconds: 15 });
+    }
+    expect(state.timeLeftSeconds).toBe(180);
+
+    // PICK_RANDOM_TEAM picks a different team when >= 2 teams exist and turn_based scores that picked team
+    state = gameReducer(state, {
+      type: "PICK_RANDOM_TEAM",
+      seedRandom: () => 0.1,
+    });
+    expect(state.activeTeamId).not.toBe(initialTeam);
+    const pickedTeam = state.activeTeamId;
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: pickedTeam,
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    const scoredTeam = state.teams.find((t) => t.id === pickedTeam);
+    expect(scoredTeam?.score).toBe(1000);
   });
 });

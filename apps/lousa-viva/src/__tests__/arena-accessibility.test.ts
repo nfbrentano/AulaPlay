@@ -88,4 +88,50 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(loginSource).not.toContain("focus:outline-none");
     expect(loginSource).not.toContain("min-h-screen");
   });
+
+  it("RF05 (CA08): pointer-fine-only preserves inline-flex without display: initial and LauncherClient exposes Demo Lessons showcase", () => {
+    const css = readFileSync(
+      resolve(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    const launcherSource = readFileSync(
+      resolve(process.cwd(), "src/components/LauncherClient.tsx"),
+      "utf8",
+    );
+
+    expect(css).toContain("@media (hover: none), (pointer: coarse)");
+    expect(css).not.toContain("display: initial");
+    expect(launcherSource).toContain("DEMO_LESSONS");
+    expect(launcherSource).toContain("Aulas Demo (1 clique)");
+    expect(launcherSource).not.toContain("Entrar como Aluno");
+
+    const lobbySource = readFileSync(
+      resolve(process.cwd(), "src/components/LobbyClient.tsx"),
+      "utf8",
+    );
+    const loginSource = readFileSync(
+      resolve(process.cwd(), "src/components/LoginClient.tsx"),
+      "utf8",
+    );
+    expect(lobbySource).not.toContain("QR Code Ao Vivo (Celulares)");
+    expect(loginSource).not.toContain('href="/j"');
+  });
+
+  it("RF05 (CA07, CA08) & RF01: ArenaClient exposes Clear, +15s, Random Team and accessible Zoom dialog, and UserMenu links to /history", () => {
+    const arenaSource = readFileSync(
+      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
+      "utf8",
+    );
+    const userMenuSource = readFileSync(
+      resolve(process.cwd(), "src/components/UserMenu.tsx"),
+      "utf8",
+    );
+
+    expect(arenaSource).toContain("CLEAR_SELECTION");
+    expect(arenaSource).toContain("ADD_TIME");
+    expect(arenaSource).toContain("PICK_RANDOM_TEAM");
+    expect(arenaSource).toContain('closedby: "any"');
+    expect(arenaSource).toContain("Visualização ampliada da ilustração");
+    expect(userMenuSource).toContain('href="/history"');
+  });
 });

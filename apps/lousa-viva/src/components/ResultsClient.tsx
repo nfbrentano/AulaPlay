@@ -4,21 +4,28 @@ import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
+  GameDeck,
+  GameQuestion,
   GameSessionSummary,
   PublicGameSession,
 } from "@lousa-viva/contracts/schemas";
 import { useAuth } from "@/components/AuthProvider";
+import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
+  generateReinforcementQuestionsWithKeyClient,
   getOptionalApiBaseUrl,
+  ingestDeckClient,
   shouldUseClientSideIngest,
 } from "@/lib/client-ingest";
+import { buildReinforcementDeckFromSummary } from "@/lib/deck-portability";
 import {
   createInitialMatchState,
   gameReducer,
   resetMatchStateToLobby,
 } from "@/lib/game-engine";
 import {
+  hydrateMatchFromIngest,
   loadMatchState,
   loadMatchSummary,
   saveMatchState,
@@ -30,6 +37,7 @@ import {
 import { resolveDynamicRouteParam } from "@/lib/route-params";
 import {
   loadTeacherSession,
+  saveTeacherDeck,
   saveTeacherSession,
 } from "@/lib/teacher-firestore";
 import { ReviewMissedModal } from "./ReviewMissedModal";
@@ -59,19 +67,29 @@ export function ResultsClient({
     /^\/results\/([^/]+)/,
   );
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading, isConfigured } = useAuth();
   const [summary, setSummary] = useState<GameSessionSummary | null>(
     initialSummary,
   );
   const [hydrated, setHydrated] = useState(Boolean(initialSummary));
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reinforcementBusy, setReinforcementBusy] = useState<
+    "direct" | "ai" | null
+  >(null);
+  const [reinforcementError, setReinforcementError] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       let activeSummary = loadMatchSummary(sessionId) ?? initialSummary;
 
-      if (!activeSummary && shouldUseClientSideIngest() && user?.uid) {
+      if (!activeSummary && isConfigured && authLoading) {
+        return;
+      }
+
+      if (!activeSummary && user?.uid) {
         const saved = await loadTeacherSession(user.uid, sessionId).catch(
           () => null,
         );
@@ -149,7 +167,7 @@ export function ResultsClient({
     return () => {
       cancelled = true;
     };
-  }, [initialSession, initialSummary, sessionId, user?.uid]);
+  }, [authLoading, initialSession, initialSummary, isConfigured, sessionId, user?.uid]);
 
   function handleDownloadCsv() {
     if (!summary) return;
@@ -207,6 +225,129 @@ export function ResultsClient({
       }
     }
     router.push(`/lobby/${sessionId}`);
+  }
+
+  async function handleCreateReinforcementQuiz(useAi: boolean) {
+    if (!summary) return;
+    const currentAnalysis = analyzeThermometer(summary);
+    if (currentAnalysis.allAttentionQuestions.length === 0) {
+      return;
+    }
+
+    setReinforcementError(null);
+    setReinforcementBusy(useAi ? "ai" : "direct");
+
+    try {
+      let aiQuestions: GameQuestion[] | undefined;
+      if (useAi) {
+        const aiKey = user?.uid
+          ? await getActiveAiKeyForTeacher(user.uid)
+          : null;
+        if (!aiKey) {
+          setReinforcementError(
+            "Nenhuma chave Gemini ativa encontrada para sua conta. Peça ao admin em /admin ou use 'Criar Quiz de Reforço'.",
+          );
+          return;
+        }
+        aiQuestions = await generateReinforcementQuestionsWithKeyClient(
+          currentAnalysis.allAttentionQuestions,
+          summary.lessonTitle,
+          aiKey,
+        );
+      }
+
+      let originalDeck: GameDeck | null = initialSession?.gameDeck ?? null;
+      if (!originalDeck) {
+        const localMatch = loadMatchState(sessionId);
+        if (localMatch) {
+          originalDeck = {
+            deckId: localMatch.deckId,
+            lessonId: localMatch.lessonId,
+            contentHash: localMatch.deckId,
+            title: localMatch.lessonTitle,
+            metadata: {
+              ...(localMatch.subject ? { subject: localMatch.subject } : {}),
+              ...(localMatch.grade ? { grade: localMatch.grade } : {}),
+              bnccCodes: localMatch.bnccCodes,
+              extractionMode: "deterministic",
+            },
+            questions: localMatch.questions,
+            createdAt: new Date(
+              localMatch.startedAtMs ?? Date.now(),
+            ).toISOString(),
+          };
+        } else if (user?.uid) {
+          const saved = await loadTeacherSession(user.uid, sessionId).catch(
+            () => null,
+          );
+          if (saved?.session?.gameDeck) {
+            originalDeck = saved.session.gameDeck;
+          }
+        }
+      }
+
+      const reinforcementDeck = buildReinforcementDeckFromSummary({
+        summary,
+        attentionStats: currentAnalysis.allAttentionQuestions,
+        originalDeck,
+        aiQuestions,
+      });
+
+      if (shouldUseClientSideIngest()) {
+        const result = ingestDeckClient(reinforcementDeck, {
+          source: "manual_import",
+          ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
+        });
+        if (user?.uid) {
+          void saveTeacherDeck(
+            user.uid,
+            result.gameDeck,
+            useAi ? "reinforcement_ai" : "reinforcement_direct",
+          ).catch(() => {});
+          void saveTeacherSession(user.uid, result.publicSession, {
+            status: "lobby",
+          }).catch(() => {});
+        }
+        setReviewOpen(false);
+        router.push(`/lobby/${result.sessionId}`);
+        return;
+      }
+
+      const res = await fetch(buildApiUrl("/api/sessions/from-deck"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gameDeck: reinforcementDeck }),
+      });
+      const data = (await res.json()) as {
+        sessionId?: string;
+        gameDeck?: GameDeck;
+        message?: string;
+      };
+      if (!res.ok || !data.sessionId) {
+        setReinforcementError(
+          data.message ?? "Não foi possível criar o quiz de reforço.",
+        );
+        return;
+      }
+      if (data.gameDeck) {
+        hydrateMatchFromIngest({
+          sessionId: data.sessionId,
+          gameDeck: data.gameDeck,
+          source: "manual_import",
+          ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
+        });
+      }
+      setReviewOpen(false);
+      router.push(`/lobby/${data.sessionId}`);
+    } catch (err) {
+      setReinforcementError(
+        err instanceof Error
+          ? err.message
+          : "Falha ao gerar o quiz de reforço.",
+      );
+    } finally {
+      setReinforcementBusy(null);
+    }
   }
 
   if (!hydrated) {
@@ -492,6 +633,39 @@ export function ResultsClient({
                     </p>
                   </article>
                 ))}
+
+                <div className="pt-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={reinforcementBusy !== null}
+                      onClick={() => void handleCreateReinforcementQuiz(false)}
+                      className="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50"
+                    >
+                      {reinforcementBusy === "direct"
+                        ? "Criando reforço..."
+                        : `Criar Quiz de Reforço (${analysis.allAttentionQuestions.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reinforcementBusy !== null}
+                      onClick={() => void handleCreateReinforcementQuiz(true)}
+                      className="rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50"
+                    >
+                      {reinforcementBusy === "ai"
+                        ? "Gerando variações com IA..."
+                        : "Gerar Variações de Reforço com IA"}
+                    </button>
+                  </div>
+                  {reinforcementError && (
+                    <p
+                      role="alert"
+                      className="mt-2 text-xs font-semibold text-red-700"
+                    >
+                      {reinforcementError}
+                    </p>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -578,6 +752,9 @@ export function ResultsClient({
         open={reviewOpen}
         missedQuestions={analysis.allAttentionQuestions}
         onClose={() => setReviewOpen(false)}
+        onCreateReinforcement={handleCreateReinforcementQuiz}
+        reinforcementBusy={reinforcementBusy}
+        reinforcementError={reinforcementError}
       />
     </main>
   );

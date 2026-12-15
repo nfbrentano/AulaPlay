@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PublicGameSession } from "@lousa-viva/contracts";
@@ -34,6 +34,7 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { buildApiUrl, shouldUseClientSideIngest } from "@/lib/client-ingest";
 import { loadTeacherSession } from "@/lib/teacher-firestore";
+import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 
 interface ArenaClientProps {
@@ -45,12 +46,20 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const router = useRouter();
   const { user } = useAuth();
   const rootRef = useRef<HTMLDivElement>(null);
+  const zoomDialogRef = useRef<HTMLDialogElement>(null);
 
   const [state, setState] = useState<MatchState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [imageFailed, setImageFailed] = useState(false);
+  const [imageZoomOpen, setImageZoomOpen] = useState(false);
+
+  const closeImageZoom = useCallback(() => {
+    setImageZoomOpen(false);
+  }, []);
+
+  useAccessibleDialog(zoomDialogRef, imageZoomOpen, closeImageZoom);
 
   // Hydrate state from local offline storage or session fallback
   useEffect(() => {
@@ -90,6 +99,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 createInitialMatchState(saved.session),
                 { type: "START_GAME", nowMs: Date.now() },
               );
+              setLoadFailed(false);
               setState(started);
               saveMatchState(started);
               return;
@@ -121,13 +131,14 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     return () => {
       cancelled = true;
     };
-  }, [initialSession, sessionId]);
+  }, [initialSession, sessionId, user?.uid]);
 
   const currentQuestion = state ? getCurrentQuestion(state) : undefined;
 
-  // Reset broken-image flag on question change
+  // Reset broken-image flag and zoom modal on question change
   useEffect(() => {
     setImageFailed(false);
+    setImageZoomOpen(false);
   }, [currentQuestion?.id]);
 
   // Sync theme <meta name="color-scheme"> cleanly
@@ -352,6 +363,17 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               </span>
               <button
                 type="button"
+                onClick={() =>
+                  dispatchAction({ type: "ADD_TIME", seconds: 15 })
+                }
+                title="Adicionar 15 segundos ao cronômetro"
+                className="rounded-lg border px-2.5 py-1.5 text-xs font-extrabold"
+                style={{ borderColor: "var(--arena-border)" }}
+              >
+                +15s
+              </button>
+              <button
+                type="button"
                 onClick={() => dispatchAction({ type: "TOGGLE_PAUSE" })}
                 className="rounded-lg border px-3 py-1.5 text-xs font-bold"
                 style={{ borderColor: "var(--arena-border)" }}
@@ -516,44 +538,74 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 })}
               </div>
 
-              {state.dynamic === "team_battle" &&
-                state.phase === "QUESTION_ACTIVE" && (
-                  <div className="flex items-center gap-2">
+              {state.phase === "QUESTION_ACTIVE" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {state.turnMode === "turn_based" && state.teams.length >= 2 && (
                     <button
                       type="button"
-                      disabled={
-                        activeTeam.used5050 ||
-                        state.eliminatedOptionIds.length > 0 ||
-                        currentQuestion.options.length < 3
+                      onClick={() =>
+                        dispatchAction({ type: "PICK_RANDOM_TEAM" })
                       }
+                      className="rounded-lg border border-indigo-400 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-950"
+                    >
+                      Sortear equipe
+                    </button>
+                  )}
+
+                  {Boolean(state.selections[activeTeam.id]) && (
+                    <button
+                      type="button"
                       onClick={() =>
                         dispatchAction({
-                          type: "ACTIVATE_WILDCARD_5050",
+                          type: "CLEAR_SELECTION",
                           teamId: activeTeam.id,
                         })
                       }
-                      className="rounded-lg border-2 border-amber-500 bg-amber-100 px-3 py-1.5 text-xs font-extrabold text-amber-950 disabled:opacity-40"
+                      className="rounded-lg border border-slate-400 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
                     >
-                      Curinga 50/50 ({activeTeam.name})
+                      Limpar seleção ({activeTeam.name})
                     </button>
-                    <button
-                      type="button"
-                      disabled={
-                        activeTeam.used2x ||
-                        state.doublePointsTeamIds.includes(activeTeam.id)
-                      }
-                      onClick={() =>
-                        dispatchAction({
-                          type: "ACTIVATE_WILDCARD_2X",
-                          teamId: activeTeam.id,
-                        })
-                      }
-                      className="rounded-lg border-2 border-purple-500 bg-purple-100 px-3 py-1.5 text-xs font-extrabold text-purple-950 disabled:opacity-40"
-                    >
-                      Curinga 2x Pontos ({activeTeam.name})
-                    </button>
-                  </div>
-                )}
+                  )}
+
+                  {state.dynamic === "team_battle" && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={
+                          activeTeam.used5050 ||
+                          state.eliminatedOptionIds.length > 0 ||
+                          currentQuestion.options.length < 3
+                        }
+                        onClick={() =>
+                          dispatchAction({
+                            type: "ACTIVATE_WILDCARD_5050",
+                            teamId: activeTeam.id,
+                          })
+                        }
+                        className="rounded-lg border-2 border-amber-500 bg-amber-100 px-3 py-1.5 text-xs font-extrabold text-amber-950 disabled:opacity-40"
+                      >
+                        Curinga 50/50 ({activeTeam.name})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          activeTeam.used2x ||
+                          state.doublePointsTeamIds.includes(activeTeam.id)
+                        }
+                        onClick={() =>
+                          dispatchAction({
+                            type: "ACTIVATE_WILDCARD_2X",
+                            teamId: activeTeam.id,
+                          })
+                        }
+                        className="rounded-lg border-2 border-purple-500 bg-purple-100 px-3 py-1.5 text-xs font-extrabold text-purple-950 disabled:opacity-40"
+                      >
+                        Curinga 2x Pontos ({activeTeam.name})
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -585,15 +637,23 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             </div>
 
             {showImage && (
-              <div className="flex h-full max-h-56 w-72 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+              <button
+                type="button"
+                onClick={() => setImageZoomOpen(true)}
+                aria-label="Ampliar ilustração da questão"
+                className="group relative flex h-full max-h-56 w-72 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={currentQuestion.imageUrl}
                   alt="Ilustração da questão"
                   onError={() => setImageFailed(true)}
-                  className="h-full w-full object-contain"
+                  className="h-full w-full object-contain transition group-hover:scale-[1.02]"
                 />
-              </div>
+                <span className="absolute right-2 bottom-2 rounded-md bg-slate-900/80 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                  Ampliar
+                </span>
+              </button>
             )}
           </section>
 
@@ -695,13 +755,24 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             </p>
 
             {state.phase === "QUESTION_ACTIVE" ? (
-              <button
-                type="button"
-                onClick={() => dispatchAction({ type: "REVEAL_ANSWER" })}
-                className="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-slate-800"
-              >
-                Revelar Gabarito (Espaço)
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {isCollective && collectiveSelectedOption && (
+                  <button
+                    type="button"
+                    onClick={() => dispatchAction({ type: "CLEAR_SELECTION" })}
+                    className="rounded-xl border border-slate-400 bg-white px-4 py-2.5 text-sm font-bold text-slate-900 hover:bg-slate-100"
+                  >
+                    Limpar seleção
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => dispatchAction({ type: "REVEAL_ANSWER" })}
+                  className="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-slate-800"
+                >
+                  Revelar Gabarito (Espaço)
+                </button>
+              </div>
             ) : (
               <button
                 type="button"
@@ -719,6 +790,36 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             )}
           </footer>
         </main>
+      )}
+
+      {showImage && (
+        <dialog
+          ref={zoomDialogRef}
+          aria-labelledby="zoom-image-title"
+          {...({ closedby: "any" } as Record<string, string>)}
+          className="m-auto max-h-[92dvh] w-full max-w-5xl rounded-2xl border border-slate-300 bg-slate-950 p-4 text-white shadow-2xl backdrop:bg-slate-950/80"
+        >
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <h2 id="zoom-image-title" className="text-sm font-bold">
+              Visualização ampliada da ilustração
+            </h2>
+            <button
+              type="button"
+              onClick={() => zoomDialogRef.current?.close()}
+              className="rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-slate-200"
+            >
+              Fechar (Esc)
+            </button>
+          </div>
+          <div className="flex max-h-[78dvh] items-center justify-center overflow-hidden rounded-xl bg-white p-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={currentQuestion.imageUrl}
+              alt="Ilustração da questão ampliada"
+              className="max-h-[74dvh] w-auto max-w-full object-contain"
+            />
+          </div>
+        </dialog>
       )}
     </div>
   );

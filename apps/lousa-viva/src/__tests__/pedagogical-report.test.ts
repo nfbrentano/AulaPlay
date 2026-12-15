@@ -2,10 +2,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { GameSessionSummary } from "@lousa-viva/contracts/schemas";
+import { buildReinforcementDeckFromSummary } from "@/lib/deck-portability";
 import {
+  aggregateBnccHistorySummary,
   ALL_MASTERED_MESSAGE,
   analyzeThermometer,
   buildSummaryCsv,
+  filterHistorySessions,
 } from "@/lib/pedagogical-report";
 import { validateReturnUrl } from "@/lib/url-safety";
 
@@ -151,5 +154,43 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
 
     const csv = buildSummaryCsv(collectiveSummary);
     expect(csv).toContain("Modo,Turma Toda na Lousa");
+  });
+
+  it("CT01 & CT02 (RF01, RF02): aggregates BNCC history, filters finished sessions, and builds direct reinforcement deck", () => {
+    const s1 = makeSummary([90, 40, 80, 50], { sessionId: "sess_h1" });
+    const s2 = makeSummary([100, 60, 75, 95], { sessionId: "sess_h2" });
+
+    const bnccStats = aggregateBnccHistorySummary([s1, s2]);
+    expect(bnccStats.length).toBeGreaterThan(0);
+    // Ordered ascending by avgAccuracyPercent -> lowest (EF06CI02: 50%) comes first
+    expect(bnccStats[0]?.bnccCode).toBe("EF06CI02");
+    expect(bnccStats[0]?.avgAccuracyPercent).toBe(50);
+
+    const mockEntries = [
+      {
+        title: "Fotossíntese",
+        status: "finished",
+        summary: s1,
+        session: { gameDeck: { metadata: { subject: "Ciências", grade: "6º Ano", bnccCodes: ["EF06CI02"] } } },
+      },
+      {
+        title: "Rascunho em lobby",
+        status: "lobby",
+        summary: null,
+        session: { gameDeck: { metadata: { subject: "História", grade: "7º Ano", bnccCodes: ["EF07HI01"] } } },
+      },
+    ];
+    expect(filterHistorySessions(mockEntries, "")).toHaveLength(1);
+    expect(filterHistorySessions(mockEntries, "EF06CI02")).toHaveLength(1);
+    expect(filterHistorySessions(mockEntries, "Química")).toHaveLength(0);
+
+    const analysis = analyzeThermometer(s1);
+    expect(analysis.allAttentionQuestions).toHaveLength(2);
+    const reinforcementDeck = buildReinforcementDeckFromSummary({
+      summary: s1,
+      attentionStats: analysis.allAttentionQuestions,
+    });
+    expect(reinforcementDeck.questions).toHaveLength(2);
+    expect(reinforcementDeck.title).toContain("Reforço (Direto)");
   });
 });

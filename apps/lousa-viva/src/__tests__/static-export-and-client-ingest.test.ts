@@ -1,16 +1,33 @@
 import fs from "node:fs";
 import path from "node:path";
+import JSZip from "jszip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildApiUrl,
+  generateReinforcementQuestionsWithKeyClient,
   ingestCanonicalPayloadClient,
   ingestDeckClient,
+  ingestDocumentFileClient,
   ingestPlainTextClient,
   ingestSlideImagesWithKeyClient,
+  ingestUnknownJsonClient,
+  regenerateSingleQuestionWithKeyClient,
   shouldUseClientSideIngest,
   STATIC_VISION_GUIDANCE_MESSAGE,
 } from "@/lib/client-ingest";
+import {
+  buildGameDeckFromMatchState,
+  exportGameDeckToJson,
+  parseImportedGameDeckJson,
+} from "@/lib/deck-portability";
+import { createInitialMatchState } from "@/lib/game-engine";
+import {
+  findAvailableRoomPin,
+  getQrLiveDisplayedOptions,
+  resolveQrLiveDeck,
+} from "@/lib/realtime-client";
 import { resolveDynamicRouteParam } from "@/lib/route-params";
+import { TeacherAccountDisabledError } from "@/lib/teacher-firestore";
 
 const ORIGINAL_STATIC = process.env.NEXT_PUBLIC_STATIC_EXPORT;
 const ORIGINAL_API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -264,5 +281,368 @@ describe("Static export client-side ingest & Firebase Hosting config", () => {
     expect(workflow).toContain("aulaplay-web");
     expect(workflow).toContain("scan-static-secrets.mjs");
     expect(workflow).toContain("firestore:rules,firestore:indexes,hosting");
+  });
+
+  it("RF03 (CA05): uses Gemini AI key on plain text ingest and falls back gracefully with aiWarning on Gemini error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: "Fotossíntese",
+                      questions: [
+                        {
+                          prompt: "Qual gás as plantas absorvem na fotossíntese?",
+                          options: ["CO2", "O2", "Hélio", "Metano"],
+                          correctIndex: 0,
+                          explanation: "As plantas usam CO2 e água.",
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      }),
+    );
+
+    const sampleLessonText = [
+      "Fotossíntese e Respiração Celular",
+      "A fotossíntese converte energia luminosa em energia química na presença de clorofila.",
+      "",
+      "Cloroplastos e Estômatos",
+      "Os estômatos regulam a troca gasosa de gás carbônico e oxigênio nas folhas.",
+    ].join("\n");
+
+    try {
+      const aiResult = await ingestPlainTextClient(sampleLessonText, {
+        targetCount: 4,
+        aiKey: { apiKey: "fake-key", model: "gemini-2.5-flash" },
+      });
+      expect(aiResult.gameDeck.metadata.extractionMode).toBe("ai_generated");
+      expect(aiResult.gameDeck.questions[0]?.prompt).toContain("gás");
+      expect(aiResult.aiWarning).toBeUndefined();
+
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: false,
+          status: 500,
+          json: async () => ({ error: { message: "Quota exhausted" } }),
+        }),
+      );
+
+      const fallbackResult = await ingestPlainTextClient(sampleLessonText, {
+        targetCount: 4,
+        aiKey: { apiKey: "fake-key", model: "gemini-2.5-flash" },
+      });
+      expect(fallbackResult.gameDeck.questions.length).toBeGreaterThan(0);
+      expect(fallbackResult.aiWarning).toContain("Quota exhausted");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("RF01 (CA01, CA02) & RF04 (CA06): resolveQrLiveDeck reconstructs deck from matchState without initialSession and TeacherAccountDisabledError formats error", () => {
+    const { publicSession } = ingestDeckClient(
+      {
+        deckId: "deck_qr_static",
+        lessonId: "lsn_qr_static",
+        contentHash: "e".repeat(64),
+        title: "Quiz QR Estático",
+        metadata: {
+          subject: "Matemática",
+          grade: "8º Ano",
+          bnccCodes: ["EF08MA01"],
+          extractionMode: "deterministic",
+        },
+        questions: [
+          {
+            id: "q1",
+            type: "true_false",
+            prompt: "2 + 2 = 4",
+            options: [
+              { id: "A", text: "Verdadeiro" },
+              { id: "B", text: "Falso" },
+            ],
+            correctOptionId: "A",
+            timeLimitSeconds: 20,
+            points: 1000,
+            confidence: "high",
+          },
+          {
+            id: "q2",
+            type: "multiple_choice",
+            prompt: "Pergunta desabilitada",
+            options: [
+              { id: "A", text: "1" },
+              { id: "B", text: "2" },
+              { id: "C", text: "3" },
+              { id: "D", text: "4" },
+            ],
+            correctOptionId: "A",
+            timeLimitSeconds: 30,
+            points: 1000,
+            confidence: "high",
+          },
+        ],
+        createdAt: "2026-12-14T12:00:00.000Z",
+      },
+      { source: "demo" },
+    );
+    const initial = createInitialMatchState(publicSession);
+    initial.questions[1]!.enabled = false;
+
+    const resolvedDeck = resolveQrLiveDeck({
+      initialSession: null,
+      matchState: initial,
+    });
+    expect(resolvedDeck).not.toBeNull();
+    expect(resolvedDeck?.title).toBe("Quiz QR Estático");
+    expect(resolvedDeck?.questions).toHaveLength(1);
+    expect(resolvedDeck?.questions[0]?.options).toHaveLength(2);
+    expect("enabled" in (resolvedDeck?.questions[0] ?? {})).toBe(false);
+
+    const err = new TeacherAccountDisabledError();
+    expect(err.name).toBe("TeacherAccountDisabledError");
+    expect(err.message).toContain("desativada");
+  });
+
+  it("CT01 & CT02: skips occupied PINs via findAvailableRoomPin and preserves 2 options on getQrLiveDisplayedOptions", async () => {
+    const candidates = ["111111", "222222", "333333"];
+    let cursor = 0;
+    const lookupRoom = vi
+      .fn()
+      .mockResolvedValueOnce({ pin: "111111", hostUid: "other_1" })
+      .mockResolvedValueOnce({ pin: "222222", hostUid: "other_2" })
+      .mockResolvedValueOnce(null);
+
+    const freePin = await findAvailableRoomPin({
+      generatePin: () => candidates[cursor++]!,
+      lookupRoom,
+      maxAttempts: 5,
+    });
+    expect(freePin).toBe("333333");
+    expect(lookupRoom).toHaveBeenCalledTimes(3);
+
+    const exhaustedPin = await findAvailableRoomPin({
+      generatePin: () => "999999",
+      lookupRoom: async () => ({ pin: "999999" }),
+      maxAttempts: 3,
+    });
+    expect(exhaustedPin).toBeNull();
+
+    const tfOpts = getQrLiveDisplayedOptions({
+      id: "q_tf",
+      prompt: "Verdadeiro ou Falso",
+      options: [
+        { id: "A", text: "Verdadeiro" },
+        { id: "B", text: "Falso" },
+      ],
+      correctOptionId: "A",
+      timeLimitSeconds: 20,
+      deadlineMs: Date.now() + 20_000,
+    });
+    expect(tfOpts).toHaveLength(2);
+    expect(tfOpts.map((o) => o.id)).toEqual(["A", "B"]);
+  });
+
+  it("CT04 (.pptx): parses PPTX slides in browser and invokes Gemini key when provided", async () => {
+    const zip = new JSZip();
+    zip.file(
+      "ppt/presentation.xml",
+      '<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>',
+    );
+    zip.file(
+      "ppt/slides/slide1.xml",
+      '<?xml version="1.0"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Ciclo da Água</a:t></a:r></a:p><a:p><a:r><a:t>A evaporação ocorre quando o calor solar transforma água líquida em vapor na atmosfera.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
+    );
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+    const pptxFile = new File([Buffer.from(bytes)], "ciclo-agua.pptx", {
+      type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: "Ciclo da Água",
+                      questions: [
+                        {
+                          prompt: "Qual processo transforma água líquida em vapor?",
+                          options: [
+                            "Evaporação",
+                            "Solidificação",
+                            "Fusão",
+                            "Sublimação inversa",
+                          ],
+                          correctIndex: 0,
+                          explanation: "A energia solar promove a evaporação.",
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      }),
+    );
+
+    try {
+      const result = await ingestDocumentFileClient(pptxFile, {
+        targetCount: 4,
+        aiKey: { apiKey: "fake-key", model: "gemini-2.5-flash" },
+      });
+      expect(result.gameDeck.metadata.extractionMode).toBe("ai_generated");
+      expect(result.gameDeck.questions[0]?.prompt).toContain("Evaporação".length > 0 ? "vapor" : "");
+      expect(result.aiWarning).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("CT03 & CT04 (.aulaplay.json): exports valid GameDeck without PII, rejects malformed JSON, and regenerates/reinforces questions with Gemini", async () => {
+    const initial = createInitialMatchState(
+      ingestDeckClient(
+        {
+          deckId: "deck_orig",
+          lessonId: "lsn_orig",
+          contentHash: "a".repeat(64),
+          title: "Frações e Decimais",
+          metadata: {
+            subject: "Matemática",
+            grade: "6º Ano",
+            bnccCodes: ["EF06MA07"],
+            extractionMode: "deterministic",
+          },
+          questions: [
+            {
+              id: "q1",
+              type: "multiple_choice",
+              prompt: "Quanto é 1/2 em decimal?",
+              options: [
+                { id: "A", text: "0,5" },
+                { id: "B", text: "0,2" },
+                { id: "C", text: "1,5" },
+                { id: "D", text: "2,0" },
+              ],
+              correctOptionId: "A",
+              explanation: "Dividir 1 por 2 resulta em 0,5.",
+              bnccCode: "EF06MA07",
+              timeLimitSeconds: 30,
+              points: 1000,
+              confidence: "high",
+            },
+          ],
+          createdAt: "2026-12-14T12:00:00.000Z",
+        },
+        { source: "manual_import" },
+      ).publicSession,
+    );
+
+    const builtDeck = buildGameDeckFromMatchState(initial, { asCopy: true });
+    expect(builtDeck.deckId).not.toBe("deck_orig");
+    expect(builtDeck.title).toContain("(Cópia)");
+
+    const exportedJson = exportGameDeckToJson(builtDeck);
+    const parsedOk = parseImportedGameDeckJson(JSON.parse(exportedJson));
+    expect(parsedOk.ok).toBe(true);
+    if (parsedOk.ok) {
+      expect(parsedOk.gameDeck.questions[0]?.bnccCode).toBe("EF06MA07");
+      expect(parsedOk.gameDeck.questions[0]?.explanation).toContain("0,5");
+    }
+
+    const roundTripSession = await ingestUnknownJsonClient(
+      JSON.parse(exportedJson),
+    );
+    expect(roundTripSession.gameDeck.questions).toHaveLength(1);
+
+    const invalidResult = parseImportedGameDeckJson({
+      deckId: "broken",
+      title: "Sem questões",
+      questions: [],
+    });
+    expect(invalidResult.ok).toBe(false);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: "Frações e Decimais",
+                      questions: [
+                        {
+                          prompt: "Qual número decimal equivale a 3/4?",
+                          options: ["0,75", "0,25", "0,5", "1,25"],
+                          correctIndex: 0,
+                          explanation: "3 dividido por 4 é igual a 0,75.",
+                          bnccCode: "EF06MA07",
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      }),
+    );
+
+    try {
+      const regenerated = await regenerateSingleQuestionWithKeyClient(
+        builtDeck.questions[0]!,
+        builtDeck.title,
+        { apiKey: "fake-key", model: "gemini-2.5-flash" },
+      );
+      expect(regenerated.id).toBe(builtDeck.questions[0]!.id);
+      expect(regenerated.prompt).toContain("3/4");
+
+      const reinforced = await generateReinforcementQuestionsWithKeyClient(
+        [
+          {
+            questionId: "q1",
+            prompt: "Quanto é 1/2 em decimal?",
+            correctOptionId: "A",
+            bnccCode: "EF06MA07",
+            totalAnswers: 10,
+            correctAnswers: 4,
+            accuracyPercent: 40,
+          },
+        ],
+        "Frações",
+        { apiKey: "fake-key", model: "gemini-2.5-flash" },
+      );
+      expect(reinforced).toHaveLength(1);
+      expect(reinforced[0]?.prompt).toContain("3/4");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

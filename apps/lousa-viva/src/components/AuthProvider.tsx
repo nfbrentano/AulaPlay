@@ -20,7 +20,11 @@ import {
   isFirebaseClientConfigured,
 } from "@/lib/firebase-client";
 import { shouldUseClientSideIngest } from "@/lib/client-ingest";
-import { isProtectedTeacherPage } from "@/lib/firebase-auth-shared";
+import {
+  isProtectedTeacherPage,
+  sanitizeNextPath,
+} from "@/lib/firebase-auth-shared";
+import { checkTeacherAccountActive } from "@/lib/teacher-firestore";
 
 interface AuthContextValue {
   user: User | null;
@@ -85,19 +89,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const auth = getFirebaseAuth();
     const unsubscribe = onIdTokenChanged(auth, async (nextUser) => {
-      setUser(nextUser);
       if (nextUser) {
+        const isActive = await checkTeacherAccountActive(nextUser.uid);
+        if (!isActive) {
+          lastSyncedTokenRef.current = null;
+          await signOut(auth).catch(() => {});
+          if (!shouldUseClientSideIngest()) {
+            await fetch("/api/auth/session", { method: "DELETE" }).catch(
+              () => {},
+            );
+          }
+          setUser(null);
+          setLoading(false);
+          router.replace("/login?disabled=1");
+          return;
+        }
+        setUser(nextUser);
         await syncServerSession(nextUser);
-      } else if (lastSyncedTokenRef.current) {
-        lastSyncedTokenRef.current = null;
-        if (!shouldUseClientSideIngest()) {
-          await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
+      } else {
+        setUser(null);
+        if (lastSyncedTokenRef.current) {
+          lastSyncedTokenRef.current = null;
+          if (!shouldUseClientSideIngest()) {
+            await fetch("/api/auth/session", { method: "DELETE" }).catch(
+              () => {},
+            );
+          }
         }
       }
       setLoading(false);
 
       if (!nextUser && isProtectedTeacherPage(pathname)) {
-        const encodedNext = encodeURIComponent(pathname);
+        const currentSearch =
+          typeof window !== "undefined" ? window.location.search : "";
+        const safeCurrent = sanitizeNextPath(`${pathname}${currentSearch}`);
+        const encodedNext = encodeURIComponent(safeCurrent);
         router.replace(`/login?next=${encodedNext}`);
       }
     });

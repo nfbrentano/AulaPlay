@@ -9,13 +9,18 @@ import type {
   RealtimeHostStateSync,
   RealtimeServerToHostMessage,
 } from "@lousa-viva/contracts/schemas";
+import { useAuth } from "@/components/AuthProvider";
+import { shouldUseClientSideIngest } from "@/lib/client-ingest";
 import { loadMatchState, saveMatchSummary } from "@/lib/match-storage";
 import { OPTION_PALETTE } from "@/lib/option-palette";
 import {
   buildPartyWebSocketUrl,
+  getQrLiveDisplayedOptions,
   loadQrRoomCredentials,
+  resolveQrLiveDeck,
 } from "@/lib/realtime-client";
 import { playFinishSound, playRevealSound } from "@/lib/sound-effects";
+import { loadTeacherSession } from "@/lib/teacher-firestore";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 
 interface QrLiveArenaClientProps {
@@ -30,8 +35,10 @@ export function QrLiveArenaClient({
   initialSession,
 }: QrLiveArenaClientProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const wsRef = useRef<WebSocket | null>(null);
   const hostTokenRef = useRef<string>("");
+  const localQuestionsRef = useRef<GameDeck["questions"]>([]);
 
   const [sync, setSync] = useState<RealtimeHostStateSync | null>(null);
   const [deckTitle, setDeckTitle] = useState(
@@ -50,79 +57,88 @@ export function QrLiveArenaClient({
     }
 
     hostTokenRef.current = creds.hostToken;
+    let cancelled = false;
 
-    const match = loadMatchState(sessionId);
-    const activeQuestions = match
-      ? match.questions.filter((q) => q.enabled)
-      : (initialSession?.gameDeck.questions ?? []);
+    void (async () => {
+      const match = loadMatchState(sessionId);
+      let deck = resolveQrLiveDeck({ initialSession, matchState: match });
 
-    if (match?.lessonTitle) {
-      setDeckTitle(match.lessonTitle);
-    }
-
-    const deck: GameDeck | null = initialSession
-      ? {
-          ...initialSession.gameDeck,
-          questions: activeQuestions.length > 0
-            ? activeQuestions
-            : initialSession.gameDeck.questions,
+      if (!deck && shouldUseClientSideIngest() && user?.uid) {
+        const saved = await loadTeacherSession(user.uid, sessionId).catch(
+          () => null,
+        );
+        if (!cancelled && saved?.session) {
+          deck = saved.session.gameDeck;
         }
-      : null;
+      }
 
-    const ws = new WebSocket(buildPartyWebSocketUrl(creds.realtimeWsUrl, pin));
-    wsRef.current = ws;
-
-    ws.addEventListener("open", () => {
+      if (cancelled) return;
       if (deck) {
+        setDeckTitle(deck.title);
+        localQuestionsRef.current = deck.questions;
+      }
+
+      const ws = new WebSocket(buildPartyWebSocketUrl(creds.realtimeWsUrl, pin));
+      wsRef.current = ws;
+
+      ws.addEventListener("open", () => {
+        if (deck) {
+          ws.send(
+            JSON.stringify({
+              type: "HOST_INIT_ROOM",
+              hostToken: creds.hostToken,
+              sessionId,
+              gameDeck: deck,
+              settings: {
+                safeNicknamesOnly: creds.safeNicknamesOnly ?? true,
+                mirrorOptionText: creds.mirrorOptionText ?? true,
+                maxPlayers: 60,
+              },
+            }),
+          );
+        }
         ws.send(
           JSON.stringify({
-            type: "HOST_INIT_ROOM",
+            type: "HOST_START_GAME",
             hostToken: creds.hostToken,
-            sessionId,
-            gameDeck: deck,
           }),
         );
-      }
-      ws.send(
-        JSON.stringify({
-          type: "HOST_START_GAME",
-          hostToken: creds.hostToken,
-        }),
-      );
-    });
+      });
 
-    ws.addEventListener("message", (event) => {
-      try {
-        const msg = JSON.parse(String(event.data)) as RealtimeServerToHostMessage;
-        if (msg.type === "HOST_STATE_SYNC") {
-          setSync(msg);
-          if (msg.phase === "REVEAL_ANSWER") {
-            playRevealSound(false, true);
+      ws.addEventListener("message", (event) => {
+        try {
+          const msg = JSON.parse(String(event.data)) as RealtimeServerToHostMessage;
+          if (msg.type === "HOST_STATE_SYNC") {
+            setSync(msg);
+            if (msg.phase === "REVEAL_ANSWER") {
+              playRevealSound(false, true);
+            }
+            if (msg.phase === "FINISHED" && msg.summary) {
+              saveMatchSummary(msg.summary);
+              playFinishSound(false);
+              router.replace(`/results/${sessionId}`);
+            }
+          } else if (msg.type === "ERROR") {
+            setConnectionError(msg.message);
           }
-          if (msg.phase === "FINISHED" && msg.summary) {
-            saveMatchSummary(msg.summary);
-            playFinishSound(false);
-            router.replace(`/results/${sessionId}`);
-          }
-        } else if (msg.type === "ERROR") {
-          setConnectionError(msg.message);
+        } catch {
+          // Ignore malformed frame
         }
-      } catch {
-        // Ignore malformed frame
-      }
-    });
+      });
 
-    ws.addEventListener("error", () => {
-      setConnectionError(
-        "Não foi possível conectar ao servidor realtime PartyKit.",
-      );
-    });
+      ws.addEventListener("error", () => {
+        setConnectionError(
+          "Não foi possível conectar ao servidor realtime PartyKit.",
+        );
+      });
+    })();
 
     return () => {
-      ws.close();
+      cancelled = true;
+      wsRef.current?.close();
       wsRef.current = null;
     };
-  }, [initialSession, pin, router, sessionId]);
+  }, [initialSession, pin, router, sessionId, user?.uid]);
 
   useEffect(() => {
     if (!sync || sync.phase !== "QUESTION_ACTIVE" || !sync.currentQuestion) {
@@ -185,6 +201,13 @@ export function QrLiveArenaClient({
   const question = sync.currentQuestion;
   const isRevealed = sync.phase === "REVEAL_ANSWER";
   const isScoreboard = sync.phase === "SCOREBOARD";
+  const localMatchQuestion = localQuestionsRef.current.find(
+    (q) => q.id === question.id,
+  );
+  const displayedOptions = getQrLiveDisplayedOptions(
+    question,
+    localMatchQuestion,
+  );
 
   return (
     <div className="flex h-dvh w-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
@@ -255,8 +278,15 @@ export function QrLiveArenaClient({
             )}
           </section>
 
-          <section className="grid shrink-0 grid-cols-2 sm:grid-cols-4 gap-3">
-            {(["A", "B", "C", "D"] as const).map((optId) => {
+          <section
+            className={`grid shrink-0 gap-3 ${
+              displayedOptions.length <= 2
+                ? "grid-cols-2"
+                : "grid-cols-2 sm:grid-cols-4"
+            }`}
+          >
+            {displayedOptions.map((opt) => {
+              const optId = opt.id;
               const spec = OPTION_PALETTE[optId];
               const count = sync.distribution[optId] ?? 0;
               const isCorrect = optId === question.correctOptionId;
@@ -267,15 +297,20 @@ export function QrLiveArenaClient({
                     backgroundColor: spec.bg,
                     color: spec.text,
                   }}
-                  className={`flex items-center justify-between rounded-2xl px-4 py-4 ${
+                  className={`flex items-center justify-between gap-2 rounded-2xl px-4 py-4 ${
                     isRevealed && isCorrect ? "ring-4 ring-yellow-300" : ""
                   } ${isRevealed && !isCorrect ? "opacity-50" : ""}`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <OptionShapeIcon shape={spec.shape} className="h-6 w-6" />
-                    <span className="text-xl font-black">{optId}</span>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <OptionShapeIcon shape={spec.shape} className="h-6 w-6 shrink-0" />
+                    <span className="text-xl font-black shrink-0">{optId}</span>
+                    {opt.text && opt.text !== optId && (
+                      <span className="truncate text-sm font-bold opacity-95">
+                        {opt.text}
+                      </span>
+                    )}
                   </div>
-                  <span className="rounded-lg bg-black/25 px-2.5 py-1 font-mono text-lg font-bold">
+                  <span className="rounded-lg bg-black/25 px-2.5 py-1 font-mono text-lg font-bold shrink-0">
                     {count}
                   </span>
                 </div>

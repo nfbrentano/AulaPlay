@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signOut,
   type User,
 } from "firebase/auth";
 import { useAuth } from "@/components/AuthProvider";
@@ -17,7 +17,11 @@ import {
   sanitizeNextPath,
   translateFirebaseAuthError,
 } from "@/lib/firebase-auth-shared";
-import { syncTeacherProfile } from "@/lib/teacher-firestore";
+import {
+  checkTeacherAccountActive,
+  syncTeacherProfile,
+  TeacherAccountDisabledError,
+} from "@/lib/teacher-firestore";
 
 interface LoginClientProps {
   rawNext?: string;
@@ -30,10 +34,18 @@ export function LoginClient({ rawNext }: LoginClientProps) {
     rawNext,
   );
   useEffect(() => {
-    if (rawNext === undefined && typeof window !== "undefined") {
-      const nextParam = new URLSearchParams(window.location.search).get("next");
-      if (nextParam) {
-        setResolvedRawNext(nextParam);
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      if (rawNext === undefined) {
+        const nextParam = sp.get("next");
+        if (nextParam) {
+          setResolvedRawNext(nextParam);
+        }
+      }
+      if (sp.get("disabled") === "1") {
+        setErrorMessage(
+          "Esta conta de professor foi desativada pelo administrador.",
+        );
       }
     }
   }, [rawNext]);
@@ -49,6 +61,14 @@ export function LoginClient({ rawNext }: LoginClientProps) {
   useEffect(() => {
     if (!loading && user && !busy) {
       void (async () => {
+        const active = await checkTeacherAccountActive(user.uid);
+        if (!active) {
+          await signOut(getFirebaseAuth()).catch(() => {});
+          setErrorMessage(
+            "Esta conta de professor foi desativada pelo administrador.",
+          );
+          return;
+        }
         const synced = await syncServerSession(user);
         if (synced) {
           router.replace(safeNext);
@@ -61,6 +81,11 @@ export function LoginClient({ rawNext }: LoginClientProps) {
     try {
       await syncTeacherProfile(signedInUser);
     } catch (profileErr) {
+      if (profileErr instanceof TeacherAccountDisabledError) {
+        await signOut(getFirebaseAuth()).catch(() => {});
+        setErrorMessage(profileErr.message);
+        return;
+      }
       console.warn("[aulaplay] Could not sync teacher profile in Firestore:", profileErr);
     }
 
@@ -245,18 +270,6 @@ export function LoginClient({ rawNext }: LoginClientProps) {
             {busy ? "Processando..." : "Entrar"}
           </button>
         </form>
-
-        <footer className="mt-6 border-t border-slate-200 pt-4 text-center">
-          <p className="text-xs text-slate-600">
-            É aluno e tem um PIN projetado na lousa?{" "}
-            <Link
-              href="/j"
-              className="font-semibold text-indigo-700 underline hover:text-indigo-900"
-            >
-              Entrar na sala sem login →
-            </Link>
-          </p>
-        </footer>
       </div>
     </main>
   );

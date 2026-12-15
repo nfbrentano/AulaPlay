@@ -103,6 +103,17 @@ test("Manifest V3 extension artifacts, exact PNG icon dimensions, CSP-clean HTML
     true,
     "bundled content/capture-hud.js must exist",
   );
+  const popupJs = readFileSync(resolve(extDist, "popup/popup.js"), "utf8");
+  assert.equal(
+    popupJs.includes("https://aulaplay-web.web.app"),
+    true,
+    "popup.js must default to https://aulaplay-web.web.app",
+  );
+  assert.equal(
+    swHelpersCode.includes('DEFAULT_PRODUCTION_LOUSA_ORIGIN = "https://aulaplay-web.web.app"'),
+    true,
+    "sw-helpers.js must define production AulaPlay default origin",
+  );
   assert.equal(existsSync(publicZip), true, "public downloadable ZIP must exist");
   const zipBytes = readFileSync(publicZip);
   assert.equal(zipBytes.readUInt32LE(0), 0x04034b50, "valid PKZIP header");

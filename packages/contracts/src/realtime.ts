@@ -133,6 +133,7 @@ export const RealtimeHostStateSyncSchema = z.object({
     .object({
       id: z.string(),
       prompt: z.string(),
+      options: z.array(GameQuestionOptionSchema).min(2).max(4).optional(),
       correctOptionId: OptionIdSchema,
       explanation: z.string().optional(),
       bnccCode: z.string().optional(),

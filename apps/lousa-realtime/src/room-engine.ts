@@ -764,6 +764,7 @@ export class RoomEngine {
             currentQuestion: {
               id: activeQ.id,
               prompt: activeQ.prompt,
+              options: activeQ.options,
               correctOptionId: activeQ.correctOptionId,
               ...(activeQ.explanation
                 ? { explanation: activeQ.explanation }

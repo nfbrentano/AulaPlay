@@ -35,11 +35,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build workspace packages
-        run: pnpm --filter @lousa-viva/contracts --filter @lousa-viva/quiz-extractor --filter @lousa-viva/stacy-connector build
+        run: pnpm --filter @lousa-viva/contracts --filter @lousa-viva/quiz-extractor --filter @lousa-viva/stacy-connector --filter @lousa-viva/stacy-extension --filter @lousa-viva/realtime build
 
-      - name: Typecheck & Test
+      - name: Typecheck, Lint & Test
         run: |
           pnpm -r typecheck
+          pnpm -r lint
           pnpm -r test
 
       - name: Build static bundle for Firebase Hosting

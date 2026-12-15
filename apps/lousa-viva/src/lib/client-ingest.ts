@@ -3,13 +3,18 @@
 import {
   CanonicalLessonPayloadSchema,
   DEFAULT_SESSION_TTL_SECONDS,
+  GameQuestionSchema,
   formatZodErrors,
   sanitizeCanonicalLessonPayload,
   type CanonicalLessonPayload,
   type CanonicalLessonSource,
   type CanonicalSlide,
   type GameDeck,
+  type GameQuestion,
+  type GameSessionQuestionStat,
+  type OptionId,
   type PublicGameSession,
+  type TimeLimitSeconds,
 } from "@lousa-viva/contracts";
 import {
   buildLocalFallbackQuestions,
@@ -21,6 +26,10 @@ import {
 } from "@lousa-viva/quiz-extractor";
 import { XMLParser } from "fast-xml-parser";
 import JSZip from "jszip";
+import {
+  isPortableGameDeckShape,
+  parseImportedGameDeckJson,
+} from "./deck-portability";
 import { coerceFlexibleLessonInput } from "./mapStacyResponse";
 import { hydrateMatchFromIngest } from "./match-storage";
 
@@ -65,10 +74,41 @@ export function buildClientSessionId(): string {
   return `sess_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export interface ClientAiKey {
+  apiKey: string;
+  model: string;
+}
+
 export interface ClientIngestResult {
   sessionId: string;
   gameDeck: GameDeck;
   publicSession: PublicGameSession;
+  aiWarning?: string;
+}
+
+const INGEST_WARNING_PREFIX = "lousa:ingest-warning:";
+
+export function saveClientIngestWarning(sessionId: string, warning: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(`${INGEST_WARNING_PREFIX}${sessionId}`, warning);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function consumeClientIngestWarning(sessionId: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const key = `${INGEST_WARNING_PREFIX}${sessionId}`;
+    const value = window.sessionStorage.getItem(key);
+    if (value) {
+      window.sessionStorage.removeItem(key);
+    }
+    return value;
+  } catch {
+    return null;
+  }
 }
 
 export function ingestDeckClient(
@@ -105,6 +145,36 @@ export function ingestDeckClient(
   };
 }
 
+export async function ingestUnknownJsonClient(
+  rawInput: unknown,
+  options: {
+    targetCount?: number;
+    titleOverride?: string;
+    source?: CanonicalLessonSource;
+    returnUrl?: string;
+    aiKey?: ClientAiKey | null;
+  } = {},
+): Promise<ClientIngestResult> {
+  if (isPortableGameDeckShape(rawInput)) {
+    const imported = parseImportedGameDeckJson(rawInput);
+    if (!imported.ok) {
+      throw new Error(imported.error);
+    }
+    const finalDeck = options.titleOverride?.trim()
+      ? {
+          ...imported.gameDeck,
+          title: options.titleOverride.trim().slice(0, 180),
+        }
+      : imported.gameDeck;
+    return ingestDeckClient(finalDeck, {
+      source: options.source ?? "manual_import",
+      returnUrl: options.returnUrl,
+    });
+  }
+
+  return ingestCanonicalPayloadClient(rawInput, options);
+}
+
 export async function ingestCanonicalPayloadClient(
   rawInput: unknown,
   options: {
@@ -112,6 +182,7 @@ export async function ingestCanonicalPayloadClient(
     titleOverride?: string;
     source?: CanonicalLessonSource;
     returnUrl?: string;
+    aiKey?: ClientAiKey | null;
   } = {},
 ): Promise<ClientIngestResult> {
   const coerced = coerceFlexibleLessonInput(rawInput);
@@ -146,10 +217,40 @@ export async function ingestCanonicalPayloadClient(
     ...layer1.completeQuestions,
     ...layer2.completeQuestions,
   ].slice(0, targetCount);
-  const questions =
-    combined.length > 0
-      ? combined
-      : buildLocalFallbackQuestions(sanitized, layer2.openQuestions, targetCount);
+
+  let questions: GameQuestion[] = combined;
+  let extractionMode: GameDeck["metadata"]["extractionMode"] = "deterministic";
+  let aiWarning: string | undefined;
+
+  if (combined.length < targetCount && options.aiKey?.apiKey) {
+    const neededCount = Math.max(1, targetCount - combined.length);
+    try {
+      const aiQuestions = await generateQuestionsFromSlidesWithKeyClient(
+        sanitized,
+        {
+          apiKey: options.aiKey.apiKey,
+          model: options.aiKey.model,
+          targetCount: neededCount,
+          existingPrompts: combined.map((q) => q.prompt),
+        },
+      );
+      if (aiQuestions.length > 0) {
+        questions = [...combined, ...aiQuestions].slice(0, targetCount);
+        extractionMode = combined.length > 0 ? "ai_assisted" : "ai_generated";
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Falha na IA Gemini.";
+      aiWarning = `${detail} Usando extração local dos slides como alternativa.`;
+    }
+  }
+
+  if (questions.length === 0) {
+    questions = buildLocalFallbackQuestions(
+      sanitized,
+      layer2.openQuestions,
+      targetCount,
+    );
+  }
 
   if (questions.length === 0) {
     throw new Error(
@@ -167,16 +268,17 @@ export async function ingestCanonicalPayloadClient(
       subject: sanitized.lesson.subject,
       grade: sanitized.lesson.grade,
       bnccCodes: sanitized.lesson.bnccCodes ?? [],
-      extractionMode: "deterministic",
+      extractionMode,
     },
     questions,
     createdAt: new Date().toISOString(),
   };
 
-  return ingestDeckClient(gameDeck, {
+  const res = ingestDeckClient(gameDeck, {
     source: options.source ?? sanitized.source,
     returnUrl: options.returnUrl,
   });
+  return aiWarning ? { ...res, aiWarning } : res;
 }
 
 function inferSlideKind(text: string, index: number): CanonicalSlide["kind"] {
@@ -248,13 +350,18 @@ export async function ingestPlainTextClient(
   options: {
     targetCount?: number;
     titleOverride?: string;
+    source?: CanonicalLessonSource;
+    returnUrl?: string;
+    aiKey?: ClientAiKey | null;
   } = {},
 ): Promise<ClientIngestResult> {
   const payload = buildPayloadFromPlainText(text, options.titleOverride);
   return ingestCanonicalPayloadClient(payload, {
     targetCount: options.targetCount,
     titleOverride: options.titleOverride,
-    source: "manual_import",
+    source: options.source ?? "manual_import",
+    returnUrl: options.returnUrl,
+    aiKey: options.aiKey,
   });
 }
 
@@ -391,6 +498,9 @@ export async function ingestDocumentFileClient(
   options: {
     targetCount?: number;
     titleOverride?: string;
+    source?: CanonicalLessonSource;
+    returnUrl?: string;
+    aiKey?: ClientAiKey | null;
   } = {},
 ): Promise<ClientIngestResult> {
   if (file.size > MAX_DOCUMENT_BYTES) {
@@ -402,6 +512,7 @@ export async function ingestDocumentFileClient(
     options.titleOverride?.trim() ||
     file.name.replace(/\.[^.]+$/, "").trim() ||
     "Aula importada";
+  const resolvedSource = options.source ?? "manual_import";
 
   if (ext === "json") {
     const rawText = await file.text();
@@ -411,10 +522,12 @@ export async function ingestDocumentFileClient(
     } catch {
       throw new Error("O arquivo .json enviado não contém um JSON válido.");
     }
-    return ingestCanonicalPayloadClient(parsed, {
+    return ingestUnknownJsonClient(parsed, {
       targetCount: options.targetCount,
       titleOverride: options.titleOverride,
-      source: "manual_import",
+      source: resolvedSource,
+      returnUrl: options.returnUrl,
+      aiKey: options.aiKey,
     });
   }
 
@@ -423,6 +536,9 @@ export async function ingestDocumentFileClient(
     return ingestPlainTextClient(rawText, {
       targetCount: options.targetCount,
       titleOverride: defaultTitle,
+      source: resolvedSource,
+      returnUrl: options.returnUrl,
+      aiKey: options.aiKey,
     });
   }
 
@@ -432,7 +548,9 @@ export async function ingestDocumentFileClient(
     return ingestCanonicalPayloadClient(payload, {
       targetCount: options.targetCount,
       titleOverride: options.titleOverride,
-      source: "manual_import",
+      source: resolvedSource,
+      returnUrl: options.returnUrl,
+      aiKey: options.aiKey,
     });
   }
 
@@ -482,7 +600,9 @@ export async function ingestDocumentFileClient(
       return ingestCanonicalPayloadClient(payload, {
         targetCount: options.targetCount,
         titleOverride: options.titleOverride,
-        source: "manual_import",
+        source: resolvedSource,
+        returnUrl: options.returnUrl,
+        aiKey: options.aiKey,
       });
     } catch (err) {
       if (err instanceof Error && err.message.includes("camada de texto")) {
@@ -505,45 +625,25 @@ function stripMarkdownJsonFence(raw: string): string {
   return fenceMatch?.[1]?.trim() ?? trimmed;
 }
 
-export async function ingestSlideImagesWithKeyClient(
-  images: Array<{ dataUrl: string }>,
-  options: {
-    apiKey: string;
-    model: string;
-    targetCount?: number;
-    titleOverride?: string;
-  },
-): Promise<ClientIngestResult> {
-  const targetCount = clampAiTargetCount(options.targetCount ?? 6);
-  const parts: Array<
+const OPTION_IDS: readonly OptionId[] = ["A", "B", "C", "D"];
+
+interface GeminiQuizRawResponse {
+  title?: string;
+  questions?: Array<{
+    prompt?: string;
+    options?: string[];
+    correctIndex?: number;
+    explanation?: string;
+    bnccCode?: string;
+  }>;
+}
+
+async function callGeminiGenerateContentJson(
+  parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
-  > = [
-    {
-      text: [
-        `Analise as ${images.length} imagens de slides abaixo e gere exatamente ${targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
-        `Responda APENAS com um JSON válido no formato:`,
-        `{"title":"Título da aula","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
-      ].join("\n"),
-    },
-  ];
-
-  let imageCount = 0;
-  for (const img of images) {
-    const match = img.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-    if (!match?.[1] || !match[2]) continue;
-    imageCount += 1;
-    parts.push({
-      inlineData: {
-        mimeType: match[1],
-        data: match[2],
-      },
-    });
-  }
-
-  if (imageCount === 0) {
-    throw new Error("Nenhuma imagem válida foi encontrada para enviar ao Gemini.");
-  }
-
+  >,
+  options: { apiKey: string; model: string },
+): Promise<GeminiQuizRawResponse> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent`;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 30_000);
@@ -568,7 +668,7 @@ export async function ingestSlideImagesWithKeyClient(
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
       throw new Error(
-        "O Gemini demorou mais de 30s para responder. Tente enviar menos imagens por vez.",
+        "O Gemini demorou mais de 30s para responder. Tente novamente em instantes.",
       );
     }
     throw new Error("Falha de conexão ao chamar a API do Gemini.");
@@ -603,20 +703,266 @@ export async function ingestSlideImagesWithKeyClient(
     .join("\n")
     .trim();
 
-  let parsed: {
-    title?: string;
-    questions?: Array<{
-      prompt?: string;
-      options?: string[];
-      correctIndex?: number;
-      explanation?: string;
-    }>;
-  };
   try {
-    parsed = JSON.parse(stripMarkdownJsonFence(textResponse)) as typeof parsed;
+    return JSON.parse(stripMarkdownJsonFence(textResponse)) as GeminiQuizRawResponse;
   } catch {
     throw new Error("A resposta da IA não veio em JSON válido. Tente novamente.");
   }
+}
+
+async function generateQuestionsFromSlidesWithKeyClient(
+  payload: CanonicalLessonPayload,
+  options: {
+    apiKey: string;
+    model: string;
+    targetCount: number;
+    existingPrompts?: string[];
+  },
+): Promise<GameQuestion[]> {
+  const MAX_CONTEXT_CHARS = 26_000;
+  let usedChars = 0;
+  const slideSummaries: string[] = [];
+
+  for (const slide of payload.slides) {
+    if (slide.kind === "answer_key") continue;
+    const parts = [
+      slide.title ? `Título: ${slide.title}` : "",
+      slide.bodyText ? slide.bodyText : "",
+      slide.bulletPoints?.length ? slide.bulletPoints.join("\n") : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    if (!parts) continue;
+    const block = `[Slide ${slide.index}]\n${parts}`;
+    if (usedChars + block.length > MAX_CONTEXT_CHARS) {
+      const remaining = MAX_CONTEXT_CHARS - usedChars;
+      if (remaining > 120) {
+        slideSummaries.push(block.slice(0, remaining));
+      }
+      break;
+    }
+    slideSummaries.push(block);
+    usedChars += block.length;
+  }
+
+  if (slideSummaries.length === 0) {
+    return [];
+  }
+
+  const existingSection =
+    options.existingPrompts && options.existingPrompts.length > 0
+      ? `\nEvite repetir perguntas já extraídas:\n- ${options.existingPrompts.slice(0, 6).join("\n- ")}`
+      : "";
+
+  const promptText = [
+    `Analise o conteúdo da aula "${payload.lesson.title}" abaixo e gere exatamente ${options.targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
+    existingSection,
+    `Responda APENAS com um JSON válido no formato:`,
+    `{"title":"${payload.lesson.title}","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
+    "",
+    slideSummaries.join("\n\n"),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const parsed = await callGeminiGenerateContentJson([{ text: promptText }], {
+    apiKey: options.apiKey,
+    model: options.model,
+  });
+
+  const valid = filterValidAiRawQuestions(parsed.questions);
+
+  return valid.slice(0, options.targetCount).map((q, idx) =>
+    mapAiRawToGameQuestion(q, {
+      id: `q_ai_doc_${idx + 1}`,
+      sourceSlideIndex: payload.slides[idx % payload.slides.length]?.index ?? 1,
+      bnccFallback: payload.lesson.bnccCodes?.[0],
+    }),
+  );
+}
+
+interface RawAiQuestionShape {
+  prompt?: string;
+  options?: string[];
+  correctIndex?: number;
+  explanation?: string;
+  bnccCode?: string;
+}
+
+function filterValidAiRawQuestions(
+  questions: RawAiQuestionShape[] | undefined,
+): RawAiQuestionShape[] {
+  return (questions ?? []).filter(
+    (q) =>
+      typeof q.prompt === "string" &&
+      q.prompt.trim().length > 0 &&
+      Array.isArray(q.options) &&
+      q.options.length === 4,
+  );
+}
+
+function mapAiRawToGameQuestion(
+  q: RawAiQuestionShape,
+  meta: {
+    id: string;
+    sourceSlideIndex?: number;
+    bnccFallback?: string;
+    timeLimitSeconds?: TimeLimitSeconds;
+    points?: number;
+  },
+): GameQuestion {
+  const safeCorrectIdx =
+    typeof q.correctIndex === "number" &&
+    q.correctIndex >= 0 &&
+    q.correctIndex <= 3
+      ? q.correctIndex
+      : 0;
+  const resolvedBncc = (q.bnccCode?.trim() || meta.bnccFallback || "")
+    .toUpperCase()
+    .slice(0, 32);
+
+  return GameQuestionSchema.parse({
+    id: meta.id,
+    ...(meta.sourceSlideIndex ? { sourceSlideIndex: meta.sourceSlideIndex } : {}),
+    type: "multiple_choice",
+    prompt: q.prompt!.trim(),
+    options: q.options!.slice(0, 4).map((text, optIdx) => ({
+      id: OPTION_IDS[optIdx]!,
+      text: String(text).trim() || `Opção ${OPTION_IDS[optIdx]}`,
+    })),
+    correctOptionId: OPTION_IDS[safeCorrectIdx]!,
+    ...(q.explanation?.trim()
+      ? { explanation: q.explanation.trim().slice(0, 280) }
+      : {}),
+    ...(resolvedBncc ? { bnccCode: resolvedBncc } : {}),
+    timeLimitSeconds: meta.timeLimitSeconds ?? 30,
+    points: meta.points ?? 1000,
+    confidence: "needs_review",
+  });
+}
+
+export async function regenerateSingleQuestionWithKeyClient(
+  question: GameQuestion,
+  lessonTitle: string,
+  aiKey: ClientAiKey,
+): Promise<GameQuestion> {
+  const promptText = [
+    `Crie 1 questão INÉDITA de múltipla escolha em português (Brasil) para substituir a questão abaixo na aula "${lessonTitle}".`,
+    `Mantenha o mesmo nível escolar e o mesmo conceito pedagógico${question.bnccCode ? ` (BNCC ${question.bnccCode})` : ""}, mas com enunciado e alternativas novos.`,
+    `Questão atual (não copie): ${question.prompt}`,
+    `Responda APENAS com um JSON válido:`,
+    `{"title":"${lessonTitle}","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
+  ].join("\n");
+
+  const parsed = await callGeminiGenerateContentJson([{ text: promptText }], {
+    apiKey: aiKey.apiKey,
+    model: aiKey.model,
+  });
+
+  const valid = filterValidAiRawQuestions(parsed.questions);
+  if (valid.length === 0) {
+    throw new Error("A IA não retornou uma questão válida para substituição.");
+  }
+
+  return mapAiRawToGameQuestion(valid[0]!, {
+    id: question.id,
+    sourceSlideIndex: question.sourceSlideIndex,
+    bnccFallback: question.bnccCode,
+    timeLimitSeconds: question.timeLimitSeconds,
+    points: question.points,
+  });
+}
+
+export async function generateReinforcementQuestionsWithKeyClient(
+  attentionStats: readonly GameSessionQuestionStat[],
+  lessonTitle: string,
+  aiKey: ClientAiKey,
+): Promise<GameQuestion[]> {
+  if (attentionStats.length === 0) {
+    return [];
+  }
+  const desiredCount = Math.min(10, attentionStats.length);
+  const conceptLines = attentionStats
+    .slice(0, desiredCount)
+    .map(
+      (stat, idx) =>
+        `${idx + 1}. Conceito: "${stat.prompt}"${stat.bnccCode ? ` [BNCC: ${stat.bnccCode}]` : ""}${stat.explanation ? ` · Ponto-chave: ${stat.explanation}` : ""}`,
+    )
+    .join("\n");
+
+  const promptText = [
+    `Os alunos tiveram dificuldade nas questões abaixo da aula "${lessonTitle}".`,
+    `Gere exatamente ${desiredCount} questões INÉDITAS de reforço (1 para cada conceito abaixo), de múltipla escolha em português (Brasil), com linguagem clara para revisão em sala.`,
+    conceptLines,
+    `Responda APENAS com um JSON válido no formato:`,
+    `{"title":"Reforço: ${lessonTitle}","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação","bnccCode":"EF06CI05"}]}`,
+  ].join("\n\n");
+
+  const parsed = await callGeminiGenerateContentJson([{ text: promptText }], {
+    apiKey: aiKey.apiKey,
+    model: aiKey.model,
+  });
+
+  const valid = filterValidAiRawQuestions(parsed.questions);
+  if (valid.length === 0) {
+    throw new Error(
+      "A IA não conseguiu gerar questões inéditas de reforço agora.",
+    );
+  }
+
+  return valid.slice(0, desiredCount).map((raw, idx) =>
+    mapAiRawToGameQuestion(raw, {
+      id: `q_ref_ai_${idx + 1}`,
+      bnccFallback: attentionStats[idx]?.bnccCode,
+    }),
+  );
+}
+
+export async function ingestSlideImagesWithKeyClient(
+  images: Array<{ dataUrl: string }>,
+  options: {
+    apiKey: string;
+    model: string;
+    targetCount?: number;
+    titleOverride?: string;
+    source?: CanonicalLessonSource;
+    returnUrl?: string;
+  },
+): Promise<ClientIngestResult> {
+  const targetCount = clampAiTargetCount(options.targetCount ?? 6);
+  const parts: Array<
+    { text: string } | { inlineData: { mimeType: string; data: string } }
+  > = [
+      {
+        text: [
+          `Analise as ${images.length} imagens de slides abaixo e gere exatamente ${targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
+          `Responda APENAS com um JSON válido no formato:`,
+          `{"title":"Título da aula","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
+        ].join("\n"),
+      },
+    ];
+
+  let imageCount = 0;
+  for (const img of images) {
+    const match = img.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (!match?.[1] || !match[2]) continue;
+    imageCount += 1;
+    parts.push({
+      inlineData: {
+        mimeType: match[1],
+        data: match[2],
+      },
+    });
+  }
+
+  if (imageCount === 0) {
+    throw new Error("Nenhuma imagem válida foi encontrada para enviar ao Gemini.");
+  }
+
+  const parsed = await callGeminiGenerateContentJson(parts, {
+    apiKey: options.apiKey,
+    model: options.model,
+  });
 
   const validQuestions = (parsed.questions ?? []).filter(
     (q) =>
@@ -640,8 +986,8 @@ export async function ingestSlideImagesWithKeyClient(
       options: q.options!.slice(0, 4).map((o) => String(o).trim() || "Opção"),
       correctIndex:
         typeof q.correctIndex === "number" &&
-        q.correctIndex >= 0 &&
-        q.correctIndex <= 3
+          q.correctIndex >= 0 &&
+          q.correctIndex <= 3
           ? q.correctIndex
           : 0,
       ...(q.explanation?.trim()
@@ -667,6 +1013,7 @@ export async function ingestSlideImagesWithKeyClient(
   return ingestCanonicalPayloadClient(payload, {
     targetCount,
     titleOverride: options.titleOverride,
-    source: "manual_import",
+    source: options.source ?? "manual_import",
+    returnUrl: options.returnUrl,
   });
 }

@@ -15,24 +15,25 @@ rules_version = '2';
 //
 // Collection: /teachers/{uid}
 // Document ID: Firebase Auth UID (string, 1..128 chars)
-// Access: Owner or Admin get, create, update; Admin paginated list (limit <= 50) and delete.
+// Access: Owner or Admin get; Owner (only while active != false, cannot set active/createdBy)
+//         or Admin create/update; Admin paginated list (limit <= 50) and delete.
 // Fields:
 //   - uid: string (required, immutable, must equal path {uid})
 //   - email: string (required, valid email format, 1..320 chars)
 //   - displayName: string (required, 0..120 chars)
 //   - photoURL: string | null (optional/nullable, valid http(s) URL, <= 1000 chars)
 //   - provider: string (required, enum: 'google.com' | 'password')
-//   - active: bool (optional)
-//   - createdBy: string (optional, 1..128 chars)
+//   - active: bool (optional, admin-only on update; non-admin create may omit or set true)
+//   - createdBy: string (optional, admin-only, 1..128 chars, immutable for non-admin)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - lastLoginAt: timestamp (required, must equal request.time on create and update)
 //
 // Subcollection: /teachers/{uid}/decks/{deckId}
 // Document ID: Deck identifier (string, 1..80 chars)
-// Access: Owner-only get, list (capped at limit <= 50), create, update, delete.
-// Note: Parent /teachers/{uid} existence check via exists() is intentionally omitted
-//       to preserve Spark free-tier read quota and support independent unit tests;
-//       access remains strictly isolated to the authenticated owner's own UID.
+// Access: Active owner-only (active != false) get, list (capped at limit <= 50), create, update, delete.
+// Note: If /teachers/{uid} does not exist yet, access is allowed for the owner to
+//       preserve Spark free-tier compatibility and pre-sync Google logins / unit tests;
+//       once /teachers/{uid} exists, active == false denies all access via isActiveTeacher().
 // Fields:
 //   - deckId: string (required, immutable, must equal path {deckId}, 1..80 chars)
 //   - title: string (required, non-empty, 1..180 chars)
@@ -46,7 +47,7 @@ rules_version = '2';
 //
 // Subcollection: /teachers/{uid}/sessions/{sessionId}
 // Document ID: Session identifier (string, 1..80 chars)
-// Access: Owner-only get, list (capped at limit <= 50), create, update, delete.
+// Access: Active owner-only (active != false) get, list (capped at limit <= 50), create, update, delete.
 // Fields:
 //   - sessionId: string (required, immutable, must equal path {sessionId}, 1..80 chars)
 //   - deckId: string (required, 1..80 chars)
@@ -61,7 +62,7 @@ rules_version = '2';
 // Collection: /publicRooms/{pin}
 // Document ID: 6-digit numeric PIN (string, matches '^[0-9]{6}$')
 // Access: Public unitary get (for anonymous students on /j/<pin>), no collection list.
-//         Authenticated teacher create; owner-only update and delete.
+//         Active authenticated teacher create; active owner-only update and delete.
 // Fields (NO student PII):
 //   - pin: string (required, immutable, must equal path {pin}, matches '^[0-9]{6}$')
 //   - ownerUid: string (required, immutable, must equal request.auth.uid, 1..128 chars)
@@ -73,8 +74,8 @@ rules_version = '2';
 // Collection: /aiKeys/{keyId}
 // Document ID: Key identifier (string, 1..80 chars)
 // Access: Admin full CRUD (list capped at limit <= 50).
-//         Authenticated teachers may get or paginated-list active keys scoped to
-//         'all_teachers' or assigned specifically to their own UID.
+//         Active authenticated teachers (active != false) may get or paginated-list
+//         active keys scoped to 'all_teachers' or assigned specifically to their own UID.
 // Fields:
 //   - keyId: string (required, immutable, must equal path {keyId}, 1..80 chars)
 //   - label: string (required, 1..120 chars)
@@ -112,6 +113,16 @@ service cloud.firestore {
       return isAuthenticated() &&
         (request.auth.token.role == 'admin' ||
           exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // Check that the authenticated caller is not deactivated in /teachers/{uid}
+    // Preserves access if /teachers/{uid} has not been created yet (pre-sync Google
+    // login, admins without a teacher doc, or isolated unit tests), while blocking
+    // any caller whose /teachers/{uid} document has active == false.
+    function isActiveTeacher() {
+      return isAuthenticated() &&
+        (!exists(/databases/$(database)/documents/teachers/$(request.auth.uid)) ||
+          get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.get('active', true) == true);
     }
 
     // Validate pagination cap (1..50) on list queries
@@ -373,6 +384,9 @@ service cloud.firestore {
 
       allow create: if (isOwner(uid) || isAdmin()) &&
         isValidTeacher(request.resource.data, uid) &&
+        (isAdmin() ||
+          ((!('active' in request.resource.data) || request.resource.data.active == true) &&
+            !('createdBy' in request.resource.data))) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.lastLoginAt == request.time;
 
@@ -381,48 +395,55 @@ service cloud.firestore {
         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
         request.resource.data.uid == resource.data.uid &&
         request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.lastLoginAt == request.time;
+        request.resource.data.lastLoginAt == request.time &&
+        (isAdmin() ||
+          (resource.data.get('active', true) == true &&
+            areImmutableFieldsUnchanged(['active', 'createdBy'])));
 
       allow delete: if isAdmin();
 
-      // Teacher's saved game decks (strictly owner-only, paginated list <= 50)
+      // Teacher's saved game decks (active owner-only, paginated list <= 50)
       match /decks/{deckId} {
-        allow get: if isOwner(uid);
-        allow list: if isOwner(uid) && isValidDeckListQuery();
+        allow get: if isOwner(uid) && isActiveTeacher();
+        allow list: if isOwner(uid) && isActiveTeacher() && isValidDeckListQuery();
 
         allow create: if isOwner(uid) &&
+          isActiveTeacher() &&
           isValidDeck(request.resource.data, deckId) &&
           request.resource.data.createdAt == request.time &&
           request.resource.data.updatedAt == request.time;
 
         allow update: if isOwner(uid) &&
+          isActiveTeacher() &&
           isValidDeck(request.resource.data, deckId) &&
           areImmutableFieldsUnchanged(['deckId', 'createdAt']) &&
           request.resource.data.deckId == resource.data.deckId &&
           request.resource.data.createdAt == resource.data.createdAt &&
           request.resource.data.updatedAt == request.time;
 
-        allow delete: if isOwner(uid);
+        allow delete: if isOwner(uid) && isActiveTeacher();
       }
 
-      // Teacher's game sessions (strictly owner-only, paginated list <= 50)
+      // Teacher's game sessions (active owner-only, paginated list <= 50)
       match /sessions/{sessionId} {
-        allow get: if isOwner(uid);
-        allow list: if isOwner(uid) && isValidSessionListQuery();
+        allow get: if isOwner(uid) && isActiveTeacher();
+        allow list: if isOwner(uid) && isActiveTeacher() && isValidSessionListQuery();
 
         allow create: if isOwner(uid) &&
+          isActiveTeacher() &&
           isValidSession(request.resource.data, sessionId) &&
           request.resource.data.createdAt == request.time &&
           request.resource.data.updatedAt == request.time;
 
         allow update: if isOwner(uid) &&
+          isActiveTeacher() &&
           isValidSession(request.resource.data, sessionId) &&
           areImmutableFieldsUnchanged(['sessionId', 'createdAt']) &&
           request.resource.data.sessionId == resource.data.sessionId &&
           request.resource.data.createdAt == resource.data.createdAt &&
           request.resource.data.updatedAt == request.time;
 
-        allow delete: if isOwner(uid);
+        allow delete: if isOwner(uid) && isActiveTeacher();
       }
     }
 
@@ -432,10 +453,12 @@ service cloud.firestore {
       allow list: if false;
 
       allow create: if isAuthenticated() &&
+        isActiveTeacher() &&
         isValidPublicRoom(request.resource.data, pin) &&
         request.resource.data.createdAt == request.time;
 
       allow update: if isAuthenticated() &&
+        isActiveTeacher() &&
         resource.data.ownerUid == request.auth.uid &&
         isValidPublicRoom(request.resource.data, pin) &&
         areImmutableFieldsUnchanged(['pin', 'ownerUid', 'createdAt']) &&
@@ -444,13 +467,15 @@ service cloud.firestore {
         request.resource.data.createdAt == resource.data.createdAt;
 
       allow delete: if isAuthenticated() &&
+        isActiveTeacher() &&
         resource.data.ownerUid == request.auth.uid;
     }
 
-    // AI Access Keys (admin-managed; active keys readable by scoped teachers)
+    // AI Access Keys (admin-managed; active keys readable by active scoped teachers)
     match /aiKeys/{keyId} {
       allow get: if isAdmin() ||
         (isAuthenticated() &&
+          isActiveTeacher() &&
           resource.data.active == true &&
           (resource.data.scope == 'all_teachers' ||
             resource.data.assignedToUid == request.auth.uid));
@@ -458,6 +483,7 @@ service cloud.firestore {
       allow list: if isValidPaginationQuery() &&
         (isAdmin() ||
           (isAuthenticated() &&
+            isActiveTeacher() &&
             resource.data.active == true &&
             (resource.data.scope == 'all_teachers' ||
               resource.data.assignedToUid == request.auth.uid)));

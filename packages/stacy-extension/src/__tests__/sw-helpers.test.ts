@@ -1,18 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildExtensionLaunchUrl,
   buildGoogleSlidesExportCandidates,
   CAPTURE_COOLDOWN_MS,
   checkVisionQueueBudget,
   computeCaptureWaitMs,
+  DEFAULT_PRODUCTION_LOUSA_ORIGIN,
   downscaleCapturedDataUrl,
   executeVisionQueueSubmission,
   fetchWithTimeout,
   isDirectPdfUrl,
+  isFirebaseStaticHostingOrigin,
   MAX_VISION_SLIDES,
   normalizeTargetCount,
   popLastVisionSlideFromQueues,
   probeUrlIsPdf,
   resolveDirectPdfDownloadUrl,
+  splitStringIntoChunks,
 } from "../sw-helpers.js";
 
 describe("Extension Service Worker Helpers (CT01, CT02, CT03, CT04, RF06)", () => {
@@ -290,5 +294,24 @@ describe("Extension Service Worker Helpers (CT01, CT02, CT03, CT04, RF06)", () =
     expect(normalizeTargetCount("10")).toBe(10);
     expect(normalizeTargetCount(25)).toBe(10);
     expect(normalizeTargetCount(-3)).toBe(6);
+  });
+
+  it("RF02 (CA03, CA04): detects Firebase static hosting origins, builds extension launch URLs and chunks large payloads", () => {
+    expect(DEFAULT_PRODUCTION_LOUSA_ORIGIN).toBe("https://aulaplay-web.web.app");
+    expect(isFirebaseStaticHostingOrigin("https://aulaplay-web.web.app")).toBe(true);
+    expect(isFirebaseStaticHostingOrigin("https://aulaplay-web.firebaseapp.com/")).toBe(true);
+    expect(isFirebaseStaticHostingOrigin("https://aulaplay-web--pr42.web.app")).toBe(true);
+    expect(isFirebaseStaticHostingOrigin("http://localhost:3000")).toBe(false);
+
+    const launchUrl = buildExtensionLaunchUrl("https://aulaplay-web.web.app/", {
+      nonce: "nonce_123",
+      targetCount: 10,
+    });
+    expect(launchUrl).toBe(
+      "https://aulaplay-web.web.app/launch?mode=extension&nonce=nonce_123&targetCount=10",
+    );
+
+    const chunks = splitStringIntoChunks("abcdefghij", 4);
+    expect(chunks).toEqual(["abcd", "efgh", "ij"]);
   });
 });

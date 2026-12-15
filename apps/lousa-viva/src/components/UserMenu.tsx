@@ -83,6 +83,12 @@ export function UserMenu() {
           </p>
         )}
       </div>
+      <Link
+        href="/history"
+        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+      >
+        Histórico
+      </Link>
       {isAdmin && (
         <Link
           href="/admin"

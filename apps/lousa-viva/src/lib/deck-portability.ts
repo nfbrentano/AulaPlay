@@ -1,0 +1,217 @@
+import {
+  formatZodErrors,
+  GameDeckSchema,
+  type GameDeck,
+  type GameQuestion,
+  type GameSessionQuestionStat,
+  type GameSessionSummary,
+} from "@lousa-viva/contracts/schemas";
+import { getActiveQuestions, type MatchState } from "./game-engine";
+
+function sanitizeQuestion(q: GameQuestion): GameQuestion {
+  const cleanOptions = q.options.map((opt) => ({
+    id: opt.id,
+    text: opt.text.trim() || `Opção ${opt.id}`,
+  }));
+  const hasCorrect = cleanOptions.some((opt) => opt.id === q.correctOptionId);
+  return {
+    id: q.id.trim() || `q_${Date.now().toString(36)}`,
+    ...(q.sourceSlideIndex ? { sourceSlideIndex: q.sourceSlideIndex } : {}),
+    type: cleanOptions.length === 2 ? "true_false" : "multiple_choice",
+    prompt: q.prompt.trim() || "Pergunta sem título",
+    ...(q.imageUrl?.trim() ? { imageUrl: q.imageUrl.trim() } : {}),
+    options: cleanOptions,
+    correctOptionId: hasCorrect ? q.correctOptionId : cleanOptions[0]!.id,
+    ...(q.explanation?.trim() ? { explanation: q.explanation.trim() } : {}),
+    ...(q.bnccCode?.trim()
+      ? { bnccCode: q.bnccCode.trim().toUpperCase().slice(0, 32) }
+      : {}),
+    timeLimitSeconds: q.timeLimitSeconds,
+    points: q.points,
+    confidence: q.confidence,
+  };
+}
+
+function collectBnccCodes(
+  existingCodes: readonly string[],
+  questions: readonly GameQuestion[],
+): string[] {
+  const set = new Set<string>();
+  for (const code of existingCodes) {
+    const clean = code.trim().toUpperCase();
+    if (clean) set.add(clean);
+  }
+  for (const q of questions) {
+    if (q.bnccCode?.trim()) {
+      set.add(q.bnccCode.trim().toUpperCase());
+    }
+  }
+  return [...set];
+}
+
+export function buildGameDeckFromMatchState(
+  state: MatchState,
+  options: { asCopy?: boolean } = {},
+): GameDeck {
+  const active = getActiveQuestions(state.questions);
+  const chosen = active.length > 0 ? active : state.questions;
+  const cleanQuestions = chosen.map((q) => sanitizeQuestion(q));
+  const newIdSuffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const deckId = options.asCopy ? `deck_${newIdSuffix}` : state.deckId;
+
+  return GameDeckSchema.parse({
+    deckId,
+    lessonId: options.asCopy ? `lsn_${newIdSuffix}` : state.lessonId,
+    contentHash: options.asCopy ? `copy_${newIdSuffix}` : state.deckId,
+    title: options.asCopy
+      ? `${state.lessonTitle} (Cópia)`
+      : state.lessonTitle,
+    metadata: {
+      ...(state.subject ? { subject: state.subject } : {}),
+      ...(state.grade ? { grade: state.grade } : {}),
+      bnccCodes: collectBnccCodes(state.bnccCodes, cleanQuestions),
+      extractionMode: "deterministic",
+    },
+    questions: cleanQuestions,
+    createdAt: new Date(state.startedAtMs ?? Date.now()).toISOString(),
+  });
+}
+
+export function exportGameDeckToJson(deck: GameDeck): string {
+  const validated = GameDeckSchema.parse({
+    deckId: deck.deckId,
+    lessonId: deck.lessonId,
+    contentHash: deck.contentHash,
+    title: deck.title.trim() || "Aula AulaPlay",
+    metadata: {
+      ...(deck.metadata.subject ? { subject: deck.metadata.subject } : {}),
+      ...(deck.metadata.grade ? { grade: deck.metadata.grade } : {}),
+      bnccCodes: collectBnccCodes(deck.metadata.bnccCodes, deck.questions),
+      extractionMode: deck.metadata.extractionMode,
+    },
+    questions: deck.questions.map((q) => sanitizeQuestion(q)),
+    createdAt: deck.createdAt,
+  });
+  return JSON.stringify(validated, null, 2);
+}
+
+export function slugifyFilename(title: string): string {
+  const ascii = title
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return ascii || "baralho-aulaplay";
+}
+
+export function downloadGameDeckFile(deck: GameDeck): void {
+  const json = exportGameDeckToJson(deck);
+  const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${slugifyFilename(deck.title)}.aulaplay.json`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
+
+export function isPortableGameDeckShape(rawInput: unknown): boolean {
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
+    return false;
+  }
+  const obj = rawInput as Record<string, unknown>;
+  return (
+    !("slides" in obj) &&
+    ("questions" in obj || "deckId" in obj || "metadata" in obj)
+  );
+}
+
+export function parseImportedGameDeckJson(
+  rawInput: unknown,
+): { ok: true; gameDeck: GameDeck } | { ok: false; error: string } {
+  const parsed = GameDeckSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const details = formatZodErrors(parsed.error)
+      .slice(0, 2)
+      .map((issue) => `${issue.path}: ${issue.message}`)
+      .join("; ");
+    return {
+      ok: false,
+      error: `O arquivo .aulaplay.json é inválido ou está incompleto (${details}).`,
+    };
+  }
+
+  const normalizedId = `deck_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    ok: true,
+    gameDeck: {
+      ...parsed.data,
+      deckId: normalizedId,
+    },
+  };
+}
+
+export function buildReinforcementDeckFromSummary(params: {
+  summary: GameSessionSummary;
+  attentionStats: readonly GameSessionQuestionStat[];
+  originalDeck?: GameDeck | null;
+  aiQuestions?: readonly GameQuestion[];
+}): GameDeck {
+  const { summary, attentionStats, originalDeck, aiQuestions } = params;
+  const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+  let selectedQuestions: GameQuestion[] = [];
+  if (aiQuestions && aiQuestions.length > 0) {
+    selectedQuestions = aiQuestions.map((q) => sanitizeQuestion(q));
+  } else {
+    const byId = new Map(
+      (originalDeck?.questions ?? []).map((q) => [q.id, q]),
+    );
+    selectedQuestions = attentionStats.map((stat, idx) => {
+      const orig = byId.get(stat.questionId);
+      if (orig) {
+        return sanitizeQuestion(orig);
+      }
+      const fallbackOptions = (["A", "B", "C", "D"] as const).map((id) => ({
+        id,
+        text:
+          id === stat.correctOptionId
+            ? `Alternativa correta (${id})`
+            : `Alternativa ${id}`,
+      }));
+      return sanitizeQuestion({
+        id: stat.questionId || `q_ref_${idx + 1}`,
+        type: "multiple_choice",
+        prompt: stat.prompt,
+        options: fallbackOptions,
+        correctOptionId: stat.correctOptionId,
+        explanation: stat.explanation,
+        bnccCode: stat.bnccCode,
+        timeLimitSeconds: 30,
+        points: 1000,
+        confidence: "needs_review",
+      });
+    });
+  }
+
+  const modeLabel = aiQuestions && aiQuestions.length > 0 ? "IA" : "Direto";
+  return GameDeckSchema.parse({
+    deckId: `deck_ref_${suffix}`,
+    lessonId: `lsn_ref_${suffix}`,
+    contentHash: `ref_${suffix}`,
+    title: `Reforço (${modeLabel}): ${summary.lessonTitle}`.slice(0, 180),
+    metadata: {
+      ...(summary.subject ? { subject: summary.subject } : {}),
+      ...(summary.grade ? { grade: summary.grade } : {}),
+      bnccCodes: collectBnccCodes(summary.bnccCodes, selectedQuestions),
+      extractionMode:
+        aiQuestions && aiQuestions.length > 0 ? "ai_generated" : "deterministic",
+    },
+    questions: selectedQuestions,
+    createdAt: new Date().toISOString(),
+  });
+}

@@ -1,76 +1,40 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GameSessionQuestionStat } from "@lousa-viva/contracts/schemas";
+import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 
 interface ReviewMissedModalProps {
   open: boolean;
   missedQuestions: readonly GameSessionQuestionStat[];
   onClose: () => void;
+  onCreateReinforcement?: (useAi: boolean) => Promise<void>;
+  reinforcementBusy?: "direct" | "ai" | null;
+  reinforcementError?: string | null;
 }
 
 export function ReviewMissedModal({
   open,
   missedQuestions,
   onClose,
+  onCreateReinforcement,
+  reinforcementBusy = null,
+  reinforcementError = null,
 }: ReviewMissedModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (open && !dialog.open) {
+    if (open) {
       setCurrentIndex(0);
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
     }
   }, [open]);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const handleClose = () => {
-      dialog.returnValue = "";
-      onClose();
-    };
-    dialog.addEventListener("close", handleClose);
-
-    if (!("closedBy" in HTMLDialogElement.prototype)) {
-      let pressedOutside = false;
-      const isOutside = (e: PointerEvent) => {
-        const rect = dialog.getBoundingClientRect();
-        return (
-          e.clientX < rect.left ||
-          e.clientX > rect.right ||
-          e.clientY < rect.top ||
-          e.clientY > rect.bottom
-        );
-      };
-      const onPointerDown = (e: PointerEvent) => {
-        pressedOutside = isOutside(e);
-      };
-      const onPointerUp = (e: PointerEvent) => {
-        if (pressedOutside && isOutside(e)) {
-          dialog.close();
-        }
-      };
-      dialog.addEventListener("pointerdown", onPointerDown);
-      dialog.addEventListener("pointerup", onPointerUp);
-      return () => {
-        dialog.removeEventListener("close", handleClose);
-        dialog.removeEventListener("pointerdown", onPointerDown);
-        dialog.removeEventListener("pointerup", onPointerUp);
-      };
-    }
-
-    return () => {
-      dialog.removeEventListener("close", handleClose);
-    };
+  const stableOnClose = useCallback(() => {
+    onClose();
   }, [onClose]);
+
+  useAccessibleDialog(dialogRef, open, stableOnClose);
 
   const current = missedQuestions[currentIndex];
   const closedByProps = { closedby: "any" } as Record<string, string>;
@@ -103,6 +67,15 @@ export function ReviewMissedModal({
         </button>
       </div>
 
+      {reinforcementError && (
+        <div
+          role="alert"
+          className="mx-6 mt-4 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-950"
+        >
+          {reinforcementError}
+        </div>
+      )}
+
       {current && (
         <div className="space-y-4 px-6 py-6">
           <div className="flex flex-wrap items-center gap-2">
@@ -132,27 +105,54 @@ export function ReviewMissedModal({
         </div>
       )}
 
-      <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
-        <button
-          type="button"
-          disabled={currentIndex <= 0}
-          onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
-        >
-          ← Anterior
-        </button>
-        <button
-          type="button"
-          disabled={currentIndex >= missedQuestions.length - 1}
-          onClick={() =>
-            setCurrentIndex((i) =>
-              Math.min(missedQuestions.length - 1, i + 1),
-            )
-          }
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
-        >
-          Próxima →
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={currentIndex <= 0}
+            onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
+          >
+            ← Anterior
+          </button>
+          <button
+            type="button"
+            disabled={currentIndex >= missedQuestions.length - 1}
+            onClick={() =>
+              setCurrentIndex((i) =>
+                Math.min(missedQuestions.length - 1, i + 1),
+              )
+            }
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
+          >
+            Próxima →
+          </button>
+        </div>
+
+        {onCreateReinforcement && missedQuestions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={reinforcementBusy !== null}
+              onClick={() => void onCreateReinforcement(false)}
+              className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+            >
+              {reinforcementBusy === "direct"
+                ? "Montando..."
+                : "Criar Quiz de Reforço"}
+            </button>
+            <button
+              type="button"
+              disabled={reinforcementBusy !== null}
+              onClick={() => void onCreateReinforcement(true)}
+              className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50"
+            >
+              {reinforcementBusy === "ai"
+                ? "Gerando com IA..."
+                : "Variações com IA"}
+            </button>
+          </div>
+        )}
       </div>
     </dialog>
   );

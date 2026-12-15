@@ -16,6 +16,7 @@ import {
   buildBookmarkletCode,
   buildBookmarkletHref,
 } from "@lousa-viva/stacy-connector";
+import { DEMO_LESSONS, type DemoLessonEntry } from "@/data/demo-lessons";
 import { useAuth } from "@/components/AuthProvider";
 import { UserMenu } from "@/components/UserMenu";
 import {
@@ -31,12 +32,19 @@ import {
   ingestDocumentFileClient,
   ingestPlainTextClient,
   ingestSlideImagesWithKeyClient,
+  ingestUnknownJsonClient,
+  saveClientIngestWarning,
   shouldUseClientSideIngest,
   STATIC_VISION_GUIDANCE_MESSAGE,
+  type ClientIngestResult,
 } from "@/lib/client-ingest";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
+import {
+  downloadGameDeckFile,
+  isPortableGameDeckShape,
+  parseImportedGameDeckJson,
+} from "@/lib/deck-portability";
 import { hydrateMatchFromIngest } from "@/lib/match-storage";
-import { validatePin } from "@/lib/pin";
 import {
   deleteTeacherDeck,
   listRecentTeacherDecks,
@@ -79,15 +87,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   );
   const [isDraggingImages, setIsDraggingImages] = useState(false);
 
-  const [pinValue, setPinValue] = useState("");
-  const [pinTouched, setPinTouched] = useState(false);
-  const [pinInvalid, setPinInvalid] = useState(false);
-  const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const [copiedBookmarklet, setCopiedBookmarklet] = useState(false);
   const [copiedConsoleCode, setCopiedConsoleCode] = useState(false);
   const [bookmarkletHint, setBookmarkletHint] = useState(false);
 
-  const pinInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const bookmarkletLinkRef = useRef<HTMLAnchorElement>(null);
@@ -146,6 +149,67 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       cancelled = true;
     };
   }, [user?.uid]);
+
+  function finishClientIngest(
+    result: ClientIngestResult,
+    source: "manual_import" | "vision_upload" | "demo",
+  ) {
+    if (result.aiWarning) {
+      saveClientIngestWarning(result.sessionId, result.aiWarning);
+    }
+    if (user?.uid) {
+      void saveTeacherDeck(user.uid, result.gameDeck, source).catch(() => {});
+      void saveTeacherSession(user.uid, result.publicSession, {
+        status: "lobby",
+      }).catch(() => {});
+    }
+    router.push(`/lobby/${result.sessionId}`);
+  }
+
+  async function handleLaunchDemo(demo: DemoLessonEntry) {
+    setIngestError(null);
+    setImageRejectionError(null);
+    setIsLoading(true);
+    setLoadingMessage(`Carregando aula demo "${demo.title}"...`);
+    try {
+      if (shouldUseClientSideIngest()) {
+        const result = await ingestCanonicalPayloadClient(demo.payload, {
+          source: "demo",
+        });
+        finishClientIngest(result, "demo");
+        return;
+      }
+
+      const response = await fetch(buildApiUrl("/api/ingest/payload"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(demo.payload),
+      });
+      const data = (await response.json()) as {
+        sessionId?: string;
+        gameDeck?: GameDeck;
+        message?: string;
+      };
+      if (!response.ok || !data.sessionId) {
+        setIngestError(
+          data.message ?? "Não foi possível carregar a aula demonstrativa.",
+        );
+        setIsLoading(false);
+        return;
+      }
+      if (data.gameDeck) {
+        hydrateMatchFromIngest({
+          sessionId: data.sessionId,
+          gameDeck: data.gameDeck,
+          source: "demo",
+        });
+      }
+      router.push(`/lobby/${data.sessionId}`);
+    } catch {
+      setIngestError("Erro de rede ao carregar a aula demonstrativa.");
+      setIsLoading(false);
+    }
+  }
 
   async function handleReopenSavedDeck(saved: SavedTeacherDeck) {
     setIngestError(null);
@@ -368,24 +432,15 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             titleOverride: lessonTitle.trim() || undefined,
           },
         );
-        if (user?.uid) {
-          void saveTeacherDeck(
-            user.uid,
-            visionResult.gameDeck,
-            "vision_upload",
-          ).catch(() => {});
-          void saveTeacherSession(user.uid, visionResult.publicSession, {
-            status: "lobby",
-          }).catch(() => {});
-        }
-        router.push(`/lobby/${visionResult.sessionId}`);
+        finishClientIngest(visionResult, "vision_upload");
       };
 
       if (shouldUseClientSideIngest()) {
+        const aiKey = user?.uid
+          ? await getActiveAiKeyForTeacher(user.uid)
+          : null;
+
         if (selectedImages.length > 0) {
-          const aiKey = user?.uid
-            ? await getActiveAiKeyForTeacher(user.uid)
-            : null;
           if (!aiKey) {
             setIngestError(STATIC_VISION_GUIDANCE_MESSAGE);
             setIsLoading(false);
@@ -396,15 +451,24 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           return;
         }
 
-        let clientResult;
+        let clientResult: ClientIngestResult;
         if (selectedFile) {
-          setLoadingMessage("Extraindo perguntas e montando o jogo no navegador...");
+          setLoadingMessage(
+            aiKey
+              ? `Extraindo perguntas com IA (${aiKey.model}) e montando o jogo...`
+              : "Extraindo perguntas e montando o jogo no navegador...",
+          );
           clientResult = await ingestDocumentFileClient(selectedFile, {
             targetCount,
             titleOverride: lessonTitle.trim() || undefined,
+            aiKey,
           });
         } else {
-          setLoadingMessage("Extraindo perguntas e montando o jogo no navegador...");
+          setLoadingMessage(
+            aiKey
+              ? `Extraindo perguntas com IA (${aiKey.model}) e montando o jogo...`
+              : "Extraindo perguntas e montando o jogo no navegador...",
+          );
           const trimmed = textInput.trim();
           if (!trimmed) {
             setIngestError(
@@ -422,31 +486,22 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               setIsLoading(false);
               return;
             }
-            clientResult = await ingestCanonicalPayloadClient(parsedJson, {
+            clientResult = await ingestUnknownJsonClient(parsedJson, {
               targetCount,
               titleOverride: lessonTitle.trim() || undefined,
               source: "manual_import",
+              aiKey,
             });
           } else {
             clientResult = await ingestPlainTextClient(trimmed, {
               targetCount,
               titleOverride: lessonTitle.trim() || undefined,
+              aiKey,
             });
           }
         }
 
-        if (user?.uid) {
-          void saveTeacherDeck(
-            user.uid,
-            clientResult.gameDeck,
-            "manual_import",
-          ).catch(() => {});
-          void saveTeacherSession(user.uid, clientResult.publicSession, {
-            status: "lobby",
-          }).catch(() => {});
-        }
-
-        router.push(`/lobby/${clientResult.sessionId}`);
+        finishClientIngest(clientResult, "manual_import");
         return;
       }
 
@@ -514,14 +569,28 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             setIsLoading(false);
             return;
           }
-          response = await fetch(
-            buildApiUrl(`/api/ingest/payload?targetCount=${targetCount}`),
-            {
+          if (isPortableGameDeckShape(parsedJson)) {
+            const deckResult = parseImportedGameDeckJson(parsedJson);
+            if (!deckResult.ok) {
+              setIngestError(deckResult.error);
+              setIsLoading(false);
+              return;
+            }
+            response = await fetch(buildApiUrl("/api/sessions/from-deck"), {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(parsedJson),
-            },
-          );
+              body: JSON.stringify({ gameDeck: deckResult.gameDeck }),
+            });
+          } else {
+            response = await fetch(
+              buildApiUrl(`/api/ingest/payload?targetCount=${targetCount}`),
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(parsedJson),
+              },
+            );
+          }
         } else {
           response = await fetch(buildApiUrl("/api/ingest/document"), {
             method: "POST",
@@ -572,36 +641,6 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       );
       setIsLoading(false);
     }
-  }
-
-  function syncPinValidity(value: string, announce: boolean) {
-    const isValid = validatePin(value) !== null;
-    setPinInvalid(!isValid);
-    if (!isValid && announce) {
-      setLiveAnnouncement(
-        "PIN da sala: Erro — Digite exatamente 6 dígitos numéricos.",
-      );
-    } else if (isValid) {
-      setLiveAnnouncement("");
-    }
-    return isValid;
-  }
-
-  function handlePinSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPinTouched(true);
-    const validPin = validatePin(pinValue);
-    if (!validPin) {
-      setPinInvalid(true);
-      setLiveAnnouncement(
-        "PIN da sala: Erro — Digite exatamente 6 dígitos numéricos.",
-      );
-      pinInputRef.current?.focus();
-      return;
-    }
-    setPinInvalid(false);
-    setLiveAnnouncement("");
-    router.push(`/j/${validPin}`);
   }
 
   function handleBookmarkletDragStart(event: DragEvent<HTMLAnchorElement>) {
@@ -864,14 +903,14 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   htmlFor="lesson-file"
                   className="block text-sm font-medium text-slate-700"
                 >
-                  Ou arquivo da aula (.pdf, .pptx, .txt, .json)
+                  Ou arquivo da aula (.pdf, .pptx, .txt, .aulaplay.json)
                 </label>
                 <input
                   ref={fileInputRef}
                   id="lesson-file"
                   name="file"
                   type="file"
-                  accept=".pdf,.pptx,.txt,.json"
+                  accept=".pdf,.pptx,.txt,.json,.aulaplay.json"
                   onChange={(e) => {
                     const nextFile = e.target.files?.[0] ?? null;
                     setSelectedFile(nextFile);
@@ -973,6 +1012,61 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           </form>
         </section>
 
+          <section
+            aria-labelledby="demo-lessons-heading"
+            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2
+                  id="demo-lessons-heading"
+                  className="text-xl font-bold text-slate-900"
+                >
+                  Aulas Demo (1 clique)
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Experimente imediatamente uma aula pronta no modo Equipes ou
+                  Turma na Lousa (Zero-Celular).
+                </p>
+              </div>
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+                Prontas para projetar
+              </span>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              {DEMO_LESSONS.map((demo) => (
+                <article
+                  key={demo.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                >
+                  <div>
+                    <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800">
+                      {demo.badge}
+                    </span>
+                    <h3 className="mt-2 text-sm font-bold text-slate-900">
+                      {demo.title}
+                    </h3>
+                    <p className="mt-1 text-xs font-medium text-slate-600">
+                      {demo.subject} · {demo.grade} · {demo.questionCount} questões
+                    </p>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                      {demo.description}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => void handleLaunchDemo(demo)}
+                    className="mt-4 inline-flex w-full items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60"
+                  >
+                    Abrir Aula Demo →
+                  </button>
+                </article>
+              ))}
+            </div>
+          </section>
+
           {user && (loadingRecentDecks || recentDecks.length > 0) && (
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between gap-2">
@@ -1022,6 +1116,14 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                         <button
                           type="button"
                           disabled={isLoading}
+                          onClick={() => downloadGameDeckFile(saved.gameDeck)}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+                        >
+                          Exportar .aulaplay.json
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLoading}
                           aria-label={`Excluir baralho ${saved.title}`}
                           onClick={() => void handleDeleteSavedDeck(saved.deckId)}
                           className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
@@ -1037,7 +1139,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           )}
         </div>
 
-        {/* Coluna lateral: Conectar Slides + Entrar como Aluno */}
+        {/* Coluna lateral: Conectar Slides */}
         <div className="space-y-8">
           {/* Bloco 2: Conectar Slides do Navegador (Extensão MV3 + Favorito/Console) */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -1137,75 +1239,6 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             </div>
           </details>
         </section>
-
-          {/* Bloco 3: Entrar como Aluno via PIN */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-bold text-slate-900">
-              3. Entrar como Aluno
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Tem o código projetado na lousa? Digite o PIN da sala para participar.
-            </p>
-
-            <form onSubmit={handlePinSubmit} noValidate className="mt-5">
-              <label
-                htmlFor="student-pin"
-                className="block text-sm font-semibold text-slate-800"
-              >
-                PIN da sala
-              </label>
-              <span id="pin-hint" className="mt-0.5 block text-xs text-slate-500">
-                Formato: 6 dígitos numéricos (ex.: 482910)
-              </span>
-              <input
-                ref={pinInputRef}
-                id="student-pin"
-                name="pin"
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="go"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                required
-                value={pinValue}
-                aria-invalid={pinInvalid ? "true" : "false"}
-                aria-describedby={pinInvalid ? "pin-hint pin-error" : "pin-hint"}
-                data-error="pin-error"
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setPinValue(next);
-                  if (pinTouched) {
-                    syncPinValidity(next, false);
-                  }
-                }}
-                onBlur={() => {
-                  setPinTouched(true);
-                  syncPinValidity(pinValue, true);
-                }}
-                placeholder="000000"
-                className={`pin-input mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-center font-mono text-2xl tracking-widest text-slate-900 focus:border-indigo-500 ${
-                  pinTouched && pinInvalid ? "user-invalid-fallback" : ""
-                }`}
-              />
-              <div id="pin-error" className="pin-error-msg">
-                <span role="img" aria-label="Erro">
-                  ⚠️
-                </span>{" "}
-                Digite exatamente 6 dígitos numéricos para entrar na sala.
-              </div>
-
-              <button
-                type="submit"
-                className="mt-4 w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
-              >
-                Entrar na Sala
-              </button>
-            </form>
-
-            <div aria-live="polite" className="visually-hidden">
-              {liveAnnouncement}
-            </div>
-          </section>
         </div>
       </div>
     </div>

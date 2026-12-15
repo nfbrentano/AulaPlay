@@ -97,14 +97,25 @@ export type GameAction =
       patch: Partial<
         Pick<
           GameQuestion,
-          "prompt" | "options" | "correctOptionId" | "timeLimitSeconds" | "explanation"
+          | "prompt"
+          | "options"
+          | "correctOptionId"
+          | "timeLimitSeconds"
+          | "explanation"
+          | "bnccCode"
         >
       >;
     }
+  | { type: "ADD_QUESTION"; question?: Partial<GameQuestion> }
+  | { type: "DUPLICATE_QUESTION"; questionId: string }
+  | { type: "DELETE_QUESTION"; questionId: string }
   | { type: "SHUFFLE_QUESTIONS"; seedRandom?: () => number }
   | { type: "START_GAME"; nowMs?: number }
   | { type: "SET_ACTIVE_TEAM"; teamId: string }
+  | { type: "PICK_RANDOM_TEAM"; seedRandom?: () => number }
   | { type: "SELECT_TEAM_OPTION"; teamId: string; optionId: OptionId }
+  | { type: "CLEAR_SELECTION"; teamId?: string }
+  | { type: "ADD_TIME"; seconds?: number }
   | { type: "ACTIVATE_WILDCARD_5050"; teamId: string }
   | { type: "ACTIVATE_WILDCARD_2X"; teamId: string }
   | { type: "TOGGLE_PAUSE" }
@@ -216,6 +227,34 @@ export function canDisableQuestion(
   return questions.filter((q) => q.enabled).length > 1;
 }
 
+export function canDeleteQuestion(
+  questions: readonly EditableDeckQuestion[],
+  questionId: string,
+): boolean {
+  if (questions.length <= 1) {
+    return false;
+  }
+  const target = questions.find((q) => q.id === questionId);
+  if (!target) {
+    return false;
+  }
+  if (target.enabled) {
+    return questions.filter((q) => q.enabled).length > 1;
+  }
+  return true;
+}
+
+function buildNewCustomQuestionId(existingIds: readonly string[]): string {
+  const used = new Set(existingIds);
+  let idx = existingIds.length + 1;
+  let candidate = `q_custom_${Date.now().toString(36)}_${idx}`;
+  while (used.has(candidate)) {
+    idx += 1;
+    candidate = `q_custom_${Date.now().toString(36)}_${idx}`;
+  }
+  return candidate;
+}
+
 export function getCurrentQuestion(
   state: MatchState,
 ): EditableDeckQuestion | undefined {
@@ -238,6 +277,10 @@ function getCompetingTeams(state: MatchState): TeamState[] {
     return state.teams.slice(0, 1);
   }
   if (state.turnMode === "turn_based") {
+    const activeMatch = state.teams.find((t) => t.id === state.activeTeamId);
+    if (activeMatch) {
+      return [activeMatch];
+    }
     const turnIdx = state.currentQuestionIndex % state.teams.length;
     const team = state.teams[turnIdx];
     return team ? [team] : state.teams;
@@ -380,6 +423,70 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       };
     }
 
+    case "ADD_QUESTION": {
+      if (state.phase !== "LOBBY") return state;
+      const newId = buildNewCustomQuestionId(state.questions.map((q) => q.id));
+      const newQuestion: EditableDeckQuestion = {
+        id: newId,
+        type: action.question?.type ?? "multiple_choice",
+        prompt: action.question?.prompt ?? "Nova pergunta da aula",
+        options: action.question?.options ?? [
+          { id: "A", text: "Alternativa A" },
+          { id: "B", text: "Alternativa B" },
+          { id: "C", text: "Alternativa C" },
+          { id: "D", text: "Alternativa D" },
+        ],
+        correctOptionId: action.question?.correctOptionId ?? "A",
+        ...(action.question?.explanation
+          ? { explanation: action.question.explanation }
+          : {}),
+        ...(action.question?.bnccCode
+          ? { bnccCode: action.question.bnccCode }
+          : state.bnccCodes[0]
+            ? { bnccCode: state.bnccCodes[0] }
+            : {}),
+        timeLimitSeconds: action.question?.timeLimitSeconds ?? 30,
+        points: action.question?.points ?? 1000,
+        confidence: action.question?.confidence ?? "high",
+        enabled: true,
+      };
+      return {
+        ...state,
+        questions: [...state.questions, newQuestion],
+      };
+    }
+
+    case "DUPLICATE_QUESTION": {
+      if (state.phase !== "LOBBY") return state;
+      const targetIndex = state.questions.findIndex(
+        (q) => q.id === action.questionId,
+      );
+      if (targetIndex < 0) return state;
+      const source = state.questions[targetIndex]!;
+      const cloneId = buildNewCustomQuestionId(state.questions.map((q) => q.id));
+      const cloned: EditableDeckQuestion = {
+        ...source,
+        id: cloneId,
+        options: source.options.map((opt) => ({ ...opt })),
+        prompt: `${source.prompt} (Cópia)`,
+        enabled: true,
+      };
+      const next = [...state.questions];
+      next.splice(targetIndex + 1, 0, cloned);
+      return { ...state, questions: next };
+    }
+
+    case "DELETE_QUESTION": {
+      if (state.phase !== "LOBBY") return state;
+      if (!canDeleteQuestion(state.questions, action.questionId)) {
+        return state;
+      }
+      return {
+        ...state,
+        questions: state.questions.filter((q) => q.id !== action.questionId),
+      };
+    }
+
     case "SHUFFLE_QUESTIONS": {
       if (state.phase !== "LOBBY") return state;
       const rand = action.seedRandom ?? Math.random;
@@ -427,6 +534,52 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         return state;
       }
       return { ...state, activeTeamId: action.teamId };
+    }
+
+    case "PICK_RANDOM_TEAM": {
+      if (
+        state.phase !== "QUESTION_ACTIVE" ||
+        state.dynamic === "collective_challenge" ||
+        state.teams.length < 2
+      ) {
+        return state;
+      }
+      const candidates = state.teams.filter((t) => t.id !== state.activeTeamId);
+      const pool = candidates.length > 0 ? candidates : state.teams;
+      const rand = action.seedRandom ?? Math.random;
+      const chosen = pool[Math.floor(rand() * pool.length) % pool.length];
+      if (!chosen) return state;
+      return {
+        ...state,
+        activeTeamId: chosen.id,
+      };
+    }
+
+    case "CLEAR_SELECTION": {
+      if (state.phase !== "QUESTION_ACTIVE") return state;
+      const targetTeamId =
+        state.dynamic === "collective_challenge"
+          ? state.teams[0]?.id
+          : (action.teamId ?? state.activeTeamId);
+      if (!targetTeamId || !(targetTeamId in state.selections)) {
+        return state;
+      }
+      const nextSelections = { ...state.selections };
+      delete nextSelections[targetTeamId];
+      return {
+        ...state,
+        selections: nextSelections,
+      };
+    }
+
+    case "ADD_TIME": {
+      if (state.phase !== "QUESTION_ACTIVE") return state;
+      const delta = action.seconds ?? 15;
+      if (!Number.isFinite(delta) || delta <= 0) return state;
+      return {
+        ...state,
+        timeLeftSeconds: Math.min(180, state.timeLeftSeconds + Math.round(delta)),
+      };
     }
 
     case "SELECT_TEAM_OPTION": {
