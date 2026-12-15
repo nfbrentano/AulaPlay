@@ -146,13 +146,18 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     setImageZoomOpen(false);
   }, [currentQuestion?.id]);
 
-  // Sync theme <meta name="color-scheme"> cleanly
+  // Sync theme <meta name="color-scheme"> cleanly and restore light on unmount
   useEffect(() => {
     const meta = document.querySelector('meta[name="color-scheme"]');
     if (meta) {
       meta.setAttribute("content", theme);
     }
     saveArenaThemePreference(theme);
+    return () => {
+      if (meta) {
+        meta.setAttribute("content", "light");
+      }
+    };
   }, [theme]);
 
   // Persist every state change & handle FINISHED transition

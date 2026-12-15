@@ -318,4 +318,23 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(manifestJson.display).toBe("standalone");
     expect(manifestJson.icons.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("Color Scheme Fix: defaults to light color-scheme on light pages and restores light on Arena unmount", () => {
+    const css = readFileSync(
+      resolve(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "src/app/layout.tsx"),
+      "utf8",
+    );
+    const arenaSource = readFileSync(
+      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
+      "utf8",
+    );
+
+    expect(layoutSource).toContain('colorScheme: "light"');
+    expect(css).toMatch(/:root\s*\{\s*color-scheme:\s*light;\s*\}/);
+    expect(arenaSource).toContain('meta.setAttribute("content", "light")');
+  });
 });
