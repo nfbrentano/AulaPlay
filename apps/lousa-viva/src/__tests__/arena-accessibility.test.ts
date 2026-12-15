@@ -319,7 +319,11 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(manifestJson.icons.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("Color Scheme Fix: defaults to light color-scheme on light pages and restores light on Arena unmount", () => {
+  it("Color Scheme & Global Dark Mode: configures darkMode class, ThemeToggle, dark CSS rules, Arena cleanup and light print override", () => {
+    const tailwindConfig = readFileSync(
+      resolve(process.cwd(), "tailwind.config.ts"),
+      "utf8",
+    );
     const css = readFileSync(
       resolve(process.cwd(), "src/app/globals.css"),
       "utf8",
@@ -332,10 +336,41 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       resolve(process.cwd(), "src/components/ArenaClient.tsx"),
       "utf8",
     );
+    const toggleSource = readFileSync(
+      resolve(process.cwd(), "src/components/ThemeToggle.tsx"),
+      "utf8",
+    );
 
+    expect(tailwindConfig).toContain('darkMode: "class"');
     expect(layoutSource).toContain('colorScheme: "light"');
+    expect(layoutSource).toContain("ThemeProvider");
+    expect(layoutSource).toContain("THEME_PRE_HYDRATION_SCRIPT");
     expect(css).toMatch(/:root\s*\{\s*color-scheme:\s*light;\s*\}/);
-    expect(arenaSource).toContain('meta.setAttribute("content", "light")');
+    expect(css).toContain(":root.dark");
+    expect(css).toContain("html.dark body");
+    expect(css).toContain("html.dark .print-card");
+    expect(arenaSource).toContain("resolveInitialAppTheme()");
+    expect(toggleSource).toContain("touch-target");
+
+    const componentsWithDarkMode = [
+      "LauncherClient.tsx",
+      "LobbyClient.tsx",
+      "ResultsClient.tsx",
+      "HistoryClient.tsx",
+      "AdminClient.tsx",
+      "LoginClient.tsx",
+      "LaunchClient.tsx",
+      "UserMenu.tsx",
+      "QuestionReviewDrawer.tsx",
+      "ReviewMissedModal.tsx",
+    ];
+    for (const file of componentsWithDarkMode) {
+      const src = readFileSync(
+        resolve(process.cwd(), "src/components", file),
+        "utf8",
+      );
+      expect(src, `Missing dark: classes in ${file}`).toContain("dark:");
+    }
   });
 
   it("Dialog Close Fix: no <dialog> element overrides native closed display:none with flex/block/grid classes", () => {

@@ -9,6 +9,7 @@ import {
   type User,
 } from "firebase/auth";
 import { useAuth } from "@/components/AuthProvider";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   getFirebaseAuth,
   isFirebaseClientConfigured,
@@ -161,15 +162,18 @@ export function LoginClient({ rawNext }: LoginClientProps) {
 
   return (
     <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-center">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm">
+      <div className="mb-3 flex justify-end">
+        <ThemeToggle />
+      </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <header className="text-center">
-          <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
+          <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             AulaPlay · Área do Professor
           </span>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             Entrar na sua conta
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Acesse seus baralhos salvos e transforme qualquer aula em jogo em
             segundos.
           </p>
@@ -178,7 +182,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         {!firebaseReady && (
           <div
             role="alert"
-            className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950"
+            className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
           >
             Configuração do Firebase ausente. Preencha as variáveis{" "}
             <code>NEXT_PUBLIC_FIREBASE_*</code> em{" "}
@@ -189,7 +193,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         {errorMessage && (
           <div
             role="alert"
-            className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900"
+            className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
           >
             {errorMessage}
           </div>
@@ -199,7 +203,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
           <div
             role="status"
             aria-live="polite"
-            className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-900"
+            className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
           >
             {infoMessage}
           </div>
@@ -209,7 +213,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
           <div>
             <label
               htmlFor="teacher-email"
-              className="block text-sm font-medium text-slate-700"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
               E-mail
             </label>
@@ -226,7 +230,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="professor@escola.edu.br"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
 
@@ -234,7 +238,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
             <div className="flex items-center justify-between">
               <label
                 htmlFor="teacher-password"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-300"
               >
                 Senha
               </label>
@@ -242,7 +246,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
                 type="button"
                 disabled={!firebaseReady || busy}
                 onClick={() => void handlePasswordReset()}
-                className="text-xs font-semibold text-indigo-700 hover:underline disabled:opacity-60"
+                className="text-xs font-semibold text-indigo-700 hover:underline disabled:opacity-60 dark:text-indigo-400"
               >
                 Esqueci minha senha
               </button>
@@ -258,7 +262,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
 

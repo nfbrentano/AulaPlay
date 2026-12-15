@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PublicGameSession } from "@lousa-viva/contracts/schemas";
 import { useAuth } from "@/components/AuthProvider";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
@@ -230,11 +231,11 @@ export function LobbyClient({
   if (loadFailed) {
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             Sessão não encontrada ou expirada
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
             Volte para a tela inicial para escolher uma aula demo ou importar um
             novo material.
           </p>
@@ -260,10 +261,10 @@ export function LobbyClient({
   const activeQuestions = getActiveQuestions(current.questions);
 
   return (
-    <main className="flex min-h-dvh flex-col bg-slate-50">
+    <main className="flex min-h-dvh flex-col bg-slate-50 dark:bg-slate-950">
       <div className="mobile-safe-shell mx-auto w-full max-w-6xl flex-1">
         {/* Cabeçalho da Aula */}
-        <header className="mb-6 sm:mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+        <header className="mb-6 sm:mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-emerald-600 px-3.5 py-1 text-xs font-semibold text-white">
@@ -272,28 +273,28 @@ export function LobbyClient({
                   : "Equipes na Lousa (Zero-Celular)"}
               </span>
               {current.subject && (
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   {current.subject}
                 </span>
               )}
               {current.grade && (
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   {current.grade}
                 </span>
               )}
               {current.bnccCodes.map((code) => (
                 <span
                   key={code}
-                  className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800"
+                  className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
                 >
                   {code}
                 </span>
               ))}
             </div>
-            <h1 className="mt-3 text-2xl font-bold text-slate-900 sm:text-3xl">
+            <h1 className="mt-3 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-slate-100">
               {current.lessonTitle}
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               {activeQuestions.length} questões prontas · 1 clique para projetar
               na lousa (100% offline-first após carregar).
             </p>
@@ -303,22 +304,23 @@ export function LobbyClient({
             {safeReturnUrl && (
               <a
                 href={safeReturnUrl}
-                className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 Voltar para a Aula
               </a>
             )}
+            <ThemeToggle />
             <button
               type="button"
               onClick={handleExportCurrentDeck}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Exportar .aulaplay.json
             </button>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100"
+              className="rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
             >
               Revisar Perguntas ({activeQuestions.length})
             </button>
@@ -335,17 +337,17 @@ export function LobbyClient({
         {ingestWarning && (
           <div
             role="status"
-            className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm"
+            className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
           >
             <div>
               <p className="font-bold">Aviso sobre a geração das perguntas</p>
-              <p className="mt-0.5 text-amber-900">{ingestWarning}</p>
+              <p className="mt-0.5 text-amber-900 dark:text-amber-200">{ingestWarning}</p>
             </div>
             <button
               type="button"
               onClick={() => setIngestWarning(null)}
               aria-label="Dispensar aviso"
-              className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/60"
             >
               Fechar
             </button>
@@ -354,11 +356,11 @@ export function LobbyClient({
 
         <div className="grid gap-6 lg:grid-cols-3">
           {/* Dinâmicas de Jogo */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2">
-            <h2 className="text-lg font-bold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
               Dinâmica do Jogo
             </h2>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               Reaproveita o mesmo baralho de {activeQuestions.length} perguntas
               em diferentes formatos de sala.
             </p>
@@ -376,14 +378,14 @@ export function LobbyClient({
                     aria-pressed={selected}
                     className={`flex flex-col items-start rounded-xl border-2 p-4 text-left transition ${
                       selected
-                        ? "border-indigo-600 bg-indigo-50/70"
-                        : "border-slate-200 bg-slate-50/50 hover:border-slate-300"
+                        ? "border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/60"
+                        : "border-slate-200 bg-slate-50/50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-slate-700"
                     }`}
                   >
-                    <span className="text-sm font-bold text-slate-900">
+                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
                       {card.title}
                     </span>
-                    <span className="mt-1.5 text-xs text-slate-600">
+                    <span className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
                       {card.subtitle}
                     </span>
                   </button>
@@ -392,8 +394,8 @@ export function LobbyClient({
             </div>
 
             {current.dynamic === "team_battle" && (
-              <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-4">
-                <span className="text-sm font-semibold text-slate-800">
+              <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+                <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                   Registro de respostas na lousa:
                 </span>
                 {(
@@ -414,8 +416,8 @@ export function LobbyClient({
                     }
                     className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
                       current.turnMode === modeOpt.id
-                        ? "bg-slate-900 text-white"
-                        : "border border-slate-300 bg-white text-slate-700"
+                        ? "bg-slate-900 text-white dark:bg-indigo-600"
+                        : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     }`}
                   >
                     {modeOpt.label}
@@ -427,38 +429,38 @@ export function LobbyClient({
 
           {/* Equipes (2 a 6) ou Modo Turma Toda */}
           {current.dynamic === "collective_challenge" ? (
-            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 sm:p-6 shadow-sm">
+            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 sm:p-6 shadow-sm dark:border-emerald-900 dark:bg-emerald-950/30">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                   Modo Turma Toda
                 </h2>
                 <span className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">
                   Sem Equipes · Meta 80%
                 </span>
               </div>
-              <p className="mt-3 text-sm font-medium text-slate-700">
+              <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-300">
                 Toda a sala joga unida, sem divisão por times nem placar
                 competitivo entre equipes.
               </p>
-              <ul className="mt-4 space-y-2 text-xs font-medium text-slate-700">
-                <li className="rounded-lg border border-emerald-200 bg-white px-3 py-2">
+              <ul className="mt-4 space-y-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <li className="rounded-lg border border-emerald-200 bg-white px-3 py-2 dark:border-emerald-900 dark:bg-slate-900">
                   <strong>1 resposta por questão:</strong> a turma debate e
                   escolhe em consenso a alternativa na lousa.
                 </li>
-                <li className="rounded-lg border border-emerald-200 bg-white px-3 py-2">
+                <li className="rounded-lg border border-emerald-200 bg-white px-3 py-2 dark:border-emerald-900 dark:bg-slate-900">
                   <strong>Avanço direto:</strong> após revelar o gabarito, o
                   jogo segue direto para a próxima questão sem placar de times.
                 </li>
-                <li className="rounded-lg border border-emerald-200 bg-white px-3 py-2">
+                <li className="rounded-lg border border-emerald-200 bg-white px-3 py-2 dark:border-emerald-900 dark:bg-slate-900">
                   <strong>Objetivo coletivo:</strong> alcançar pelo menos{" "}
                   <strong>80% de acertos</strong> no Termômetro Pedagógico.
                 </li>
               </ul>
             </section>
           ) : (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                   Equipes ({current.teams.length})
                 </h2>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -473,7 +475,7 @@ export function LobbyClient({
                       className={`h-8 w-8 rounded-lg text-xs font-bold ${
                         current.teams.length === count
                           ? "bg-indigo-600 text-white"
-                          : "border border-slate-300 bg-white text-slate-700"
+                          : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                       }`}
                     >
                       {count}
@@ -486,7 +488,7 @@ export function LobbyClient({
                 {current.teams.map((team) => (
                   <div
                     key={team.id}
-                    className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+                    className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/60"
                   >
                     <input
                       type="color"
@@ -514,7 +516,7 @@ export function LobbyClient({
                           color: team.color,
                         })
                       }
-                      className="min-w-0 flex-1 bg-transparent text-base sm:text-sm font-semibold text-slate-900"
+                      className="min-w-0 flex-1 bg-transparent text-base sm:text-sm font-semibold text-slate-900 dark:text-slate-100"
                     />
                   </div>
                 ))}
@@ -524,14 +526,14 @@ export function LobbyClient({
         </div>
 
         {/* Prévia compacta das questões */}
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
               Prévia do Baralho ({activeQuestions.length} questões ativas)
             </h2>
             <Link
               href="/"
-              className="touch-target px-2 text-xs font-semibold text-slate-600 underline hover:text-slate-900"
+              className="touch-target px-2 text-xs font-semibold text-slate-600 underline hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
             >
               Trocar aula
             </Link>
@@ -540,20 +542,20 @@ export function LobbyClient({
             {activeQuestions.map((question, idx) => (
               <div
                 key={question.id}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50"
               >
-                <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span className="font-bold text-slate-800">Q{idx + 1}</span>
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Q{idx + 1}</span>
                   <div className="flex items-center gap-1.5">
                     {question.confidence === "needs_review" && (
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                         IA
                       </span>
                     )}
                     <span>{question.timeLimitSeconds}s</span>
                   </div>
                 </div>
-                <p className="mt-1.5 line-clamp-2 text-sm font-medium text-slate-900">
+                <p className="mt-1.5 line-clamp-2 text-sm font-medium text-slate-900 dark:text-slate-100">
                   {question.prompt}
                 </p>
               </div>
@@ -563,12 +565,12 @@ export function LobbyClient({
       </div>
 
       {/* Barra inferior fixa mobile/tablet para o CTA primário */}
-      <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:hidden">
+      <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-6xl items-center gap-2.5">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+            className="rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
           >
             Revisar ({activeQuestions.length})
           </button>

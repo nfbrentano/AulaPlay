@@ -18,6 +18,7 @@ import {
 } from "@lousa-viva/stacy-connector";
 import { DEMO_LESSONS, type DemoLessonEntry } from "@/data/demo-lessons";
 import { useAuth } from "@/components/AuthProvider";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
 import {
   compressImageFileToJpegDataUrl,
@@ -682,13 +683,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     <div className="mobile-safe-shell mx-auto max-w-6xl lg:py-10">
       <header className="mb-6 sm:mb-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
+          <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             AulaPlay
           </span>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-slate-100">
             Transforme sua aula em jogo em 1 clique
           </h1>
-          <p className="mt-1 text-sm sm:text-base text-slate-600">
+          <p className="mt-1 text-sm sm:text-base text-slate-600 dark:text-slate-400">
             Importe imagens/prints, PDF ou PowerPoint, ou conecte slides direto
             do navegador (Google Slides, Canva, PowerPoint Online, PDFs e web).
           </p>
@@ -697,11 +698,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           {simulatorEnabled && (
             <a
               href="/dev/stacy-simulator"
-              className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+              className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Simulador de Integração (Dev)
             </a>
           )}
+          <ThemeToggle />
           <UserMenu />
         </div>
       </header>
@@ -710,18 +712,18 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         <div
           role="status"
           aria-live="polite"
-          className="mb-8 flex items-center gap-4 rounded-xl border border-indigo-200 bg-indigo-50 p-5"
+          className="mb-8 flex items-center gap-4 rounded-xl border border-indigo-200 bg-indigo-50 p-5 dark:border-indigo-900 dark:bg-indigo-950/50"
         >
           <progress
             aria-label="Preparando jogo no AulaPlay"
             className="loading-spinner shrink-0"
           />
           <div className="flex-1">
-            <p className="font-semibold text-indigo-950">{loadingMessage}</p>
+            <p className="font-semibold text-indigo-950 dark:text-indigo-100">{loadingMessage}</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
-              <div className="h-2.5 animate-pulse rounded bg-indigo-200" />
-              <div className="h-2.5 animate-pulse rounded bg-indigo-200" />
-              <div className="h-2.5 animate-pulse rounded bg-indigo-200" />
+              <div className="h-2.5 animate-pulse rounded bg-indigo-200 dark:bg-indigo-800" />
+              <div className="h-2.5 animate-pulse rounded bg-indigo-200 dark:bg-indigo-800" />
+              <div className="h-2.5 animate-pulse rounded bg-indigo-200 dark:bg-indigo-800" />
             </div>
           </div>
         </div>
@@ -730,7 +732,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       {ingestError && (
         <div
           role="alert"
-          className="mb-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+          className="mb-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
         >
           <strong className="font-semibold">Não foi possível continuar: </strong>
           {ingestError}
@@ -740,11 +742,11 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       <div className="grid gap-6 sm:gap-8 lg:grid-cols-3 lg:items-start">
         <div className="space-y-6 sm:space-y-8 lg:col-span-2">
           {/* Bloco 1: Importar Aula */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
-            <h2 id="import-heading" className="text-lg sm:text-xl font-bold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <h2 id="import-heading" className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
               1. Importar Aula (Imagens/Prints, PDF, PPTX, Texto ou JSON)
             </h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Envie fotos/prints dos slides (até {MAX_LAUNCHER_IMAGES} imagens),
             suba um arquivo (<code>.pdf</code>, <code>.pptx</code>,{" "}
             <code>.txt</code>, <code>.aulaplay.json</code>) ou cole o texto
@@ -764,21 +766,21 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               onDrop={handleImageDrop}
               className={`rounded-xl border-2 border-dashed p-4 transition ${
                 isDraggingImages
-                  ? "border-indigo-500 bg-indigo-50"
-                  : "border-slate-300 bg-slate-50/70"
+                  ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40"
+                  : "border-slate-300 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/40"
               }`}
             >
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <label
                     htmlFor="lesson-images"
-                    className="block text-sm font-semibold text-slate-800"
+                    className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
                   >
                     Imagens ou prints de slides (até {MAX_LAUNCHER_IMAGES})
                   </label>
                   <p
                     id="lesson-images-hint"
-                    className="mt-0.5 text-xs text-slate-600"
+                    className="mt-0.5 text-xs text-slate-600 dark:text-slate-400"
                   >
                     Aceita <code>.png</code>, <code>.jpg</code> e{" "}
                     <code>.webp</code>. Escolha da galeria ou tire foto no
@@ -786,11 +788,11 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     <span className="pointer-fine-only">
                       {" "}
                       No computador, arraste aqui ou aperte{" "}
-                      <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold">
+                      <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                         Ctrl+V
                       </kbd>{" "}
                       /{" "}
-                      <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold">
+                      <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                         Cmd+V
                       </kbd>{" "}
                       para colar prints do Canva ou PowerPoint.
@@ -815,7 +817,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       isLoading || selectedImages.length >= MAX_LAUNCHER_IMAGES
                     }
                     onClick={() => imageInputRef.current?.click()}
-                    className="rounded-lg border border-indigo-300 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+                    className="rounded-lg border border-indigo-300 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
                   >
                     Selecionar ou tirar foto ({selectedImages.length}/
                     {MAX_LAUNCHER_IMAGES})
@@ -825,7 +827,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       type="button"
                       disabled={isLoading}
                       onClick={handleClearAllImages}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                     >
                       Limpar
                     </button>
@@ -836,7 +838,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               {imageRejectionError && (
                 <div
                   role="alert"
-                  className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-900"
+                  className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
                 >
                   {imageRejectionError}
                 </div>
@@ -847,7 +849,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 aria-live="polite"
                 className={
                   imageStatusAnnouncement
-                    ? "mt-2 text-xs font-medium text-indigo-800"
+                    ? "mt-2 text-xs font-medium text-indigo-800 dark:text-indigo-300"
                     : "visually-hidden"
                 }
               >
@@ -862,23 +864,23 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   {selectedImages.map((img, idx) => (
                     <li
                       key={img.id}
-                      className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm"
+                      className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={img.previewUrl}
                         alt={`Slide ${idx + 1}: ${img.name}`}
-                        className="h-20 w-full rounded object-cover bg-slate-100"
+                        className="h-20 w-full rounded object-cover bg-slate-100 dark:bg-slate-800"
                       />
                       <div className="mt-1.5 flex items-center justify-between gap-1">
-                        <span className="truncate text-[11px] font-semibold text-slate-700">
+                        <span className="truncate text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                           Slide {idx + 1}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleRemoveImage(img.id)}
                           aria-label={`Remover slide ${idx + 1} (${img.name})`}
-                          className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                          className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-red-300 dark:hover:bg-red-950/50"
                         >
                           Remover
                         </button>
@@ -893,7 +895,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               <div>
                 <label
                   htmlFor="lesson-title"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   Título da aula (opcional)
                 </label>
@@ -904,14 +906,14 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   value={lessonTitle}
                   onChange={(e) => setLessonTitle(e.target.value)}
                   placeholder="Ex.: Fotossíntese — 7º Ano"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="lesson-file"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   Ou arquivo da aula (.pdf, .pptx, .txt, .aulaplay.json)
                 </label>
@@ -928,14 +930,14 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       handleClearAllImages();
                     }
                   }}
-                  className="mt-1 block w-full text-base sm:text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                  className="mt-1 block w-full text-base sm:text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100 dark:text-slate-300 dark:file:bg-indigo-950 dark:file:text-indigo-200 dark:hover:file:bg-indigo-900"
                 />
               </div>
             </div>
 
             {/* Seletor de quantidade de questões (IA) — radio buttons acessíveis (RF04 + RNF01) */}
-            <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
-              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-700">
+            <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 Quantidade de questões (geração com IA)
               </legend>
               <div className="mt-1.5 flex flex-wrap gap-2">
@@ -948,8 +950,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       htmlFor={radioId}
                       className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
                         isSelected
-                          ? "border-indigo-600 bg-indigo-50 text-indigo-900"
-                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                          ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-200"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                       }`}
                     >
                       <input
@@ -973,7 +975,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             <div>
               <label
                 htmlFor="lesson-text"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-300"
               >
                 Ou cole o texto dos slides / JSON canônico
               </label>
@@ -984,13 +986,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
                 placeholder="Cole aqui o texto dos slides (separados por --- ou Slide N) ou um JSON CanonicalLessonPayload v1.0..."
-                className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-base sm:text-sm text-slate-900"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               {selectedImages.length > 0 ? (
-                <span className="text-xs font-semibold text-indigo-700">
+                <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
                   {selectedImages.length} imagem(ns) pronta(s) para leitura
                   visual ({targetCount} questões).
                 </span>
@@ -1001,12 +1003,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     setSelectedFile(null);
                     if (fileInputRef.current) fileInputRef.current.value = "";
                   }}
-                  className="text-xs font-medium text-slate-600 underline"
+                  className="text-xs font-medium text-slate-600 underline dark:text-slate-400"
                 >
                   Remover arquivo ({selectedFile.name})
                 </button>
               ) : (
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
                   Até 15 imagens comprimidas automaticamente, 15 MB para
                   documentos ou 512 KB para JSON.
                 </span>
@@ -1024,22 +1026,22 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
 
           <section
             aria-labelledby="demo-lessons-heading"
-            className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
+            className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2
                   id="demo-lessons-heading"
-                  className="text-xl font-bold text-slate-900"
+                  className="text-xl font-bold text-slate-900 dark:text-slate-100"
                 >
                   Aulas Demo (1 clique)
                 </h2>
-                <p className="mt-1 text-sm text-slate-600">
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                   Experimente imediatamente uma aula pronta no modo Equipes ou
                   Turma na Lousa (Zero-Celular).
                 </p>
               </div>
-              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
                 Prontas para projetar
               </span>
             </div>
@@ -1048,19 +1050,19 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               {DEMO_LESSONS.map((demo) => (
                 <article
                   key={demo.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
                 >
                   <div>
-                    <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800">
+                    <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
                       {demo.badge}
                     </span>
-                    <h3 className="mt-2 text-sm font-bold text-slate-900">
+                    <h3 className="mt-2 text-sm font-bold text-slate-900 dark:text-slate-100">
                       {demo.title}
                     </h3>
-                    <p className="mt-1 text-xs font-medium text-slate-600">
+                    <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-400">
                       {demo.subject} · {demo.grade} · {demo.questionCount} questões
                     </p>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                       {demo.description}
                     </p>
                   </div>
@@ -1068,7 +1070,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     type="button"
                     disabled={isLoading}
                     onClick={() => void handleLaunchDemo(demo)}
-                    className="mt-4 inline-flex w-full items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60"
+                    className="mt-4 inline-flex w-full items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60 dark:bg-indigo-600 dark:hover:bg-indigo-500"
                   >
                     Abrir Aula Demo →
                   </button>
@@ -1078,23 +1080,23 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           </section>
 
           {user && (loadingRecentDecks || recentDecks.length > 0) && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                     Meus baralhos recentes
                   </h2>
-                  <p className="mt-0.5 text-xs text-slate-600">
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                     Salvos na sua conta para reabrir no Lobby sem reprocessar com IA.
                   </p>
                 </div>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   {recentDecks.length} salvo(s)
                 </span>
               </div>
 
               {loadingRecentDecks ? (
-                <p className="mt-4 text-xs text-slate-500">
+                <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
                   Carregando seus baralhos...
                 </p>
               ) : (
@@ -1102,13 +1104,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   {recentDecks.map((saved) => (
                     <li
                       key={saved.deckId}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 text-sm font-bold text-slate-900">
+                        <p className="line-clamp-2 text-sm font-bold text-slate-900 dark:text-slate-100">
                           {saved.title}
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-600">
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                           {saved.questionCount} questões
                           {saved.subject ? ` · ${saved.subject}` : ""}
                           {saved.grade ? ` · ${saved.grade}` : ""}
@@ -1127,7 +1129,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                           type="button"
                           disabled={isLoading}
                           onClick={() => downloadGameDeckFile(saved.gameDeck)}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         >
                           Exportar .aulaplay.json
                         </button>
@@ -1136,7 +1138,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                           disabled={isLoading}
                           aria-label={`Excluir baralho ${saved.title}`}
                           onClick={() => void handleDeleteSavedDeck(saved.deckId)}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
                         >
                           Excluir
                         </button>
@@ -1152,11 +1154,11 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         {/* Coluna lateral: Conectar Slides */}
         <div className="space-y-6 sm:space-y-8">
           {/* Bloco 2: Conectar Slides do Navegador (Extensão MV3 + Favorito/Console) */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
               2. Conectar Slides do Navegador
             </h2>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               No computador, capture direto do <strong>Google Slides</strong>,{" "}
               <strong>Canva</strong>, <strong>PowerPoint Online</strong>,{" "}
               <strong>PDF aberto no Chrome</strong> ou qualquer página de aula.
@@ -1165,13 +1167,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             <details
               open={extensionDetailsOpen}
               onToggle={(e) => setExtensionDetailsOpen(e.currentTarget.open)}
-              className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5"
+              className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/40"
             >
-              <summary className="cursor-pointer text-xs font-bold text-indigo-950">
+              <summary className="cursor-pointer text-xs font-bold text-indigo-950 dark:text-indigo-200">
                 Usar Extensão no Computador (Chrome Desktop)
               </summary>
 
-              <p className="mt-2 text-xs text-slate-700 lg:hidden">
+              <p className="mt-2 text-xs text-slate-700 lg:hidden dark:text-slate-300">
                 Disponível para Google Chrome em computadores (Windows, Mac ou
                 Chromebook). No celular, use fotos/arquivos acima.
               </p>
@@ -1180,7 +1182,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 <span className="inline-block rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
                   Extensão Chrome · AulaPlay
                 </span>
-                <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs text-slate-700">
+                <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs text-slate-700 dark:text-slate-300">
                   <li>
                     Abra <code>chrome://extensions</code> e ative o{" "}
                     <strong>Modo do desenvolvedor</strong>.
@@ -1206,8 +1208,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 </a>
               </div>
 
-              <details className="mt-4 rounded-xl border border-slate-200 bg-white/80 p-3">
-                <summary className="cursor-pointer text-xs font-semibold text-slate-800">
+              <details className="mt-4 rounded-xl border border-slate-200 bg-white/80 p-3 dark:border-slate-700 dark:bg-slate-900/80">
+                <summary className="cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
                   Alternativas sem extensão (Console F12 ou Favorito)
                 </summary>
 
@@ -1215,7 +1217,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   <button
                     type="button"
                     onClick={() => void handleCopyConsoleSnippet()}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     {copiedConsoleCode
                       ? "Script copiado! Na página dos slides aperte F12 → Console → Cole e Enter."
@@ -1235,7 +1237,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       event.preventDefault();
                       setBookmarkletHint(true);
                     }}
-                    className="pointer-fine-only inline-flex cursor-grab items-center justify-center rounded-lg border-2 border-dashed border-indigo-400 bg-indigo-50 px-4 py-2 text-center text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                    className="pointer-fine-only inline-flex cursor-grab items-center justify-center rounded-lg border-2 border-dashed border-indigo-400 bg-indigo-50 px-4 py-2 text-center text-xs font-bold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
                   >
                     Abrir no AulaPlay
                   </a>
@@ -1243,7 +1245,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   {bookmarkletHint && (
                     <p
                       role="status"
-                      className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                      className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
                     >
                       Nota: se o Chrome ou a política de segurança da página
                       bloquear o favorito <code>javascript:</code>, use a{" "}
@@ -1255,7 +1257,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   <button
                     type="button"
                     onClick={() => void handleCopyBookmarklet()}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     {copiedBookmarklet
                       ? "URL copiada! Clique com botão direito na Barra de Favoritos → Adicionar página."

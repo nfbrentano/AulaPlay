@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import Script from "next/script";
 import { AuthProvider } from "@/components/AuthProvider";
 import { ServiceWorkerCleanup } from "@/components/ServiceWorkerCleanup";
+import { ThemeProvider } from "@/components/ThemeProvider";
+import { THEME_PRE_HYDRATION_SCRIPT } from "@/lib/theme-storage";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -36,9 +39,16 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
-      <body className="min-h-dvh antialiased">
+      <body className="min-h-dvh antialiased bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <Script
+          id="aulaplay-theme-init"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: THEME_PRE_HYDRATION_SCRIPT }}
+        />
         <ServiceWorkerCleanup />
-        <AuthProvider>{children}</AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

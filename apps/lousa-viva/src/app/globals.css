@@ -6,6 +6,10 @@
   color-scheme: light;
 }
 
+:root.dark {
+  color-scheme: dark;
+}
+
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
 }
@@ -17,6 +21,11 @@
 body {
   background-color: #f8fafc;
   color: #0f172a;
+}
+
+html.dark body {
+  background-color: #020617;
+  color: #f1f5f9;
 }
 
 /* Visually hidden utility keeping polite live regions in the accessibility tree */
@@ -46,6 +55,11 @@ dialog.review-drawer::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
   background-color: rgba(15, 23, 42, 0.55);
+}
+
+html.dark dialog.review-drawer::backdrop,
+html.dark dialog.missed-modal::backdrop {
+  background-color: rgba(2, 6, 23, 0.78);
 }
 
 /* Arena projector high-contrast themes */
@@ -100,6 +114,10 @@ progress.collective-progress {
   border-radius: var(--progress-bar-radius);
   background: var(--progress-bar-track, #e2e8f0);
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.1);
+}
+
+html.dark progress.collective-progress {
+  --progress-bar-track: #334155;
 }
 
 progress.collective-progress::-webkit-progress-bar {
@@ -191,6 +209,11 @@ progress.loading-spinner:indeterminate {
   animation:
     progress-spin var(--_used-spinner-duration) linear infinite
     var(--progress-dash-animation, );
+}
+
+html.dark progress.loading-spinner:indeterminate {
+  --spinner-color: #818cf8;
+  --track-color: #334155;
 }
 
 @supports (background-clip: border-area) {
@@ -290,6 +313,10 @@ progress.loading-spinner:indeterminate {
   text-align: left;
 }
 
+html.dark .thermometer-table tbody th {
+  background: #0f172a;
+}
+
 @container (width < 600px) {
   .table-wrapper {
     overflow: visible;
@@ -317,11 +344,20 @@ progress.loading-spinner:indeterminate {
     background: #ffffff;
   }
 
+  html.dark .thermometer-table tr {
+    border-color: #334155;
+    background: #0f172a;
+  }
+
   .thermometer-table tbody th {
     position: static;
     background: #f8fafc;
     padding: 0.375rem 0.5rem;
     border-radius: 0.5rem;
+  }
+
+  html.dark .thermometer-table tbody th {
+    background: #1e293b;
   }
 
   .thermometer-table td:nth-child(2)::before {
@@ -365,7 +401,10 @@ dialog.missed-modal::backdrop {
     margin: 12mm;
   }
 
+  html.dark,
+  html.dark body,
   body {
+    color-scheme: light !important;
     background: #ffffff !important;
     color: #000000 !important;
   }
@@ -383,10 +422,21 @@ dialog.missed-modal::backdrop {
     max-block-size: none !important;
   }
 
-  .print-card {
-    box-shadow: none !important;
+  .print-card,
+  html.dark .print-card,
+  html.dark .thermometer-table,
+  html.dark .thermometer-table tr,
+  html.dark .thermometer-table th,
+  html.dark .thermometer-table td {
+    background: #ffffff !important;
+    color: #0f172a !important;
     border-color: #cbd5e1 !important;
+    box-shadow: none !important;
     break-inside: avoid;
+  }
+
+  html.dark .print-card * {
+    color: #0f172a !important;
   }
 }
 

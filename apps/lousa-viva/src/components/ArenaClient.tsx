@@ -34,6 +34,7 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { buildApiUrl, shouldUseClientSideIngest } from "@/lib/client-ingest";
 import { loadTeacherSession } from "@/lib/teacher-firestore";
+import { resolveInitialAppTheme } from "@/lib/theme-storage";
 import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 
@@ -69,7 +70,16 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       typeof document !== "undefined" && Boolean(document.fullscreenEnabled),
     );
     setMuted(loadAudioMutedPreference());
-    const storedTheme = loadArenaThemePreference();
+    let hasExplicitArenaTheme = false;
+    try {
+      const rawArenaTheme = window.localStorage.getItem("lousa:arena-theme");
+      hasExplicitArenaTheme = rawArenaTheme === "light" || rawArenaTheme === "dark";
+    } catch {
+      hasExplicitArenaTheme = false;
+    }
+    const storedTheme = hasExplicitArenaTheme
+      ? loadArenaThemePreference()
+      : resolveInitialAppTheme();
     setTheme(storedTheme);
 
     const existing = loadMatchState(sessionId);
@@ -146,7 +156,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     setImageZoomOpen(false);
   }, [currentQuestion?.id]);
 
-  // Sync theme <meta name="color-scheme"> cleanly and restore light on unmount
+  // Sync theme <meta name="color-scheme"> cleanly and restore app theme on unmount
   useEffect(() => {
     const meta = document.querySelector('meta[name="color-scheme"]');
     if (meta) {
@@ -155,7 +165,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     saveArenaThemePreference(theme);
     return () => {
       if (meta) {
-        meta.setAttribute("content", "light");
+        meta.setAttribute("content", resolveInitialAppTheme());
       }
     };
   }, [theme]);
@@ -273,8 +283,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   if (loadFailed) {
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             Partida não encontrada
           </h1>
           <Link

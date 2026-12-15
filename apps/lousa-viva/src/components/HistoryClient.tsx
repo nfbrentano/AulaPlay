@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
 import {
   buildApiUrl,
@@ -153,17 +154,17 @@ export function HistoryClient() {
   }
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-slate-50">
+    <main className="mobile-safe-shell min-h-dvh bg-slate-50 dark:bg-slate-950">
       <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
-            <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
+            <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
               Histórico Pedagógico
             </span>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
+            <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-slate-100">
               Partidas Finalizadas e Evolução BNCC
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               Consulte as últimas 20 aulas aplicadas, reabra relatórios completos
               ou reaplique o jogo em outra turma.
             </p>
@@ -171,10 +172,11 @@ export function HistoryClient() {
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/"
-              className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               ← Nova Aula
             </Link>
+            <ThemeToggle />
             <UserMenu />
           </div>
         </header>
@@ -182,28 +184,28 @@ export function HistoryClient() {
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-900"
+            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
           >
             {errorMessage}
           </div>
         )}
 
         {loading ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 shadow-sm">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <progress
               aria-label="Carregando histórico de partidas"
               className="loading-spinner"
             />
-            <p className="mt-3 text-sm text-slate-600">
+            <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
               Buscando partidas salvas na sua conta...
             </p>
           </div>
         ) : finishedSessions.length === 0 ? (
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-sm">
-            <h2 className="text-xl font-bold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
               Nenhuma partida finalizada ainda
             </h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+            <p className="mx-auto mt-2 max-w-md text-sm text-slate-600 dark:text-slate-400">
               Assim que você concluir uma partida com a turma na lousa, o
               Termômetro Pedagógico e as habilidades BNCC ficarão salvos aqui.
             </p>
@@ -219,15 +221,15 @@ export function HistoryClient() {
             {bnccSummary.length > 0 && (
               <section
                 aria-labelledby="bncc-history-heading"
-                className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
+                className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
               >
                 <h2
                   id="bncc-history-heading"
-                  className="text-lg font-bold text-slate-900"
+                  className="text-lg font-bold text-slate-900 dark:text-slate-100"
                 >
                   Desempenho Consolidado por Habilidade BNCC
                 </h2>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                   Ordenado das habilidades que mais precisam de reforço para as
                   mais consolidadas (sem identificação individual de alunos).
                 </p>
@@ -239,25 +241,25 @@ export function HistoryClient() {
                         key={item.bnccCode}
                         className={`rounded-xl border p-3.5 ${
                           needsAttention
-                            ? "border-amber-300 bg-amber-50/70"
-                            : "border-emerald-200 bg-emerald-50/60"
+                            ? "border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/40"
+                            : "border-emerald-200 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/40"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-indigo-900 shadow-xs">
+                          <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-indigo-900 shadow-xs dark:bg-slate-900 dark:text-indigo-200">
                             {item.bnccCode}
                           </span>
                           <span
                             className={`text-sm font-extrabold ${
                               needsAttention
-                                ? "text-amber-900"
-                                : "text-emerald-900"
+                                ? "text-amber-900 dark:text-amber-200"
+                                : "text-emerald-900 dark:text-emerald-200"
                             }`}
                           >
                             {item.avgAccuracyPercent}%
                           </span>
                         </div>
-                        <p className="mt-2 text-xs text-slate-700">
+                        <p className="mt-2 text-xs text-slate-700 dark:text-slate-300">
                           {item.questionCount} questão(ões) em{" "}
                           {item.sessionCount} partida(s)
                         </p>
@@ -270,13 +272,13 @@ export function HistoryClient() {
 
             <section
               aria-labelledby="sessions-list-heading"
-              className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
+              className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2
                     id="sessions-list-heading"
-                    className="text-lg font-bold text-slate-900"
+                    className="text-lg font-bold text-slate-900 dark:text-slate-100"
                   >
                     Aulas Aplicadas ({filteredSessions.length}/
                     {finishedSessions.length})
@@ -292,13 +294,13 @@ export function HistoryClient() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Filtrar por título, disciplina ou BNCC..."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                 </div>
               </div>
 
               {filteredSessions.length === 0 ? (
-                <p className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-600">
+                <p className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
                   Nenhuma partida corresponde ao filtro &ldquo;{searchQuery}&rdquo;.
                 </p>
               ) : (
@@ -320,42 +322,42 @@ export function HistoryClient() {
                     return (
                       <li
                         key={entry.sessionId}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800">
+                            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
                               {dynamicLabel}
                             </span>
-                            <span className="text-xs text-slate-500">
+                            <span className="text-xs text-slate-500 dark:text-slate-400">
                               {formatDatePtBr(
                                 summary?.completedAt ?? entry.updatedAtIso,
                               )}
                             </span>
                             {meta.subject && (
-                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-900 dark:text-slate-300">
                                 {meta.subject}
                               </span>
                             )}
                             {meta.bnccCodes.slice(0, 3).map((code) => (
                               <span
                                 key={code}
-                                className="rounded-full bg-indigo-100/70 px-2 py-0.5 text-[11px] font-semibold text-indigo-900"
+                                className="rounded-full bg-indigo-100/70 px-2 py-0.5 text-[11px] font-semibold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200"
                               >
                                 {code}
                               </span>
                             ))}
                           </div>
-                          <h3 className="mt-1.5 line-clamp-2 text-base font-bold text-slate-900">
+                          <h3 className="mt-1.5 line-clamp-2 text-base font-bold text-slate-900 dark:text-slate-100">
                             {entry.title}
                           </h3>
-                          <p className="mt-1 text-xs text-slate-600">
+                          <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                             Taxa geral:{" "}
                             <strong
                               className={
                                 accuracy >= 70
-                                  ? "text-emerald-800"
-                                  : "text-amber-900"
+                                  ? "text-emerald-800 dark:text-emerald-300"
+                                  : "text-amber-900 dark:text-amber-300"
                               }
                             >
                               {accuracy}%
@@ -379,7 +381,7 @@ export function HistoryClient() {
                             type="button"
                             disabled={replayingId === entry.sessionId}
                             onClick={() => void handleReplaySession(entry)}
-                            className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                            className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                           >
                             {replayingId === entry.sessionId
                               ? "Preparando..."

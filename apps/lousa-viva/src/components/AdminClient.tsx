@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
 import {
   checkIsAdmin,
@@ -222,7 +223,7 @@ export function AdminClient() {
   if (loading || checkingAdmin) {
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-4xl items-center justify-center">
-        <p className="text-sm font-medium text-slate-600">
+        <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
           Verificando permissões de administrador...
         </p>
       </main>
@@ -232,15 +233,15 @@ export function AdminClient() {
   if (!user || !isAdmin) {
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             Acesso restrito a administradores
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
             Sua conta atual não possui permissão de administrador no Firestore.
           </p>
           {user?.uid && (
-            <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs text-slate-700">
+            <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
               UID: {user.uid}
             </p>
           )}
@@ -259,23 +260,24 @@ export function AdminClient() {
     <main className="mobile-safe-shell mx-auto max-w-5xl lg:py-10">
       <header className="mb-6 sm:mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
+          <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             AulaPlay · Administração
           </span>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100">
             Painel do Administrador
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Cadastre professores e gerencie chaves de acesso à IA (Gemini).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/"
-            className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+            className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             ← Voltar para Lousa
           </Link>
+          <ThemeToggle />
           <UserMenu />
         </div>
       </header>
@@ -283,7 +285,7 @@ export function AdminClient() {
       {errorMsg && (
         <div
           role="alert"
-          className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+          className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
         >
           {errorMsg}
         </div>
@@ -292,7 +294,7 @@ export function AdminClient() {
       {successMsg && (
         <div
           role="status"
-          className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
+          className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
         >
           {successMsg}
         </div>
@@ -301,7 +303,7 @@ export function AdminClient() {
       <div
         role="tablist"
         aria-label="Seções do painel administrativo"
-        className="mb-6 flex w-full sm:w-auto sm:inline-flex rounded-xl bg-slate-200/70 p-1"
+        className="mb-6 flex w-full sm:w-auto sm:inline-flex rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
       >
         <button
           type="button"
@@ -310,8 +312,8 @@ export function AdminClient() {
           onClick={() => setTab("teachers")}
           className={`flex-1 sm:flex-initial rounded-lg px-4 py-2 text-sm font-semibold transition ${
             tab === "teachers"
-              ? "bg-white text-slate-900 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
           }`}
         >
           Professores ({teachers.length})
@@ -323,8 +325,8 @@ export function AdminClient() {
           onClick={() => setTab("ai_keys")}
           className={`flex-1 sm:flex-initial rounded-lg px-4 py-2 text-sm font-semibold transition ${
             tab === "ai_keys"
-              ? "bg-white text-slate-900 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
           }`}
         >
           Chaves de IA ({aiKeys.length})
@@ -333,11 +335,11 @@ export function AdminClient() {
 
       {tab === "teachers" ? (
         <div className="grid gap-6 sm:gap-8 lg:grid-cols-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2">
-            <h2 className="text-lg font-bold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
               Cadastrar Professor
             </h2>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
               Cria a conta no Firebase Auth e libera o acesso no Firestore sem
               desconectar sua sessão.
             </p>
@@ -345,7 +347,7 @@ export function AdminClient() {
               <div>
                 <label
                   htmlFor="new-teacher-name"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   Nome do professor
                 </label>
@@ -357,14 +359,14 @@ export function AdminClient() {
                   value={teacherName}
                   onChange={(e) => setTeacherName(e.target.value)}
                   placeholder="Prof. Ana Silva"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="new-teacher-email"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   E-mail
                 </label>
@@ -375,14 +377,14 @@ export function AdminClient() {
                   value={teacherEmail}
                   onChange={(e) => setTeacherEmail(e.target.value)}
                   placeholder="ana@escola.edu.br"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="new-teacher-password"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   Senha inicial
                 </label>
@@ -394,7 +396,7 @@ export function AdminClient() {
                   value={teacherPassword}
                   onChange={(e) => setTeacherPassword(e.target.value)}
                   placeholder="Mínimo 6 caracteres"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
@@ -408,28 +410,28 @@ export function AdminClient() {
             </form>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-3">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 Professores Cadastrados
               </h2>
               <button
                 type="button"
                 onClick={() => void loadAdminData()}
-                className="text-xs font-semibold text-indigo-700 hover:underline"
+                className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-400"
               >
                 Atualizar
               </button>
             </div>
 
             {loadingData ? (
-              <p className="mt-4 text-sm text-slate-500">Carregando...</p>
+              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Carregando...</p>
             ) : teachers.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500">
+              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
                 Nenhum professor cadastrado ainda.
               </p>
             ) : (
-              <ul className="mt-4 divide-y divide-slate-200">
+              <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
                 {teachers.map((teacher) => (
                   <li
                     key={teacher.uid}
@@ -437,20 +439,20 @@ export function AdminClient() {
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-slate-900">
+                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                           {teacher.displayName}
                         </p>
                         <span
                           className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                             teacher.active
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-slate-200 text-slate-700"
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                              : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                           }`}
                         >
                           {teacher.active ? "Ativo" : "Inativo"}
                         </span>
                       </div>
-                      <p className="truncate text-xs text-slate-600">
+                      <p className="truncate text-xs text-slate-600 dark:text-slate-400">
                         {teacher.email}
                       </p>
                     </div>
@@ -461,7 +463,7 @@ export function AdminClient() {
                           onClick={() =>
                             void handleResetTeacherPassword(teacher.email)
                           }
-                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         >
                           Redefinir senha
                         </button>
@@ -469,7 +471,7 @@ export function AdminClient() {
                       <button
                         type="button"
                         onClick={() => void handleToggleTeacher(teacher)}
-                        className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                       >
                         {teacher.active ? "Desativar" : "Ativar"}
                       </button>
@@ -482,11 +484,11 @@ export function AdminClient() {
         </div>
       ) : (
         <div className="grid gap-6 sm:gap-8 lg:grid-cols-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2">
-            <h2 className="text-lg font-bold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
               Nova Chave de Acesso à IA
             </h2>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
               Configure uma chave Gemini no Firestore para liberar extração
               multimodal para todos os professores ou um professor específico.
             </p>
@@ -494,7 +496,7 @@ export function AdminClient() {
               <div>
                 <label
                   htmlFor="ai-key-label"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   Nome da chave
                 </label>
@@ -506,14 +508,14 @@ export function AdminClient() {
                   value={keyLabel}
                   onChange={(e) => setKeyLabel(e.target.value)}
                   placeholder="Gemini Escola - Turma A"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="ai-key-model"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   Modelo Gemini
                 </label>
@@ -521,7 +523,7 @@ export function AdminClient() {
                   id="ai-key-model"
                   value={keyModel}
                   onChange={(e) => setKeyModel(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
                   <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recomendado)</option>
                   <option value="gemini-3.5-flash">gemini-3.5-flash</option>
@@ -532,7 +534,7 @@ export function AdminClient() {
               <div>
                 <label
                   htmlFor="ai-key-secret"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   Chave de API (Gemini)
                 </label>
@@ -544,9 +546,9 @@ export function AdminClient() {
                   value={keySecret}
                   onChange={(e) => setKeySecret(e.target.value)}
                   placeholder="AQ... ou AIza..."
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                   Cole sua chave de autorização do Google AI Studio (<code>AQ...</code> ou <code>AIza...</code>, gerada em aistudio.google.com/api-keys).
                 </p>
               </div>
@@ -554,7 +556,7 @@ export function AdminClient() {
               <div>
                 <label
                   htmlFor="ai-key-scope"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
                   Quem pode usar
                 </label>
@@ -566,7 +568,7 @@ export function AdminClient() {
                       e.target.value === "teacher" ? "teacher" : "all_teachers",
                     )
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
                   <option value="all_teachers">Todos os professores</option>
                   <option value="teacher">Professor específico</option>
@@ -577,7 +579,7 @@ export function AdminClient() {
                 <div>
                   <label
                     htmlFor="ai-key-teacher"
-                    className="block text-sm font-medium text-slate-700"
+                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                   >
                     Professor autorizado
                   </label>
@@ -585,7 +587,7 @@ export function AdminClient() {
                     id="ai-key-teacher"
                     value={assignedTeacherUid}
                     onChange={(e) => setAssignedTeacherUid(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   >
                     <option value="">Selecione um professor...</option>
                     {teachers.map((t) => (
@@ -607,19 +609,19 @@ export function AdminClient() {
             </form>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-3">
-            <h2 className="text-lg font-bold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
               Chaves de IA Cadastradas
             </h2>
 
             {loadingData ? (
-              <p className="mt-4 text-sm text-slate-500">Carregando...</p>
+              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Carregando...</p>
             ) : aiKeys.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500">
+              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
                 Nenhuma chave de IA cadastrada ainda.
               </p>
             ) : (
-              <ul className="mt-4 divide-y divide-slate-200">
+              <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
                 {aiKeys.map((item) => {
                   const revealed = Boolean(revealedKeys[item.keyId]);
                   const assignedTeacher = item.assignedToUid
@@ -632,26 +634,26 @@ export function AdminClient() {
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <p className="truncate text-sm font-semibold text-slate-900">
+                          <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {item.label}
                           </p>
                           <span
                             className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                               item.active
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-slate-200 text-slate-700"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                                : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                             }`}
                           >
                             {item.active ? "Ativa" : "Inativa"}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-600">
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                           Modelo: <code>{item.model}</code> ·{" "}
                           {item.scope === "all_teachers"
                             ? "Todos os professores"
                             : `Professor: ${assignedTeacher?.displayName ?? item.assignedToUid}`}
                         </p>
-                        <p className="mt-1 font-mono text-xs text-slate-500">
+                        <p className="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">
                           {revealed ? item.apiKey : maskApiKey(item.apiKey)}
                         </p>
                       </div>
@@ -664,21 +666,21 @@ export function AdminClient() {
                               [item.keyId]: !revealed,
                             }))
                           }
-                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         >
                           {revealed ? "Ocultar" : "Ver"}
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleToggleKey(item)}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         >
                           {item.active ? "Desativar" : "Ativar"}
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleDeleteKey(item.keyId)}
-                          className="rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                          className="rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
                         >
                           Excluir
                         </button>

@@ -28,6 +28,8 @@ import { LauncherClient } from "@/components/LauncherClient";
 import { LobbyClient } from "@/components/LobbyClient";
 import { LoginClient } from "@/components/LoginClient";
 import { ResultsClient } from "@/components/ResultsClient";
+import { ThemeProvider } from "@/components/ThemeProvider";
+import { APP_THEME_STORAGE_KEY } from "@/lib/theme-storage";
 
 function makeSampleSession(sessionId: string): PublicGameSession {
   return {
@@ -92,13 +94,20 @@ function createMemoryStorage(): Storage {
   };
 }
 
-function installSimulatedBrowserWindow(pathname: string, sessionId?: string) {
+function installSimulatedBrowserWindow(
+  pathname: string,
+  sessionId?: string,
+  storedTheme?: "light" | "dark",
+) {
   const localStorage = createMemoryStorage();
   const sessionStorage = createMemoryStorage();
 
   if (sessionId) {
     const matchState = createInitialMatchState(makeSampleSession(sessionId));
     saveMatchState(matchState, { local: localStorage, session: sessionStorage });
+  }
+  if (storedTheme) {
+    localStorage.setItem(APP_THEME_STORAGE_KEY, storedTheme);
   }
 
   Object.defineProperty(globalThis, "window", {
@@ -247,14 +256,19 @@ describe("SSR vs Client Hydration Parity (React #418 prevention)", () => {
     for (const testCase of cases) {
       delete (globalThis as { window?: unknown }).window;
       mockedPathname = testCase.ssrPathname;
-      const ssrHtml = renderToString(testCase.render());
+      const ssrHtml = renderToString(
+        createElement(ThemeProvider, null, testCase.render()),
+      );
 
       mockedPathname = testCase.clientPathname;
       installSimulatedBrowserWindow(
         testCase.clientPathname,
         testCase.sessionIdInStorage,
+        "dark",
       );
-      const clientHtml = renderToString(testCase.render());
+      const clientHtml = renderToString(
+        createElement(ThemeProvider, null, testCase.render()),
+      );
 
       expect(clientHtml, `Hydration mismatch in ${testCase.name}`).toBe(
         ssrHtml,

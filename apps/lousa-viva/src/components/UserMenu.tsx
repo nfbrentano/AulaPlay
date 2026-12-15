@@ -56,7 +56,7 @@ export function UserMenu() {
   }
 
   return (
-    <div className="inline-flex max-w-full flex-wrap items-center gap-2 sm:gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+    <div className="inline-flex max-w-full flex-wrap items-center gap-2 sm:gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <div className="flex min-w-0 items-center gap-2.5">
         {user.photoURL ? (
           /* eslint-disable-next-line @next/next/no-img-element */
@@ -64,22 +64,22 @@ export function UserMenu() {
             src={user.photoURL}
             alt={`Foto de ${label}`}
             referrerPolicy="no-referrer"
-            className="h-8 w-8 shrink-0 rounded-full border border-slate-200 object-cover"
+            className="h-8 w-8 shrink-0 rounded-full border border-slate-200 object-cover dark:border-slate-700"
           />
         ) : (
           <span
             aria-hidden="true"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
           >
             {initials}
           </span>
         )}
         <div className="min-w-0 leading-tight">
-          <p className="max-w-[140px] sm:max-w-[160px] truncate text-xs font-bold text-slate-900">
+          <p className="max-w-[140px] sm:max-w-[160px] truncate text-xs font-bold text-slate-900 dark:text-slate-100">
             {label}
           </p>
           {email && email !== label && (
-            <p className="max-w-[140px] sm:max-w-[160px] truncate text-[11px] text-slate-500">
+            <p className="max-w-[140px] sm:max-w-[160px] truncate text-[11px] text-slate-500 dark:text-slate-400">
               {email}
             </p>
           )}
@@ -88,14 +88,14 @@ export function UserMenu() {
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href="/history"
-          className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+          className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
         >
           Histórico
         </Link>
         {isAdmin && (
           <Link
             href="/admin"
-            className="touch-target justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+            className="touch-target justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
           >
             Admin
           </Link>
@@ -104,7 +104,7 @@ export function UserMenu() {
           type="button"
           disabled={signingOut}
           onClick={() => void handleSignOut()}
-          className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+          className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
         >
           {signingOut ? "Saindo..." : "Sair"}
         </button>
