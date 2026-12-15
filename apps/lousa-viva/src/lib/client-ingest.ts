@@ -34,7 +34,7 @@ import { coerceFlexibleLessonInput } from "./mapStacyResponse";
 import { hydrateMatchFromIngest } from "./match-storage";
 
 export const STATIC_VISION_GUIDANCE_MESSAGE =
-  "Nenhuma chave de IA ativa foi encontrada para sua conta. Peça ao administrador para cadastrar uma chave em /admin (aba Chaves de IA), ou exporte seus slides como .pptx, .pdf com texto selecionável, cole o texto/JSON da aula ou teste uma das Aulas Demo abaixo.";
+  "Nenhuma chave de IA ativa foi encontrada para sua conta. Peça ao administrador para cadastrar uma chave em /admin (aba Chaves de IA), ou exporte seus slides como .pptx, .pdf com texto selecionável ou cole o texto/JSON da aula.";
 
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 const MAX_PPTX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;

@@ -12,7 +12,6 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import type { GameDeck } from "@lousa-viva/contracts";
-import { DEMO_LESSONS, type DemoLessonEntry } from "@/data/demo-lessons";
 import { useAuth } from "@/components/AuthProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
@@ -24,7 +23,6 @@ import {
 } from "@/lib/client-image-ingest";
 import {
   buildApiUrl,
-  ingestCanonicalPayloadClient,
   ingestDeckClient,
   ingestDocumentFileClient,
   ingestPlainTextClient,
@@ -136,7 +134,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
 
   function finishClientIngest(
     result: ClientIngestResult,
-    source: "manual_import" | "vision_upload" | "demo",
+    source: "manual_import" | "vision_upload",
   ) {
     if (result.aiWarning) {
       saveClientIngestWarning(result.sessionId, result.aiWarning);
@@ -148,51 +146,6 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       }).catch(() => {});
     }
     router.push(`/lobby/${result.sessionId}`);
-  }
-
-  async function handleLaunchDemo(demo: DemoLessonEntry) {
-    setIngestError(null);
-    setImageRejectionError(null);
-    setIsLoading(true);
-    setLoadingMessage(`Carregando aula demo "${demo.title}"...`);
-    try {
-      if (shouldUseClientSideIngest()) {
-        const result = await ingestCanonicalPayloadClient(demo.payload, {
-          source: "demo",
-        });
-        finishClientIngest(result, "demo");
-        return;
-      }
-
-      const response = await fetch(buildApiUrl("/api/ingest/payload"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(demo.payload),
-      });
-      const data = (await response.json()) as {
-        sessionId?: string;
-        gameDeck?: GameDeck;
-        message?: string;
-      };
-      if (!response.ok || !data.sessionId) {
-        setIngestError(
-          data.message ?? "Não foi possível carregar a aula demonstrativa.",
-        );
-        setIsLoading(false);
-        return;
-      }
-      if (data.gameDeck) {
-        hydrateMatchFromIngest({
-          sessionId: data.sessionId,
-          gameDeck: data.gameDeck,
-          source: "demo",
-        });
-      }
-      router.push(`/lobby/${data.sessionId}`);
-    } catch {
-      setIngestError("Erro de rede ao carregar a aula demonstrativa.");
-      setIsLoading(false);
-    }
   }
 
   async function handleReopenSavedDeck(saved: SavedTeacherDeck) {
@@ -962,61 +915,6 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             </div>
           </form>
         </section>
-
-          <section
-            aria-labelledby="demo-lessons-heading"
-            className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2
-                  id="demo-lessons-heading"
-                  className="text-xl font-bold text-slate-900 dark:text-slate-100"
-                >
-                  Aulas Demo (1 clique)
-                </h2>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  Experimente imediatamente uma aula pronta no modo Equipes ou
-                  Turma na Lousa (Zero-Celular).
-                </p>
-              </div>
-              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-                Prontas para projetar
-              </span>
-            </div>
-
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
-              {DEMO_LESSONS.map((demo) => (
-                <article
-                  key={demo.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
-                >
-                  <div>
-                    <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-                      {demo.badge}
-                    </span>
-                    <h3 className="mt-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-                      {demo.title}
-                    </h3>
-                    <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-400">
-                      {demo.subject} · {demo.grade} · {demo.questionCount} questões
-                    </p>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                      {demo.description}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={isLoading}
-                    onClick={() => void handleLaunchDemo(demo)}
-                    className="mt-4 inline-flex w-full items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60 dark:bg-indigo-600 dark:hover:bg-indigo-500"
-                  >
-                    Abrir Aula Demo →
-                  </button>
-                </article>
-              ))}
-            </div>
-          </section>
 
           {user && (loadingRecentDecks || recentDecks.length > 0) && (
             <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">

@@ -103,8 +103,10 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
 
     expect(css).toContain("@media (hover: none), (pointer: coarse)");
     expect(css).not.toContain("display: initial");
-    expect(launcherSource).toContain("DEMO_LESSONS");
-    expect(launcherSource).toContain("Aulas Demo (1 clique)");
+    expect(launcherSource).not.toContain("DEMO_LESSONS");
+    expect(launcherSource).not.toContain("Aulas Demo (1 clique)");
+    expect(launcherSource).not.toContain("Abrir Aula Demo");
+    expect(launcherSource).not.toContain("handleLaunchDemo");
     expect(launcherSource).not.toContain("Entrar como Aluno");
 
     const lobbySource = readFileSync(

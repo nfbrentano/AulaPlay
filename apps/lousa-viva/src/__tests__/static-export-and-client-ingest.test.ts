@@ -63,7 +63,7 @@ describe("Static export client-side ingest & Firebase Hosting config", () => {
   it("CT05: exposes clear PT-BR guidance message when vision capture has no BFF or AI key", () => {
     expect(STATIC_VISION_GUIDANCE_MESSAGE).toContain("/admin");
     expect(STATIC_VISION_GUIDANCE_MESSAGE).toContain(".pptx");
-    expect(STATIC_VISION_GUIDANCE_MESSAGE).toContain("Aulas Demo");
+    expect(STATIC_VISION_GUIDANCE_MESSAGE).not.toContain("Aulas Demo");
   });
 
   it("extracts questions from slide images using Gemini key (with markdown fence resilience)", async () => {
