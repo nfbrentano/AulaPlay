@@ -1,6 +1,6 @@
 # [FIX] Estabilização de Produção (QR Live, Extensão Chrome Spark-Free, IA em Documentos, Segurança Admin e Aulas Demo)
 
-> **Status:** Em progresso (funcionalidades locais + deploy direto via Firebase CLI concluídos; modo QR Code Ao Vivo desativado na UI por decisão do usuário após encerramento do PartyKit; pendente apenas D02/GitHub Secret)
+> **Status:** Concluída (QR Code Ao Vivo mantido desligado na UI com módulos internos preservados para uso futuro; CI/CD validado no GitHub Actions `49434962814`)
 > **Autor:** Antigravity · **Revisor:** Natanael · **Criada em:** 2026-12-14 · **Atualizada em:** 2026-12-14
 
 ## Detalhes da Atividade
@@ -77,7 +77,7 @@
 - [x] **CA06:** Dado que um administrador desativa um professor em `/admin` (`active: false`), quando esse professor tenta fazer login ou permanecer logado em `https://aulaplay-web.web.app`, então a sessão é encerrada com mensagem explícita de conta desativada e o acesso às coleções `/aiKeys` e `/teachers/{uid}/decks` é bloqueado nas `firestore.rules`.
 - [x] **CA07 (caso negativo de segurança):** Dado um professor com `active: false` tentando enviar `updateDoc` direto no console do navegador para alterar `active: true` em `/teachers/{uid}` ou ler `/aiKeys`, quando a requisição chega ao Firestore, então o servidor rejeita com `PERMISSION_DENIED`. *(Validado contra `cloud-firestore-emulator-v1.22.0.jar` com `10/10` asserções e HTTP `403 PERMISSION_DENIED`; `firestore.rules` e índices já publicados no projeto `aulaplay-web`)*
 - [x] **CA08:** Dado qualquer visitante ou professor na página inicial (`/`), quando visualiza a tela, então a seção **Aulas Demo** (`DEMO_LESSONS`) está acessível para abrir uma partida em 1 clique, e o link `.pointer-fine-only` mantém `display: inline-flex` em ponteiro fino e fica oculto em `pointer: coarse`.
-- [ ] **CA09:** Dado um push na branch `main` após configuração do secret no GitHub, quando o workflow `.github/workflows/firebase-deploy.yml` executa, então `typecheck`, `lint`, `test`, `build:static`, `scan-static-secrets.mjs` e `firebase deploy` concluem com exit code `0`. *(Workflow `.github/workflows/firebase-deploy.yml` corrigido para incluir `@lousa-viva/stacy-extension`, `@lousa-viva/realtime` e `lint`, e guia documentado em `docs/deploy-producao.md`; pendente cadastro de `FIREBASE_SERVICE_ACCOUNT_AULAPLAY_WEB`, `NEXT_PUBLIC_REALTIME_WS_URL` e `NEXT_PUBLIC_FIREBASE_API_KEY` no GitHub)*
+- [x] **CA09:** Dado um push na branch `main` após configuração do secret no GitHub, quando o workflow `.github/workflows/firebase-deploy.yml` executa, então `typecheck`, `lint`, `test`, `build:static`, `scan-static-secrets.mjs` e `firebase deploy` concluem com exit code `0`. *(Validado em 15/12/2026 na execução `49434962814` do GitHub Actions em `1m36s` após cadastro de `FIREBASE_SERVICE_ACCOUNT_AULAPLAY_WEB`, `NEXT_PUBLIC_FIREBASE_API_KEY` e roles IAM na Service Account; `NEXT_PUBLIC_REALTIME_WS_URL` mantida sem definição enquanto o QR Code Ao Vivo segue desligado)*
 
 ## O que a atividade não inclui
 
@@ -93,8 +93,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta |
 |---|--------|-----------------------------|-------------|----------|
-| D01 | Qual conta/projeto PartyKit será usado para hospedar `apps/lousa-realtime` em produção? | PO / Dev | Não | PartyKit hospedado encerrou em 23/10/2026. Resolvido em 14/12/2026: remover/desativar a feature QR Code Ao Vivo da interface e operar no modo Zero-Celular na lousa. |
-| D02 | O secret `FIREBASE_SERVICE_ACCOUNT_AULAPLAY_WEB` será cadastrado no GitHub nesta entrega ou manteremos deploy manual via Firebase CLI temporariamente? | PO / Dev | Não | Pendente de cadastro nas configurações do repositório `nfbrentano/AulaPlay`; deploy manual direto via Firebase CLI publicado. |
+| D01 | Qual conta/projeto PartyKit será usado para hospedar `apps/lousa-realtime` em produção? | PO / Dev | Não | PartyKit hospedado encerrou em 23/10/2026. Resolvido em 14–15/12/2026: manter o modo QR Code Ao Vivo desligado na interface por enquanto e operar no modo Zero-Celular, preservando os módulos internos (`apps/lousa-realtime`, `/publicRooms`, `QrLiveArenaClient.tsx`) para eventual migração futura. |
+| D02 | O secret `FIREBASE_SERVICE_ACCOUNT_AULAPLAY_WEB` será cadastrado no GitHub nesta entrega ou manteremos deploy manual via Firebase CLI temporariamente? | PO / Dev | Não | Resolvido em 15/12/2026: `FIREBASE_SERVICE_ACCOUNT_AULAPLAY_WEB` (Secret), `NEXT_PUBLIC_FIREBASE_API_KEY` (Variable) e roles IAM de deploy configurados no repositório `nfbrentano/AulaPlay`; workflow `49434962814` concluído com sucesso. |
 
 ## Sugestões de casos de teste
 

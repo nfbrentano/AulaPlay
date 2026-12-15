@@ -132,34 +132,44 @@ export function QuestionReviewDrawer({
       ref={dialogRef}
       aria-labelledby="review-drawer-title"
       {...closedByProps}
-      className="review-drawer fixed inset-y-0 right-0 m-0 ml-auto flex h-dvh max-h-dvh w-full max-w-2xl flex-col border-l border-slate-200 bg-white p-0 text-slate-900 shadow-2xl"
+      className="review-drawer fixed inset-x-0 bottom-0 top-auto sm:inset-y-0 sm:left-auto sm:right-0 m-0 sm:ml-auto flex max-h-[92dvh] sm:h-dvh sm:max-h-dvh w-full sm:max-w-2xl flex-col rounded-t-2xl sm:rounded-none border-t sm:border-t-0 sm:border-l border-slate-200 bg-white p-0 text-slate-900 shadow-2xl"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
-        <div>
-          <h1 id="review-drawer-title" className="text-xl font-bold">
-            Editor do Baralho ({activeCount}/{questions.length} ativas)
-          </h1>
-          <p className="text-xs text-slate-600">
-            Adicione, duplique, edite explicação/BNCC e salve definitivamente em
-            sua conta.
-          </p>
+      <div className="shrink-0 border-b border-slate-200 px-4 py-2.5 sm:px-6 sm:py-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h1 id="review-drawer-title" className="truncate text-base sm:text-xl font-bold">
+              Editor do Baralho ({activeCount}/{questions.length} ativas)
+            </h1>
+            <p className="hidden sm:block text-xs text-slate-600">
+              Adicione, duplique, edite explicação/BNCC e salve definitivamente em
+              sua conta.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            aria-label="Fechar revisão de perguntas"
+            className="shrink-0 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            Concluir
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => {
               setGuardWarning(null);
               dispatch({ type: "ADD_QUESTION" });
             }}
-            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+            className="rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
           >
             + Nova Questão
           </button>
           <button
             type="button"
             onClick={() => dispatch({ type: "SHUFFLE_QUESTIONS" })}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             Embaralhar
           </button>
@@ -167,73 +177,37 @@ export function QuestionReviewDrawer({
             <button
               type="button"
               onClick={onExportDeck}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-slate-300 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               Exportar .aulaplay.json
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => dialogRef.current?.close()}
-            aria-label="Fechar revisão de perguntas"
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-          >
-            Concluir
-          </button>
         </div>
       </div>
 
-      {onSaveDeck && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-6 py-2.5">
-          <span className="text-xs text-slate-600">
-            {canSaveDeck
-              ? "Salve as edições no Firestore para reutilizar em próximas aulas."
-              : "Faça login para salvar alterações no seu acervo."}
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={!canSaveDeck || saving}
-              onClick={() => void handleSaveClick(false)}
-              className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
-            >
-              {saving ? "Salvando..." : "Salvar alterações no meu baralho"}
-            </button>
-            <button
-              type="button"
-              disabled={!canSaveDeck || saving}
-              onClick={() => void handleSaveClick(true)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
-            >
-              Salvar como cópia
-            </button>
+      <div className="flex-1 min-h-0 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+        {guardWarning && (
+          <div
+            role="alert"
+            className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-950"
+          >
+            {guardWarning}
           </div>
-        </div>
-      )}
+        )}
 
-      {guardWarning && (
-        <div
-          role="alert"
-          className="mx-6 mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-950"
-        >
-          {guardWarning}
-        </div>
-      )}
+        {saveFeedback && (
+          <div
+            role={saveFeedback.kind === "error" ? "alert" : "status"}
+            className={`rounded-lg border px-4 py-2.5 text-xs font-semibold ${
+              saveFeedback.kind === "error"
+                ? "border-red-200 bg-red-50 text-red-900"
+                : "border-emerald-200 bg-emerald-50 text-emerald-900"
+            }`}
+          >
+            {saveFeedback.text}
+          </div>
+        )}
 
-      {saveFeedback && (
-        <div
-          role={saveFeedback.kind === "error" ? "alert" : "status"}
-          className={`mx-6 mt-4 rounded-lg border px-4 py-2.5 text-xs font-semibold ${
-            saveFeedback.kind === "error"
-              ? "border-red-200 bg-red-50 text-red-900"
-              : "border-emerald-200 bg-emerald-50 text-emerald-900"
-          }`}
-        >
-          {saveFeedback.text}
-        </div>
-      )}
-
-      <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
         {questions.map((question, idx) => (
           <article
             key={question.id}
@@ -279,7 +253,7 @@ export function QuestionReviewDrawer({
                         },
                       })
                     }
-                    className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                    className="rounded border border-slate-300 bg-white px-2 py-1 text-base sm:text-xs font-semibold"
                   >
                     {ALLOWED_TIME_LIMITS.map((sec) => (
                       <option key={sec} value={sec}>
@@ -351,7 +325,7 @@ export function QuestionReviewDrawer({
                     patch: { prompt: e.target.value },
                   })
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm font-normal text-slate-900"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-base sm:text-sm font-normal text-slate-900"
               />
             </label>
 
@@ -391,7 +365,7 @@ export function QuestionReviewDrawer({
                         },
                       })
                     }
-                    className="flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900"
+                    className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-base sm:text-xs text-slate-900"
                   />
                 </div>
               ))}
@@ -411,7 +385,7 @@ export function QuestionReviewDrawer({
                       patch: { explanation: e.target.value },
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-normal text-slate-900"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-base sm:text-xs font-normal text-slate-900"
                 />
               </label>
 
@@ -429,13 +403,41 @@ export function QuestionReviewDrawer({
                       patch: { bnccCode: e.target.value.toUpperCase() },
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-normal uppercase text-slate-900"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-base sm:text-xs font-normal uppercase text-slate-900"
                 />
               </label>
             </div>
           </article>
         ))}
       </div>
+
+      {onSaveDeck && (
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-2.5 sm:px-6 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          <span className="hidden sm:inline text-xs text-slate-600">
+            {canSaveDeck
+              ? "Salve as edições no Firestore para reutilizar em próximas aulas."
+              : "Faça login para salvar alterações no seu acervo."}
+          </span>
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!canSaveDeck || saving}
+              onClick={() => void handleSaveClick(false)}
+              className="flex-1 sm:flex-initial rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+            >
+              {saving ? "Salvando..." : "Salvar alterações no meu baralho"}
+            </button>
+            <button
+              type="button"
+              disabled={!canSaveDeck || saving}
+              onClick={() => void handleSaveClick(true)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+            >
+              Salvar como cópia
+            </button>
+          </div>
+        </div>
+      )}
     </dialog>
   );
 }

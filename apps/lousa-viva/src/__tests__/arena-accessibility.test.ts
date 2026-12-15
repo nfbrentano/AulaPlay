@@ -33,13 +33,15 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     }
   });
 
-  it("CT05 & RNF01: ArenaClient handles image onError gracefully and enforces zero-scroll 16:9 container", () => {
+  it("CT05 & RNF01: ArenaClient handles image onError gracefully and enforces zero-scroll 16:9 container on desktop lg+", () => {
     const arenaSource = readFileSync(
       resolve(process.cwd(), "src/components/ArenaClient.tsx"),
       "utf8",
     );
     expect(arenaSource).toContain("onError={() => setImageFailed(true)}");
-    expect(arenaSource).toContain("h-dvh w-screen flex-col overflow-hidden");
+    expect(arenaSource).toContain(
+      "min-h-dvh w-full flex-col lg:h-dvh lg:overflow-hidden",
+    );
     expect(arenaSource).toContain("text-[30px]");
   });
 
@@ -133,5 +135,187 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(arenaSource).toContain('closedby: "any"');
     expect(arenaSource).toContain("Visualização ampliada da ilustração");
     expect(userMenuSource).toContain('href="/history"');
+  });
+
+  it("Mobile-First CT01: ArenaClient stacks prompt/image on mobile, compacts controls and hides Fullscreen when unsupported", () => {
+    const arenaSource = readFileSync(
+      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
+      "utf8",
+    );
+    expect(arenaSource).not.toContain("w-screen");
+    expect(arenaSource).toContain("flex-col md:flex-row");
+    expect(arenaSource).toContain("max-h-44 md:max-h-56 w-full md:w-72");
+    expect(arenaSource).toContain("document.fullscreenEnabled");
+    expect(arenaSource).toContain("arena-secondary-controls");
+    expect(arenaSource).toContain("safe-area-inset-bottom");
+  });
+
+  it("Mobile-First CT02: UserMenu wraps cleanly, touch-target covers link-buttons, and cards stack cleanly on mobile", () => {
+    const css = readFileSync(
+      resolve(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    const userMenuSource = readFileSync(
+      resolve(process.cwd(), "src/components/UserMenu.tsx"),
+      "utf8",
+    );
+    const historySource = readFileSync(
+      resolve(process.cwd(), "src/components/HistoryClient.tsx"),
+      "utf8",
+    );
+    const resultsSource = readFileSync(
+      resolve(process.cwd(), "src/components/ResultsClient.tsx"),
+      "utf8",
+    );
+    const lobbySource = readFileSync(
+      resolve(process.cwd(), "src/components/LobbyClient.tsx"),
+      "utf8",
+    );
+    const adminSource = readFileSync(
+      resolve(process.cwd(), "src/components/AdminClient.tsx"),
+      "utf8",
+    );
+
+    expect(css).toContain(".touch-target");
+    expect(css).toContain(".mobile-safe-shell");
+    expect(userMenuSource).toContain("max-w-full flex-wrap");
+    expect(userMenuSource).toContain("touch-target");
+    expect(historySource).toContain("touch-target");
+    expect(historySource).toContain("flex-col sm:flex-row");
+    expect(historySource).toContain("line-clamp-2");
+    expect(historySource).not.toContain("min-h-[40px]");
+    expect(resultsSource).toContain("touch-target");
+    expect(lobbySource).toContain("touch-target");
+    expect(adminSource).toContain("touch-target");
+  });
+
+  it("Mobile-First CT03: all editable inputs, selects and textareas on active routes use >= 16px (text-base) on mobile", () => {
+    const componentFiles = [
+      "LoginClient.tsx",
+      "LauncherClient.tsx",
+      "LobbyClient.tsx",
+      "QuestionReviewDrawer.tsx",
+      "HistoryClient.tsx",
+      "AdminClient.tsx",
+    ];
+    const extractFieldTags = (src: string): string[] => {
+      const tags: string[] = [];
+      const opener = /<(?:input|select|textarea)\b/g;
+      let match: RegExpExecArray | null;
+      while ((match = opener.exec(src)) !== null) {
+        let idx = match.index + match[0].length;
+        let braceDepth = 0;
+        let quote: string | null = null;
+        while (idx < src.length) {
+          const ch = src[idx]!;
+          if (quote) {
+            if (ch === "\\" && idx + 1 < src.length) {
+              idx += 2;
+              continue;
+            }
+            if (ch === quote) quote = null;
+          } else if (ch === '"' || ch === "'" || ch === "`") {
+            quote = ch;
+          } else if (ch === "{") {
+            braceDepth += 1;
+          } else if (ch === "}") {
+            braceDepth = Math.max(0, braceDepth - 1);
+          } else if (ch === ">" && braceDepth === 0) {
+            tags.push(src.slice(match.index, idx + 1));
+            break;
+          }
+          idx += 1;
+        }
+      }
+      return tags;
+    };
+
+    for (const file of componentFiles) {
+      const src = readFileSync(
+        resolve(process.cwd(), "src/components", file),
+        "utf8",
+      );
+      const fieldTags = extractFieldTags(src);
+      expect(fieldTags.length).toBeGreaterThan(0);
+      for (const tag of fieldTags) {
+        if (
+          tag.includes('type="radio"') ||
+          tag.includes('type="checkbox"') ||
+          tag.includes('type="color"') ||
+          tag.includes("sr-only")
+        ) {
+          continue;
+        }
+        expect(tag, `Missing text-base in ${file}: ${tag}`).toContain(
+          "text-base",
+        );
+      }
+    }
+  });
+
+  it("Mobile-First CT04, CT05, CT06 & RF06: dialogs scroll safely, Launcher collapses desktop extension, Lobby has sticky mobile CTA, Results avoids double scroll, and manifest exists", () => {
+    const css = readFileSync(
+      resolve(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    const drawerSource = readFileSync(
+      resolve(process.cwd(), "src/components/QuestionReviewDrawer.tsx"),
+      "utf8",
+    );
+    const missedSource = readFileSync(
+      resolve(process.cwd(), "src/components/ReviewMissedModal.tsx"),
+      "utf8",
+    );
+    const launcherSource = readFileSync(
+      resolve(process.cwd(), "src/components/LauncherClient.tsx"),
+      "utf8",
+    );
+    const lobbySource = readFileSync(
+      resolve(process.cwd(), "src/components/LobbyClient.tsx"),
+      "utf8",
+    );
+    const resultsSource = readFileSync(
+      resolve(process.cwd(), "src/components/ResultsClient.tsx"),
+      "utf8",
+    );
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "src/app/layout.tsx"),
+      "utf8",
+    );
+    const manifestJson = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), "public/manifest.webmanifest"),
+        "utf8",
+      ),
+    ) as { short_name: string; display: string; icons: Array<{ src: string }> };
+
+    expect(drawerSource).toContain("max-h-[92dvh]");
+    expect(drawerSource).toContain("overflow-y-auto");
+    expect(missedSource).toContain("max-h-[92dvh]");
+    expect(missedSource).toContain("w-[calc(100%-1.5rem)]");
+    expect(missedSource).toContain("overflow-y-auto");
+
+    expect(launcherSource).toContain("Selecionar ou tirar foto");
+    expect(launcherSource).toContain(
+      "Usar Extensão no Computador (Chrome Desktop)",
+    );
+    expect(launcherSource).toContain("flex-col sm:flex-row");
+    expect(launcherSource).toContain("line-clamp-2");
+
+    expect(lobbySource).toContain("sticky bottom-0");
+    expect(lobbySource).toContain("lg:hidden");
+
+    expect(resultsSource).toContain("thermometer-card");
+    expect(css).toContain(".thermometer-card");
+    expect(css).toMatch(
+      /@container \(width < 600px\)[\s\S]*?\.table-wrapper\s*\{[\s\S]*?max-block-size:\s*none;/,
+    );
+    expect(css).toContain("@media print");
+
+    expect(layoutSource).toContain('manifest: "/manifest.webmanifest"');
+    expect(layoutSource).toContain("appleWebApp");
+    expect(manifestJson.short_name).toBe("AulaPlay");
+    expect(manifestJson.display).toBe("standalone");
+    expect(manifestJson.icons.length).toBeGreaterThanOrEqual(2);
   });
 });

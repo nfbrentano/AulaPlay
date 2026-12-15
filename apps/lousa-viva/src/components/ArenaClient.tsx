@@ -54,6 +54,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [imageFailed, setImageFailed] = useState(false);
   const [imageZoomOpen, setImageZoomOpen] = useState(false);
+  const [canFullscreen, setCanFullscreen] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
 
   const closeImageZoom = useCallback(() => {
     setImageZoomOpen(false);
@@ -63,6 +65,9 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
 
   // Hydrate state from local offline storage or session fallback
   useEffect(() => {
+    setCanFullscreen(
+      typeof document !== "undefined" && Boolean(document.fullscreenEnabled),
+    );
     setMuted(loadAudioMutedPreference());
     const storedTheme = loadArenaThemePreference();
     setTheme(storedTheme);
@@ -202,7 +207,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   }
 
   function toggleFullscreen() {
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || !document.fullscreenEnabled) return;
     if (!document.fullscreenElement) {
       void rootRef.current?.requestFullscreen?.().catch(() => undefined);
     } else {
@@ -262,14 +267,14 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
 
   if (loadFailed) {
     return (
-      <main className="mx-auto flex h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">
             Partida não encontrada
           </h1>
           <Link
             href="/"
-            className="mt-4 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+            className="touch-target mt-4 inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
           >
             Voltar ao início
           </Link>
@@ -280,7 +285,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
 
   if (!state || !currentQuestion) {
     return (
-      <main className="flex h-dvh items-center justify-center">
+      <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
         <progress aria-label="Carregando arena" className="loading-spinner" />
       </main>
     );
@@ -318,42 +323,42 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         backgroundColor: "var(--arena-bg)",
         color: "var(--arena-text)",
       }}
-      className="flex h-dvh w-screen flex-col overflow-hidden select-none"
+      className="flex min-h-dvh w-full flex-col lg:h-dvh lg:overflow-hidden select-none"
     >
-      {/* Top Bar 16:9 */}
+      {/* Top Bar 16:9 (desktop) & responsive wrap (mobile/tablet) */}
       <header
         style={{
           backgroundColor: "var(--arena-surface)",
           borderColor: "var(--arena-border)",
         }}
-        className="flex shrink-0 items-center justify-between gap-4 border-b px-5 py-2.5"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 sm:gap-4 border-b px-3 sm:px-5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="rounded-lg bg-indigo-600 px-3 py-1 text-sm font-bold text-white">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          <span className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold text-white">
             Questão {state.currentQuestionIndex + 1}/{activeQuestions.length}
           </span>
-          <h1 className="truncate text-base font-bold lg:text-lg">
+          <h1 className="truncate text-sm sm:text-base font-bold lg:text-lg">
             {state.lessonTitle}
           </h1>
           {currentQuestion.bnccCode && (
-            <span className="hidden rounded-md bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-900 sm:inline-block">
+            <span className="hidden shrink-0 rounded-md bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-900 sm:inline-block">
               {currentQuestion.bnccCode}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           {state.dynamic === "collective_challenge" && (
-            <span className="rounded-lg bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-950">
+            <span className="whitespace-nowrap rounded-lg bg-emerald-100 px-2.5 sm:px-3 py-1 text-xs font-bold text-emerald-950">
               Meta 80% · Turma: {collectivePercent}%
             </span>
           )}
 
           {state.phase === "QUESTION_ACTIVE" && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <span
                 aria-label="Tempo restante"
-                className={`rounded-lg px-3.5 py-1 font-mono text-lg font-extrabold ${
+                className={`rounded-lg px-2.5 sm:px-3.5 py-1 font-mono text-base sm:text-lg font-extrabold ${
                   state.timeLeftSeconds <= 5
                     ? "bg-red-600 text-white"
                     : "bg-slate-900 text-white"
@@ -375,53 +380,85 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               <button
                 type="button"
                 onClick={() => dispatchAction({ type: "TOGGLE_PAUSE" })}
-                className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+                className="rounded-lg border px-2.5 sm:px-3 py-1.5 text-xs font-bold"
                 style={{ borderColor: "var(--arena-border)" }}
               >
-                {state.paused ? "Retomar (Espaço)" : "Pausar"}
+                {state.paused ? (
+                  <>
+                    <span className="sm:hidden">Retomar</span>
+                    <span className="hidden sm:inline">Retomar (Espaço)</span>
+                  </>
+                ) : (
+                  "Pausar"
+                )}
               </button>
             </div>
           )}
 
           <button
             type="button"
-            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-            title="Alternar contraste claro/escuro"
-            className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+            aria-expanded={mobileControlsOpen}
+            aria-controls="arena-secondary-controls"
+            onClick={() => setMobileControlsOpen((prev) => !prev)}
+            className="sm:hidden rounded-lg border px-3 py-1.5 text-xs font-bold"
             style={{ borderColor: "var(--arena-border)" }}
           >
-            {theme === "light" ? "Tema Escuro" : "Tema Claro"}
+            Ajustes
           </button>
 
-          <button
-            type="button"
-            onClick={toggleMute}
-            title="Silenciar ou ativar sons (M)"
-            aria-pressed={muted}
-            className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+          <div
+            id="arena-secondary-controls"
             style={{ borderColor: "var(--arena-border)" }}
+            className={`${
+              mobileControlsOpen
+                ? "flex w-full border-t pt-2 sm:w-auto sm:border-t-0 sm:pt-0"
+                : "hidden"
+            } sm:flex flex-wrap items-center gap-2`}
           >
-            {muted ? "Som: Mudo (M)" : "Som: Ligado (M)"}
-          </button>
+            <button
+              type="button"
+              onClick={() =>
+                setTheme((t) => (t === "light" ? "dark" : "light"))
+              }
+              title="Alternar contraste claro/escuro"
+              className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+              style={{ borderColor: "var(--arena-border)" }}
+            >
+              {theme === "light" ? "Tema Escuro" : "Tema Claro"}
+            </button>
 
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            title="Tela cheia (F)"
-            className="rounded-lg border px-3 py-1.5 text-xs font-bold"
-            style={{ borderColor: "var(--arena-border)" }}
-          >
-            Tela Cheia (F)
-          </button>
+            <button
+              type="button"
+              onClick={toggleMute}
+              title="Silenciar ou ativar sons (M)"
+              aria-pressed={muted}
+              className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+              style={{ borderColor: "var(--arena-border)" }}
+            >
+              {muted ? "Som: Mudo (M)" : "Som: Ligado (M)"}
+            </button>
+
+            {canFullscreen && (
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                title="Tela cheia (F)"
+                className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+                style={{ borderColor: "var(--arena-border)" }}
+              >
+                Tela Cheia (F)
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Main Stage (100% viewport without scroll) */}
+      {/* Main Stage (100% viewport without scroll on lg+) */}
       {isScoreboard ? (
-        <main className="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-6 min-h-0">
+        <main className="flex flex-1 flex-col items-center justify-center gap-5 sm:gap-6 px-4 py-5 sm:px-8 sm:py-6 min-h-0">
           {isCollective ? (
             <>
-              <h2 className="text-3xl font-extrabold lg:text-4xl">
+              <h2 className="text-center text-2xl sm:text-3xl font-extrabold lg:text-4xl">
                 Progresso Coletivo da Turma
               </h2>
               <div
@@ -429,12 +466,12 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                   backgroundColor: "var(--arena-surface)",
                   borderColor: "var(--arena-border)",
                 }}
-                className="w-full max-w-2xl rounded-2xl border p-6 text-center shadow-sm"
+                className="w-full max-w-2xl rounded-2xl border p-5 sm:p-6 text-center shadow-sm"
               >
-                <p className="font-mono text-5xl font-black text-emerald-600">
+                <p className="font-mono text-4xl sm:text-5xl font-black text-emerald-600">
                   {collectivePercent}%
                 </p>
-                <p className="mt-2 text-base font-semibold">
+                <p className="mt-2 text-sm sm:text-base font-semibold">
                   {collectiveCorrectTotal} de {collectiveTotal} questões
                   respondidas corretamente · Meta cooperativa: 80%
                 </p>
@@ -448,7 +485,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             </>
           ) : (
             <>
-              <h2 className="text-3xl font-extrabold lg:text-4xl">
+              <h2 className="text-center text-2xl sm:text-3xl font-extrabold lg:text-4xl">
                 Placar Parcial
               </h2>
               <div className="grid w-full max-w-4xl gap-3 sm:grid-cols-2">
@@ -461,15 +498,17 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                         backgroundColor: "var(--arena-surface)",
                         borderColor: team.color,
                       }}
-                      className="arena-motion flex items-center justify-between rounded-2xl border-l-8 px-6 py-4 shadow-sm"
+                      className="arena-motion flex items-center justify-between rounded-2xl border-l-8 px-4 sm:px-6 py-3.5 sm:py-4 shadow-sm"
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="text-2xl font-black opacity-75">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-xl sm:text-2xl font-black opacity-75">
                           #{rankIdx + 1}
                         </span>
-                        <span className="text-xl font-bold">{team.name}</span>
+                        <span className="truncate text-lg sm:text-xl font-bold">
+                          {team.name}
+                        </span>
                       </div>
-                      <span className="font-mono text-2xl font-black">
+                      <span className="shrink-0 font-mono text-xl sm:text-2xl font-black">
                         {team.score} pts
                       </span>
                     </div>
@@ -480,13 +519,13 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           <button
             type="button"
             onClick={() => dispatchAction({ type: "ADVANCE_STEP" })}
-            className="rounded-xl bg-indigo-600 px-8 py-3.5 text-lg font-bold text-white shadow hover:bg-indigo-500"
+            className="w-full sm:w-auto rounded-xl bg-indigo-600 px-8 py-3.5 text-base sm:text-lg font-bold text-white shadow hover:bg-indigo-500"
           >
             Próxima Questão (→)
           </button>
         </main>
       ) : (
-        <main className="flex flex-1 flex-col gap-3 px-6 py-4 min-h-0">
+        <main className="flex flex-1 flex-col gap-3 px-3 py-3 sm:px-6 sm:py-4 min-h-0">
           {/* Team Selector & Wildcards Bar */}
           {state.dynamic !== "collective_challenge" && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -615,20 +654,20 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               backgroundColor: "var(--arena-surface)",
               borderColor: "var(--arena-border)",
             }}
-            className="flex flex-[1.2] items-center gap-6 rounded-2xl border p-5 shadow-sm min-h-0"
+            className="flex flex-col md:flex-row md:flex-[1.2] items-stretch md:items-center gap-4 md:gap-6 rounded-2xl border p-4 sm:p-5 shadow-sm min-h-0"
           >
             <div className="flex-1 min-w-0">
-              <p className="text-2xl font-extrabold leading-snug lg:text-[30px] xl:text-[34px]">
+              <p className="text-lg sm:text-2xl font-extrabold leading-snug lg:text-[30px] xl:text-[34px]">
                 {currentQuestion.prompt}
               </p>
 
               {isRevealed && (
-                <div className="mt-3 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-2.5 text-emerald-950">
-                  <p className="text-sm font-extrabold">
+                <div className="mt-3 rounded-xl border border-emerald-400 bg-emerald-50 px-3.5 py-2.5 sm:px-4 text-emerald-950">
+                  <p className="text-xs sm:text-sm font-extrabold">
                     Por que esta é a resposta? (Correta:{" "}
                     {currentQuestion.correctOptionId})
                   </p>
-                  <p className="mt-0.5 text-sm font-medium">
+                  <p className="mt-0.5 text-xs sm:text-sm font-medium">
                     {currentQuestion.explanation ??
                       "Resposta correta destacada conforme o conteúdo da aula."}
                   </p>
@@ -641,7 +680,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 type="button"
                 onClick={() => setImageZoomOpen(true)}
                 aria-label="Ampliar ilustração da questão"
-                className="group relative flex h-full max-h-56 w-72 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                className="group relative flex h-44 md:h-full max-h-44 md:max-h-56 w-full md:w-72 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -658,7 +697,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           </section>
 
           {/* Options Grid (responsive 1col mobile -> 2x2) with Color + Letter + Shape */}
-          <section className="grid flex-1 grid-cols-1 sm:grid-cols-2 gap-3 min-h-0">
+          <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 lg:flex-1 min-h-0">
             {currentQuestion.options.map((option) => {
               const spec = OPTION_PALETTE[option.id];
               const isEliminated = state.eliminatedOptionIds.includes(
@@ -694,7 +733,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                       isRevealed && isCorrect ? "#FACC15" : spec.border,
                     color: spec.text,
                   }}
-                  className={`arena-motion arena-option-btn select-none flex items-center justify-between gap-4 rounded-2xl border-4 px-5 py-3 text-left shadow-sm transition ${
+                  className={`arena-motion arena-option-btn select-none flex items-center justify-between gap-3 sm:gap-4 rounded-2xl border-4 px-4 py-3 sm:px-5 text-left shadow-sm transition ${
                     isEliminated ? "opacity-25 line-through" : ""
                   } ${
                     isRevealed && !isCorrect ? "opacity-45" : ""
@@ -711,7 +750,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                     <span className="text-xl font-black shrink-0">
                       {option.id}
                     </span>
-                    <span className="line-clamp-2 text-lg font-bold lg:text-xl">
+                    <span className="sm:line-clamp-2 text-base sm:text-lg font-bold lg:text-xl">
                       {option.text}
                     </span>
                   </div>
@@ -741,7 +780,13 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           </section>
 
           {/* Bottom Controls */}
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-4 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <footer
+            style={{
+              backgroundColor: "var(--arena-bg)",
+              borderColor: "var(--arena-border)",
+            }}
+            className="sticky bottom-0 z-10 lg:static flex shrink-0 flex-wrap items-center justify-between gap-2 sm:gap-4 border-t lg:border-t-0 py-2.5 lg:py-0 lg:pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+          >
             <p
               style={{ color: "var(--arena-muted)" }}
               className="pointer-fine-only text-xs font-medium"
@@ -755,7 +800,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             </p>
 
             {state.phase === "QUESTION_ACTIVE" ? (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
                 {isCollective && collectiveSelectedOption && (
                   <button
                     type="button"
@@ -768,7 +813,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 <button
                   type="button"
                   onClick={() => dispatchAction({ type: "REVEAL_ANSWER" })}
-                  className="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-slate-800"
+                  className="flex-1 sm:flex-initial rounded-xl bg-slate-900 px-6 py-2.5 text-center text-sm font-bold text-white shadow hover:bg-slate-800"
                 >
                   Revelar Gabarito (Espaço)
                 </button>
@@ -777,7 +822,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               <button
                 type="button"
                 onClick={() => dispatchAction({ type: "ADVANCE_STEP" })}
-                className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-indigo-500"
+                className="w-full sm:w-auto rounded-xl bg-indigo-600 px-6 py-2.5 text-center text-sm font-bold text-white shadow hover:bg-indigo-500"
               >
                 {state.currentQuestionIndex >= activeQuestions.length - 1
                   ? isCollective
@@ -797,7 +842,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           ref={zoomDialogRef}
           aria-labelledby="zoom-image-title"
           {...({ closedby: "any" } as Record<string, string>)}
-          className="m-auto max-h-[92dvh] w-full max-w-5xl rounded-2xl border border-slate-300 bg-slate-950 p-4 text-white shadow-2xl backdrop:bg-slate-950/80"
+          className="m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] sm:w-full max-w-5xl rounded-2xl border border-slate-300 bg-slate-950 p-3 sm:p-4 text-white shadow-2xl backdrop:bg-slate-950/80"
         >
           <div className="mb-3 flex items-center justify-between gap-4">
             <h2 id="zoom-image-title" className="text-sm font-bold">

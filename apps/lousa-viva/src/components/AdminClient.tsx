@@ -221,7 +221,7 @@ export function AdminClient() {
 
   if (loading || checkingAdmin) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-4xl items-center justify-center px-6">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-4xl items-center justify-center">
         <p className="text-sm font-medium text-slate-600">
           Verificando permissões de administrador...
         </p>
@@ -231,8 +231,8 @@ export function AdminClient() {
 
   if (!user || !isAdmin) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">
             Acesso restrito a administradores
           </h1>
@@ -246,7 +246,7 @@ export function AdminClient() {
           )}
           <Link
             href="/"
-            className="mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+            className="touch-target mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
           >
             Voltar ao início
           </Link>
@@ -256,8 +256,8 @@ export function AdminClient() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <main className="mobile-safe-shell mx-auto max-w-5xl lg:py-10">
+      <header className="mb-6 sm:mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
             AulaPlay · Administração
@@ -272,7 +272,7 @@ export function AdminClient() {
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+            className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
           >
             ← Voltar para Lousa
           </Link>
@@ -301,14 +301,14 @@ export function AdminClient() {
       <div
         role="tablist"
         aria-label="Seções do painel administrativo"
-        className="mb-6 inline-flex rounded-xl bg-slate-200/70 p-1"
+        className="mb-6 flex w-full sm:w-auto sm:inline-flex rounded-xl bg-slate-200/70 p-1"
       >
         <button
           type="button"
           role="tab"
           aria-selected={tab === "teachers"}
           onClick={() => setTab("teachers")}
-          className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+          className={`flex-1 sm:flex-initial rounded-lg px-4 py-2 text-sm font-semibold transition ${
             tab === "teachers"
               ? "bg-white text-slate-900 shadow-sm"
               : "text-slate-600 hover:text-slate-900"
@@ -321,7 +321,7 @@ export function AdminClient() {
           role="tab"
           aria-selected={tab === "ai_keys"}
           onClick={() => setTab("ai_keys")}
-          className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+          className={`flex-1 sm:flex-initial rounded-lg px-4 py-2 text-sm font-semibold transition ${
             tab === "ai_keys"
               ? "bg-white text-slate-900 shadow-sm"
               : "text-slate-600 hover:text-slate-900"
@@ -332,8 +332,8 @@ export function AdminClient() {
       </div>
 
       {tab === "teachers" ? (
-        <div className="grid gap-8 lg:grid-cols-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+        <div className="grid gap-6 sm:gap-8 lg:grid-cols-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2">
             <h2 className="text-lg font-bold text-slate-900">
               Cadastrar Professor
             </h2>
@@ -357,7 +357,7 @@ export function AdminClient() {
                   value={teacherName}
                   onChange={(e) => setTeacherName(e.target.value)}
                   placeholder="Prof. Ana Silva"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
                 />
               </div>
 
@@ -375,7 +375,7 @@ export function AdminClient() {
                   value={teacherEmail}
                   onChange={(e) => setTeacherEmail(e.target.value)}
                   placeholder="ana@escola.edu.br"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
                 />
               </div>
 
@@ -394,7 +394,7 @@ export function AdminClient() {
                   value={teacherPassword}
                   onChange={(e) => setTeacherPassword(e.target.value)}
                   placeholder="Mínimo 6 caracteres"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
                 />
               </div>
 
@@ -408,7 +408,7 @@ export function AdminClient() {
             </form>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-3">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-3">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">
                 Professores Cadastrados
@@ -454,7 +454,7 @@ export function AdminClient() {
                         {teacher.email}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex flex-wrap shrink-0 items-center gap-2">
                       {teacher.email && (
                         <button
                           type="button"
@@ -481,8 +481,8 @@ export function AdminClient() {
           </section>
         </div>
       ) : (
-        <div className="grid gap-8 lg:grid-cols-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+        <div className="grid gap-6 sm:gap-8 lg:grid-cols-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2">
             <h2 className="text-lg font-bold text-slate-900">
               Nova Chave de Acesso à IA
             </h2>
@@ -506,7 +506,7 @@ export function AdminClient() {
                   value={keyLabel}
                   onChange={(e) => setKeyLabel(e.target.value)}
                   placeholder="Gemini Escola - Turma A"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
                 />
               </div>
 
@@ -521,7 +521,7 @@ export function AdminClient() {
                   id="ai-key-model"
                   value={keyModel}
                   onChange={(e) => setKeyModel(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
                 >
                   <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recomendado)</option>
                   <option value="gemini-3.5-flash">gemini-3.5-flash</option>
@@ -544,7 +544,7 @@ export function AdminClient() {
                   value={keySecret}
                   onChange={(e) => setKeySecret(e.target.value)}
                   placeholder="AQ... ou AIza..."
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
                   Cole sua chave de autorização do Google AI Studio (<code>AQ...</code> ou <code>AIza...</code>, gerada em aistudio.google.com/api-keys).
@@ -566,7 +566,7 @@ export function AdminClient() {
                       e.target.value === "teacher" ? "teacher" : "all_teachers",
                     )
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
                 >
                   <option value="all_teachers">Todos os professores</option>
                   <option value="teacher">Professor específico</option>
@@ -585,7 +585,7 @@ export function AdminClient() {
                     id="ai-key-teacher"
                     value={assignedTeacherUid}
                     onChange={(e) => setAssignedTeacherUid(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500"
                   >
                     <option value="">Selecione um professor...</option>
                     {teachers.map((t) => (
@@ -607,7 +607,7 @@ export function AdminClient() {
             </form>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-3">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-3">
             <h2 className="text-lg font-bold text-slate-900">
               Chaves de IA Cadastradas
             </h2>
@@ -655,7 +655,7 @@ export function AdminClient() {
                           {revealed ? item.apiKey : maskApiKey(item.apiKey)}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex flex-wrap shrink-0 items-center gap-2">
                         <button
                           type="button"
                           onClick={() =>

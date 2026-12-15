@@ -90,6 +90,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const [copiedBookmarklet, setCopiedBookmarklet] = useState(false);
   const [copiedConsoleCode, setCopiedConsoleCode] = useState(false);
   const [bookmarkletHint, setBookmarkletHint] = useState(false);
+  const [extensionDetailsOpen, setExtensionDetailsOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -97,6 +98,11 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const selectedImagesRef = useRef<SelectedSlideImage[]>([]);
   const [bookmarkletHref, setBookmarkletHref] = useState<string>("");
   const [consoleSnippet, setConsoleSnippet] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setExtensionDetailsOpen(window.matchMedia("(min-width: 1024px)").matches);
+  }, []);
 
   useEffect(() => {
     selectedImagesRef.current = selectedImages;
@@ -673,16 +679,16 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-10">
-      <header className="mb-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mobile-safe-shell mx-auto max-w-6xl lg:py-10">
+      <header className="mb-6 sm:mb-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
             AulaPlay
           </span>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl">
             Transforme sua aula em jogo em 1 clique
           </h1>
-          <p className="mt-1 text-base text-slate-600">
+          <p className="mt-1 text-sm sm:text-base text-slate-600">
             Importe imagens/prints, PDF ou PowerPoint, ou conecte slides direto
             do navegador (Google Slides, Canva, PowerPoint Online, PDFs e web).
           </p>
@@ -691,7 +697,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           {simulatorEnabled && (
             <a
               href="/dev/stacy-simulator"
-              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+              className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
             >
               Simulador de Integração (Dev)
             </a>
@@ -731,19 +737,18 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-3 lg:items-start">
-        <div className="space-y-8 lg:col-span-2">
+      <div className="grid gap-6 sm:gap-8 lg:grid-cols-3 lg:items-start">
+        <div className="space-y-6 sm:space-y-8 lg:col-span-2">
           {/* Bloco 1: Importar Aula */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 id="import-heading" className="text-xl font-bold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+            <h2 id="import-heading" className="text-lg sm:text-xl font-bold text-slate-900">
               1. Importar Aula (Imagens/Prints, PDF, PPTX, Texto ou JSON)
             </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Envie ou cole (<code>Ctrl+V</code> / <code>Cmd+V</code>) até{" "}
-            {MAX_LAUNCHER_IMAGES} imagens de slides (funciona em qualquer
-            navegador ou tablet), suba um arquivo (<code>.pdf</code>,{" "}
-            <code>.pptx</code>, <code>.txt</code>, <code>.json</code>) ou cole o
-            texto abaixo.
+            Envie fotos/prints dos slides (até {MAX_LAUNCHER_IMAGES} imagens),
+            suba um arquivo (<code>.pdf</code>, <code>.pptx</code>,{" "}
+            <code>.txt</code>, <code>.aulaplay.json</code>) ou cole o texto
+            abaixo.
           </p>
 
           <form
@@ -776,18 +781,23 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     className="mt-0.5 text-xs text-slate-600"
                   >
                     Aceita <code>.png</code>, <code>.jpg</code> e{" "}
-                    <code>.webp</code>. Arraste aqui, selecione ou aperte{" "}
-                    <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold">
-                      Ctrl+V
-                    </kbd>{" "}
-                    /{" "}
-                    <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold">
-                      Cmd+V
-                    </kbd>{" "}
-                    para colar prints do Canva ou PowerPoint.
+                    <code>.webp</code>. Escolha da galeria ou tire foto no
+                    celular.
+                    <span className="pointer-fine-only">
+                      {" "}
+                      No computador, arraste aqui ou aperte{" "}
+                      <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold">
+                        Ctrl+V
+                      </kbd>{" "}
+                      /{" "}
+                      <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold">
+                        Cmd+V
+                      </kbd>{" "}
+                      para colar prints do Canva ou PowerPoint.
+                    </span>
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex flex-wrap shrink-0 items-center gap-2">
                   <input
                     ref={imageInputRef}
                     id="lesson-images"
@@ -807,7 +817,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     onClick={() => imageInputRef.current?.click()}
                     className="rounded-lg border border-indigo-300 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
                   >
-                    Selecionar imagens ({selectedImages.length}/
+                    Selecionar ou tirar foto ({selectedImages.length}/
                     {MAX_LAUNCHER_IMAGES})
                   </button>
                   {selectedImages.length > 0 && (
@@ -894,7 +904,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   value={lessonTitle}
                   onChange={(e) => setLessonTitle(e.target.value)}
                   placeholder="Ex.: Fotossíntese — 7º Ano"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900"
                 />
               </div>
 
@@ -918,7 +928,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       handleClearAllImages();
                     }
                   }}
-                  className="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                  className="mt-1 block w-full text-base sm:text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
                 />
               </div>
             </div>
@@ -974,7 +984,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
                 placeholder="Cole aqui o texto dos slides (separados por --- ou Slide N) ou um JSON CanonicalLessonPayload v1.0..."
-                className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900"
+                className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-base sm:text-sm text-slate-900"
               />
             </div>
 
@@ -1004,7 +1014,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+                className="w-full sm:w-auto rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
               >
                 Importar e Gerar Jogo
               </button>
@@ -1014,7 +1024,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
 
           <section
             aria-labelledby="demo-lessons-heading"
-            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+            className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1068,8 +1078,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           </section>
 
           {user && (loadingRecentDecks || recentDecks.length > 0) && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <div className="flex items-center justify-between gap-2">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">
                     Meus baralhos recentes
@@ -1092,10 +1102,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   {recentDecks.map((saved) => (
                     <li
                       key={saved.deckId}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-slate-900">
+                        <p className="line-clamp-2 text-sm font-bold text-slate-900">
                           {saved.title}
                         </p>
                         <p className="mt-0.5 text-xs text-slate-600">
@@ -1104,7 +1114,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                           {saved.grade ? ` · ${saved.grade}` : ""}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           disabled={isLoading}
@@ -1140,105 +1150,121 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         </div>
 
         {/* Coluna lateral: Conectar Slides */}
-        <div className="space-y-8">
+        <div className="space-y-6 sm:space-y-8">
           {/* Bloco 2: Conectar Slides do Navegador (Extensão MV3 + Favorito/Console) */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-bold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
               2. Conectar Slides do Navegador
             </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Use direto no <strong>Google Slides</strong>,{" "}
-            <strong>Canva</strong>, <strong>PowerPoint Online</strong>,{" "}
-            <strong>PDF aberto no Chrome</strong> ou qualquer página de aula:
-          </p>
+            <p className="mt-1 text-sm text-slate-600">
+              No computador, capture direto do <strong>Google Slides</strong>,{" "}
+              <strong>Canva</strong>, <strong>PowerPoint Online</strong>,{" "}
+              <strong>PDF aberto no Chrome</strong> ou qualquer página de aula.
+            </p>
 
-          <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5">
-            <span className="inline-block rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
-              Extensão Chrome · AulaPlay
-            </span>
-            <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs text-slate-700">
-              <li>
-                Abra <code>chrome://extensions</code> e ative o{" "}
-                <strong>Modo do desenvolvedor</strong>.
-              </li>
-              <li>
-                Clique em <strong>Carregar sem compactação</strong> e selecione{" "}
-                <code>packages/stacy-extension/dist</code> (ou extraia o{" "}
-                <code>.zip</code> abaixo).
-              </li>
-              <li>
-                Abra seus slides no{" "}
-                <strong>Google Slides, PDF, Canva, PowerPoint ou Web</strong> e
-                clique no ícone do <strong>AulaPlay</strong> na barra do Chrome.
-              </li>
-            </ol>
-            <a
-              href="/downloads/stacy-lousa-extension.zip"
-              download="aulaplay-extension.zip"
-              className="mt-3 inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500"
+            <details
+              open={extensionDetailsOpen}
+              onToggle={(e) => setExtensionDetailsOpen(e.currentTarget.open)}
+              className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5"
             >
-              Baixar Extensão AulaPlay (.zip)
-            </a>
-          </div>
+              <summary className="cursor-pointer text-xs font-bold text-indigo-950">
+                Usar Extensão no Computador (Chrome Desktop)
+              </summary>
 
-          <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-            <summary className="cursor-pointer text-xs font-semibold text-slate-800">
-              Alternativas sem extensão (Console F12 ou Favorito)
-            </summary>
+              <p className="mt-2 text-xs text-slate-700 lg:hidden">
+                Disponível para Google Chrome em computadores (Windows, Mac ou
+                Chromebook). No celular, use fotos/arquivos acima.
+              </p>
 
-            <div className="mt-3 flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={() => void handleCopyConsoleSnippet()}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-              >
-                {copiedConsoleCode
-                  ? "Script copiado! Na página dos slides aperte F12 → Console → Cole e Enter."
-                  : "Copiar script rápido para Console (F12)"}
-              </button>
-
-              <a
-                ref={(node) => {
-                  bookmarkletLinkRef.current = node;
-                  if (node && bookmarkletHref) {
-                    node.setAttribute("href", bookmarkletHref);
-                  }
-                }}
-                draggable
-                onDragStart={handleBookmarkletDragStart}
-                onClick={(event) => {
-                  event.preventDefault();
-                  setBookmarkletHint(true);
-                }}
-                className="pointer-fine-only inline-flex cursor-grab items-center justify-center rounded-lg border-2 border-dashed border-indigo-400 bg-indigo-50 px-4 py-2 text-center text-xs font-bold text-indigo-800 hover:bg-indigo-100"
-              >
-                Abrir no AulaPlay
-              </a>
-
-              {bookmarkletHint && (
-                <p
-                  role="status"
-                  className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+              <div className="mt-3">
+                <span className="inline-block rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
+                  Extensão Chrome · AulaPlay
+                </span>
+                <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs text-slate-700">
+                  <li>
+                    Abra <code>chrome://extensions</code> e ative o{" "}
+                    <strong>Modo do desenvolvedor</strong>.
+                  </li>
+                  <li>
+                    Clique em <strong>Carregar sem compactação</strong> e
+                    selecione <code>packages/stacy-extension/dist</code> (ou
+                    extraia o <code>.zip</code> abaixo).
+                  </li>
+                  <li>
+                    Abra seus slides no{" "}
+                    <strong>Google Slides, PDF, Canva, PowerPoint ou Web</strong>{" "}
+                    e clique no ícone do <strong>AulaPlay</strong> na barra do
+                    Chrome.
+                  </li>
+                </ol>
+                <a
+                  href="/downloads/stacy-lousa-extension.zip"
+                  download="aulaplay-extension.zip"
+                  className="touch-target mt-3 inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500"
                 >
-                  Nota: se o Chrome ou a política de segurança da página bloquear o favorito{" "}
-                  <code>javascript:</code>, use a{" "}
-                  <strong>Extensão Chrome</strong> acima ou o{" "}
-                  <strong>script de Console (F12)</strong>.
-                </p>
-              )}
+                  Baixar Extensão AulaPlay (.zip)
+                </a>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => void handleCopyBookmarklet()}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                {copiedBookmarklet
-                  ? "URL copiada! Clique com botão direito na Barra de Favoritos → Adicionar página."
-                  : "Copiar URL do Favorito (Bookmarklet)"}
-              </button>
-            </div>
-          </details>
-        </section>
+              <details className="mt-4 rounded-xl border border-slate-200 bg-white/80 p-3">
+                <summary className="cursor-pointer text-xs font-semibold text-slate-800">
+                  Alternativas sem extensão (Console F12 ou Favorito)
+                </summary>
+
+                <div className="mt-3 flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyConsoleSnippet()}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    {copiedConsoleCode
+                      ? "Script copiado! Na página dos slides aperte F12 → Console → Cole e Enter."
+                      : "Copiar script rápido para Console (F12)"}
+                  </button>
+
+                  <a
+                    ref={(node) => {
+                      bookmarkletLinkRef.current = node;
+                      if (node && bookmarkletHref) {
+                        node.setAttribute("href", bookmarkletHref);
+                      }
+                    }}
+                    draggable
+                    onDragStart={handleBookmarkletDragStart}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setBookmarkletHint(true);
+                    }}
+                    className="pointer-fine-only inline-flex cursor-grab items-center justify-center rounded-lg border-2 border-dashed border-indigo-400 bg-indigo-50 px-4 py-2 text-center text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                  >
+                    Abrir no AulaPlay
+                  </a>
+
+                  {bookmarkletHint && (
+                    <p
+                      role="status"
+                      className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                    >
+                      Nota: se o Chrome ou a política de segurança da página
+                      bloquear o favorito <code>javascript:</code>, use a{" "}
+                      <strong>Extensão Chrome</strong> acima ou o{" "}
+                      <strong>script de Console (F12)</strong>.
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyBookmarklet()}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    {copiedBookmarklet
+                      ? "URL copiada! Clique com botão direito na Barra de Favoritos → Adicionar página."
+                      : "Copiar URL do Favorito (Bookmarklet)"}
+                  </button>
+                </div>
+              </details>
+            </details>
+          </section>
         </div>
       </div>
     </div>

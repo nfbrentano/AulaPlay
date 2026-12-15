@@ -352,7 +352,7 @@ export function ResultsClient({
 
   if (!hydrated) {
     return (
-      <main className="flex min-h-dvh items-center justify-center">
+      <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
         <progress aria-label="Carregando resultados" className="loading-spinner" />
       </main>
     );
@@ -360,8 +360,8 @@ export function ResultsClient({
 
   if (!summary) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">
             Resumo da partida não encontrado
           </h1>
@@ -370,7 +370,7 @@ export function ResultsClient({
           </p>
           <Link
             href="/"
-            className="mt-5 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+            className="touch-target mt-5 inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
           >
             Abrir Nova Aula
           </Link>
@@ -388,10 +388,10 @@ export function ResultsClient({
   const collectiveGoalReached = analysis.overallAccuracy >= 80;
 
   return (
-    <main className="min-h-dvh bg-slate-50 px-6 py-8 text-slate-900">
+    <main className="mobile-safe-shell min-h-dvh bg-slate-50 text-slate-900">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Cabeçalho e Ações Finais */}
-        <header className="print-card flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <header className="print-card flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900">
@@ -465,14 +465,14 @@ export function ResultsClient({
             {safeReturnUrl && (
               <a
                 href={safeReturnUrl}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
               >
                 Voltar para a Aula
               </a>
             )}
             <Link
               href="/"
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+              className="touch-target justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
             >
               Abrir Nova Aula
             </Link>
@@ -481,7 +481,7 @@ export function ResultsClient({
 
         {/* Pódio Animado ou Desempenho Coletivo da Turma */}
         <section className="grid gap-6 lg:grid-cols-3">
-          <div className="print-card rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+          <div className="print-card rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2">
             {isCollective ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -591,7 +591,7 @@ export function ResultsClient({
           </div>
 
           {/* Card Pontos de Atenção */}
-          <div className="print-card rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="print-card rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
             <h2 className="text-lg font-bold text-slate-900">
               Pontos de Atenção
             </h2>
@@ -672,7 +672,7 @@ export function ResultsClient({
         </section>
 
         {/* Termômetro Pedagógico — Tabela Responsiva por Questão */}
-        <section className="print-card rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="print-card thermometer-card rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
           <div
             tabIndex={0}
             role="region"

@@ -56,55 +56,59 @@ export function UserMenu() {
   }
 
   return (
-    <div className="inline-flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
-      {user.photoURL ? (
-        /* eslint-disable-next-line @next/next/no-img-element */
-        <img
-          src={user.photoURL}
-          alt={`Foto de ${label}`}
-          referrerPolicy="no-referrer"
-          className="h-8 w-8 rounded-full border border-slate-200 object-cover"
-        />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800"
-        >
-          {initials}
-        </span>
-      )}
-      <div className="min-w-0 leading-tight">
-        <p className="max-w-[160px] truncate text-xs font-bold text-slate-900">
-          {label}
-        </p>
-        {email && email !== label && (
-          <p className="max-w-[160px] truncate text-[11px] text-slate-500">
-            {email}
-          </p>
+    <div className="inline-flex max-w-full flex-wrap items-center gap-2 sm:gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {user.photoURL ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={user.photoURL}
+            alt={`Foto de ${label}`}
+            referrerPolicy="no-referrer"
+            className="h-8 w-8 shrink-0 rounded-full border border-slate-200 object-cover"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800"
+          >
+            {initials}
+          </span>
         )}
+        <div className="min-w-0 leading-tight">
+          <p className="max-w-[140px] sm:max-w-[160px] truncate text-xs font-bold text-slate-900">
+            {label}
+          </p>
+          {email && email !== label && (
+            <p className="max-w-[140px] sm:max-w-[160px] truncate text-[11px] text-slate-500">
+              {email}
+            </p>
+          )}
+        </div>
       </div>
-      <Link
-        href="/history"
-        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-      >
-        Histórico
-      </Link>
-      {isAdmin && (
+      <div className="flex flex-wrap items-center gap-2">
         <Link
-          href="/admin"
-          className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+          href="/history"
+          className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
         >
-          Admin
+          Histórico
         </Link>
-      )}
-      <button
-        type="button"
-        disabled={signingOut}
-        onClick={() => void handleSignOut()}
-        className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
-      >
-        {signingOut ? "Saindo..." : "Sair"}
-      </button>
+        {isAdmin && (
+          <Link
+            href="/admin"
+            className="touch-target justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+          >
+            Admin
+          </Link>
+        )}
+        <button
+          type="button"
+          disabled={signingOut}
+          onClick={() => void handleSignOut()}
+          className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+        >
+          {signingOut ? "Saindo..." : "Sair"}
+        </button>
+      </div>
     </div>
   );
 }

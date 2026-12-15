@@ -153,9 +153,9 @@ export function HistoryClient() {
   }
 
   return (
-    <main className="min-h-dvh bg-slate-50 px-6 py-8">
-      <div className="mx-auto max-w-6xl space-y-8">
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <main className="mobile-safe-shell min-h-dvh bg-slate-50">
+      <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
           <div>
             <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
               Histórico Pedagógico
@@ -171,7 +171,7 @@ export function HistoryClient() {
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/"
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
             >
               ← Nova Aula
             </Link>
@@ -199,7 +199,7 @@ export function HistoryClient() {
             </p>
           </div>
         ) : finishedSessions.length === 0 ? (
-          <section className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-sm">
             <h2 className="text-xl font-bold text-slate-900">
               Nenhuma partida finalizada ainda
             </h2>
@@ -209,7 +209,7 @@ export function HistoryClient() {
             </p>
             <Link
               href="/"
-              className="mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+              className="touch-target mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
             >
               Iniciar uma Nova Aula →
             </Link>
@@ -219,7 +219,7 @@ export function HistoryClient() {
             {bnccSummary.length > 0 && (
               <section
                 aria-labelledby="bncc-history-heading"
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
               >
                 <h2
                   id="bncc-history-heading"
@@ -270,7 +270,7 @@ export function HistoryClient() {
 
             <section
               aria-labelledby="sessions-list-heading"
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+              className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
             >
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -292,7 +292,7 @@ export function HistoryClient() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Filtrar por título, disciplina ou BNCC..."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500"
                   />
                 </div>
               </div>
@@ -320,7 +320,7 @@ export function HistoryClient() {
                     return (
                       <li
                         key={entry.sessionId}
-                        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -346,7 +346,7 @@ export function HistoryClient() {
                               </span>
                             ))}
                           </div>
-                          <h3 className="mt-1.5 truncate text-base font-bold text-slate-900">
+                          <h3 className="mt-1.5 line-clamp-2 text-base font-bold text-slate-900">
                             {entry.title}
                           </h3>
                           <p className="mt-1 text-xs text-slate-600">
@@ -371,7 +371,7 @@ export function HistoryClient() {
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             href={`/results/${entry.sessionId}`}
-                            className="inline-flex min-h-[40px] items-center rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+                            className="touch-target inline-flex items-center justify-center rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
                           >
                             Ver Relatório
                           </Link>
@@ -379,7 +379,7 @@ export function HistoryClient() {
                             type="button"
                             disabled={replayingId === entry.sessionId}
                             onClick={() => void handleReplaySession(entry)}
-                            className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                            className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
                           >
                             {replayingId === entry.sessionId
                               ? "Preparando..."

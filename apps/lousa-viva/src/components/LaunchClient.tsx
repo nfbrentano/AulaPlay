@@ -866,9 +866,9 @@ export function LaunchClient({
     sanitizeExtensionReturnUrl(extensionHandoff?.returnUrl, allowedStacyOrigins);
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center px-6 py-16 text-center">
+    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center text-center">
       {!errorMessage ? (
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
           <progress
             aria-label="Conectando aula com AulaPlay"
             className="loading-spinner mx-auto"
@@ -881,7 +881,7 @@ export function LaunchClient({
       ) : (
         <div
           role="alert"
-          className="w-full rounded-2xl border border-red-200 bg-white p-8 shadow-sm"
+          className="w-full rounded-2xl border border-red-200 bg-white p-6 sm:p-8 shadow-sm"
         >
           <h1 className="text-xl font-bold text-red-800">
             Não foi possível abrir a aula
@@ -891,14 +891,14 @@ export function LaunchClient({
             {effectiveSafeReturnUrl && (
               <a
                 href={effectiveSafeReturnUrl}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                className="touch-target justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
               >
                 Voltar para a Aula
               </a>
             )}
             <Link
               href="/"
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+              className="touch-target justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
             >
               Importar manualmente
             </Link>

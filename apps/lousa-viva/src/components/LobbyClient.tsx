@@ -230,8 +230,8 @@ export function LobbyClient({
 
   if (loadFailed) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">
             Sessão não encontrada ou expirada
           </h1>
@@ -241,7 +241,7 @@ export function LobbyClient({
           </p>
           <Link
             href="/"
-            className="mt-6 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+            className="touch-target mt-6 inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
           >
             Voltar ao início
           </Link>
@@ -252,7 +252,7 @@ export function LobbyClient({
 
   if (!current) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-lg items-center justify-center px-6">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg items-center justify-center">
         <progress aria-label="Carregando lobby" className="loading-spinner" />
       </main>
     );
@@ -261,10 +261,10 @@ export function LobbyClient({
   const activeQuestions = getActiveQuestions(current.questions);
 
   return (
-    <main className="min-h-dvh bg-slate-50 px-6 py-8">
-      <div className="mx-auto max-w-6xl">
+    <main className="flex min-h-dvh flex-col bg-slate-50">
+      <div className="mobile-safe-shell mx-auto w-full max-w-6xl flex-1">
         {/* Cabeçalho da Aula */}
-        <header className="mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <header className="mb-6 sm:mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-emerald-600 px-3.5 py-1 text-xs font-semibold text-white">
@@ -300,11 +300,11 @@ export function LobbyClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             {safeReturnUrl && (
               <a
                 href={safeReturnUrl}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
               >
                 Voltar para a Aula
               </a>
@@ -326,7 +326,7 @@ export function LobbyClient({
             <button
               type="button"
               onClick={handleStartGame}
-              className="rounded-xl bg-indigo-600 px-6 py-3 text-base font-bold text-white shadow-sm hover:bg-indigo-500"
+              className="hidden lg:inline-flex items-center justify-center rounded-xl bg-indigo-600 px-6 py-3 text-base font-bold text-white shadow-sm hover:bg-indigo-500"
             >
               Iniciar Jogo →
             </button>
@@ -355,7 +355,7 @@ export function LobbyClient({
 
         <div className="grid gap-6 lg:grid-cols-3">
           {/* Dinâmicas de Jogo */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2">
             <h2 className="text-lg font-bold text-slate-900">
               Dinâmica do Jogo
             </h2>
@@ -428,7 +428,7 @@ export function LobbyClient({
 
           {/* Equipes (2 a 6) ou Modo Turma Toda */}
           {current.dynamic === "collective_challenge" ? (
-            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-6 shadow-sm">
+            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 sm:p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-slate-900">
                   Modo Turma Toda
@@ -457,12 +457,12 @@ export function LobbyClient({
               </ul>
             </section>
           ) : (
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <div className="flex items-center justify-between">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-slate-900">
                   Equipes ({current.teams.length})
                 </h2>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {[2, 3, 4, 5, 6].map((count) => (
                     <button
                       key={count}
@@ -501,7 +501,7 @@ export function LobbyClient({
                           color: e.target.value,
                         })
                       }
-                      className="h-9 w-9 cursor-pointer rounded border-0 bg-transparent p-1"
+                      className="h-9 w-9 shrink-0 cursor-pointer rounded border-0 bg-transparent p-1"
                     />
                     <input
                       type="text"
@@ -515,7 +515,7 @@ export function LobbyClient({
                           color: team.color,
                         })
                       }
-                      className="flex-1 bg-transparent text-sm font-semibold text-slate-900"
+                      className="min-w-0 flex-1 bg-transparent text-base sm:text-sm font-semibold text-slate-900"
                     />
                   </div>
                 ))}
@@ -525,14 +525,14 @@ export function LobbyClient({
         </div>
 
         {/* Prévia compacta das questões */}
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-slate-900">
               Prévia do Baralho ({activeQuestions.length} questões ativas)
             </h2>
             <Link
               href="/"
-              className="text-xs font-semibold text-slate-600 underline hover:text-slate-900"
+              className="touch-target px-2 text-xs font-semibold text-slate-600 underline hover:text-slate-900"
             >
               Trocar aula
             </Link>
@@ -561,6 +561,26 @@ export function LobbyClient({
             ))}
           </div>
         </section>
+      </div>
+
+      {/* Barra inferior fixa mobile/tablet para o CTA primário */}
+      <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:hidden">
+        <div className="mx-auto flex max-w-6xl items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+          >
+            Revisar ({activeQuestions.length})
+          </button>
+          <button
+            type="button"
+            onClick={handleStartGame}
+            className="flex-1 rounded-xl bg-indigo-600 px-5 py-3 text-center text-base font-bold text-white shadow-sm hover:bg-indigo-500"
+          >
+            Iniciar Jogo →
+          </button>
+        </div>
       </div>
 
       <QuestionReviewDrawer

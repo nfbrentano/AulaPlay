@@ -256,11 +256,14 @@ progress.loading-spinner:indeterminate {
 }
 
 /* Responsive accessible table (responsive-table guide) */
+.thermometer-card {
+  container-type: inline-size;
+}
+
 .table-wrapper {
   overflow: auto;
   max-inline-size: 100%;
   max-block-size: min(500px, 80vh);
-  container-type: inline-size;
 }
 
 .thermometer-table {
@@ -288,6 +291,11 @@ progress.loading-spinner:indeterminate {
 }
 
 @container (width < 600px) {
+  .table-wrapper {
+    overflow: visible;
+    max-block-size: none;
+  }
+
   .thermometer-table,
   .thermometer-table thead,
   .thermometer-table tbody,
@@ -310,9 +318,7 @@ progress.loading-spinner:indeterminate {
   }
 
   .thermometer-table tbody th {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 2;
+    position: static;
     background: #f8fafc;
     padding: 0.375rem 0.5rem;
     border-radius: 0.5rem;
@@ -368,6 +374,10 @@ dialog.missed-modal::backdrop {
     display: none !important;
   }
 
+  .thermometer-card {
+    container-type: normal !important;
+  }
+
   .table-wrapper {
     overflow: visible !important;
     max-block-size: none !important;
@@ -402,6 +412,7 @@ html {
   input:not([type="checkbox"], [type="radio"]),
   [role="button"],
   nav a,
+  .touch-target,
   label:has(input[type="checkbox"], input[type="radio"])
 ) {
   min-block-size: var(--target-size);
@@ -411,6 +422,7 @@ html {
 :where(
   [role="button"],
   nav a,
+  .touch-target,
   label:has(input[type="checkbox"], input[type="radio"])
 ) {
   display: inline-flex;
@@ -474,8 +486,17 @@ li {
 }
 
 .mobile-safe-shell {
-  padding-top: max(1rem, env(safe-area-inset-top, 0px));
-  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  padding-top: max(1.25rem, env(safe-area-inset-top, 0px));
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
   padding-left: max(1rem, env(safe-area-inset-left, 0px));
   padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+@media (min-width: 640px) {
+  .mobile-safe-shell {
+    padding-top: max(2rem, env(safe-area-inset-top, 0px));
+    padding-bottom: max(2rem, env(safe-area-inset-bottom, 0px));
+    padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
+  }
 }
