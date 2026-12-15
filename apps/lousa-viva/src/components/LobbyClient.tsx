@@ -63,13 +63,12 @@ const DYNAMIC_CARDS: ReadonlyArray<{
 ];
 
 function initState(
-  sessionId: string,
   initialSession: PublicGameSession | null,
 ): MatchState | null {
   if (initialSession) {
     return createInitialMatchState(initialSession);
   }
-  return loadMatchState(sessionId);
+  return null;
 }
 
 export function LobbyClient({
@@ -92,7 +91,7 @@ export function LobbyClient({
     (prev: MatchState | null, action: Parameters<typeof gameReducer>[1]) =>
       prev ? gameReducer(prev, action) : prev,
     null,
-    () => initState(sessionId, initialSession),
+    () => initState(initialSession),
   );
 
   const [hydratedState, setHydratedState] = useState<MatchState | null>(state);
