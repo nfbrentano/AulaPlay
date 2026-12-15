@@ -14,10 +14,7 @@ import {
   shouldUseClientSideIngest,
   STATIC_VISION_GUIDANCE_MESSAGE,
 } from "@/lib/client-ingest";
-import {
-  buildGameDeckFromMatchState,
-  downloadGameDeckFile,
-} from "@/lib/deck-portability";
+import { buildGameDeckFromMatchState } from "@/lib/deck-portability";
 import {
   createInitialMatchState,
   gameReducer,
@@ -194,12 +191,6 @@ export function LobbyClient({
     saveMatchState(updatedState);
   }
 
-  function handleExportCurrentDeck() {
-    if (!current) return;
-    const deck = buildGameDeckFromMatchState(current);
-    downloadGameDeckFile(deck);
-  }
-
   async function handleRegenerateQuestionWithAi(
     question: EditableDeckQuestion,
   ) {
@@ -310,13 +301,6 @@ export function LobbyClient({
               </a>
             )}
             <ThemeToggle />
-            <button
-              type="button"
-              onClick={handleExportCurrentDeck}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              Exportar .aulaplay.json
-            </button>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -591,7 +575,6 @@ export function LobbyClient({
         onClose={() => setDrawerOpen(false)}
         canSaveDeck={Boolean(user?.uid)}
         onSaveDeck={handleSaveDeckToAccount}
-        onExportDeck={handleExportCurrentDeck}
         onRegenerateQuestion={handleRegenerateQuestionWithAi}
       />
     </main>

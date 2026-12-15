@@ -399,4 +399,42 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       expect(classes).not.toContain("grid");
     }
   });
+
+  it("UI Cleanup: removes Exportar .aulaplay.json option and Gemini/model mentions from teacher screens", () => {
+    const launcherSource = readFileSync(
+      resolve(process.cwd(), "src/components/LauncherClient.tsx"),
+      "utf8",
+    );
+    const lobbySource = readFileSync(
+      resolve(process.cwd(), "src/components/LobbyClient.tsx"),
+      "utf8",
+    );
+    const drawerSource = readFileSync(
+      resolve(process.cwd(), "src/components/QuestionReviewDrawer.tsx"),
+      "utf8",
+    );
+    const launchSource = readFileSync(
+      resolve(process.cwd(), "src/components/LaunchClient.tsx"),
+      "utf8",
+    );
+    const resultsSource = readFileSync(
+      resolve(process.cwd(), "src/components/ResultsClient.tsx"),
+      "utf8",
+    );
+
+    for (const src of [launcherSource, lobbySource, drawerSource]) {
+      expect(src).not.toContain("Exportar .aulaplay.json");
+      expect(src).not.toContain("onExportDeck");
+    }
+
+    for (const src of [
+      launcherSource,
+      lobbySource,
+      launchSource,
+      resultsSource,
+    ]) {
+      expect(src).not.toContain("${aiKey.model}");
+      expect(src.toLowerCase()).not.toContain("gemini");
+    }
+  });
 });

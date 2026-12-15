@@ -34,7 +34,7 @@ import { coerceFlexibleLessonInput } from "./mapStacyResponse";
 import { hydrateMatchFromIngest } from "./match-storage";
 
 export const STATIC_VISION_GUIDANCE_MESSAGE =
-  "Nenhuma chave de IA Gemini ativa foi encontrada para sua conta. Peça ao administrador para cadastrar uma chave em /admin (aba Chaves de IA), ou exporte seus slides como .pptx, .pdf com texto selecionável, cole o texto/JSON da aula ou teste uma das Aulas Demo abaixo.";
+  "Nenhuma chave de IA ativa foi encontrada para sua conta. Peça ao administrador para cadastrar uma chave em /admin (aba Chaves de IA), ou exporte seus slides como .pptx, .pdf com texto selecionável, cole o texto/JSON da aula ou teste uma das Aulas Demo abaixo.";
 
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 const MAX_PPTX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
@@ -239,7 +239,7 @@ export async function ingestCanonicalPayloadClient(
         extractionMode = combined.length > 0 ? "ai_assisted" : "ai_generated";
       }
     } catch (err) {
-      const detail = err instanceof Error ? err.message : "Falha na IA Gemini.";
+      const detail = err instanceof Error ? err.message : "Falha na geração com IA.";
       aiWarning = `${detail} Usando extração local dos slides como alternativa.`;
     }
   }
@@ -668,10 +668,10 @@ async function callGeminiGenerateContentJson(
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
       throw new Error(
-        "O Gemini demorou mais de 30s para responder. Tente novamente em instantes.",
+        "O serviço de IA demorou mais de 30s para responder. Tente novamente em instantes.",
       );
     }
-    throw new Error("Falha de conexão ao chamar a API do Gemini.");
+    throw new Error("Falha de conexão ao chamar o serviço de IA.");
   } finally {
     clearTimeout(timeoutId);
   }
@@ -689,7 +689,7 @@ async function callGeminiGenerateContentJson(
       // Ignore non-JSON error body
     }
     throw new Error(
-      `A API Gemini retornou erro (${res.status})${apiErrorDetail}. Verifique a chave e o modelo no painel Admin.`,
+      `O serviço de IA retornou erro (${res.status})${apiErrorDetail}. Verifique a chave e o modelo no painel Admin.`,
     );
   }
 
@@ -956,7 +956,7 @@ export async function ingestSlideImagesWithKeyClient(
   }
 
   if (imageCount === 0) {
-    throw new Error("Nenhuma imagem válida foi encontrada para enviar ao Gemini.");
+    throw new Error("Nenhuma imagem válida foi encontrada para processar.");
   }
 
   const parsed = await callGeminiGenerateContentJson(parts, {

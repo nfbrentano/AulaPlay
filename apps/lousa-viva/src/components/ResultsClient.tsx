@@ -246,7 +246,7 @@ export function ResultsClient({
           : null;
         if (!aiKey) {
           setReinforcementError(
-            "Nenhuma chave Gemini ativa encontrada para sua conta. Peça ao admin em /admin ou use 'Criar Quiz de Reforço'.",
+            "Nenhuma chave de IA ativa encontrada para sua conta. Peça ao admin em /admin ou use 'Criar Quiz de Reforço'.",
           );
           return;
         }

@@ -710,9 +710,7 @@ export function LaunchClient({
               setErrorMessage(STATIC_VISION_GUIDANCE_MESSAGE);
               return;
             }
-            setStatusMessage(
-              `Analisando slides com IA (${aiKey.model}) e montando o Lobby...`,
-            );
+            setStatusMessage("Analisando slides e montando o Lobby...");
             const result = await ingestSlideImagesWithKeyClient(
               extensionHandoff.images,
               {

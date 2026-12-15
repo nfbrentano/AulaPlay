@@ -18,7 +18,6 @@ interface QuestionReviewDrawerProps {
   onClose: () => void;
   canSaveDeck?: boolean;
   onSaveDeck?: (asCopy: boolean) => Promise<void>;
-  onExportDeck?: () => void;
   onRegenerateQuestion?: (question: EditableDeckQuestion) => Promise<void>;
 }
 
@@ -29,7 +28,6 @@ export function QuestionReviewDrawer({
   onClose,
   canSaveDeck = false,
   onSaveDeck,
-  onExportDeck,
   onRegenerateQuestion,
 }: QuestionReviewDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -178,15 +176,6 @@ export function QuestionReviewDrawer({
           >
             Embaralhar
           </button>
-          {onExportDeck && (
-            <button
-              type="button"
-              onClick={onExportDeck}
-              className="rounded-lg border border-slate-300 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              Exportar .aulaplay.json
-            </button>
-          )}
         </div>
       </div>
 
