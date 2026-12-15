@@ -170,15 +170,17 @@ export function QrLiveArenaClient({
 
   if (connectionError) {
     return (
-      <main className="mx-auto flex h-dvh max-w-lg flex-col items-center justify-center px-6 text-center">
-        <div className="w-full rounded-2xl border border-red-200 bg-white p-8 shadow-sm">
-          <h1 className="text-xl font-bold text-red-900">
+      <main className="mx-auto flex h-dvh max-w-lg flex-col items-center justify-center bg-[#F3F6FC] px-6 text-center dark:bg-[#0B1224]">
+        <div className="w-full rounded-2xl border border-red-200 bg-white p-8 shadow-sm dark:border-red-900/70 dark:bg-[#162036]">
+          <h1 className="text-xl font-bold text-red-900 dark:text-red-300">
             Conexão Realtime Indisponível
           </h1>
-          <p className="mt-2 text-sm text-slate-700">{connectionError}</p>
+          <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
+            {connectionError}
+          </p>
           <Link
             href={`/lobby/${sessionId}`}
-            className="mt-5 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+            className="mt-5 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
           >
             Voltar ao Lobby
           </Link>
@@ -189,9 +191,9 @@ export function QrLiveArenaClient({
 
   if (!sync || !sync.currentQuestion) {
     return (
-      <main className="flex h-dvh flex-col items-center justify-center gap-3">
+      <main className="flex h-dvh flex-col items-center justify-center gap-3 bg-[#F3F6FC] dark:bg-[#0B1224]">
         <progress aria-label="Sincronizando sala ao vivo" className="loading-spinner" />
-        <p className="text-sm font-semibold text-slate-700">
+        <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           Iniciando sala {pin} para dispositivos móveis...
         </p>
       </main>
@@ -210,8 +212,8 @@ export function QrLiveArenaClient({
   );
 
   return (
-    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3">
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#F3F6FC] text-slate-900 dark:bg-[#0B1224] dark:text-slate-100">
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3 dark:border-slate-700 dark:bg-[#162036]">
         <div className="flex items-center gap-3 min-w-0">
           <span className="rounded-lg bg-indigo-600 px-3 py-1 text-sm font-bold text-white">
             Questão {sync.currentQuestionIndex + 1}/{sync.totalQuestions}
@@ -219,14 +221,22 @@ export function QrLiveArenaClient({
           <h1 className="truncate text-lg font-bold">{deckTitle}</h1>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <span className="rounded-lg bg-slate-100 px-3 py-1 font-mono text-sm font-bold">
+          <span className="rounded-lg bg-slate-100 px-3 py-1 font-mono text-sm font-bold dark:bg-slate-800 dark:text-slate-200">
             PIN {pin}
           </span>
-          <span className="rounded-lg bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-950">
+          <span className="rounded-lg bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-950 dark:bg-emerald-950 dark:text-emerald-200">
             Respostas: {sync.answeredCount}/{sync.connectedCount}
           </span>
           {sync.phase === "QUESTION_ACTIVE" && (
-            <span className="rounded-lg bg-slate-900 px-3.5 py-1 font-mono text-lg font-extrabold text-white">
+            <span
+              className={`rounded-lg px-3.5 py-1 font-mono text-lg font-extrabold ${
+                secondsLeft <= 5
+                  ? "bg-red-600 text-white"
+                  : secondsLeft <= 10
+                    ? "bg-amber-500 text-slate-950"
+                    : "bg-slate-900 text-white dark:bg-slate-800"
+              }`}
+            >
               {secondsLeft}s
             </span>
           )}
@@ -240,12 +250,12 @@ export function QrLiveArenaClient({
             {sync.top5.map((entry) => (
               <div
                 key={entry.playerId}
-                className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-6 py-3.5 shadow-sm"
+                className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-6 py-3.5 shadow-sm dark:border-slate-700 dark:bg-[#162036]"
               >
                 <span className="text-xl font-bold">
                   #{entry.rank} · {entry.nickname}
                 </span>
-                <span className="font-mono text-xl font-black text-indigo-700">
+                <span className="font-mono text-xl font-black text-indigo-700 dark:text-indigo-300">
                   {entry.score} pts
                 </span>
               </div>
@@ -254,19 +264,19 @@ export function QrLiveArenaClient({
           <button
             type="button"
             onClick={() => sendHostCommand("HOST_NEXT_STEP")}
-            className="rounded-xl bg-indigo-600 px-8 py-3.5 text-lg font-bold text-white"
+            className="rounded-xl bg-indigo-600 px-8 py-3.5 text-lg font-bold text-white hover:bg-indigo-500"
           >
             Próxima Questão →
           </button>
         </main>
       ) : (
         <main className="flex flex-1 flex-col gap-4 px-6 py-5 min-h-0">
-          <section className="flex flex-1 flex-col justify-center rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="flex flex-1 flex-col justify-center rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
             <p className="text-2xl font-extrabold leading-snug lg:text-[32px]">
               {question.prompt}
             </p>
             {isRevealed && (
-              <div className="mt-4 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-3 text-emerald-950">
+              <div className="mt-4 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-3 text-emerald-950 dark:border-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-100">
                 <p className="text-sm font-extrabold">
                   Gabarito Oficial: Alternativa {question.correctOptionId}
                 </p>
@@ -288,6 +298,7 @@ export function QrLiveArenaClient({
             {displayedOptions.map((opt) => {
               const optId = opt.id;
               const spec = OPTION_PALETTE[optId];
+              const usesDarkOptionText = spec.text === "#0F172A";
               const count = sync.distribution[optId] ?? 0;
               const isCorrect = optId === question.correctOptionId;
               return (
@@ -295,10 +306,18 @@ export function QrLiveArenaClient({
                   key={optId}
                   style={{
                     backgroundColor: spec.bg,
+                    borderColor:
+                      isRevealed && isCorrect && usesDarkOptionText
+                        ? "#0F172A"
+                        : spec.border,
                     color: spec.text,
                   }}
-                  className={`flex items-center justify-between gap-2 rounded-2xl px-4 py-4 ${
-                    isRevealed && isCorrect ? "ring-4 ring-yellow-300" : ""
+                  className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-4 ${
+                    isRevealed && isCorrect
+                      ? usesDarkOptionText
+                        ? "ring-4 ring-slate-950 dark:ring-white shadow-lg"
+                        : "ring-4 ring-yellow-300 shadow-lg"
+                      : ""
                   } ${isRevealed && !isCorrect ? "opacity-50" : ""}`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -310,7 +329,11 @@ export function QrLiveArenaClient({
                       </span>
                     )}
                   </div>
-                  <span className="rounded-lg bg-black/25 px-2.5 py-1 font-mono text-lg font-bold shrink-0">
+                  <span
+                    className={`rounded-lg px-2.5 py-1 font-mono text-lg font-bold shrink-0 ${
+                      usesDarkOptionText ? "bg-slate-950/15" : "bg-black/25"
+                    }`}
+                  >
                     {count}
                   </span>
                 </div>
@@ -323,7 +346,7 @@ export function QrLiveArenaClient({
               <button
                 type="button"
                 onClick={() => sendHostCommand("HOST_REVEAL_ANSWER")}
-                className="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white"
+                className="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700"
               >
                 Revelar Gabarito
               </button>
@@ -331,7 +354,7 @@ export function QrLiveArenaClient({
               <button
                 type="button"
                 onClick={() => sendHostCommand("HOST_NEXT_STEP")}
-                className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white"
+                className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
               >
                 {sync.currentQuestionIndex >= sync.totalQuestions - 1
                   ? "Ver Pódio e Termômetro →"

@@ -65,17 +65,17 @@ html.dark dialog.missed-modal::backdrop {
 /* Arena projector high-contrast themes */
 [data-arena-theme="light"] {
   color-scheme: light;
-  --arena-bg: #f8fafc;
+  --arena-bg: #f3f6fc;
   --arena-surface: #ffffff;
   --arena-text: #0f172a;
-  --arena-muted: #334155;
+  --arena-muted: #475569;
   --arena-border: #cbd5e1;
 }
 
 [data-arena-theme="dark"] {
   color-scheme: dark;
-  --arena-bg: #0b1120;
-  --arena-surface: #1e293b;
+  --arena-bg: #0b1224;
+  --arena-surface: #162036;
   --arena-text: #f8fafc;
   --arena-muted: #cbd5e1;
   --arena-border: #334155;

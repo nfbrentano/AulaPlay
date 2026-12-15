@@ -356,7 +356,13 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             {state.lessonTitle}
           </h1>
           {currentQuestion.bnccCode && (
-            <span className="hidden shrink-0 rounded-md bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-900 sm:inline-block">
+            <span
+              className={`hidden shrink-0 rounded-md px-2.5 py-0.5 text-xs font-bold sm:inline-block ${
+                theme === "dark"
+                  ? "bg-indigo-950 text-indigo-200"
+                  : "bg-indigo-100 text-indigo-900"
+              }`}
+            >
               {currentQuestion.bnccCode}
             </span>
           )}
@@ -364,7 +370,13 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           {state.dynamic === "collective_challenge" && (
-            <span className="whitespace-nowrap rounded-lg bg-emerald-100 px-2.5 sm:px-3 py-1 text-xs font-bold text-emerald-950">
+            <span
+              className={`whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1 text-xs font-bold ${
+                theme === "dark"
+                  ? "bg-emerald-950 text-emerald-200"
+                  : "bg-emerald-100 text-emerald-950"
+              }`}
+            >
               Meta 80% · Turma: {collectivePercent}%
             </span>
           )}
@@ -376,7 +388,9 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 className={`rounded-lg px-2.5 sm:px-3.5 py-1 font-mono text-base sm:text-lg font-extrabold ${
                   state.timeLeftSeconds <= 5
                     ? "bg-red-600 text-white"
-                    : "bg-slate-900 text-white"
+                    : state.timeLeftSeconds <= 10
+                      ? "bg-amber-500 text-slate-950"
+                      : "bg-slate-900 text-white"
                 }`}
               >
                 {state.timeLeftSeconds}s
@@ -387,16 +401,22 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                   dispatchAction({ type: "ADD_TIME", seconds: 15 })
                 }
                 title="Adicionar 15 segundos ao cronômetro"
-                className="rounded-lg border px-2.5 py-1.5 text-xs font-extrabold"
-                style={{ borderColor: "var(--arena-border)" }}
+                className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold"
+                style={{
+                  borderColor: "var(--arena-border)",
+                  color: "var(--arena-muted)",
+                }}
               >
                 +15s
               </button>
               <button
                 type="button"
                 onClick={() => dispatchAction({ type: "TOGGLE_PAUSE" })}
-                className="rounded-lg border px-2.5 sm:px-3 py-1.5 text-xs font-bold"
-                style={{ borderColor: "var(--arena-border)" }}
+                className="rounded-lg border px-2.5 sm:px-3 py-1.5 text-xs font-semibold"
+                style={{
+                  borderColor: "var(--arena-border)",
+                  color: "var(--arena-muted)",
+                }}
               >
                 {state.paused ? (
                   <>
@@ -415,8 +435,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             aria-expanded={mobileControlsOpen}
             aria-controls="arena-secondary-controls"
             onClick={() => setMobileControlsOpen((prev) => !prev)}
-            className="sm:hidden rounded-lg border px-3 py-1.5 text-xs font-bold"
-            style={{ borderColor: "var(--arena-border)" }}
+            className="sm:hidden rounded-lg border px-3 py-1.5 text-xs font-semibold"
+            style={{
+              borderColor: "var(--arena-border)",
+              color: "var(--arena-muted)",
+            }}
           >
             Ajustes
           </button>
@@ -436,8 +459,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 setTheme((t) => (t === "light" ? "dark" : "light"))
               }
               title="Alternar contraste claro/escuro"
-              className="rounded-lg border px-3 py-1.5 text-xs font-bold"
-              style={{ borderColor: "var(--arena-border)" }}
+              className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+              style={{
+                borderColor: "var(--arena-border)",
+                color: "var(--arena-muted)",
+              }}
             >
               {theme === "light" ? "Tema Escuro" : "Tema Claro"}
             </button>
@@ -447,8 +473,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               onClick={toggleMute}
               title="Silenciar ou ativar sons (M)"
               aria-pressed={muted}
-              className="rounded-lg border px-3 py-1.5 text-xs font-bold"
-              style={{ borderColor: "var(--arena-border)" }}
+              className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+              style={{
+                borderColor: "var(--arena-border)",
+                color: "var(--arena-muted)",
+              }}
             >
               {muted ? "Som: Mudo (M)" : "Som: Ligado (M)"}
             </button>
@@ -458,8 +487,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 type="button"
                 onClick={toggleFullscreen}
                 title="Tela cheia (F)"
-                className="rounded-lg border px-3 py-1.5 text-xs font-bold"
-                style={{ borderColor: "var(--arena-border)" }}
+                className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+                style={{
+                  borderColor: "var(--arena-border)",
+                  color: "var(--arena-muted)",
+                }}
               >
                 Tela Cheia (F)
               </button>
@@ -600,7 +632,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                       onClick={() =>
                         dispatchAction({ type: "PICK_RANDOM_TEAM" })
                       }
-                      className="rounded-lg border border-indigo-400 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-950"
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-extrabold ${
+                        theme === "dark"
+                          ? "border-indigo-500/70 bg-indigo-950/80 text-indigo-100"
+                          : "border-indigo-400 bg-indigo-50 text-indigo-950"
+                      }`}
                     >
                       Sortear equipe
                     </button>
@@ -615,7 +651,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                           teamId: activeTeam.id,
                         })
                       }
-                      className="rounded-lg border border-slate-400 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
+                        theme === "dark"
+                          ? "border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700"
+                          : "border-slate-400 bg-white text-slate-900 hover:bg-slate-100"
+                      }`}
                     >
                       Limpar seleção ({activeTeam.name})
                     </button>
@@ -636,7 +676,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                             teamId: activeTeam.id,
                           })
                         }
-                        className="rounded-lg border-2 border-amber-500 bg-amber-100 px-3 py-1.5 text-xs font-extrabold text-amber-950 disabled:opacity-40"
+                        className={`rounded-lg border-2 px-3 py-1.5 text-xs font-extrabold disabled:opacity-40 ${
+                          theme === "dark"
+                            ? "border-amber-500/80 bg-amber-950/70 text-amber-200"
+                            : "border-amber-500 bg-amber-100 text-amber-950"
+                        }`}
                       >
                         Curinga 50/50 ({activeTeam.name})
                       </button>
@@ -652,7 +696,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                             teamId: activeTeam.id,
                           })
                         }
-                        className="rounded-lg border-2 border-purple-500 bg-purple-100 px-3 py-1.5 text-xs font-extrabold text-purple-950 disabled:opacity-40"
+                        className={`rounded-lg border-2 px-3 py-1.5 text-xs font-extrabold disabled:opacity-40 ${
+                          theme === "dark"
+                            ? "border-purple-500/80 bg-purple-950/70 text-purple-200"
+                            : "border-purple-500 bg-purple-100 text-purple-950"
+                        }`}
                       >
                         Curinga 2x Pontos ({activeTeam.name})
                       </button>
@@ -677,7 +725,13 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               </p>
 
               {isRevealed && (
-                <div className="mt-3 rounded-xl border border-emerald-400 bg-emerald-50 px-3.5 py-2.5 sm:px-4 text-emerald-950">
+                <div
+                  className={`mt-3 rounded-xl border px-3.5 py-2.5 sm:px-4 ${
+                    theme === "dark"
+                      ? "border-emerald-500/70 bg-emerald-950/80 text-emerald-100"
+                      : "border-emerald-400 bg-emerald-50 text-emerald-950"
+                  }`}
+                >
                   <p className="text-xs sm:text-sm font-extrabold">
                     Por que esta é a resposta? (Correta:{" "}
                     {currentQuestion.correctOptionId})
@@ -715,6 +769,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 lg:flex-1 min-h-0">
             {currentQuestion.options.map((option) => {
               const spec = OPTION_PALETTE[option.id];
+              const usesDarkOptionText = spec.text === "#0F172A";
               const isEliminated = state.eliminatedOptionIds.includes(
                 option.id,
               );
@@ -745,7 +800,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                   style={{
                     backgroundColor: spec.bg,
                     borderColor:
-                      isRevealed && isCorrect ? "#FACC15" : spec.border,
+                      isRevealed && isCorrect
+                        ? usesDarkOptionText
+                          ? "#0F172A"
+                          : "#FACC15"
+                        : spec.border,
                     color: spec.text,
                   }}
                   className={`arena-motion arena-option-btn select-none flex items-center justify-between gap-3 sm:gap-4 rounded-2xl border-4 px-4 py-3 sm:px-5 text-left shadow-sm transition ${
@@ -753,13 +812,27 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                   } ${
                     isRevealed && !isCorrect ? "opacity-45" : ""
                   } ${
-                    isRevealed && isCorrect ? "ring-4 ring-yellow-300" : ""
+                    isRevealed && isCorrect
+                      ? usesDarkOptionText
+                        ? theme === "dark"
+                          ? "ring-4 ring-white shadow-lg"
+                          : "ring-4 ring-slate-950 shadow-lg"
+                        : "ring-4 ring-yellow-300 shadow-lg"
+                      : ""
                   } ${
-                    !isRevealed && isClassPicked ? "ring-4 ring-white" : ""
+                    !isRevealed && isClassPicked
+                      ? usesDarkOptionText
+                        ? "ring-4 ring-slate-950"
+                        : "ring-4 ring-white"
+                      : ""
                   }`}
                 >
                   <div className="flex items-center gap-4 min-w-0">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black/25">
+                    <span
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                        usesDarkOptionText ? "bg-slate-950/15" : "bg-black/25"
+                      }`}
+                    >
                       <OptionShapeIcon shape={spec.shape} className="h-6 w-6" />
                     </span>
                     <span className="text-xl font-black shrink-0">
@@ -777,13 +850,17 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                   )}
 
                   {teamsPickingThis.length > 0 && (
-                    <div className="flex shrink-0 flex-wrap gap-1">
+                    <div className="flex shrink-0 flex-wrap gap-1.5">
                       {teamsPickingThis.map((t) => (
                         <span
                           key={t.id}
-                          style={{ backgroundColor: t.color }}
-                          className="rounded-md border border-white px-2 py-0.5 text-xs font-extrabold text-white"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-900/20 bg-white px-2.5 py-0.5 text-xs font-extrabold text-slate-950 shadow-sm"
                         >
+                          <span
+                            aria-hidden="true"
+                            style={{ backgroundColor: t.color }}
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          />
                           {t.name.replace(/^Equipe\s+/i, "")}
                         </span>
                       ))}
@@ -820,7 +897,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                   <button
                     type="button"
                     onClick={() => dispatchAction({ type: "CLEAR_SELECTION" })}
-                    className="rounded-xl border border-slate-400 bg-white px-4 py-2.5 text-sm font-bold text-slate-900 hover:bg-slate-100"
+                    className={`rounded-xl border px-4 py-2.5 text-sm font-bold ${
+                      theme === "dark"
+                        ? "border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700"
+                        : "border-slate-400 bg-white text-slate-900 hover:bg-slate-100"
+                    }`}
                   >
                     Limpar seleção
                   </button>

@@ -25,12 +25,12 @@ export interface TeamPreset {
 }
 
 export const TEAM_PRESETS: readonly TeamPreset[] = [
-  { id: "team_1", name: "Equipe Azul", color: "#1D4ED8" },
-  { id: "team_2", name: "Equipe Verde", color: "#047857" },
-  { id: "team_3", name: "Equipe Amarela", color: "#B45309" },
-  { id: "team_4", name: "Equipe Vermelha", color: "#B91C1C" },
-  { id: "team_5", name: "Equipe Roxa", color: "#6D28D9" },
-  { id: "team_6", name: "Equipe Laranja", color: "#C2410C" },
+  { id: "team_1", name: "Equipe Azul", color: "#0369A1" },
+  { id: "team_2", name: "Equipe Verde", color: "#4D7C0F" },
+  { id: "team_3", name: "Equipe Laranja", color: "#C2410C" },
+  { id: "team_4", name: "Equipe Magenta", color: "#BE185D" },
+  { id: "team_5", name: "Equipe Roxa", color: "#7C3AED" },
+  { id: "team_6", name: "Equipe Índigo", color: "#312E81" },
 ];
 
 export interface TeamState {

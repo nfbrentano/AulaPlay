@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { isStaticExportMode } from "@/lib/client-ingest";
 import { resolveDynamicRouteParam } from "@/lib/route-params";
+import { OPTION_PALETTE } from "@/lib/option-palette";
 import { lookupPublicRoom } from "@/lib/teacher-firestore";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 
@@ -65,16 +66,6 @@ interface StudentControllerClientProps {
   roomExists: boolean;
   realtimeWsUrl: string;
 }
-
-const OPTION_UI: Record<
-  OptionId,
-  { bg: string; shape: "triangle" | "diamond" | "circle" | "square" }
-> = {
-  A: { bg: "#B91C1C", shape: "triangle" },
-  B: { bg: "#1D4ED8", shape: "diamond" },
-  C: { bg: "#92400E", shape: "circle" },
-  D: { bg: "#047857", shape: "square" },
-};
 
 export function StudentControllerClient({
   pin: propPin,
@@ -352,19 +343,19 @@ export function StudentControllerClient({
 
   if (status === "NOT_FOUND" || status === "KICKED") {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-slate-50 text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-[#F3F6FC] text-center dark:bg-[#0B1224]">
+        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             {status === "KICKED"
               ? "Participação encerrada"
               : "Sala não encontrada ou encerrada"}
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             {errorText ?? "Verifique o PIN projetado na lousa e tente novamente."}
           </p>
           <Link
             href="/j"
-            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white"
+            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
           >
             Digitar outro PIN
           </Link>
@@ -374,15 +365,17 @@ export function StudentControllerClient({
   }
 
   return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-slate-50 text-slate-900">
-      <header className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-[#F3F6FC] text-slate-900 dark:bg-[#0B1224] dark:text-slate-100">
+      <header className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-slate-500">Sala {pin}</p>
-          <p className="truncate text-sm font-bold text-slate-900">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Sala {pin}
+          </p>
+          <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
             {nickname || "Conectando..."}
           </p>
         </div>
-        <span className="rounded-lg bg-indigo-100 px-3 py-1 font-mono text-sm font-extrabold text-indigo-900">
+        <span className="rounded-lg bg-indigo-100 px-3 py-1 font-mono text-sm font-extrabold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
           {score} pts
         </span>
       </header>
@@ -390,17 +383,20 @@ export function StudentControllerClient({
       {status === "CONNECTING" && (
         <section className="my-auto flex flex-col items-center gap-3 text-center">
           <progress aria-label="Entrando na sala" className="loading-spinner" />
-          <p className="text-sm font-semibold text-slate-700">
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
             Entrando na sala {pin}...
           </p>
         </section>
       )}
 
       {status === "NEEDS_NICKNAME" && (
-        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
           <h1 className="text-lg font-bold">Escolha um apelido</h1>
           {errorText && (
-            <p role="alert" className="mt-2 text-sm font-semibold text-red-700">
+            <p
+              role="alert"
+              className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400"
+            >
               {errorText}
             </p>
           )}
@@ -412,11 +408,11 @@ export function StudentControllerClient({
               onChange={(e) => setCustomNickInput(e.target.value)}
               maxLength={24}
               placeholder="Seu apelido"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
             />
             <button
               type="submit"
-              className="min-h-[48px] w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white"
+              className="min-h-[48px] w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
             >
               Entrar na Sala
             </button>
@@ -425,14 +421,14 @@ export function StudentControllerClient({
       )}
 
       {status === "WAITING" && (
-        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
+        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+          <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
             Você está na sala!
           </span>
-          <h1 className="mt-3 text-2xl font-extrabold text-slate-900">
+          <h1 className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
             {nickname}
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             Olhe para a lousa e aguarde o professor iniciar o jogo.
           </p>
         </section>
@@ -440,18 +436,19 @@ export function StudentControllerClient({
 
       {status === "QUESTION_ACTIVE" && question && (
         <section className="my-auto space-y-4 py-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-bold uppercase text-indigo-700">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+            <p className="text-xs font-bold uppercase text-indigo-700 dark:text-indigo-300">
               Questão {question.questionNumber} de {question.totalQuestions}
             </p>
-            <h1 className="mt-1 text-base font-bold leading-snug text-slate-900">
+            <h1 className="mt-1 text-base font-bold leading-snug text-slate-900 dark:text-slate-100">
               {question.prompt}
             </h1>
           </div>
 
           <div className="grid grid-cols-1 gap-3">
             {question.options.map((opt) => {
-              const ui = OPTION_UI[opt.id];
+              const spec = OPTION_PALETTE[opt.id];
+              const usesDarkOptionText = spec.text === "#0F172A";
               const isChosen = selectedOption === opt.id;
               return (
                 <button
@@ -459,13 +456,27 @@ export function StudentControllerClient({
                   type="button"
                   disabled={selectedOption !== null}
                   onClick={() => handleOptionClick(opt.id)}
-                  style={{ backgroundColor: ui.bg }}
-                  className={`arena-option-btn select-none flex min-h-[72px] min-w-[64px] items-center gap-4 rounded-2xl px-5 py-3 text-left text-white shadow-sm transition ${
+                  style={{
+                    backgroundColor: spec.bg,
+                    borderColor: spec.border,
+                    color: spec.text,
+                  }}
+                  className={`arena-option-btn select-none flex min-h-[72px] min-w-[64px] items-center gap-4 rounded-2xl border-2 px-5 py-3 text-left shadow-sm transition ${
                     selectedOption !== null && !isChosen ? "opacity-45" : ""
-                  } ${isChosen ? "ring-4 ring-yellow-300" : ""}`}
+                  } ${
+                    isChosen
+                      ? usesDarkOptionText
+                        ? "ring-4 ring-slate-950 dark:ring-white"
+                        : "ring-4 ring-yellow-300"
+                      : ""
+                  }`}
                 >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black/25">
-                    <OptionShapeIcon shape={ui.shape} className="h-6 w-6" />
+                  <span
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                      usesDarkOptionText ? "bg-slate-950/15" : "bg-black/25"
+                    }`}
+                  >
+                    <OptionShapeIcon shape={spec.shape} className="h-6 w-6" />
                   </span>
                   <span className="text-xl font-black shrink-0">{opt.id}</span>
                   {question.mirrorOptionText && (
@@ -479,7 +490,7 @@ export function StudentControllerClient({
           </div>
 
           {selectedOption && (
-            <p className="text-center text-sm font-bold text-indigo-800">
+            <p className="text-center text-sm font-bold text-indigo-800 dark:text-indigo-300">
               Resposta {selectedOption} registrada! Aguardando o gabarito...
             </p>
           )}
@@ -490,8 +501,8 @@ export function StudentControllerClient({
         <section
           className={`my-auto rounded-2xl border-2 p-6 text-center shadow-sm ${
             revealFeedback.isCorrect
-              ? "border-emerald-400 bg-emerald-50 text-emerald-950"
-              : "border-amber-400 bg-amber-50 text-amber-950"
+              ? "border-emerald-400 bg-emerald-50 text-emerald-950 dark:border-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-100"
+              : "border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-600 dark:bg-amber-950/70 dark:text-amber-100"
           }`}
         >
           <h1 className="text-2xl font-extrabold">
@@ -506,40 +517,40 @@ export function StudentControllerClient({
       )}
 
       {status === "SCOREBOARD" && (
-        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <p className="text-xs font-bold uppercase text-slate-500">
+        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+          <p className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
             Sua posição atual
           </p>
-          <h1 className="mt-2 text-4xl font-black text-indigo-700">
+          <h1 className="mt-2 text-4xl font-black text-indigo-700 dark:text-indigo-300">
             #{rank ?? "-"}
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             Prepare-se para a próxima questão na lousa!
           </p>
         </section>
       )}
 
       {status === "FINISHED" && (
-        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800">
+        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+          <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             Jogo Encerrado
           </span>
-          <h1 className="mt-3 text-2xl font-extrabold text-slate-900">
+          <h1 className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
             Parabéns, {nickname}!
           </h1>
-          <p className="mt-2 text-base font-bold text-indigo-700">
+          <p className="mt-2 text-base font-bold text-indigo-700 dark:text-indigo-300">
             Posição final: #{rank ?? "-"} de {totalPlayers || "-"} · {score} pts
           </p>
           <Link
             href="/j"
-            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white"
+            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
           >
             Entrar em outra sala
           </Link>
         </section>
       )}
 
-      <footer className="py-2 text-center text-[11px] text-slate-500">
+      <footer className="py-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
         AulaPlay · Modo Anônimo (LGPD)
       </footer>
     </main>

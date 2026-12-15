@@ -140,10 +140,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       saveClientIngestWarning(result.sessionId, result.aiWarning);
     }
     if (user?.uid) {
-      void saveTeacherDeck(user.uid, result.gameDeck, source).catch(() => {});
+      void saveTeacherDeck(user.uid, result.gameDeck, source).catch(() => { });
       void saveTeacherSession(user.uid, result.publicSession, {
         status: "lobby",
-      }).catch(() => {});
+      }).catch(() => { });
     }
     router.push(`/lobby/${result.sessionId}`);
   }
@@ -160,7 +160,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         if (user?.uid) {
           void saveTeacherSession(user.uid, result.publicSession, {
             status: "lobby",
-          }).catch(() => {});
+          }).catch(() => { });
         }
         router.push(`/lobby/${result.sessionId}`);
         return;
@@ -557,7 +557,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             user.uid,
             data.gameDeck,
             selectedImages.length > 0 ? "vision_upload" : "manual_import",
-          ).catch(() => {});
+          ).catch(() => { });
         }
       }
 
@@ -639,282 +639,280 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             <h2 id="import-heading" className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
               1. Importar Aula (Imagens/Prints, PDF, PPTX, Texto ou JSON)
             </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Envie fotos/prints dos slides (até {MAX_LAUNCHER_IMAGES} imagens),
-            suba um arquivo (<code>.pdf</code>, <code>.pptx</code>,{" "}
-            <code>.txt</code>, <code>.json</code>) ou cole o texto abaixo.
-          </p>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Envie fotos/prints dos slides (até {MAX_LAUNCHER_IMAGES} imagens),
+              suba um arquivo (<code>.pdf</code>, <code>.pptx</code>,{" "}
+              <code>.txt</code>, <code>.json</code>) ou cole o texto abaixo.
+            </p>
 
-          <form
-            onSubmit={handleImportSubmit}
-            aria-labelledby="import-heading"
-            className="mt-5 space-y-4"
-          >
-            {/* Upload e Colagem direta de Imagens de Slides (RF02 + RNF01 + RNF02) */}
-            <div
-              onPaste={handleImageDropZonePaste}
-              onDragOver={handleImageDragOver}
-              onDragLeave={handleImageDragLeave}
-              onDrop={handleImageDrop}
-              className={`rounded-xl border-2 border-dashed p-4 transition ${
-                isDraggingImages
-                  ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40"
-                  : "border-slate-300 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/40"
-              }`}
+            <form
+              onSubmit={handleImportSubmit}
+              aria-labelledby="import-heading"
+              className="mt-5 space-y-4"
             >
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <label
-                    htmlFor="lesson-images"
-                    className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
-                  >
-                    Imagens ou prints de slides (até {MAX_LAUNCHER_IMAGES})
-                  </label>
-                  <p
-                    id="lesson-images-hint"
-                    className="mt-0.5 text-xs text-slate-600 dark:text-slate-400"
-                  >
-                    Aceita <code>.png</code>, <code>.jpg</code> e{" "}
-                    <code>.webp</code>. Escolha da galeria ou tire foto no
-                    celular.
-                    <span className="pointer-fine-only">
-                      {" "}
-                      No computador, arraste aqui ou aperte{" "}
-                      <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                        Ctrl+V
-                      </kbd>{" "}
-                      /{" "}
-                      <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                        Cmd+V
-                      </kbd>{" "}
-                      para colar prints do Canva ou PowerPoint.
-                    </span>
-                  </p>
-                </div>
-                <div className="flex flex-wrap shrink-0 items-center gap-2">
-                  <input
-                    ref={imageInputRef}
-                    id="lesson-images"
-                    name="images"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    multiple
-                    aria-describedby="lesson-images-hint"
-                    onChange={handleImageFileChange}
-                    className="sr-only"
-                  />
-                  <button
-                    type="button"
-                    disabled={
-                      isLoading || selectedImages.length >= MAX_LAUNCHER_IMAGES
-                    }
-                    onClick={() => imageInputRef.current?.click()}
-                    className="rounded-lg border border-indigo-300 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
-                  >
-                    Selecionar ou tirar foto ({selectedImages.length}/
-                    {MAX_LAUNCHER_IMAGES})
-                  </button>
-                  {selectedImages.length > 0 && (
+              {/* Upload e Colagem direta de Imagens de Slides (RF02 + RNF01 + RNF02) */}
+              <div
+                onPaste={handleImageDropZonePaste}
+                onDragOver={handleImageDragOver}
+                onDragLeave={handleImageDragLeave}
+                onDrop={handleImageDrop}
+                className={`rounded-xl border-2 border-dashed p-4 transition ${isDraggingImages
+                    ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40"
+                    : "border-slate-300 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/40"
+                  }`}
+              >
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <label
+                      htmlFor="lesson-images"
+                      className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
+                    >
+                      Imagens ou prints de slides (até {MAX_LAUNCHER_IMAGES})
+                    </label>
+                    <p
+                      id="lesson-images-hint"
+                      className="mt-0.5 text-xs text-slate-600 dark:text-slate-400"
+                    >
+                      Aceita <code>.png</code>, <code>.jpg</code> e{" "}
+                      <code>.webp</code>. Escolha da galeria ou tire foto no
+                      celular.
+                      <span className="pointer-fine-only">
+                        {" "}
+                        No computador, arraste aqui ou aperte{" "}
+                        <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                          Ctrl+V
+                        </kbd>{" "}
+                        /{" "}
+                        <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                          Cmd+V
+                        </kbd>{" "}
+                        para colar prints do Canva ou PowerPoint.
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap shrink-0 items-center gap-2">
+                    <input
+                      ref={imageInputRef}
+                      id="lesson-images"
+                      name="images"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      multiple
+                      aria-describedby="lesson-images-hint"
+                      onChange={handleImageFileChange}
+                      className="sr-only"
+                    />
                     <button
                       type="button"
-                      disabled={isLoading}
-                      onClick={handleClearAllImages}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                      disabled={
+                        isLoading || selectedImages.length >= MAX_LAUNCHER_IMAGES
+                      }
+                      onClick={() => imageInputRef.current?.click()}
+                      className="rounded-lg border border-indigo-300 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
                     >
-                      Limpar
+                      Selecionar ou tirar foto ({selectedImages.length}/
+                      {MAX_LAUNCHER_IMAGES})
                     </button>
-                  )}
+                    {selectedImages.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isLoading}
+                        onClick={handleClearAllImages}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              {imageRejectionError && (
+                {imageRejectionError && (
+                  <div
+                    role="alert"
+                    className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+                  >
+                    {imageRejectionError}
+                  </div>
+                )}
+
                 <div
-                  role="alert"
-                  className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+                  role="status"
+                  aria-live="polite"
+                  className={
+                    imageStatusAnnouncement
+                      ? "mt-2 text-xs font-medium text-indigo-800 dark:text-indigo-300"
+                      : "visually-hidden"
+                  }
                 >
-                  {imageRejectionError}
+                  {imageStatusAnnouncement}
                 </div>
-              )}
 
-              <div
-                role="status"
-                aria-live="polite"
-                className={
-                  imageStatusAnnouncement
-                    ? "mt-2 text-xs font-medium text-indigo-800 dark:text-indigo-300"
-                    : "visually-hidden"
-                }
-              >
-                {imageStatusAnnouncement}
+                {selectedImages.length > 0 && (
+                  <ul
+                    role="list"
+                    className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                  >
+                    {selectedImages.map((img, idx) => (
+                      <li
+                        key={img.id}
+                        className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={img.previewUrl}
+                          alt={`Slide ${idx + 1}: ${img.name}`}
+                          className="h-20 w-full rounded object-cover bg-slate-100 dark:bg-slate-800"
+                        />
+                        <div className="mt-1.5 flex items-center justify-between gap-1">
+                          <span className="truncate text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                            Slide {idx + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveImage(img.id)}
+                            aria-label={`Remover slide ${idx + 1} (${img.name})`}
+                            className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-red-300 dark:hover:bg-red-950/50"
+                          >
+                            Remover
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
-              {selectedImages.length > 0 && (
-                <ul
-                  role="list"
-                  className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
-                >
-                  {selectedImages.map((img, idx) => (
-                    <li
-                      key={img.id}
-                      className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={img.previewUrl}
-                        alt={`Slide ${idx + 1}: ${img.name}`}
-                        className="h-20 w-full rounded object-cover bg-slate-100 dark:bg-slate-800"
-                      />
-                      <div className="mt-1.5 flex items-center justify-between gap-1">
-                        <span className="truncate text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                          Slide {idx + 1}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="lesson-title"
+                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Título da aula (opcional)
+                  </label>
+                  <input
+                    id="lesson-title"
+                    name="title"
+                    type="text"
+                    value={lessonTitle}
+                    onChange={(e) => setLessonTitle(e.target.value)}
+                    placeholder="Ex.: Fotossíntese — 7º Ano"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="lesson-file"
+                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Ou arquivo da aula (.pdf, .pptx, .txt, .json)
+                  </label>
+                  <input
+                    ref={fileInputRef}
+                    id="lesson-file"
+                    name="file"
+                    type="file"
+                    accept=".pdf,.pptx,.txt,.json,.aulaplay.json"
+                    onChange={(e) => {
+                      const nextFile = e.target.files?.[0] ?? null;
+                      setSelectedFile(nextFile);
+                      if (nextFile && selectedImages.length > 0) {
+                        handleClearAllImages();
+                      }
+                    }}
+                    className="mt-1 block w-full text-base sm:text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100 dark:text-slate-300 dark:file:bg-indigo-950 dark:file:text-indigo-200 dark:hover:file:bg-indigo-900"
+                  />
+                </div>
+              </div>
+
+              {/* Seletor de quantidade de questões (IA) — radio buttons acessíveis (RF04 + RNF01) */}
+              <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
+                <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
+                  Quantidade de questões (geração com IA)
+                </legend>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  {TARGET_COUNT_OPTIONS.map((qty) => {
+                    const radioId = `target-count-${qty}`;
+                    const isSelected = targetCount === qty;
+                    return (
+                      <label
+                        key={qty}
+                        htmlFor={radioId}
+                        className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${isSelected
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-200"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                          }`}
+                      >
+                        <input
+                          id={radioId}
+                          type="radio"
+                          name="targetCount"
+                          value={qty}
+                          checked={isSelected}
+                          onChange={() => setTargetCount(qty)}
+                          className="accent-indigo-600"
+                        />
+                        <span>
+                          {qty} questões{qty === 6 ? " (padrão)" : ""}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveImage(img.id)}
-                          aria-label={`Remover slide ${idx + 1} (${img.name})`}
-                          className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-red-300 dark:hover:bg-red-950/50"
-                        >
-                          Remover
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="lesson-title"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  Título da aula (opcional)
-                </label>
-                <input
-                  id="lesson-title"
-                  name="title"
-                  type="text"
-                  value={lessonTitle}
-                  onChange={(e) => setLessonTitle(e.target.value)}
-                  placeholder="Ex.: Fotossíntese — 7º Ano"
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                />
-              </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
 
               <div>
                 <label
-                  htmlFor="lesson-file"
+                  htmlFor="lesson-text"
                   className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
-                  Ou arquivo da aula (.pdf, .pptx, .txt, .json)
+                  Ou cole o texto dos slides / JSON canônico
                 </label>
-                <input
-                  ref={fileInputRef}
-                  id="lesson-file"
-                  name="file"
-                  type="file"
-                  accept=".pdf,.pptx,.txt,.json,.aulaplay.json"
-                  onChange={(e) => {
-                    const nextFile = e.target.files?.[0] ?? null;
-                    setSelectedFile(nextFile);
-                    if (nextFile && selectedImages.length > 0) {
-                      handleClearAllImages();
-                    }
-                  }}
-                  className="mt-1 block w-full text-base sm:text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100 dark:text-slate-300 dark:file:bg-indigo-950 dark:file:text-indigo-200 dark:hover:file:bg-indigo-900"
+                <textarea
+                  id="lesson-text"
+                  name="text"
+                  rows={4}
+                  value={textInput}
+                  onChange={(e) => setTextInput(e.target.value)}
+                  placeholder="Cole aqui o texto dos slides (separados por --- ou Slide N) ou um JSON CanonicalLessonPayload v1.0..."
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
-            </div>
 
-            {/* Seletor de quantidade de questões (IA) — radio buttons acessíveis (RF04 + RNF01) */}
-            <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
-              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
-                Quantidade de questões (geração com IA)
-              </legend>
-              <div className="mt-1.5 flex flex-wrap gap-2">
-                {TARGET_COUNT_OPTIONS.map((qty) => {
-                  const radioId = `target-count-${qty}`;
-                  const isSelected = targetCount === qty;
-                  return (
-                    <label
-                      key={qty}
-                      htmlFor={radioId}
-                      className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
-                        isSelected
-                          ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-200"
-                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                      }`}
-                    >
-                      <input
-                        id={radioId}
-                        type="radio"
-                        name="targetCount"
-                        value={qty}
-                        checked={isSelected}
-                        onChange={() => setTargetCount(qty)}
-                        className="accent-indigo-600"
-                      />
-                      <span>
-                        {qty} questões{qty === 6 ? " (padrão)" : ""}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            <div>
-              <label
-                htmlFor="lesson-text"
-                className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-              >
-                Ou cole o texto dos slides / JSON canônico
-              </label>
-              <textarea
-                id="lesson-text"
-                name="text"
-                rows={4}
-                value={textInput}
-                onChange={(e) => setTextInput(e.target.value)}
-                placeholder="Cole aqui o texto dos slides (separados por --- ou Slide N) ou um JSON CanonicalLessonPayload v1.0..."
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              {selectedImages.length > 0 ? (
-                <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                  {selectedImages.length} imagem(ns) pronta(s) para leitura
-                  visual ({targetCount} questões).
-                </span>
-              ) : selectedFile ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {selectedImages.length > 0 ? (
+                  <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                    {selectedImages.length} imagem(ns) pronta(s) para leitura
+                    visual ({targetCount} questões).
+                  </span>
+                ) : selectedFile ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    className="text-xs font-medium text-slate-600 underline dark:text-slate-400"
+                  >
+                    Remover arquivo ({selectedFile.name})
+                  </button>
+                ) : (
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    Até 15 imagens comprimidas automaticamente, 15 MB para
+                    documentos ou 512 KB para JSON.
+                  </span>
+                )}
                 <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedFile(null);
-                    if (fileInputRef.current) fileInputRef.current.value = "";
-                  }}
-                  className="text-xs font-medium text-slate-600 underline dark:text-slate-400"
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full sm:w-auto rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
                 >
-                  Remover arquivo ({selectedFile.name})
+                  Importar e Gerar Jogo
                 </button>
-              ) : (
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Até 15 imagens comprimidas automaticamente, 15 MB para
-                  documentos ou 512 KB para JSON.
-                </span>
-              )}
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full sm:w-auto rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
-              >
-                Importar e Gerar Jogo
-              </button>
-            </div>
-          </form>
-        </section>
+              </div>
+            </form>
+          </section>
 
           {user && (loadingRecentDecks || recentDecks.length > 0) && (
             <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">

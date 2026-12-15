@@ -258,7 +258,7 @@ export function LobbyClient({
         <header className="mb-6 sm:mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-emerald-600 px-3.5 py-1 text-xs font-semibold text-white">
+              <span className="rounded-full bg-emerald-700 px-3.5 py-1 text-xs font-semibold text-white">
                 {current.dynamic === "collective_challenge"
                   ? "Turma na Lousa (Zero-Celular)"
                   : "Equipes na Lousa (Zero-Celular)"}
@@ -418,7 +418,7 @@ export function LobbyClient({
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                   Modo Turma Toda
                 </h2>
-                <span className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">
+                <span className="rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white">
                   Sem Equipes · Meta 80%
                 </span>
               </div>

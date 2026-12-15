@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { TEAM_PRESETS } from "@/lib/game-engine";
 import {
   ARENA_THEME_TOKENS,
   OPTION_PALETTE,
@@ -450,5 +451,53 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(launcherSource).not.toContain("Favorito");
     expect(launcherSource).not.toContain("buildBookmarkletCode");
     expect(launcherSource).not.toContain("buildBookmarkletHref");
+  });
+
+  it("Color Study: separates team colors from options, preserves WCAG AA, unifies controller palette and adds 3-stage timer", () => {
+    const optionHexes = new Set(
+      Object.values(OPTION_PALETTE).map((spec) => spec.bg.toUpperCase()),
+    );
+    for (const team of TEAM_PRESETS) {
+      expect(optionHexes.has(team.color.toUpperCase())).toBe(false);
+      expect(getContrastRatio(team.color, "#FFFFFF")).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+
+    const arenaSource = readFileSync(
+      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
+      "utf8",
+    );
+    const controllerSource = readFileSync(
+      resolve(process.cwd(), "src/components/StudentControllerClient.tsx"),
+      "utf8",
+    );
+    const pinEntrySource = readFileSync(
+      resolve(process.cwd(), "src/components/StudentPinEntryClient.tsx"),
+      "utf8",
+    );
+    const qrArenaSource = readFileSync(
+      resolve(process.cwd(), "src/components/QrLiveArenaClient.tsx"),
+      "utf8",
+    );
+    const lobbySource = readFileSync(
+      resolve(process.cwd(), "src/components/LobbyClient.tsx"),
+      "utf8",
+    );
+
+    expect(arenaSource).toContain("state.timeLeftSeconds <= 10");
+    expect(arenaSource).toContain("bg-amber-500 text-slate-950");
+    expect(arenaSource).toContain(
+      "bg-white px-2.5 py-0.5 text-xs font-extrabold text-slate-950",
+    );
+    expect(controllerSource).toContain("OPTION_PALETTE");
+    expect(controllerSource).not.toContain("OPTION_UI");
+    expect(controllerSource).toContain("dark:bg-[#0B1224]");
+    expect(pinEntrySource).toContain("dark:bg-[#0B1224]");
+    expect(qrArenaSource).toContain("dark:bg-[#0B1224]");
+    expect(qrArenaSource).toContain("secondsLeft <= 10");
+    expect(lobbySource).not.toContain(
+      "bg-emerald-600 px-3.5 py-1 text-xs font-semibold text-white",
+    );
   });
 });
