@@ -163,4 +163,49 @@ describe("Layer 3 AI validation & @google/genai client contract", () => {
     expect(validated[0]!.prompt.length).toBeLessThanOrEqual(180);
     expect(validated[0]!.options[0]!.text.length).toBeLessThanOrEqual(90);
   });
+
+  it("retries with fallback model when primary model fails with 503 UNAVAILABLE", async () => {
+    const modelsTried: string[] = [];
+    const createSpy = vi.fn<InteractionsClientLike["interactions"]["create"]>(
+      async (params) => {
+        modelsTried.push(params.model);
+        if (modelsTried.length === 1) {
+          throw new Error("503 UNAVAILABLE: This model is currently experiencing high demand.");
+        }
+        return {
+          output_text: JSON.stringify({
+            questions: [
+              {
+                type: "multiple_choice",
+                prompt: "Qual é a função do coração?",
+                options: [
+                  { id: "A", text: "Bombear sangue" },
+                  { id: "B", text: "Produzir insulina" },
+                  { id: "C", text: "Digerir amido" },
+                  { id: "D", text: "Filtrar urina" },
+                ],
+                correctOptionId: "A",
+              },
+            ],
+          }),
+        };
+      },
+    );
+
+    const generator = new GeminiAiQuestionGenerator({
+      apiKey: "fake-api-key",
+      model: "gemini-3.5-flash-lite",
+      clientFactory: () => ({
+        interactions: { create: createSpy },
+      }),
+    });
+
+    const result = (await generator.generate(
+      baseRequest,
+      new AbortController().signal,
+    )) as { questions: unknown[] };
+
+    expect(modelsTried).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
+    expect(result.questions).toHaveLength(1);
+  });
 });

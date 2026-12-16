@@ -5,6 +5,7 @@ import {
   generateReinforcementQuestionsWithKeyClient,
   ingestCanonicalPayloadClient,
   ingestDocumentFileClient,
+  ingestPlainTextClient,
   regenerateSingleQuestionWithKeyClient,
 } from "@/lib/client-ingest";
 import { parseDocumentWithOptionalQuestions } from "@/lib/document-parser";
@@ -329,5 +330,111 @@ describe("Banco Vetorial de Fatos no cliente (arquivos grandes)", () => {
     expect(promptsReceived[0]).toContain("Fatos de referência do material original");
     expect(promptsReceived[1]).toContain("Fatos relevantes recuperados do arquivo original");
     expect(promptsReceived[1]).toContain("Era Vargas");
+  });
+
+  it("recovers automatically from HTTP 503 high-demand error using fallback Gemini model and fails fast on 401", async () => {
+    const calledUrls: string[] = [];
+    const progressMsgs: string[] = [];
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      calledUrls.push(url);
+
+      if (url.includes("gemini-3.5-flash-lite:generateContent")) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message:
+                "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+            },
+          }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: "Ciclo da Água",
+                      questions: [
+                        {
+                          prompt: "O que acontece na condensação?",
+                          options: [
+                            "Vapor vira líquido",
+                            "Gelo vira vapor",
+                            "Água evapora",
+                            "Solo absorve água",
+                          ],
+                          correctIndex: 0,
+                          explanation: "O resfriamento forma gotículas nas nuvens.",
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    const sampleLesson =
+      "Ciclo da Água\nA condensação ocorre quando o vapor d'água resfria na atmosfera formando nuvens.";
+
+    const recovered = await ingestPlainTextClient(sampleLesson, {
+      targetCount: 4,
+      aiKey: { apiKey: "AIzaSyTest123456", model: "gemini-3.5-flash-lite" },
+      onProgress: (m) => progressMsgs.push(m),
+    });
+
+    expect(recovered.aiWarning).toBeUndefined();
+    expect(recovered.gameDeck.metadata.extractionMode).toBe("ai_generated");
+    expect(calledUrls.length).toBe(2);
+    expect(calledUrls[0]).toContain("gemini-3.5-flash-lite:generateContent");
+    expect(calledUrls[1]).toContain("gemini-3.8-flash:generateContent");
+    expect(progressMsgs.some((m) => m.includes("503"))).toBe(true);
+
+    // Non-transient 401 should fail fast on 1 call without trying fallbacks
+    fetchSpy.mockReset();
+    fetchSpy.mockResolvedValue(
+      new Response(
+        JSON.stringify({ error: { message: "API key not valid" } }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const authFail = await ingestPlainTextClient(sampleLesson, {
+      targetCount: 4,
+      aiKey: { apiKey: "AIzaSyInvalidKey", model: "gemini-3.5-flash-lite" },
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(authFail.aiWarning).toContain("API key not valid");
+
+    // Exhausted 503 across all fallback models uses local fallback with capacity guidance
+    fetchSpy.mockReset();
+    fetchSpy.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: { message: "This model is currently experiencing high demand." },
+          }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+
+    const exhausted = await ingestPlainTextClient(sampleLesson, {
+      targetCount: 4,
+      aiKey: { apiKey: "AIzaSyTest123456", model: "gemini-3.5-flash-lite" },
+    });
+    expect(exhausted.gameDeck.questions.length).toBeGreaterThan(0);
+    expect(exhausted.aiWarning).toContain("sobrecarregado");
+    expect(exhausted.aiWarning).not.toContain("painel Admin");
   });
 });

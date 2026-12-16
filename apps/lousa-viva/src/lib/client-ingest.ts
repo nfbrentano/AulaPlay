@@ -300,6 +300,7 @@ export async function ingestCanonicalPayloadClient(
           targetCount: neededCount,
           existingPrompts: combined.map((q) => q.prompt),
           factBankContext,
+          onProgress: options.onProgress,
         },
       );
       if (aiQuestions.length > 0) {
@@ -726,13 +727,72 @@ interface GeminiQuizRawResponse {
   }>;
 }
 
-async function callGeminiGenerateContentJson(
+export const GEMINI_CLIENT_FALLBACK_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-flash-lite-latest",
+] as const;
+
+export function buildCandidateGeminiModels(preferredModel: string): string[] {
+  const clean = preferredModel.trim() || GEMINI_CLIENT_FALLBACK_MODELS[0];
+  const seen = new Set<string>([clean]);
+  const ordered = [clean];
+  for (const fallback of GEMINI_CLIENT_FALLBACK_MODELS) {
+    if (!seen.has(fallback)) {
+      seen.add(fallback);
+      ordered.push(fallback);
+    }
+  }
+  return ordered.slice(0, 4);
+}
+
+function isTransientGeminiStatus(status: number): boolean {
+  return (
+    status === 404 ||
+    status === 408 ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  );
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function resolveRetryBackoffMs(attemptIndex: number): number {
+  if (typeof process !== "undefined" && process.env?.VITEST) {
+    return 5;
+  }
+  const base = attemptIndex === 0 ? 650 : 1_100;
+  return base + Math.floor(Math.random() * 250);
+}
+
+class GeminiHttpCallError extends Error {
+  readonly status: number;
+  readonly apiDetail: string;
+  readonly transient: boolean;
+
+  constructor(status: number, apiDetail: string, message: string) {
+    super(message);
+    this.status = status;
+    this.apiDetail = apiDetail;
+    this.transient = isTransientGeminiStatus(status);
+  }
+}
+
+async function attemptGeminiGenerateContentJson(
   parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
   >,
-  options: { apiKey: string; model: string },
+  apiKey: string,
+  model: string,
 ): Promise<GeminiQuizRawResponse> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 30_000);
 
@@ -742,7 +802,7 @@ async function callGeminiGenerateContentJson(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-goog-api-key": options.apiKey.trim(),
+        "x-goog-api-key": apiKey.trim(),
       },
       signal: controller.signal,
       body: JSON.stringify({
@@ -755,11 +815,17 @@ async function callGeminiGenerateContentJson(
     });
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(
+      throw new GeminiHttpCallError(
+        408,
+        "",
         "O serviço de IA demorou mais de 30s para responder. Tente novamente em instantes.",
       );
     }
-    throw new Error("Falha de conexão ao chamar o serviço de IA.");
+    throw new GeminiHttpCallError(
+      503,
+      "",
+      "Falha de conexão ao chamar o serviço de IA.",
+    );
   } finally {
     clearTimeout(timeoutId);
   }
@@ -776,8 +842,14 @@ async function callGeminiGenerateContentJson(
     } catch {
       // Ignore non-JSON error body
     }
-    throw new Error(
-      `O serviço de IA retornou erro (${res.status})${apiErrorDetail}. Verifique a chave e o modelo no painel Admin.`,
+    const isCapacity = res.status === 503 || res.status === 429;
+    const hint = isCapacity
+      ? "O modelo está temporariamente sobrecarregado; tente novamente em instantes."
+      : "Verifique a chave e o modelo no painel Admin.";
+    throw new GeminiHttpCallError(
+      res.status,
+      apiErrorDetail,
+      `O serviço de IA retornou erro (${res.status})${apiErrorDetail}. ${hint}`,
     );
   }
 
@@ -798,6 +870,47 @@ async function callGeminiGenerateContentJson(
   }
 }
 
+async function callGeminiGenerateContentJson(
+  parts: Array<
+    { text: string } | { inlineData: { mimeType: string; data: string } }
+  >,
+  options: {
+    apiKey: string;
+    model: string;
+    onProgress?: (message: string) => void;
+  },
+): Promise<GeminiQuizRawResponse> {
+  const candidates = buildCandidateGeminiModels(options.model);
+  let lastError: unknown;
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const candidateModel = candidates[i]!;
+    try {
+      return await attemptGeminiGenerateContentJson(
+        parts,
+        options.apiKey,
+        candidateModel,
+      );
+    } catch (err) {
+      lastError = err;
+      const isTransient =
+        err instanceof GeminiHttpCallError && err.transient;
+      const hasNextCandidate = i < candidates.length - 1;
+      if (!isTransient || !hasNextCandidate) {
+        throw err;
+      }
+      options.onProgress?.(
+        `Modelo ${candidateModel} indisponível (${err.status}). Tentando modelo alternativo...`,
+      );
+      await sleepMs(resolveRetryBackoffMs(i));
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Falha ao consultar o serviço de IA.");
+}
+
 async function generateQuestionsFromSlidesWithKeyClient(
   payload: CanonicalLessonPayload,
   options: {
@@ -806,6 +919,7 @@ async function generateQuestionsFromSlidesWithKeyClient(
     targetCount: number;
     existingPrompts?: string[];
     factBankContext?: string;
+    onProgress?: (message: string) => void;
   },
 ): Promise<GameQuestion[]> {
   let contextText = options.factBankContext?.trim() ?? "";
@@ -867,6 +981,7 @@ async function generateQuestionsFromSlidesWithKeyClient(
   const parsed = await callGeminiGenerateContentJson([{ text: promptText }], {
     apiKey: options.apiKey,
     model: options.model,
+    onProgress: options.onProgress,
   });
 
   const valid = filterValidAiRawQuestions(parsed.questions);

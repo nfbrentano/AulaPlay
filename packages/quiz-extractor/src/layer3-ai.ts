@@ -29,6 +29,38 @@ import {
   type EmbeddingProvider,
 } from "./vector-fact-store.js";
 
+const SERVER_GEMINI_FALLBACK_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
+] as const;
+
+function buildServerCandidateModels(primaryModel: string): string[] {
+  const clean = primaryModel.trim() || SERVER_GEMINI_FALLBACK_MODELS[0];
+  const seen = new Set<string>([clean]);
+  const ordered = [clean];
+  for (const fallback of SERVER_GEMINI_FALLBACK_MODELS) {
+    if (!seen.has(fallback)) {
+      seen.add(fallback);
+      ordered.push(fallback);
+    }
+  }
+  return ordered.slice(0, 3);
+}
+
+function isTransientInteractionsError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error ?? "").toLowerCase();
+  return (
+    msg.includes("503") ||
+    msg.includes("unavailable") ||
+    msg.includes("high demand") ||
+    msg.includes("429") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("rate limit")
+  );
+}
+
 const FORBIDDEN_OPTION_PATTERN =
   /\b(?:todas\s+as\s+(?:anteriores|alternativas|op[çc][õo]es)|nenhuma\s+das\s+(?:anteriores|alternativas|op[çc][õo]es))\b/i;
 
@@ -415,27 +447,52 @@ export class GeminiAiQuestionGenerator implements AiQuestionGenerator {
     }
 
     const client = this.clientFactory(resolvedKey);
-    const interaction = await client.interactions.create(
-      {
-        model: this.model,
-        store: false,
-        system_instruction: buildQuizSystemInstruction(),
-        input: buildUserPrompt(preparedRequest),
-        generation_config: {
-          temperature: 0.2,
-          max_output_tokens: 4096,
-        },
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: AI_QUESTIONS_RESPONSE_SCHEMA,
-        },
-      },
-      {
-        signal,
-        timeoutMs: this.timeoutMs,
-      },
-    );
+    const candidateModels = buildServerCandidateModels(this.model);
+    let interaction: { output_text: string | null } | undefined;
+    let lastError: unknown;
+
+    for (let i = 0; i < candidateModels.length; i += 1) {
+      const candidateModel = candidateModels[i]!;
+      try {
+        interaction = await client.interactions.create(
+          {
+            model: candidateModel,
+            store: false,
+            system_instruction: buildQuizSystemInstruction(),
+            input: buildUserPrompt(preparedRequest),
+            generation_config: {
+              temperature: 0.2,
+              max_output_tokens: 4096,
+            },
+            response_format: {
+              type: "text",
+              mime_type: "application/json",
+              schema: AI_QUESTIONS_RESPONSE_SCHEMA,
+            },
+          },
+          {
+            signal,
+            timeoutMs: this.timeoutMs,
+          },
+        );
+        break;
+      } catch (err) {
+        lastError = err;
+        if (
+          signal.aborted ||
+          !isTransientInteractionsError(err) ||
+          i >= candidateModels.length - 1
+        ) {
+          throw err;
+        }
+      }
+    }
+
+    if (!interaction) {
+      throw lastError instanceof Error
+        ? lastError
+        : new Error("Gemini interactions failed");
+    }
 
     const outputText = interaction.output_text?.trim();
     if (!outputText) {
