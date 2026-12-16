@@ -55,6 +55,11 @@ export interface OpenQuestionCandidate {
   bnccCode?: string;
 }
 
+import type {
+  EmbeddingProvider,
+  VectorFactStore,
+} from "./vector-fact-store.js";
+
 export type AiGenerationMode = "ai_assisted" | "ai_generated";
 
 export interface AiGenerationRequest {
@@ -63,6 +68,7 @@ export interface AiGenerationRequest {
   partialQuestions: PartialQuizCandidate[];
   openQuestions: OpenQuestionCandidate[];
   targetCount: number;
+  retrievedFactsContext?: string;
 }
 
 export interface AiQuestionGenerator {
@@ -72,6 +78,8 @@ export interface AiQuestionGenerator {
 export interface QuizExtractorOptions {
   sessionStore?: SessionStore;
   aiGenerator?: AiQuestionGenerator;
+  factStore?: VectorFactStore;
+  embeddingProvider?: EmbeddingProvider | null;
   apiKey?: string;
   model?: string;
   aiTimeoutMs?: number;

@@ -17,9 +17,13 @@ import {
   type TimeLimitSeconds,
 } from "@lousa-viva/contracts";
 import {
+  DEFAULT_RETRIEVAL_CHAR_BUDGET,
+  FACT_STORE_DIRECT_CONTEXT_THRESHOLD_CHARS,
   buildLocalFallbackQuestions,
+  chunkTextIntoFacts,
   clampAiTargetCount,
   computeContentHash,
+  estimatePayloadContextChars,
   extractLayer1Structured,
   extractLayer2Heuristic,
   hasExtractablePedagogicalContent,
@@ -30,6 +34,11 @@ import {
   isPortableGameDeckShape,
   parseImportedGameDeckJson,
 } from "./deck-portability";
+import {
+  createClientFactStore,
+  queryDeckFactContext,
+  type FactBankSummary,
+} from "./fact-store-idb";
 import { coerceFlexibleLessonInput } from "./mapStacyResponse";
 import { hydrateMatchFromIngest } from "./match-storage";
 
@@ -38,7 +47,7 @@ export const STATIC_VISION_GUIDANCE_MESSAGE =
 
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 const MAX_PPTX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
-const MAX_PPTX_SLIDES = 100;
+const MAX_PPTX_SLIDES = 500;
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -84,6 +93,7 @@ export interface ClientIngestResult {
   gameDeck: GameDeck;
   publicSession: PublicGameSession;
   aiWarning?: string;
+  factBankStats?: FactBankSummary;
 }
 
 const INGEST_WARNING_PREFIX = "lousa:ingest-warning:";
@@ -153,6 +163,7 @@ export async function ingestUnknownJsonClient(
     source?: CanonicalLessonSource;
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
+    onProgress?: (message: string) => void;
   } = {},
 ): Promise<ClientIngestResult> {
   if (isPortableGameDeckShape(rawInput)) {
@@ -183,6 +194,7 @@ export async function ingestCanonicalPayloadClient(
     source?: CanonicalLessonSource;
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
+    onProgress?: (message: string) => void;
   } = {},
 ): Promise<ClientIngestResult> {
   const coerced = coerceFlexibleLessonInput(rawInput);
@@ -206,6 +218,8 @@ export async function ingestCanonicalPayloadClient(
     );
   }
 
+  const contentHash = computeContentHash(sanitized);
+  const deckId = `deck_${contentHash.slice(0, 12)}`;
   const targetCount = clampAiTargetCount(options.targetCount ?? 6);
   const layer1 = extractLayer1Structured(sanitized);
   const layer2 =
@@ -221,8 +235,61 @@ export async function ingestCanonicalPayloadClient(
   let questions: GameQuestion[] = combined;
   let extractionMode: GameDeck["metadata"]["extractionMode"] = "deterministic";
   let aiWarning: string | undefined;
+  let factBankStats: FactBankSummary | undefined;
 
-  if (combined.length < targetCount && options.aiKey?.apiKey) {
+  const estimatedChars = estimatePayloadContextChars(sanitized);
+  const isLargeDocument =
+    estimatedChars > FACT_STORE_DIRECT_CONTEXT_THRESHOLD_CHARS ||
+    sanitized.slides.length > 20;
+  const needsAi = combined.length < targetCount && Boolean(options.aiKey?.apiKey);
+
+  let factBankContext: string | undefined;
+
+  try {
+    const useRemoteEmbeddings = isLargeDocument && needsAi;
+    if (useRemoteEmbeddings) {
+      options.onProgress?.(
+        "Indexando fatos do arquivo grande no banco vetorial...",
+      );
+    }
+    const factStore = createClientFactStore({
+      apiKey: options.aiKey?.apiKey,
+      useRemoteEmbeddings,
+    });
+    const { snapshot } = await factStore.indexLessonPayload(sanitized, {
+      deckId,
+      contentHash,
+    });
+    if (snapshot.totalFacts > 0) {
+      factBankStats = {
+        deckId: snapshot.deckId,
+        totalFacts: snapshot.totalFacts,
+        totalSlides: snapshot.totalSlides,
+        embeddingModel: snapshot.embeddingModel,
+      };
+      if (isLargeDocument && needsAi) {
+        options.onProgress?.(
+          "Consultando fatos relevantes em todo o documento para gerar perguntas...",
+        );
+        const balanced = await factStore.retrieveBalancedFacts(snapshot, {
+          maxContextChars: DEFAULT_RETRIEVAL_CHAR_BUDGET,
+          maxFacts: Math.max(24, targetCount * 5),
+          focusQueries: [
+            ...(sanitized.lesson.bnccCodes ?? []),
+            ...combined.map((q) => q.prompt),
+          ],
+          existingPrompts: combined.map((q) => q.prompt),
+        });
+        if (balanced.formattedContext) {
+          factBankContext = balanced.formattedContext;
+        }
+      }
+    }
+  } catch {
+    // Non-blocking: vector indexing failure never blocks deck ingestion
+  }
+
+  if (needsAi && options.aiKey?.apiKey) {
     const neededCount = Math.max(1, targetCount - combined.length);
     try {
       const aiQuestions = await generateQuestionsFromSlidesWithKeyClient(
@@ -232,6 +299,7 @@ export async function ingestCanonicalPayloadClient(
           model: options.aiKey.model,
           targetCount: neededCount,
           existingPrompts: combined.map((q) => q.prompt),
+          factBankContext,
         },
       );
       if (aiQuestions.length > 0) {
@@ -258,9 +326,8 @@ export async function ingestCanonicalPayloadClient(
     );
   }
 
-  const contentHash = computeContentHash(sanitized);
   const gameDeck: GameDeck = {
-    deckId: `deck_${contentHash.slice(0, 12)}`,
+    deckId,
     lessonId: sanitized.lesson.id,
     contentHash,
     title: sanitized.lesson.title,
@@ -278,7 +345,11 @@ export async function ingestCanonicalPayloadClient(
     source: options.source ?? sanitized.source,
     returnUrl: options.returnUrl,
   });
-  return aiWarning ? { ...res, aiWarning } : res;
+  return {
+    ...res,
+    ...(aiWarning ? { aiWarning } : {}),
+    ...(factBankStats ? { factBankStats } : {}),
+  };
 }
 
 function inferSlideKind(text: string, index: number): CanonicalSlide["kind"] {
@@ -306,12 +377,21 @@ export function buildPayloadFromPlainText(
     throw new Error("O texto enviado está vazio.");
   }
 
-  const blocks = normalized
+  const rawBlocks = normalized
     .split(/\n\s*---+\s*\n|\n{2,}/)
     .map((block) => block.trim())
     .filter((block) => block.length > 0);
 
-  const slides: CanonicalSlide[] = (blocks.length > 0 ? blocks : [normalized])
+  const blocks: string[] = [];
+  for (const block of rawBlocks.length > 0 ? rawBlocks : [normalized]) {
+    if (block.length > 2_500) {
+      blocks.push(...chunkTextIntoFacts(block, 1_800));
+    } else {
+      blocks.push(block);
+    }
+  }
+
+  const slides: CanonicalSlide[] = blocks
     .slice(0, MAX_PPTX_SLIDES)
     .map((block, idx) => {
       const lines = block
@@ -353,6 +433,7 @@ export async function ingestPlainTextClient(
     source?: CanonicalLessonSource;
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
+    onProgress?: (message: string) => void;
   } = {},
 ): Promise<ClientIngestResult> {
   const payload = buildPayloadFromPlainText(text, options.titleOverride);
@@ -362,6 +443,7 @@ export async function ingestPlainTextClient(
     source: options.source ?? "manual_import",
     returnUrl: options.returnUrl,
     aiKey: options.aiKey,
+    onProgress: options.onProgress,
   });
 }
 
@@ -501,6 +583,7 @@ export async function ingestDocumentFileClient(
     source?: CanonicalLessonSource;
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
+    onProgress?: (message: string) => void;
   } = {},
 ): Promise<ClientIngestResult> {
   if (file.size > MAX_DOCUMENT_BYTES) {
@@ -528,6 +611,7 @@ export async function ingestDocumentFileClient(
       source: resolvedSource,
       returnUrl: options.returnUrl,
       aiKey: options.aiKey,
+      onProgress: options.onProgress,
     });
   }
 
@@ -539,6 +623,7 @@ export async function ingestDocumentFileClient(
       source: resolvedSource,
       returnUrl: options.returnUrl,
       aiKey: options.aiKey,
+      onProgress: options.onProgress,
     });
   }
 
@@ -551,6 +636,7 @@ export async function ingestDocumentFileClient(
       source: resolvedSource,
       returnUrl: options.returnUrl,
       aiKey: options.aiKey,
+      onProgress: options.onProgress,
     });
   }
 
@@ -603,6 +689,7 @@ export async function ingestDocumentFileClient(
         source: resolvedSource,
         returnUrl: options.returnUrl,
         aiKey: options.aiKey,
+        onProgress: options.onProgress,
       });
     } catch (err) {
       if (err instanceof Error && err.message.includes("camada de texto")) {
@@ -630,6 +717,7 @@ const OPTION_IDS: readonly OptionId[] = ["A", "B", "C", "D"];
 interface GeminiQuizRawResponse {
   title?: string;
   questions?: Array<{
+    sourceSlideIndex?: number;
     prompt?: string;
     options?: string[];
     correctIndex?: number;
@@ -717,35 +805,45 @@ async function generateQuestionsFromSlidesWithKeyClient(
     model: string;
     targetCount: number;
     existingPrompts?: string[];
+    factBankContext?: string;
   },
 ): Promise<GameQuestion[]> {
-  const MAX_CONTEXT_CHARS = 26_000;
-  let usedChars = 0;
-  const slideSummaries: string[] = [];
+  let contextText = options.factBankContext?.trim() ?? "";
 
-  for (const slide of payload.slides) {
-    if (slide.kind === "answer_key") continue;
-    const parts = [
-      slide.title ? `Título: ${slide.title}` : "",
-      slide.bodyText ? slide.bodyText : "",
-      slide.bulletPoints?.length ? slide.bulletPoints.join("\n") : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
-    if (!parts) continue;
-    const block = `[Slide ${slide.index}]\n${parts}`;
-    if (usedChars + block.length > MAX_CONTEXT_CHARS) {
-      const remaining = MAX_CONTEXT_CHARS - usedChars;
-      if (remaining > 120) {
-        slideSummaries.push(block.slice(0, remaining));
+  if (!contextText) {
+    if (
+      estimatePayloadContextChars(payload) > DEFAULT_RETRIEVAL_CHAR_BUDGET
+    ) {
+      const store = createClientFactStore({
+        apiKey: options.apiKey,
+        useRemoteEmbeddings: true,
+      });
+      const { snapshot } = await store.indexLessonPayload(payload);
+      const balanced = await store.retrieveBalancedFacts(snapshot, {
+        maxContextChars: DEFAULT_RETRIEVAL_CHAR_BUDGET,
+        maxFacts: Math.max(24, options.targetCount * 5),
+        existingPrompts: options.existingPrompts,
+      });
+      contextText = balanced.formattedContext;
+    } else {
+      const slideSummaries: string[] = [];
+      for (const slide of payload.slides) {
+        if (slide.kind === "answer_key") continue;
+        const parts = [
+          slide.title ? `Título: ${slide.title}` : "",
+          slide.bodyText ? slide.bodyText : "",
+          slide.bulletPoints?.length ? slide.bulletPoints.join("\n") : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+        if (!parts) continue;
+        slideSummaries.push(`[Slide ${slide.index}]\n${parts}`);
       }
-      break;
+      contextText = slideSummaries.join("\n\n");
     }
-    slideSummaries.push(block);
-    usedChars += block.length;
   }
 
-  if (slideSummaries.length === 0) {
+  if (!contextText) {
     return [];
   }
 
@@ -755,12 +853,13 @@ async function generateQuestionsFromSlidesWithKeyClient(
       : "";
 
   const promptText = [
-    `Analise o conteúdo da aula "${payload.lesson.title}" abaixo e gere exatamente ${options.targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
+    `Analise os fatos/slides da aula "${payload.lesson.title}" abaixo e gere exatamente ${options.targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
+    `Distribua as perguntas entre diferentes seções/slides apresentados abaixo e informe "sourceSlideIndex" correspondente ao fato usado.`,
     existingSection,
     `Responda APENAS com um JSON válido no formato:`,
-    `{"title":"${payload.lesson.title}","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
+    `{"title":"${payload.lesson.title}","questions":[{"sourceSlideIndex":1,"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
     "",
-    slideSummaries.join("\n\n"),
+    contextText,
   ]
     .filter(Boolean)
     .join("\n");
@@ -775,13 +874,17 @@ async function generateQuestionsFromSlidesWithKeyClient(
   return valid.slice(0, options.targetCount).map((q, idx) =>
     mapAiRawToGameQuestion(q, {
       id: `q_ai_doc_${idx + 1}`,
-      sourceSlideIndex: payload.slides[idx % payload.slides.length]?.index ?? 1,
+      sourceSlideIndex:
+        typeof q.sourceSlideIndex === "number" && q.sourceSlideIndex >= 1
+          ? Math.round(q.sourceSlideIndex)
+          : (payload.slides[idx % payload.slides.length]?.index ?? 1),
       bnccFallback: payload.lesson.bnccCodes?.[0],
     }),
   );
 }
 
 interface RawAiQuestionShape {
+  sourceSlideIndex?: number;
   prompt?: string;
   options?: string[];
   correctIndex?: number;
@@ -845,14 +948,30 @@ export async function regenerateSingleQuestionWithKeyClient(
   question: GameQuestion,
   lessonTitle: string,
   aiKey: ClientAiKey,
+  options: { deckId?: string } = {},
 ): Promise<GameQuestion> {
+  const retrievedFacts = options.deckId
+    ? await queryDeckFactContext(
+        options.deckId,
+        `${question.prompt} ${question.explanation ?? ""}`,
+        { apiKey: aiKey.apiKey, topK: 5, maxChars: 4_000 },
+      ).catch(() => "")
+    : "";
+
+  const factsSection = retrievedFacts
+    ? `\nFatos de referência do material original (use-os para manter total fidelidade):\n${retrievedFacts}`
+    : "";
+
   const promptText = [
     `Crie 1 questão INÉDITA de múltipla escolha em português (Brasil) para substituir a questão abaixo na aula "${lessonTitle}".`,
     `Mantenha o mesmo nível escolar e o mesmo conceito pedagógico${question.bnccCode ? ` (BNCC ${question.bnccCode})` : ""}, mas com enunciado e alternativas novos.`,
     `Questão atual (não copie): ${question.prompt}`,
+    factsSection,
     `Responda APENAS com um JSON válido:`,
     `{"title":"${lessonTitle}","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const parsed = await callGeminiGenerateContentJson([{ text: promptText }], {
     apiKey: aiKey.apiKey,
@@ -877,6 +996,7 @@ export async function generateReinforcementQuestionsWithKeyClient(
   attentionStats: readonly GameSessionQuestionStat[],
   lessonTitle: string,
   aiKey: ClientAiKey,
+  options: { deckId?: string } = {},
 ): Promise<GameQuestion[]> {
   if (attentionStats.length === 0) {
     return [];
@@ -890,13 +1010,31 @@ export async function generateReinforcementQuestionsWithKeyClient(
     )
     .join("\n");
 
+  const retrievedFacts = options.deckId
+    ? await queryDeckFactContext(
+        options.deckId,
+        attentionStats
+          .slice(0, desiredCount)
+          .map((s) => `${s.prompt} ${s.explanation ?? ""}`)
+          .join(" "),
+        { apiKey: aiKey.apiKey, topK: 8, maxChars: 6_000 },
+      ).catch(() => "")
+    : "";
+
+  const factsSection = retrievedFacts
+    ? `Fatos relevantes recuperados do arquivo original para embasar as questões de reforço:\n${retrievedFacts}`
+    : "";
+
   const promptText = [
     `Os alunos tiveram dificuldade nas questões abaixo da aula "${lessonTitle}".`,
     `Gere exatamente ${desiredCount} questões INÉDITAS de reforço (1 para cada conceito abaixo), de múltipla escolha em português (Brasil), com linguagem clara para revisão em sala.`,
     conceptLines,
+    factsSection,
     `Responda APENAS com um JSON válido no formato:`,
     `{"title":"Reforço: ${lessonTitle}","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação","bnccCode":"EF06CI05"}]}`,
-  ].join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   const parsed = await callGeminiGenerateContentJson([{ text: promptText }], {
     apiKey: aiKey.apiKey,

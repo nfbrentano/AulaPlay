@@ -17,6 +17,17 @@ import {
   type AiGenerationRequest,
   type AiQuestionGenerator,
 } from "./types.js";
+import {
+  DEFAULT_EMBEDDING_DIMENSIONS,
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_RETRIEVAL_CHAR_BUDGET,
+  EMBED_BATCH_SIZE,
+  FACT_STORE_DIRECT_CONTEXT_THRESHOLD_CHARS,
+  VectorFactStore,
+  estimatePayloadContextChars,
+  normalizeVector,
+  type EmbeddingProvider,
+} from "./vector-fact-store.js";
 
 const FORBIDDEN_OPTION_PATTERN =
   /\b(?:todas\s+as\s+(?:anteriores|alternativas|op[çc][õo]es)|nenhuma\s+das\s+(?:anteriores|alternativas|op[çc][õo]es))\b/i;
@@ -120,6 +131,106 @@ export interface GeminiAiQuestionGeneratorOptions {
   clientFactory?: (apiKey: string) => InteractionsClientLike;
 }
 
+export interface GeminiSdkEmbeddingClientLike {
+  models: {
+    embedContent(params: {
+      model: string;
+      contents: string[];
+      config?: {
+        outputDimensionality?: number;
+        abortSignal?: AbortSignal;
+      };
+    }): Promise<{ embeddings?: Array<{ values?: number[] }> }>;
+  };
+}
+
+/**
+ * Node/server embedding provider backed by `@google/genai` SDK `ai.models.embedContent`.
+ */
+export class GeminiSdkEmbeddingProvider implements EmbeddingProvider {
+  readonly modelName: string;
+  private readonly apiKey: string;
+  private readonly outputDimensionality: number;
+  private readonly clientFactory: (apiKey: string) => GeminiSdkEmbeddingClientLike;
+
+  constructor(options: {
+    apiKey: string;
+    model?: string;
+    outputDimensionality?: number;
+    clientFactory?: (apiKey: string) => GeminiSdkEmbeddingClientLike;
+  }) {
+    this.apiKey = options.apiKey.trim();
+    this.modelName = options.model?.trim() || DEFAULT_EMBEDDING_MODEL;
+    this.outputDimensionality =
+      options.outputDimensionality ?? DEFAULT_EMBEDDING_DIMENSIONS;
+    this.clientFactory =
+      options.clientFactory ??
+      ((key: string) =>
+        new GoogleGenAI({ apiKey: key }) as unknown as GeminiSdkEmbeddingClientLike);
+  }
+
+  async embedDocuments(
+    inputs: ReadonlyArray<{ title?: string; text: string }>,
+    signal?: AbortSignal,
+  ): Promise<number[][]> {
+    if (!this.apiKey) {
+      throw new Error("GEMINI_API_KEY is required for embeddings");
+    }
+    if (inputs.length === 0) return [];
+    const client = this.clientFactory(this.apiKey);
+    const vectors: number[][] = [];
+
+    for (let i = 0; i < inputs.length; i += EMBED_BATCH_SIZE) {
+      const batch = inputs.slice(i, i + EMBED_BATCH_SIZE);
+      const contents = batch.map(
+        (item) => `title: ${item.title?.trim() || "none"} | text: ${item.text}`,
+      );
+      const response = await client.models.embedContent({
+        model: this.modelName,
+        contents,
+        config: {
+          outputDimensionality: this.outputDimensionality,
+          ...(signal ? { abortSignal: signal } : {}),
+        },
+      });
+      const embeddings = response.embeddings ?? [];
+      if (embeddings.length !== batch.length) {
+        throw new Error(
+          `Expected ${batch.length} SDK embeddings, got ${embeddings.length}`,
+        );
+      }
+      for (const item of embeddings) {
+        if (!Array.isArray(item.values) || item.values.length === 0) {
+          throw new Error("SDK returned empty embedding vector");
+        }
+        vectors.push(normalizeVector(item.values));
+      }
+    }
+
+    return vectors;
+  }
+
+  async embedQuery(query: string, signal?: AbortSignal): Promise<number[]> {
+    if (!this.apiKey) {
+      throw new Error("GEMINI_API_KEY is required for embeddings");
+    }
+    const client = this.clientFactory(this.apiKey);
+    const response = await client.models.embedContent({
+      model: this.modelName,
+      contents: [`task: question answering | query: ${query}`],
+      config: {
+        outputDimensionality: this.outputDimensionality,
+        ...(signal ? { abortSignal: signal } : {}),
+      },
+    });
+    const values = response.embeddings?.[0]?.values;
+    if (!Array.isArray(values) || values.length === 0) {
+      throw new Error("SDK returned empty query embedding vector");
+    }
+    return normalizeVector(values);
+  }
+}
+
 export function buildQuizSystemInstruction(): string {
   return [
     "Você é um especialista pedagógico em Língua Portuguesa (PT-BR) e BNCC.",
@@ -146,17 +257,26 @@ function buildUserPrompt(request: AiGenerationRequest): string {
     .filter(Boolean)
     .join(" | ");
 
-  const slideSummary = payload.slides
-    .map((slide) => {
-      const parts = [
-        `Slide ${slide.index}${slide.kind ? ` (${slide.kind})` : ""}:`,
-        slide.title ?? "",
-        slide.bodyText ?? "",
-        slide.bulletPoints?.join("; ") ?? "",
-      ].filter(Boolean);
-      return parts.join(" ");
-    })
-    .join("\n");
+  const slideSummary =
+    request.retrievedFactsContext?.trim() ||
+    payload.slides
+      .map((slide) => {
+        const parts = [
+          `Slide ${slide.index}${slide.kind ? ` (${slide.kind})` : ""}:`,
+          slide.title ?? "",
+          slide.bodyText ?? "",
+          slide.bulletPoints?.join("; ") ?? "",
+        ].filter(Boolean);
+        return parts.join(" ");
+      })
+      .join("\n");
+
+  const contextLabel = request.retrievedFactsContext
+    ? "Fatos relevantes recuperados do banco vetorial (cobrindo todo o arquivo, preservando o número do Slide):"
+    : "Contexto completo da aula:";
+  const generatedLabel = request.retrievedFactsContext
+    ? "Fatos recuperados do banco vetorial de toda a aula (preserve o sourceSlideIndex indicado em cada fato):"
+    : "Slides da aula:";
 
   if (mode === "ai_assisted") {
     const candidatesJson = JSON.stringify({
@@ -178,15 +298,15 @@ function buildUserPrompt(request: AiGenerationRequest): string {
       header,
       `Tarefa: Complete o gabarito das questões parciais e transforme cada pergunta aberta abaixo em uma questão de múltipla escolha com 4 alternativas (A, B, C, D), preservando o tema e o sentido original de cada enunciado e o respectivo sourceSlideIndex.`,
       `Questões para completar:\n${candidatesJson}`,
-      `Contexto completo da aula:\n${slideSummary}`,
+      `${contextLabel}\n${slideSummary}`,
     ].join("\n\n");
   }
 
   return [
     `MODO: ai_generated`,
     header,
-    `Tarefa: Gere exatamente ${targetCount} questões de múltipla escolha (4 alternativas: A, B, C, D) baseadas exclusivamente nos slides expositivos abaixo, com gabarito correto e explicação pedagógica curta.`,
-    `Slides da aula:\n${slideSummary}`,
+    `Tarefa: Gere exatamente ${targetCount} questões de múltipla escolha (4 alternativas: A, B, C, D) baseadas exclusivamente nos fatos/slides abaixo, com gabarito correto e explicação pedagógica curta.`,
+    `${generatedLabel}\n${slideSummary}`,
   ].join("\n\n");
 }
 
@@ -272,13 +392,35 @@ export class GeminiAiQuestionGenerator implements AiQuestionGenerator {
       throw new Error("GEMINI_API_KEY is not configured");
     }
 
+    let preparedRequest = request;
+    if (
+      !request.retrievedFactsContext &&
+      estimatePayloadContextChars(request.payload) >
+        FACT_STORE_DIRECT_CONTEXT_THRESHOLD_CHARS
+    ) {
+      const tempStore = new VectorFactStore();
+      const { snapshot } = await tempStore.indexLessonPayload(request.payload, {
+        signal,
+      });
+      const balanced = await tempStore.retrieveBalancedFacts(snapshot, {
+        maxContextChars: DEFAULT_RETRIEVAL_CHAR_BUDGET,
+        maxFacts: Math.max(24, request.targetCount * 5),
+      });
+      if (balanced.formattedContext) {
+        preparedRequest = {
+          ...request,
+          retrievedFactsContext: balanced.formattedContext,
+        };
+      }
+    }
+
     const client = this.clientFactory(resolvedKey);
     const interaction = await client.interactions.create(
       {
         model: this.model,
         store: false,
         system_instruction: buildQuizSystemInstruction(),
-        input: buildUserPrompt(request),
+        input: buildUserPrompt(preparedRequest),
         generation_config: {
           temperature: 0.2,
           max_output_tokens: 4096,

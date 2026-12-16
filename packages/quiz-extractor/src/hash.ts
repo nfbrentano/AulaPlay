@@ -19,7 +19,7 @@ const SHA256_K = new Uint32Array([
 ]);
 
 /** Browser- and Node-safe synchronous SHA-256 hex digest (no node:crypto). */
-function sha256Hex(input: string): string {
+export function sha256Hex(input: string): string {
   const bytes = new TextEncoder().encode(input);
   const bitLen = bytes.length * 8;
   const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;

@@ -14,9 +14,16 @@ import { extractLayer1Structured } from "./layer1-structured.js";
 import { extractLayer2Heuristic } from "./layer2-heuristic.js";
 import {
   GeminiAiQuestionGenerator,
+  GeminiSdkEmbeddingProvider,
   runAiGenerationWithTimeout,
   validateAiQuestions,
 } from "./layer3-ai.js";
+import {
+  DEFAULT_RETRIEVAL_CHAR_BUDGET,
+  FACT_STORE_DIRECT_CONTEXT_THRESHOLD_CHARS,
+  VectorFactStore,
+  estimatePayloadContextChars,
+} from "./vector-fact-store.js";
 import { buildLocalFallbackQuestions } from "./layer3-local-fallback.js";
 import {
   AI_CACHE_TTL_SECONDS,
@@ -83,6 +90,7 @@ function convertPartialToNeedsReviewQuestion(
 export class QuizExtractor {
   private readonly sessionStore: SessionStore;
   private readonly aiGenerator: AiQuestionGenerator;
+  private readonly factStore: VectorFactStore;
   private readonly hasExplicitAiProvider: boolean;
   private readonly aiTimeoutMs: number;
   private readonly aiGeneratedCount: number;
@@ -97,6 +105,14 @@ export class QuizExtractor {
       options.aiGeneratedCount ?? DEFAULT_AI_GENERATED_COUNT;
     this.now = options.now ?? (() => new Date());
     this.hasExplicitAiProvider = Boolean(options.aiGenerator || resolvedKey);
+    const embedder =
+      options.embeddingProvider !== undefined
+        ? options.embeddingProvider
+        : resolvedKey && !options.aiGenerator
+          ? new GeminiSdkEmbeddingProvider({ apiKey: resolvedKey })
+          : null;
+    this.factStore =
+      options.factStore ?? new VectorFactStore({ embedder });
     this.aiGenerator =
       options.aiGenerator ??
       new GeminiAiQuestionGenerator({
@@ -104,6 +120,10 @@ export class QuizExtractor {
         model: options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_GEMINI_MODEL,
         timeoutMs: this.aiTimeoutMs,
       });
+  }
+
+  getFactStore(): VectorFactStore {
+    return this.factStore;
   }
 
   async extract(
@@ -209,15 +229,46 @@ export class QuizExtractor {
       }
     }
 
+    const targetCount =
+      mode === "ai_assisted"
+        ? partialQuestions.length + openQuestions.length
+        : resolvedTargetCount;
+
+    let retrievedFactsContext: string | undefined;
+    const estimatedChars = estimatePayloadContextChars(payload);
+    if (
+      estimatedChars > FACT_STORE_DIRECT_CONTEXT_THRESHOLD_CHARS ||
+      payload.slides.length > 20
+    ) {
+      try {
+        const { snapshot } = await this.factStore.indexLessonPayload(payload, {
+          contentHash,
+        });
+        const focusQueries = [
+          ...(payload.lesson.bnccCodes ?? []),
+          ...partialQuestions.map((q) => q.prompt),
+          ...openQuestions.map((q) => q.prompt),
+        ];
+        const balanced = await this.factStore.retrieveBalancedFacts(snapshot, {
+          maxContextChars: DEFAULT_RETRIEVAL_CHAR_BUDGET,
+          maxFacts: Math.max(24, targetCount * 5),
+          focusQueries,
+        });
+        if (balanced.formattedContext) {
+          retrievedFactsContext = balanced.formattedContext;
+        }
+      } catch {
+        // Non-blocking: fall back to direct prompt formatting
+      }
+    }
+
     const request: AiGenerationRequest = {
       mode,
       payload,
       partialQuestions,
       openQuestions,
-      targetCount:
-        mode === "ai_assisted"
-          ? partialQuestions.length + openQuestions.length
-          : resolvedTargetCount,
+      targetCount,
+      ...(retrievedFactsContext ? { retrievedFactsContext } : {}),
     };
 
     try {

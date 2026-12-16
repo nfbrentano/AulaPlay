@@ -7,4 +7,5 @@ export * from "./layer2-heuristic.js";
 export * from "./layer3-ai.js";
 export * from "./layer3-local-fallback.js";
 export * from "./multimodal.js";
+export * from "./vector-fact-store.js";
 export * from "./quiz-extractor.js";

@@ -5,13 +5,14 @@ import {
   type GameQuestion,
 } from "@lousa-viva/contracts";
 import type { GeminiMultimodalSlideExtractor } from "@lousa-viva/quiz-extractor";
+import { chunkTextIntoFacts } from "@lousa-viva/quiz-extractor";
 import { XMLParser } from "fast-xml-parser";
 import JSZip from "jszip";
 import { HttpStatusError } from "./ingest-service";
 
 export const MAX_DOCUMENT_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
 export const MAX_PPTX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024; // 50 MB
-export const MAX_PPTX_SLIDES = 100;
+export const MAX_PPTX_SLIDES = 500;
 
 const SUPPORTED_EXTENSIONS = new Set(["pdf", "pptx", "txt", "json"]);
 
@@ -461,14 +462,14 @@ export function parsePlainTextToPayload(
     );
   }
 
-  let chunks: string[];
+  let rawChunks: string[];
   if (/^\s*---+\s*$/m.test(normalized)) {
-    chunks = normalized
+    rawChunks = normalized
       .split(/^\s*---+\s*$/m)
       .map((part) => part.trim())
       .filter(Boolean);
   } else if (/^Slide\s+\d+\b/im.test(normalized)) {
-    chunks = normalized
+    rawChunks = normalized
       .split(/(?=^Slide\s+\d+\b)/im)
       .map((part) => part.trim())
       .filter(Boolean);
@@ -477,7 +478,16 @@ export function parsePlainTextToPayload(
       .split(/\n{2,}/)
       .map((part) => part.trim())
       .filter(Boolean);
-    chunks = paragraphs.length > 1 ? paragraphs : [normalized];
+    rawChunks = paragraphs.length > 1 ? paragraphs : [normalized];
+  }
+
+  const chunks: string[] = [];
+  for (const part of rawChunks) {
+    if (part.length > 2_500) {
+      chunks.push(...chunkTextIntoFacts(part, 1_800));
+    } else {
+      chunks.push(part);
+    }
   }
 
   const slides: CanonicalSlide[] = chunks.map((chunk, idx) => {

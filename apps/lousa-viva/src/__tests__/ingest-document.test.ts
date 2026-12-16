@@ -6,6 +6,7 @@ import { POST as ingestDocumentPost } from "@/app/api/ingest/document/route";
 import { createDocumentIngestHandler } from "@/lib/document-ingest";
 import {
   MAX_DOCUMENT_UPLOAD_BYTES,
+  MAX_PPTX_SLIDES,
   parseDocumentUpload,
 } from "@/lib/document-parser";
 import { DEMO_LESSONS } from "@/data/demo-lessons";
@@ -255,14 +256,14 @@ describe("Document parser & /api/ingest/document", () => {
       parseDocumentUpload({ buffer: bombBytes, filename: "bomb.pptx" }),
     ).rejects.toMatchObject({ status: 413 });
 
-    // 5. PPTX > 100 slides -> 413
+    // 5. PPTX > MAX_PPTX_SLIDES (500) -> 413
     const tooManySlides = Array.from(
-      { length: 101 },
+      { length: MAX_PPTX_SLIDES + 1 },
       (_, idx) => `Slide ${idx + 1}`,
     );
-    const over100Bytes = await buildMockPptx(tooManySlides);
+    const overLimitBytes = await buildMockPptx(tooManySlides);
     await expect(
-      parseDocumentUpload({ buffer: over100Bytes, filename: "101.pptx" }),
+      parseDocumentUpload({ buffer: overLimitBytes, filename: "overlimit.pptx" }),
     ).rejects.toMatchObject({ status: 413 });
 
     // 6. Blank PDF without selectable text -> 422

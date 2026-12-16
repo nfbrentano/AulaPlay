@@ -16,6 +16,10 @@ import {
 } from "@/lib/client-ingest";
 import { buildGameDeckFromMatchState } from "@/lib/deck-portability";
 import {
+  loadDeckFactBankSummary,
+  type FactBankSummary,
+} from "@/lib/fact-store-idb";
+import {
   createInitialMatchState,
   gameReducer,
   getActiveQuestions,
@@ -84,6 +88,8 @@ export function LobbyClient({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [ingestWarning, setIngestWarning] = useState<string | null>(null);
+  const [factBankSummary, setFactBankSummary] =
+    useState<FactBankSummary | null>(null);
 
   const [state, dispatch] = useReducer(
     (prev: MatchState | null, action: Parameters<typeof gameReducer>[1]) =>
@@ -154,6 +160,29 @@ export function LobbyClient({
 
   const current = state ?? hydratedState;
 
+  useEffect(() => {
+    const deckId = current?.deckId;
+    if (!deckId) {
+      setFactBankSummary(null);
+      return;
+    }
+    let cancelled = false;
+    void loadDeckFactBankSummary(deckId)
+      .then((info) => {
+        if (!cancelled) {
+          setFactBankSummary(info);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFactBankSummary(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [current?.deckId]);
+
   function safeDispatch(action: Parameters<typeof gameReducer>[1]) {
     if (state) {
       dispatch(action);
@@ -205,6 +234,7 @@ export function LobbyClient({
       question,
       current.lessonTitle,
       aiKey,
+      { deckId: current.deckId },
     );
     safeDispatch({
       type: "UPDATE_QUESTION",
@@ -281,6 +311,14 @@ export function LobbyClient({
                   {code}
                 </span>
               ))}
+              {factBankSummary && (
+                <span
+                  title={`Banco vetorial de fatos ativo (${factBankSummary.embeddingModel})`}
+                  className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-200"
+                >
+                  Banco Vetorial: {factBankSummary.totalFacts} fatos
+                </span>
+              )}
             </div>
             <h1 className="mt-3 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-slate-100">
               {current.lessonTitle}

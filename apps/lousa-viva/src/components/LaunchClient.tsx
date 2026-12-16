@@ -273,6 +273,7 @@ export function LaunchClient({
               source: rawSource ?? "bookmarklet",
               ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
               aiKey,
+              onProgress: setStatusMessage,
             });
             if (cancelled) return;
             persistAndRedirectClient(result, rawSource ?? "bookmarklet");
@@ -504,6 +505,7 @@ export function LaunchClient({
             source: rawSource ?? "stacy_postmessage",
             ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
             aiKey,
+            onProgress: setStatusMessage,
           });
           persistAndRedirectClient(result, rawSource ?? "stacy_postmessage");
           return;
@@ -739,6 +741,7 @@ export function LaunchClient({
               source: "manual_import",
               returnUrl: resolvedReturnUrl,
               aiKey,
+              onProgress: setStatusMessage,
             });
             if (cancelled) return;
             persistAndRedirectClient(result, "chrome_extension");
@@ -756,6 +759,7 @@ export function LaunchClient({
               source: rawSource ?? "stacy_postmessage",
               returnUrl: resolvedReturnUrl,
               aiKey,
+              onProgress: setStatusMessage,
             },
           );
           if (cancelled) return;

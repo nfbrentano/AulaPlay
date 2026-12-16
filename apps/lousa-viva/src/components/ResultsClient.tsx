@@ -254,6 +254,7 @@ export function ResultsClient({
           currentAnalysis.allAttentionQuestions,
           summary.lessonTitle,
           aiKey,
+          { deckId: summary.deckId },
         );
       }
 

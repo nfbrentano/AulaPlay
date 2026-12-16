@@ -395,6 +395,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             targetCount,
             titleOverride: lessonTitle.trim() || undefined,
             aiKey,
+            onProgress: setLoadingMessage,
           });
         } else {
           setLoadingMessage("Extraindo perguntas e montando o jogo...");
@@ -420,12 +421,14 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               titleOverride: lessonTitle.trim() || undefined,
               source: "manual_import",
               aiKey,
+              onProgress: setLoadingMessage,
             });
           } else {
             clientResult = await ingestPlainTextClient(trimmed, {
               targetCount,
               titleOverride: lessonTitle.trim() || undefined,
               aiKey,
+              onProgress: setLoadingMessage,
             });
           }
         }
@@ -657,8 +660,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 onDragLeave={handleImageDragLeave}
                 onDrop={handleImageDrop}
                 className={`rounded-xl border-2 border-dashed p-4 transition ${isDraggingImages
-                    ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40"
-                    : "border-slate-300 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/40"
+                  ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40"
+                  : "border-slate-300 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/40"
                   }`}
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -840,8 +843,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                         key={qty}
                         htmlFor={radioId}
                         className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${isSelected
-                            ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-200"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                          ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-200"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                           }`}
                       >
                         <input
