@@ -6,7 +6,9 @@ rules_version = '2';
 //
 // Authentication:
 //   - Firebase Auth (Google Sign-In and Email/Password) exclusively for teachers.
-//   - Students join games via QR Code / PIN without accounts and never access Firestore.
+//   - Students join games via QR Code / PIN without accounts, reading only public
+//     room metadata (/publicRooms/{pin}, /liveRooms/{pin}) and writing only their
+//     own non-PII player/answer entries in /liveRooms/{pin} subcollections.
 //
 // Collection: /admins/{uid}
 // Document ID: Firebase Auth UID (string, 1..128 chars)
@@ -70,6 +72,66 @@ rules_version = '2';
 //   - deckTitle: string (required, 1..180 chars)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - expiresAt: timestamp (required, must be > request.time on create and update)
+//
+// Collection: /liveRooms/{pin}
+// Document ID: 6-digit numeric PIN (string, matches '^[0-9]{6}$')
+// Access: Public unitary get (for anonymous students via QR Code / PIN);
+//         Active authenticated teacher paginated list (limit 1..50, ownerUid == auth.uid);
+//         Active authenticated teacher create; active owner-only update and delete.
+// Fields (NO student PII and NO correctOptionId while QUESTION_ACTIVE):
+//   - pin: string (required, immutable, must equal path {pin}, matches '^[0-9]{6}$')
+//   - ownerUid: string (required, immutable, must equal request.auth.uid, 1..128 chars)
+//   - sessionId: string (required, 1..80 chars)
+//   - title: string (required, 1..180 chars)
+//   - pacingMode: string (required, enum: 'live_sync' | 'self_paced')
+//   - allowCustomName: bool (required)
+//   - phase: string (required, enum: 'LOBBY' | 'QUESTION_ACTIVE' | 'REVEAL_ANSWER' | 'SCOREBOARD' | 'FINISHED')
+//   - currentQuestionIndex: int (required, range 0..500)
+//   - totalQuestions: int (required, range 1..500)
+//   - totalGames: int (required, range 1..50)
+//   - activeGameTitle: string (required, 1..180 chars)
+//   - questionsPublicJson: string (required, 1..150000 chars)
+//   - distributionJson: string (required, 2..2000 chars)
+//   - answeredCount: int (required, range 0..500)
+//   - playerCount: int (required, range 0..500)
+//   - currentQuestionJson: string | null (optional/nullable, <= 25000 chars)
+//   - rankingsJson: string | null (optional/nullable, <= 60000 chars)
+//   - createdAt: timestamp (required, immutable, must equal request.time on create)
+//   - updatedAt: timestamp (required, must equal request.time on create and update)
+//   - expiresAt: timestamp (required, must be > request.time on create and update)
+//
+// Subcollection: /liveRooms/{pin}/players/{playerId}
+// Document ID: Player identifier (string, matches '^[a-zA-Z0-9_-]{1,64}$')
+// Access: Public unitary get (for anonymous student listener);
+//         Room owner paginated list (limit 1..200), update, and delete;
+//         Anonymous student create while parent room exists, is not expired, and phase != 'FINISHED'.
+// Fields:
+//   - playerId: string (required, immutable, must equal path {playerId}, matches '^[a-zA-Z0-9_-]{1,64}$')
+//   - nickname: string (required, 2..24 chars)
+//   - score: int (required, >= 0; must be 0 on create)
+//   - correctCount: int (required, >= 0; must be 0 on create)
+//   - answeredCount: int (required, >= 0; must be 0 on create)
+//   - streak: int (required, >= 0; must be 0 on create)
+//   - totalResponseMs: int (required, >= 0; must be 0 on create)
+//   - kicked: bool (required; must be false on create)
+//   - lastFeedbackJson: string | null (optional/nullable, <= 2000 chars; null or omitted on create)
+//   - joinedAt: timestamp (required, immutable, must equal request.time on create)
+//   - lastActiveAt: timestamp (required, must equal request.time on create)
+//
+// Subcollection: /liveRooms/{pin}/answers/{answerId}
+// Document ID: Deterministic key '{playerId}_{questionId}' (string, 1..150 chars)
+// Access: Public unitary get (for student reconnect check);
+//         Room owner paginated list (limit 1..500) and delete;
+//         Update strictly denied (immutable once submitted);
+//         Anonymous student create while parent room exists, is not expired, phase != 'FINISHED',
+//         (phase == 'QUESTION_ACTIVE' || pacingMode == 'self_paced'), and player exists with kicked == false.
+// Fields:
+//   - answerId: string (required, must equal path {answerId} and playerId + '_' + questionId, 1..150 chars)
+//   - playerId: string (required, matches '^[a-zA-Z0-9_-]{1,64}$')
+//   - questionId: string (required, 1..80 chars)
+//   - optionId: string (required, enum: 'A' | 'B' | 'C' | 'D')
+//   - responseMs: int (required, range 0..3600000)
+//   - submittedAt: timestamp (required, must equal request.time on create)
 //
 // Collection: /aiKeys/{keyId}
 // Document ID: Key identifier (string, 1..80 chars)
@@ -188,6 +250,24 @@ service cloud.firestore {
         request.query.limit is int &&
         request.query.limit > 0 &&
         request.query.limit <= 50;
+    }
+
+    // Check whether the parent /liveRooms/{pin} document exists
+    function parentLiveRoomExists(pin) {
+      return exists(/databases/$(database)/documents/liveRooms/$(pin));
+    }
+
+    // Fetch the parent /liveRooms/{pin} document
+    function parentLiveRoom(pin) {
+      return get(/databases/$(database)/documents/liveRooms/$(pin));
+    }
+
+    // Check whether the caller is the active authenticated owner of /liveRooms/{pin}
+    function isLiveRoomOwner(pin) {
+      return isAuthenticated() &&
+        isActiveTeacher() &&
+        parentLiveRoomExists(pin) &&
+        parentLiveRoom(pin).data.ownerUid == request.auth.uid;
     }
 
     // ===============================================================
@@ -366,6 +446,139 @@ service cloud.firestore {
         data.expiresAt is timestamp && data.expiresAt > request.time;
     }
 
+    function isValidLiveRoom(data, pin) {
+      return pin.matches('^[0-9]{6}$') &&
+        hasOnlyAllowedFields([
+          'pin',
+          'ownerUid',
+          'sessionId',
+          'title',
+          'pacingMode',
+          'allowCustomName',
+          'phase',
+          'currentQuestionIndex',
+          'totalQuestions',
+          'totalGames',
+          'activeGameTitle',
+          'questionsPublicJson',
+          'distributionJson',
+          'answeredCount',
+          'playerCount',
+          'currentQuestionJson',
+          'rankingsJson',
+          'createdAt',
+          'updatedAt',
+          'expiresAt'
+        ]) &&
+        hasRequiredFields([
+          'pin',
+          'ownerUid',
+          'sessionId',
+          'title',
+          'pacingMode',
+          'allowCustomName',
+          'phase',
+          'currentQuestionIndex',
+          'totalQuestions',
+          'totalGames',
+          'activeGameTitle',
+          'questionsPublicJson',
+          'distributionJson',
+          'answeredCount',
+          'playerCount',
+          'createdAt',
+          'updatedAt',
+          'expiresAt'
+        ]) &&
+        data.pin is string && data.pin == pin && data.pin.matches('^[0-9]{6}$') &&
+        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.ownerUid == request.auth.uid &&
+        data.sessionId is string && data.sessionId.size() > 0 && data.sessionId.size() <= 80 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+        data.pacingMode is string && data.pacingMode in ['live_sync', 'self_paced'] &&
+        data.allowCustomName is bool &&
+        data.phase is string && data.phase in ['LOBBY', 'QUESTION_ACTIVE', 'REVEAL_ANSWER', 'SCOREBOARD', 'FINISHED'] &&
+        data.currentQuestionIndex is int && data.currentQuestionIndex >= 0 && data.currentQuestionIndex <= 500 &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 500 &&
+        data.totalGames is int && data.totalGames >= 1 && data.totalGames <= 50 &&
+        data.activeGameTitle is string && data.activeGameTitle.size() > 0 && data.activeGameTitle.size() <= 180 &&
+        data.questionsPublicJson is string && data.questionsPublicJson.size() > 0 && data.questionsPublicJson.size() <= 150000 &&
+        data.distributionJson is string && data.distributionJson.size() >= 2 && data.distributionJson.size() <= 2000 &&
+        data.answeredCount is int && data.answeredCount >= 0 && data.answeredCount <= 500 &&
+        data.playerCount is int && data.playerCount >= 0 && data.playerCount <= 500 &&
+        isNullableStringWithin(data, 'currentQuestionJson', 25000) &&
+        isNullableStringWithin(data, 'rankingsJson', 60000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.expiresAt is timestamp && data.expiresAt > request.time;
+    }
+
+    function isValidLiveRoomPlayer(data, playerId) {
+      return playerId.matches('^[a-zA-Z0-9_-]{1,64}$') &&
+        hasOnlyAllowedFields([
+          'playerId',
+          'nickname',
+          'score',
+          'correctCount',
+          'answeredCount',
+          'streak',
+          'totalResponseMs',
+          'kicked',
+          'lastFeedbackJson',
+          'joinedAt',
+          'lastActiveAt'
+        ]) &&
+        hasRequiredFields([
+          'playerId',
+          'nickname',
+          'score',
+          'correctCount',
+          'answeredCount',
+          'streak',
+          'totalResponseMs',
+          'kicked',
+          'joinedAt',
+          'lastActiveAt'
+        ]) &&
+        data.playerId is string && data.playerId == playerId && data.playerId.matches('^[a-zA-Z0-9_-]{1,64}$') &&
+        data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
+        data.score is int && data.score >= 0 &&
+        data.correctCount is int && data.correctCount >= 0 &&
+        data.answeredCount is int && data.answeredCount >= 0 &&
+        data.streak is int && data.streak >= 0 &&
+        data.totalResponseMs is int && data.totalResponseMs >= 0 &&
+        data.kicked is bool &&
+        isNullableStringWithin(data, 'lastFeedbackJson', 2000) &&
+        data.joinedAt is timestamp &&
+        data.lastActiveAt is timestamp;
+    }
+
+    function isValidLiveRoomAnswer(data, answerId) {
+      return answerId.size() > 0 && answerId.size() <= 150 &&
+        hasOnlyAllowedFields([
+          'answerId',
+          'playerId',
+          'questionId',
+          'optionId',
+          'responseMs',
+          'submittedAt'
+        ]) &&
+        hasRequiredFields([
+          'answerId',
+          'playerId',
+          'questionId',
+          'optionId',
+          'responseMs',
+          'submittedAt'
+        ]) &&
+        data.playerId is string && data.playerId.matches('^[a-zA-Z0-9_-]{1,64}$') &&
+        data.questionId is string && data.questionId.size() > 0 && data.questionId.size() <= 80 &&
+        data.answerId is string && data.answerId == answerId && data.answerId == data.playerId + '_' + data.questionId &&
+        data.optionId is string && data.optionId in ['A', 'B', 'C', 'D'] &&
+        data.responseMs is int && data.responseMs >= 0 && data.responseMs <= 3600000 &&
+        data.submittedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -469,6 +682,96 @@ service cloud.firestore {
       allow delete: if isAuthenticated() &&
         isActiveTeacher() &&
         resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Multi-room live game sharing by 6-digit PIN (100% Firestore Spark Free)
+    match /liveRooms/{pin} {
+      allow get: if true;
+      allow list: if isAuthenticated() &&
+        isActiveTeacher() &&
+        resource.data.ownerUid == request.auth.uid &&
+        isValidPaginationQuery();
+
+      allow create: if isAuthenticated() &&
+        isActiveTeacher() &&
+        isValidLiveRoom(request.resource.data, pin) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.expiresAt > request.time;
+
+      allow update: if isAuthenticated() &&
+        isActiveTeacher() &&
+        resource.data.ownerUid == request.auth.uid &&
+        isValidLiveRoom(request.resource.data, pin) &&
+        areImmutableFieldsUnchanged(['pin', 'ownerUid', 'createdAt']) &&
+        request.resource.data.pin == resource.data.pin &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.expiresAt > request.time;
+
+      allow delete: if isAuthenticated() &&
+        isActiveTeacher() &&
+        resource.data.ownerUid == request.auth.uid;
+
+      // Live room players (anonymous student create while room active; owner-only list/update/delete)
+      match /players/{playerId} {
+        allow get: if true;
+        allow list: if isLiveRoomOwner(pin) &&
+          request.query.limit != null &&
+          request.query.limit is int &&
+          request.query.limit > 0 &&
+          request.query.limit <= 200;
+
+        allow create: if pin.matches('^[0-9]{6}$') &&
+          parentLiveRoomExists(pin) &&
+          parentLiveRoom(pin).data.expiresAt > request.time &&
+          parentLiveRoom(pin).data.phase != 'FINISHED' &&
+          isValidLiveRoomPlayer(request.resource.data, playerId) &&
+          request.resource.data.score == 0 &&
+          request.resource.data.correctCount == 0 &&
+          request.resource.data.answeredCount == 0 &&
+          request.resource.data.streak == 0 &&
+          request.resource.data.totalResponseMs == 0 &&
+          request.resource.data.kicked == false &&
+          request.resource.data.joinedAt == request.time &&
+          request.resource.data.lastActiveAt == request.time &&
+          (!('lastFeedbackJson' in request.resource.data) || request.resource.data.lastFeedbackJson == null);
+
+        allow update: if isLiveRoomOwner(pin) &&
+          isValidLiveRoomPlayer(request.resource.data, playerId) &&
+          areImmutableFieldsUnchanged(['playerId', 'joinedAt']) &&
+          request.resource.data.playerId == resource.data.playerId &&
+          request.resource.data.joinedAt == resource.data.joinedAt;
+
+        allow delete: if isLiveRoomOwner(pin);
+      }
+
+      // Live room answers (immutable once submitted; one answer per player+question)
+      match /answers/{answerId} {
+        allow get: if true;
+        allow list: if isLiveRoomOwner(pin) &&
+          request.query.limit != null &&
+          request.query.limit is int &&
+          request.query.limit > 0 &&
+          request.query.limit <= 500;
+
+        allow create: if pin.matches('^[0-9]{6}$') &&
+          isValidLiveRoomAnswer(request.resource.data, answerId) &&
+          request.resource.data.submittedAt == request.time &&
+          parentLiveRoomExists(pin) &&
+          parentLiveRoom(pin).data.expiresAt > request.time &&
+          parentLiveRoom(pin).data.phase != 'FINISHED' &&
+          (parentLiveRoom(pin).data.phase == 'QUESTION_ACTIVE' ||
+            parentLiveRoom(pin).data.pacingMode == 'self_paced') &&
+          exists(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.playerId)) &&
+          get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.playerId)).data.kicked == false;
+
+        allow update: if false;
+
+        allow delete: if isLiveRoomOwner(pin);
+      }
     }
 
     // AI Access Keys (admin-managed; active keys readable by active scoped teachers)

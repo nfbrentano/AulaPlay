@@ -9,7 +9,11 @@ import {
 } from "@lousa-viva/contracts/schemas";
 
 export type GameMode = "teams_board" | "qr_live";
-export type GameDynamic = "team_battle" | "classic" | "collective_challenge";
+export type GameDynamic =
+  | "team_battle"
+  | "classic"
+  | "collective_challenge"
+  | "tug_of_war";
 export type AnswerTurnMode = "simultaneous" | "turn_based";
 export type MatchPhase =
   | "LOBBY"
@@ -17,6 +21,18 @@ export type MatchPhase =
   | "REVEAL_ANSWER"
   | "SCOREBOARD"
   | "FINISHED";
+
+export type TugOfWarLastOutcome = "pull" | "both_wrong" | "timeout" | null;
+
+export interface TugOfWarState {
+  position: number;
+  targetPulls: number;
+  lockedTeamIds: string[];
+  lastWinnerTeamId: string | null;
+  lastOutcome: TugOfWarLastOutcome;
+}
+
+export const TUG_OF_WAR_TARGET_OPTIONS = [3, 5, 8] as const;
 
 export interface TeamPreset {
   id: string;
@@ -83,12 +99,14 @@ export interface MatchState {
   paused: boolean;
   startedAtMs: number | null;
   questionRecords: QuestionOutcomeRecord[];
+  tugOfWar: TugOfWarState;
 }
 
 export type GameAction =
   | { type: "SET_DYNAMIC"; dynamic: GameDynamic }
   | { type: "SET_TURN_MODE"; turnMode: AnswerTurnMode }
   | { type: "SET_TEAM_COUNT"; count: number }
+  | { type: "SET_TUG_OF_WAR_TARGET"; targetPulls: number }
   | { type: "UPDATE_TEAM"; teamId: string; name: string; color: string }
   | { type: "TOGGLE_QUESTION_ENABLED"; questionId: string }
   | {
@@ -114,6 +132,7 @@ export type GameAction =
   | { type: "SET_ACTIVE_TEAM"; teamId: string }
   | { type: "PICK_RANDOM_TEAM"; seedRandom?: () => number }
   | { type: "SELECT_TEAM_OPTION"; teamId: string; optionId: OptionId }
+  | { type: "TUG_OF_WAR_ANSWER"; teamId: string; optionId: OptionId }
   | { type: "CLEAR_SELECTION"; teamId?: string }
   | { type: "ADD_TIME"; seconds?: number }
   | { type: "ACTIVATE_WILDCARD_5050"; teamId: string }
@@ -142,6 +161,30 @@ function buildTeamList(count: number, existingTeams: TeamState[] = []): TeamStat
       used2x: false,
     };
   });
+}
+
+export function resolveDefaultTargetPulls(activeQuestionCount: number): number {
+  if (activeQuestionCount >= 5) {
+    return 5;
+  }
+  if (activeQuestionCount >= 3) {
+    return 3;
+  }
+  return Math.max(1, activeQuestionCount);
+}
+
+export function getTugOfWarState(state: MatchState): TugOfWarState {
+  if (state.tugOfWar) {
+    return state.tugOfWar;
+  }
+  const activeCount = getActiveQuestions(state.questions).length;
+  return {
+    position: 0,
+    targetPulls: resolveDefaultTargetPulls(activeCount),
+    lockedTeamIds: [],
+    lastWinnerTeamId: null,
+    lastOutcome: null,
+  };
 }
 
 export function createInitialMatchState(session: PublicGameSession): MatchState {
@@ -180,6 +223,13 @@ export function createInitialMatchState(session: PublicGameSession): MatchState 
     paused: false,
     startedAtMs: null,
     questionRecords: [],
+    tugOfWar: {
+      position: 0,
+      targetPulls: resolveDefaultTargetPulls(questions.length),
+      lockedTeamIds: [],
+      lastWinnerTeamId: null,
+      lastOutcome: null,
+    },
   };
 }
 
@@ -199,6 +249,7 @@ export function resetMatchStateToLobby(state: MatchState): MatchState {
     used5050: false,
     used2x: false,
   }));
+  const currentTug = getTugOfWarState(state);
 
   return {
     ...state,
@@ -213,6 +264,13 @@ export function resetMatchStateToLobby(state: MatchState): MatchState {
     paused: false,
     startedAtMs: null,
     questionRecords: [],
+    tugOfWar: {
+      position: 0,
+      targetPulls: currentTug.targetPulls,
+      lockedTeamIds: [],
+      lastWinnerTeamId: null,
+      lastOutcome: null,
+    },
   };
 }
 
@@ -298,6 +356,34 @@ function revealCurrentQuestion(state: MatchState): MatchState {
     return { ...state, phase: "FINISHED" };
   }
 
+  if (state.dynamic === "tug_of_war") {
+    const tug = getTugOfWarState(state);
+    const totalAnswers = Object.keys(state.selections).length;
+    const record: QuestionOutcomeRecord = {
+      questionId: question.id,
+      prompt: question.prompt,
+      correctOptionId: question.correctOptionId,
+      ...(question.explanation ? { explanation: question.explanation } : {}),
+      ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
+      totalAnswers,
+      correctAnswers: 0,
+    };
+
+    return {
+      ...state,
+      phase: "REVEAL_ANSWER",
+      paused: false,
+      teams: state.teams.map((team) => ({ ...team, streak: 0 })),
+      tugOfWar: {
+        ...tug,
+        lockedTeamIds: state.teams.map((team) => team.id),
+        lastWinnerTeamId: null,
+        lastOutcome: state.timeLeftSeconds <= 0 ? "timeout" : "both_wrong",
+      },
+      questionRecords: [...state.questionRecords, record],
+    };
+  }
+
   const competing = getCompetingTeams(state);
   const competingIds = new Set(competing.map((t) => t.id));
   const speedBonus =
@@ -361,15 +447,147 @@ function revealCurrentQuestion(state: MatchState): MatchState {
   };
 }
 
+function resolveTugOfWarAttempt(
+  state: MatchState,
+  teamId: string,
+  optionId: OptionId,
+): MatchState {
+  if (state.phase !== "QUESTION_ACTIVE" || state.dynamic !== "tug_of_war") {
+    return state;
+  }
+  const question = getCurrentQuestion(state);
+  if (!question) return state;
+  if (state.eliminatedOptionIds.includes(optionId)) {
+    return state;
+  }
+  if (!question.options.some((opt) => opt.id === optionId)) {
+    return state;
+  }
+
+  const teamIndex = state.teams.findIndex((t) => t.id === teamId);
+  if (teamIndex < 0 || teamIndex > 1) {
+    return state;
+  }
+
+  const tug = getTugOfWarState(state);
+  if (tug.lockedTeamIds.includes(teamId)) {
+    return state;
+  }
+
+  const nextSelections: Record<string, OptionId> = {
+    ...state.selections,
+    [teamId]: optionId,
+  };
+
+  if (optionId === question.correctOptionId) {
+    const direction = teamIndex === 0 ? -1 : 1;
+    const nextPosition = tug.position + direction;
+    const updatedTeams = state.teams.map((team) =>
+      team.id === teamId
+        ? {
+            ...team,
+            score: team.score + question.points,
+            correctCount: team.correctCount + 1,
+            streak: team.streak + 1,
+          }
+        : { ...team, streak: 0 },
+    );
+    const record: QuestionOutcomeRecord = {
+      questionId: question.id,
+      prompt: question.prompt,
+      correctOptionId: question.correctOptionId,
+      ...(question.explanation ? { explanation: question.explanation } : {}),
+      ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
+      totalAnswers: Object.keys(nextSelections).length,
+      correctAnswers: 1,
+    };
+
+    return {
+      ...state,
+      phase: "REVEAL_ANSWER",
+      paused: false,
+      teams: updatedTeams,
+      selections: nextSelections,
+      tugOfWar: {
+        ...tug,
+        position: nextPosition,
+        lockedTeamIds: state.teams.map((t) => t.id),
+        lastWinnerTeamId: teamId,
+        lastOutcome: "pull",
+      },
+      questionRecords: [...state.questionRecords, record],
+    };
+  }
+
+  const nextLocked = [...tug.lockedTeamIds, teamId];
+  const updatedTeams = state.teams.map((team) =>
+    team.id === teamId ? { ...team, streak: 0 } : team,
+  );
+
+  if (nextLocked.length >= state.teams.length) {
+    const record: QuestionOutcomeRecord = {
+      questionId: question.id,
+      prompt: question.prompt,
+      correctOptionId: question.correctOptionId,
+      ...(question.explanation ? { explanation: question.explanation } : {}),
+      ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
+      totalAnswers: Object.keys(nextSelections).length,
+      correctAnswers: 0,
+    };
+    return {
+      ...state,
+      phase: "REVEAL_ANSWER",
+      paused: false,
+      teams: updatedTeams,
+      selections: nextSelections,
+      tugOfWar: {
+        ...tug,
+        lockedTeamIds: nextLocked,
+        lastWinnerTeamId: null,
+        lastOutcome: "both_wrong",
+      },
+      questionRecords: [...state.questionRecords, record],
+    };
+  }
+
+  return {
+    ...state,
+    teams: updatedTeams,
+    selections: nextSelections,
+    tugOfWar: {
+      ...tug,
+      lockedTeamIds: nextLocked,
+    },
+  };
+}
+
 export function gameReducer(state: MatchState, action: GameAction): MatchState {
   switch (action.type) {
     case "SET_DYNAMIC": {
       if (state.phase !== "LOBBY") return state;
+      const activeCount = getActiveQuestions(state.questions).length;
+      const currentTug = getTugOfWarState(state);
+      const nextTeams =
+        action.dynamic === "tug_of_war"
+          ? buildTeamList(2, state.teams)
+          : state.teams;
       return {
         ...state,
         dynamic: action.dynamic,
-        activeTeamId: state.teams[0]!.id,
+        teams: nextTeams,
+        activeTeamId: nextTeams[0]!.id,
         selections: {},
+        tugOfWar: {
+          position: 0,
+          targetPulls:
+            action.dynamic === "tug_of_war"
+              ? (state.tugOfWar?.targetPulls ??
+                resolveDefaultTargetPulls(activeCount))
+              : currentTug.targetPulls,
+          lockedTeamIds: [],
+          lastWinnerTeamId: null,
+          lastOutcome: null,
+        },
       };
     }
 
@@ -380,11 +598,33 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
 
     case "SET_TEAM_COUNT": {
       if (state.phase !== "LOBBY") return state;
+      if (state.dynamic === "tug_of_war") {
+        const twoTeams = buildTeamList(2, state.teams);
+        return {
+          ...state,
+          teams: twoTeams,
+          activeTeamId: twoTeams[0]!.id,
+        };
+      }
       const nextTeams = buildTeamList(action.count, state.teams);
       return {
         ...state,
         teams: nextTeams,
         activeTeamId: nextTeams[0]!.id,
+      };
+    }
+
+    case "SET_TUG_OF_WAR_TARGET": {
+      if (state.phase !== "LOBBY") return state;
+      if (!Number.isFinite(action.targetPulls)) return state;
+      const clamped = Math.max(1, Math.min(12, Math.round(action.targetPulls)));
+      const currentTug = getTugOfWarState(state);
+      return {
+        ...state,
+        tugOfWar: {
+          ...currentTug,
+          targetPulls: clamped,
+        },
       };
     }
 
@@ -505,7 +745,11 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       if (active.length === 0) {
         return state;
       }
-      const resetTeams = state.teams.map((team) => ({
+      const resetTeams = (
+        state.dynamic === "tug_of_war"
+          ? buildTeamList(2, state.teams)
+          : state.teams
+      ).map((team) => ({
         ...team,
         score: 0,
         correctCount: 0,
@@ -513,6 +757,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         used5050: false,
         used2x: false,
       }));
+      const currentTug = getTugOfWarState(state);
       return {
         ...state,
         phase: "QUESTION_ACTIVE",
@@ -526,6 +771,13 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         paused: false,
         startedAtMs: action.nowMs ?? Date.now(),
         questionRecords: [],
+        tugOfWar: {
+          position: 0,
+          targetPulls: currentTug.targetPulls,
+          lockedTeamIds: [],
+          lastWinnerTeamId: null,
+          lastOutcome: null,
+        },
       };
     }
 
@@ -540,6 +792,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       if (
         state.phase !== "QUESTION_ACTIVE" ||
         state.dynamic === "collective_challenge" ||
+        state.dynamic === "tug_of_war" ||
         state.teams.length < 2
       ) {
         return state;
@@ -557,6 +810,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
 
     case "CLEAR_SELECTION": {
       if (state.phase !== "QUESTION_ACTIVE") return state;
+      if (state.dynamic === "tug_of_war") return state;
       const targetTeamId =
         state.dynamic === "collective_challenge"
           ? state.teams[0]?.id
@@ -582,7 +836,14 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       };
     }
 
+    case "TUG_OF_WAR_ANSWER": {
+      return resolveTugOfWarAttempt(state, action.teamId, action.optionId);
+    }
+
     case "SELECT_TEAM_OPTION": {
+      if (state.dynamic === "tug_of_war") {
+        return resolveTugOfWarAttempt(state, action.teamId, action.optionId);
+      }
       if (state.phase !== "QUESTION_ACTIVE") return state;
       const question = getCurrentQuestion(state);
       if (!question) return state;
@@ -698,6 +959,40 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     case "ADVANCE_STEP": {
       const activeQuestions = getActiveQuestions(state.questions);
       if (state.phase === "REVEAL_ANSWER") {
+        if (state.dynamic === "tug_of_war") {
+          const tug = getTugOfWarState(state);
+          const knockoutReached = Math.abs(tug.position) >= tug.targetPulls;
+          const isLast = state.currentQuestionIndex >= activeQuestions.length - 1;
+          if (knockoutReached || isLast) {
+            return {
+              ...state,
+              phase: "FINISHED",
+            };
+          }
+          const nextIndex = state.currentQuestionIndex + 1;
+          const nextQuestion = activeQuestions[nextIndex];
+          if (!nextQuestion) {
+            return { ...state, phase: "FINISHED" };
+          }
+          return {
+            ...state,
+            phase: "QUESTION_ACTIVE",
+            currentQuestionIndex: nextIndex,
+            activeTeamId: state.teams[0]!.id,
+            selections: {},
+            eliminatedOptionIds: [],
+            doublePointsTeamIds: [],
+            timeLeftSeconds: nextQuestion.timeLimitSeconds,
+            paused: false,
+            tugOfWar: {
+              ...tug,
+              lockedTeamIds: [],
+              lastWinnerTeamId: null,
+              lastOutcome: null,
+            },
+          };
+        }
+
         const isLast = state.currentQuestionIndex >= activeQuestions.length - 1;
         if (isLast) {
           return {
@@ -803,20 +1098,29 @@ export function buildGameSessionSummary(
       : 0;
 
   const isCollective = state.dynamic === "collective_challenge";
+  const isTugOfWar = state.dynamic === "tug_of_war";
+  const tug = getTugOfWarState(state);
 
   const sortedTeams = [...state.teams].sort((a, b) => {
+    if (isTugOfWar && tug.position !== 0) {
+      const winnerId =
+        tug.position < 0 ? state.teams[0]?.id : state.teams[1]?.id;
+      if (a.id === winnerId && b.id !== winnerId) return -1;
+      if (b.id === winnerId && a.id !== winnerId) return 1;
+    }
     if (b.score !== a.score) return b.score - a.score;
     return b.correctCount - a.correctCount;
   });
 
   const teamRankings = sortedTeams.map((team, idx) => {
     const prev = idx > 0 ? sortedTeams[idx - 1] : undefined;
-    const rank =
-      prev && prev.score === team.score && prev.correctCount === team.correctCount
-        ? undefined
-        : idx + 1;
+    const isTiedWithPrev =
+      prev &&
+      !(isTugOfWar && tug.position !== 0) &&
+      prev.score === team.score &&
+      prev.correctCount === team.correctCount;
     return {
-      rank: rank ?? 1,
+      rank: isTiedWithPrev ? 1 : idx + 1,
       teamName: team.name,
       score: team.score,
       correctCount: team.correctCount,
@@ -828,6 +1132,7 @@ export function buildGameSessionSummary(
     const current = sortedTeams[i]!;
     const prev = sortedTeams[i - 1]!;
     if (
+      !(isTugOfWar && tug.position !== 0) &&
       current.score === prev.score &&
       current.correctCount === prev.correctCount
     ) {
@@ -856,13 +1161,21 @@ export function buildGameSessionSummary(
     overallAccuracy,
     questionStats,
     ...(isCollective ? {} : { teamRankings }),
+    ...(isTugOfWar
+      ? {
+          tugOfWar: {
+            position: tug.position,
+            targetPulls: tug.targetPulls,
+          },
+        }
+      : {}),
     completedAt: completedAt.toISOString(),
     durationSeconds,
   });
 }
 
 export type ArenaKeyboardCommand =
-  | { kind: "SELECT_OPTION"; optionId: OptionId }
+  | { kind: "SELECT_OPTION"; optionId: OptionId; teamIndex?: 0 | 1 }
   | { kind: "TOGGLE_PAUSE" }
   | { kind: "REVEAL_ANSWER" }
   | { kind: "ADVANCE_STEP" }
@@ -875,6 +1188,17 @@ const KEY_TO_OPTION: Record<string, OptionId> = {
   "2": "B",
   "3": "C",
   "4": "D",
+};
+
+const TUG_RIGHT_KEY_TO_OPTION: Record<string, OptionId> = {
+  "7": "A",
+  "8": "B",
+  "9": "C",
+  "0": "D",
+  q: "A",
+  w: "B",
+  e: "C",
+  r: "D",
 };
 
 export function mapArenaKeyToCommand(
@@ -890,13 +1214,21 @@ export function mapArenaKeyToCommand(
   }
 
   if (state.phase === "QUESTION_ACTIVE") {
-    const optionId = KEY_TO_OPTION[key];
-    if (optionId) {
-      return { kind: "SELECT_OPTION", optionId };
+    const leftOptionId = KEY_TO_OPTION[key];
+    if (leftOptionId) {
+      return state.dynamic === "tug_of_war"
+        ? { kind: "SELECT_OPTION", optionId: leftOptionId, teamIndex: 0 }
+        : { kind: "SELECT_OPTION", optionId: leftOptionId };
+    }
+    if (state.dynamic === "tug_of_war") {
+      const rightOptionId = TUG_RIGHT_KEY_TO_OPTION[normalized];
+      if (rightOptionId) {
+        return { kind: "SELECT_OPTION", optionId: rightOptionId, teamIndex: 1 };
+      }
     }
     if (key === " ") {
       const hasSelections = Object.keys(state.selections).length > 0;
-      return hasSelections
+      return hasSelections && state.dynamic !== "tug_of_war"
         ? { kind: "REVEAL_ANSWER" }
         : { kind: "TOGGLE_PAUSE" };
     }

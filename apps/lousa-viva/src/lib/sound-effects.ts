@@ -53,6 +53,12 @@ export function playSelectSound(muted: boolean): void {
   playTone(520, 0.08, "triangle", 0.07);
 }
 
+export function playTeamErrorSound(muted: boolean): void {
+  if (muted) return;
+  playTone(260, 0.14, "sawtooth", 0.05, 0);
+  playTone(200, 0.18, "sawtooth", 0.05, 0.08);
+}
+
 export function playWildcardSound(muted: boolean): void {
   if (muted) return;
   playTone(587.33, 0.09, "sine", 0.08, 0);

@@ -23,6 +23,8 @@ import {
   createInitialMatchState,
   gameReducer,
   getActiveQuestions,
+  getTugOfWarState,
+  TUG_OF_WAR_TARGET_OPTIONS,
   type AnswerTurnMode,
   type EditableDeckQuestion,
   type GameDynamic,
@@ -34,6 +36,7 @@ import {
   loadTeacherSession,
   saveTeacherDeck,
 } from "@/lib/teacher-firestore";
+import { LobbyShareDevicesPanel } from "./LobbyShareDevicesPanel";
 import { QuestionReviewDrawer } from "./QuestionReviewDrawer";
 
 interface LobbyClientProps {
@@ -61,6 +64,11 @@ const DYNAMIC_CARDS: ReadonlyArray<{
     id: "collective_challenge",
     title: "Desafio Coletivo",
     subtitle: "Modo cooperativo: toda a turma junta rumo à meta de 80% de acertos.",
+  },
+  {
+    id: "tug_of_war",
+    title: "Cabo de Guerra",
+    subtitle: "Duelo lado a lado: quem acertar primeiro puxa a corda para o seu campo.",
   },
 ];
 
@@ -291,7 +299,9 @@ export function LobbyClient({
               <span className="rounded-full bg-emerald-700 px-3.5 py-1 text-xs font-semibold text-white">
                 {current.dynamic === "collective_challenge"
                   ? "Turma na Lousa (Zero-Celular)"
-                  : "Equipes na Lousa (Zero-Celular)"}
+                  : current.dynamic === "tug_of_war"
+                    ? "Cabo de Guerra na Lousa (Zero-Celular)"
+                    : "Equipes na Lousa (Zero-Celular)"}
               </span>
               {current.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -387,7 +397,7 @@ export function LobbyClient({
               em diferentes formatos de sala.
             </p>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {DYNAMIC_CARDS.map((card) => {
                 const selected = current.dynamic === card.id;
                 return (
@@ -414,6 +424,59 @@ export function LobbyClient({
                 );
               })}
             </div>
+
+            {current.dynamic === "tug_of_war" && (
+              <div className="mt-5 flex flex-col gap-2.5 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    Meta de puxadas para vencer:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {TUG_OF_WAR_TARGET_OPTIONS.map((target) => {
+                      const active =
+                        getTugOfWarState(current).targetPulls === target;
+                      return (
+                        <button
+                          key={target}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            safeDispatch({
+                              type: "SET_TUG_OF_WAR_TARGET",
+                              targetPulls: target,
+                            })
+                          }
+                          className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                            active
+                              ? "bg-indigo-600 text-white"
+                              : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          }`}
+                        >
+                          {target} puxadas
+                        </button>
+                      );
+                    })}
+                    {!TUG_OF_WAR_TARGET_OPTIONS.includes(
+                      getTugOfWarState(current).targetPulls as 3 | 5 | 8,
+                    ) && (
+                      <span className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white">
+                        {getTugOfWarState(current).targetPulls}{" "}
+                        {getTugOfWarState(current).targetPulls === 1
+                          ? "puxada"
+                          : "puxadas"}{" "}
+                        (automático)
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {activeQuestions.length <
+                  getTugOfWarState(current).targetPulls
+                    ? `Baralho com ${activeQuestions.length} questão(ões): se terminar antes da meta, vence quem tiver puxado a corda para o seu lado.`
+                    : "A primeira equipe a acertar a pergunta puxa a corda 1 passo. Quem atingir a meta primeiro vence imediatamente!"}
+                </p>
+              </div>
+            )}
 
             {current.dynamic === "team_battle" && (
               <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
@@ -483,35 +546,48 @@ export function LobbyClient({
             <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  Equipes ({current.teams.length})
+                  {current.dynamic === "tug_of_war"
+                    ? "Equipes Duelistas (2)"
+                    : `Equipes (${current.teams.length})`}
                 </h2>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[2, 3, 4, 5, 6].map((count) => (
-                    <button
-                      key={count}
-                      type="button"
-                      aria-pressed={current.teams.length === count}
-                      onClick={() =>
-                        safeDispatch({ type: "SET_TEAM_COUNT", count })
-                      }
-                      className={`h-8 w-8 rounded-lg text-xs font-bold ${
-                        current.teams.length === count
-                          ? "bg-indigo-600 text-white"
-                          : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      }`}
-                    >
-                      {count}
-                    </button>
-                  ))}
-                </div>
+                {current.dynamic === "tug_of_war" ? (
+                  <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+                    Lado Esquerdo × Lado Direito
+                  </span>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[2, 3, 4, 5, 6].map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        aria-pressed={current.teams.length === count}
+                        onClick={() =>
+                          safeDispatch({ type: "SET_TEAM_COUNT", count })
+                        }
+                        className={`h-8 w-8 rounded-lg text-xs font-bold ${
+                          current.teams.length === count
+                            ? "bg-indigo-600 text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        }`}
+                      >
+                        {count}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 space-y-2.5">
-                {current.teams.map((team) => (
+                {current.teams.map((team, idx) => (
                   <div
                     key={team.id}
                     className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/60"
                   >
+                    {current.dynamic === "tug_of_war" && (
+                      <span className="shrink-0 rounded bg-slate-200 px-2 py-0.5 text-[11px] font-bold uppercase text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                        {idx === 0 ? "Esq" : "Dir"}
+                      </span>
+                    )}
                     <input
                       type="color"
                       aria-label={`Cor da ${team.name}`}
@@ -546,6 +622,13 @@ export function LobbyClient({
             </section>
           )}
         </div>
+
+        {/* Compartilhar para dispositivos (QR Code + PIN, Multi-Salas) */}
+        <LobbyShareDevicesPanel
+          current={current}
+          activeQuestions={activeQuestions}
+          userUid={user?.uid}
+        />
 
         {/* Prévia compacta das questões */}
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">

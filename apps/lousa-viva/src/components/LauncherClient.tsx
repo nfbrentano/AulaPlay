@@ -11,6 +11,7 @@ import {
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { GameDeck } from "@lousa-viva/contracts";
 import { useAuth } from "@/components/AuthProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -39,6 +40,11 @@ import {
   parseImportedGameDeckJson,
 } from "@/lib/deck-portability";
 import { hydrateMatchFromIngest } from "@/lib/match-storage";
+import {
+  deleteLiveRoom,
+  listTeacherActiveLiveRooms,
+  type LiveRoomDoc,
+} from "@/lib/live-room-firestore";
 import {
   deleteTeacherDeck,
   listRecentTeacherDecks,
@@ -69,6 +75,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const [ingestError, setIngestError] = useState<string | null>(null);
   const [recentDecks, setRecentDecks] = useState<SavedTeacherDeck[]>([]);
   const [loadingRecentDecks, setLoadingRecentDecks] = useState(false);
+  const [activeRooms, setActiveRooms] = useState<LiveRoomDoc[]>([]);
 
   const [textInput, setTextInput] = useState("");
   const [lessonTitle, setLessonTitle] = useState("");
@@ -107,6 +114,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   useEffect(() => {
     if (!user?.uid) {
       setRecentDecks([]);
+      setActiveRooms([]);
       return;
     }
     let cancelled = false;
@@ -127,6 +135,19 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           setLoadingRecentDecks(false);
         }
       });
+
+    void listTeacherActiveLiveRooms(user.uid, 10)
+      .then((rooms) => {
+        if (!cancelled) {
+          setActiveRooms(rooms);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActiveRooms([]);
+        }
+      });
+
     return () => {
       cancelled = true;
     };
@@ -591,6 +612,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/j"
+            className="touch-target inline-flex items-center justify-center rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs sm:text-sm font-bold text-indigo-900 shadow-sm hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
+          >
+            Entrar com Código (PIN)
+          </Link>
           {simulatorEnabled && (
             <a
               href="/dev/stacy-simulator"
@@ -916,6 +943,64 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               </div>
             </form>
           </section>
+
+          {user && activeRooms.length > 0 && (
+            <section className="rounded-2xl border border-indigo-200 bg-white p-4 sm:p-6 shadow-sm dark:border-indigo-900/70 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                    Salas Compartilhadas Ativas ({activeRooms.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    Multi-salas abertas com QR Code e código de 6 dígitos para dispositivos dos alunos.
+                  </p>
+                </div>
+              </div>
+              <ul role="list" className="mt-3 space-y-2">
+                {activeRooms.map((room) => (
+                  <li
+                    key={room.pin}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/50"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-indigo-100 px-2 py-0.5 font-mono text-xs font-black text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+                          PIN {room.pin}
+                        </span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400">
+                          {room.playerCount} aluno(s)
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {room.title}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/play/${room.sessionId || "session"}?livePin=${room.pin}`}
+                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500"
+                      >
+                        Abrir Sala
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void deleteLiveRoom(room.pin).then(() => {
+                            setActiveRooms((prev) =>
+                              prev.filter((r) => r.pin !== room.pin),
+                            );
+                          });
+                        }}
+                        className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300"
+                      >
+                        Encerrar
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {user && (loadingRecentDecks || recentDecks.length > 0) && (
             <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">

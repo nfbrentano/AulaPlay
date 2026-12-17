@@ -157,6 +157,87 @@ describe("CanonicalLessonPayloadSchema & Game schemas", () => {
     });
 
     expect(summary.overallAccuracy).toBe(75);
+
+    const tugSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_tug_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Sistema Solar",
+      bnccCodes: ["EF06CI05"],
+      mode: "teams_board",
+      dynamic: "tug_of_war",
+      totalParticipants: 2,
+      overallAccuracy: 100,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Qual é o planeta mais próximo do Sol?",
+          correctOptionId: "A",
+          bnccCode: "EF06CI05",
+          totalAnswers: 1,
+          correctAnswers: 1,
+          accuracyPercent: 100,
+        },
+      ],
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 1000, correctCount: 1 },
+        { rank: 2, teamName: "Equipe Verde", score: 0, correctCount: 0 },
+      ],
+      tugOfWar: {
+        position: -1,
+        targetPulls: 3,
+      },
+      completedAt: now,
+      durationSeconds: 90,
+    });
+    expect(tugSummary.dynamic).toBe("tug_of_war");
+    expect(tugSummary.tugOfWar?.position).toBe(-1);
+
+    const qrSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_qr_summary",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Sistema Solar",
+      bnccCodes: ["EF06CI05"],
+      mode: "qr_live",
+      dynamic: "classic",
+      totalParticipants: 2,
+      overallAccuracy: 100,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Qual é o planeta mais próximo do Sol?",
+          correctOptionId: "A",
+          bnccCode: "EF06CI05",
+          totalAnswers: 2,
+          correctAnswers: 2,
+          accuracyPercent: 100,
+        },
+      ],
+      playerRankings: [
+        {
+          rank: 1,
+          playerId: "p1",
+          nickname: "Coruja Brilhante",
+          score: 1250,
+          correctCount: 1,
+          answeredCount: 1,
+          avgResponseMs: 2100,
+        },
+        {
+          rank: 2,
+          playerId: "p2",
+          nickname: "Tigre Veloz",
+          score: 1050,
+          correctCount: 1,
+          answeredCount: 1,
+          avgResponseMs: 8500,
+        },
+      ],
+      completedAt: now,
+      durationSeconds: 120,
+    });
+    expect(qrSummary.playerRankings).toHaveLength(2);
   });
 
   it("CT03: rejects empty slides, unsupported schemaVersion, 1-option question and blank prompt", () => {

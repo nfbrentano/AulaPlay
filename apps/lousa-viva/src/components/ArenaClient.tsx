@@ -11,6 +11,7 @@ import {
   getActiveQuestions,
   getCollectiveSelectedOption,
   getCurrentQuestion,
+  getTugOfWarState,
   mapArenaKeyToCommand,
   type GameAction,
   type MatchState,
@@ -29,6 +30,7 @@ import {
   playFinishSound,
   playRevealSound,
   playSelectSound,
+  playTeamErrorSound,
   playWildcardSound,
 } from "@/lib/sound-effects";
 import { useAuth } from "@/components/AuthProvider";
@@ -37,6 +39,7 @@ import { loadTeacherSession } from "@/lib/teacher-firestore";
 import { resolveInitialAppTheme } from "@/lib/theme-storage";
 import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import { OptionShapeIcon } from "./OptionShapeIcon";
+import { TugOfWarDualPanels, TugOfWarStage } from "./TugOfWarStage";
 
 interface ArenaClientProps {
   sessionId: string;
@@ -198,7 +201,16 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     setState((prev) => {
       if (!prev) return prev;
       const next = gameReducer(prev, action);
-      if (action.type === "SELECT_TEAM_OPTION") {
+      if (
+        action.type === "TUG_OF_WAR_ANSWER" ||
+        (action.type === "SELECT_TEAM_OPTION" && prev.dynamic === "tug_of_war")
+      ) {
+        if (next.phase === "REVEAL_ANSWER") {
+          playRevealSound(muted, getTugOfWarState(next).lastOutcome === "pull");
+        } else if (next !== prev) {
+          playTeamErrorSound(muted);
+        }
+      } else if (action.type === "SELECT_TEAM_OPTION") {
         playSelectSound(muted);
       } else if (
         action.type === "ACTIVATE_WILDCARD_5050" ||
@@ -251,13 +263,21 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       }
 
       switch (cmd.kind) {
-        case "SELECT_OPTION":
+        case "SELECT_OPTION": {
+          const targetTeamId =
+            cmd.teamIndex !== undefined
+              ? (state.teams[cmd.teamIndex]?.id ?? state.activeTeamId)
+              : state.activeTeamId;
           dispatchAction({
-            type: "SELECT_TEAM_OPTION",
-            teamId: state.activeTeamId,
+            type:
+              state.dynamic === "tug_of_war"
+                ? "TUG_OF_WAR_ANSWER"
+                : "SELECT_TEAM_OPTION",
+            teamId: targetTeamId,
             optionId: cmd.optionId,
           });
           break;
+        }
         case "TOGGLE_PAUSE":
           dispatchAction({ type: "TOGGLE_PAUSE" });
           break;
@@ -308,6 +328,10 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
 
   const activeQuestions = getActiveQuestions(state.questions);
   const isCollective = state.dynamic === "collective_challenge";
+  const isTugOfWar = state.dynamic === "tug_of_war";
+  const tugOfWar = getTugOfWarState(state);
+  const tugKnockoutReached =
+    isTugOfWar && Math.abs(tugOfWar.position) >= tugOfWar.targetPulls;
   const collectiveSelectedOption = isCollective
     ? getCollectiveSelectedOption(state)
     : undefined;
@@ -573,8 +597,19 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         </main>
       ) : (
         <main className="flex flex-1 flex-col gap-3 px-3 py-3 sm:px-6 sm:py-4 min-h-0">
+          {/* Tug of War Visual Rope Stage */}
+          {isTugOfWar && state.teams.length >= 2 && (
+            <TugOfWarStage
+              leftTeam={state.teams[0]!}
+              rightTeam={state.teams[1]!}
+              tugOfWar={tugOfWar}
+              isRevealed={isRevealed}
+              theme={theme}
+            />
+          )}
+
           {/* Team Selector & Wildcards Bar */}
-          {state.dynamic !== "collective_challenge" && (
+          {!isCollective && !isTugOfWar && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
               <div
                 role="region"
@@ -717,10 +752,18 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               backgroundColor: "var(--arena-surface)",
               borderColor: "var(--arena-border)",
             }}
-            className="flex flex-col md:flex-row md:flex-[1.2] items-stretch md:items-center gap-4 md:gap-6 rounded-2xl border p-4 sm:p-5 shadow-sm min-h-0"
+            className={`flex flex-col md:flex-row ${
+              isTugOfWar ? "md:flex-[0.7]" : "md:flex-[1.2]"
+            } items-stretch md:items-center gap-4 md:gap-6 rounded-2xl border p-4 sm:p-5 shadow-sm min-h-0`}
           >
             <div className="flex-1 min-w-0">
-              <p className="text-lg sm:text-2xl font-extrabold leading-snug lg:text-[30px] xl:text-[34px]">
+              <p
+                className={`font-extrabold leading-snug ${
+                  isTugOfWar
+                    ? "text-base sm:text-xl lg:text-2xl xl:text-[26px]"
+                    : "text-lg sm:text-2xl lg:text-[30px] xl:text-[34px]"
+                }`}
+              >
                 {currentQuestion.prompt}
               </p>
 
@@ -765,8 +808,27 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             )}
           </section>
 
-          {/* Options Grid (responsive 1col mobile -> 2x2) with Color + Letter + Shape */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 lg:flex-1 min-h-0">
+          {/* Options Grid: Side-by-side dual panels for Tug of War, or shared 2x2 grid */}
+          {isTugOfWar && state.teams.length >= 2 ? (
+            <TugOfWarDualPanels
+              leftTeam={state.teams[0]!}
+              rightTeam={state.teams[1]!}
+              question={currentQuestion}
+              selections={state.selections}
+              eliminatedOptionIds={state.eliminatedOptionIds}
+              tugOfWar={tugOfWar}
+              isRevealed={isRevealed}
+              theme={theme}
+              onAnswer={(teamId, optionId) =>
+                dispatchAction({
+                  type: "TUG_OF_WAR_ANSWER",
+                  teamId,
+                  optionId,
+                })
+              }
+            />
+          ) : (
+            <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 lg:flex-1 min-h-0">
             {currentQuestion.options.map((option) => {
               const spec = OPTION_PALETTE[option.id];
               const usesDarkOptionText = spec.text === "#0F172A";
@@ -869,7 +931,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 </button>
               );
             })}
-          </section>
+            </section>
+          )}
 
           {/* Bottom Controls */}
           <footer
@@ -883,12 +946,23 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               style={{ color: "var(--arena-muted)" }}
               className="pointer-fine-only text-xs font-medium"
             >
-              Atalhos: <code>1–4</code>{" "}
-              {isCollective
-                ? "marcar resposta da turma"
-                : `marcar para ${activeTeam.name}`}{" "}
-              · <code>Espaço</code> pausar/revelar · <code>→</code> avançar ·{" "}
-              <code>M</code> mudo · <code>F</code> tela cheia
+              {isTugOfWar ? (
+                <>
+                  Atalhos: <code>1–4</code> ({state.teams[0]?.name}) ·{" "}
+                  <code>7–0</code> ou <code>Q/W/E/R</code> ({state.teams[1]?.name}) ·{" "}
+                  <code>Espaço</code> pausar · <code>→</code> avançar ·{" "}
+                  <code>M</code> mudo · <code>F</code> tela cheia
+                </>
+              ) : (
+                <>
+                  Atalhos: <code>1–4</code>{" "}
+                  {isCollective
+                    ? "marcar resposta da turma"
+                    : `marcar para ${activeTeam.name}`}{" "}
+                  · <code>Espaço</code> pausar/revelar · <code>→</code> avançar ·{" "}
+                  <code>M</code> mudo · <code>F</code> tela cheia
+                </>
+              )}
             </p>
 
             {state.phase === "QUESTION_ACTIVE" ? (
@@ -911,7 +985,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                   onClick={() => dispatchAction({ type: "REVEAL_ANSWER" })}
                   className="flex-1 sm:flex-initial rounded-xl bg-slate-900 px-6 py-2.5 text-center text-sm font-bold text-white shadow hover:bg-slate-800"
                 >
-                  Revelar Gabarito (Espaço)
+                  {isTugOfWar ? "Revelar Gabarito" : "Revelar Gabarito (Espaço)"}
                 </button>
               </div>
             ) : (
@@ -920,11 +994,14 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 onClick={() => dispatchAction({ type: "ADVANCE_STEP" })}
                 className="w-full sm:w-auto rounded-xl bg-indigo-600 px-6 py-2.5 text-center text-sm font-bold text-white shadow hover:bg-indigo-500"
               >
-                {state.currentQuestionIndex >= activeQuestions.length - 1
+                {tugKnockoutReached ||
+                state.currentQuestionIndex >= activeQuestions.length - 1
                   ? isCollective
                     ? "Ver Resultado da Turma (→)"
-                    : "Ver Pódio e Resultados (→)"
-                  : isCollective
+                    : isTugOfWar
+                      ? "Ver Campeão e Resultados (→)"
+                      : "Ver Pódio e Resultados (→)"
+                  : isCollective || isTugOfWar
                     ? "Próxima Questão (→)"
                     : "Ver Placar (→)"}
               </button>

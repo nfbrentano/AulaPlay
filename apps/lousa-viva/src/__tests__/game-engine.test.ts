@@ -499,3 +499,257 @@ describe("Lobby & Arena FSM Engine", () => {
     expect(scoredTeam?.score).toBe(1000);
   });
 });
+
+describe("Cabo de Guerra (tug_of_war) FSM Engine", () => {
+  function createMultiQuestionSession(count: number): PublicGameSession {
+    const base = createTestSession();
+    const questions = Array.from({ length: count }, (_, idx) => ({
+      id: `q${idx + 1}`,
+      type: "multiple_choice" as const,
+      prompt: `Pergunta ${idx + 1}`,
+      options: [
+        { id: "A" as const, text: "Errada A" },
+        { id: "B" as const, text: "Correta B" },
+        { id: "C" as const, text: "Errada C" },
+        { id: "D" as const, text: "Errada D" },
+      ],
+      correctOptionId: "B" as const,
+      explanation: `Explicação ${idx + 1}`,
+      bnccCode: "EF06CI05",
+      timeLimitSeconds: 30 as const,
+      points: 1000,
+      confidence: "high" as const,
+    }));
+    return {
+      ...base,
+      gameDeck: {
+        ...base.gameDeck,
+        questions,
+      },
+    };
+  }
+
+  it("CT01: configures 2 teams and resets tugOfWar state when switching dynamics", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(6));
+    expect(state.teams).toHaveLength(4);
+
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "tug_of_war" });
+    expect(state.dynamic).toBe("tug_of_war");
+    expect(state.teams).toHaveLength(2);
+    expect(state.tugOfWar.position).toBe(0);
+    expect(state.tugOfWar.targetPulls).toBe(5);
+
+    // SET_TEAM_COUNT cannot expand beyond 2 in tug_of_war
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 5 });
+    expect(state.teams).toHaveLength(2);
+
+    // Switching back to team_battle preserves valid state
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "team_battle" });
+    expect(state.dynamic).toBe("team_battle");
+    expect(state.activeTeamId).toBe("team_1");
+  });
+
+  it("CT02: immediate pull on first correct answer locks opponent and skips SCOREBOARD", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(6));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "tug_of_war" });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    // team_1 answers correctly first -> immediate reveal, position = -1
+    state = gameReducer(state, {
+      type: "TUG_OF_WAR_ANSWER",
+      teamId: "team_1",
+      optionId: "B",
+    });
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(state.tugOfWar.position).toBe(-1);
+    expect(state.tugOfWar.lastWinnerTeamId).toBe("team_1");
+    expect(state.tugOfWar.lastOutcome).toBe("pull");
+    expect(state.teams[0]?.score).toBe(1000);
+
+    // Opponent cannot answer or score during REVEAL_ANSWER
+    state = gameReducer(state, {
+      type: "TUG_OF_WAR_ANSWER",
+      teamId: "team_2",
+      optionId: "B",
+    });
+    expect(state.teams[1]?.score).toBe(0);
+    expect(state.tugOfWar.position).toBe(-1);
+
+    // ADVANCE_STEP skips SCOREBOARD and goes straight to Q2
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(state.currentQuestionIndex).toBe(1);
+    expect(state.tugOfWar.lockedTeamIds).toEqual([]);
+  });
+
+  it("CT03: wrong answer locks only that team; both wrong or timeout reveal without moving rope", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(4));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "tug_of_war" });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    // team_1 misses -> locked, stays QUESTION_ACTIVE, team_2 can still win
+    state = gameReducer(state, {
+      type: "TUG_OF_WAR_ANSWER",
+      teamId: "team_1",
+      optionId: "A",
+    });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(state.tugOfWar.lockedTeamIds).toEqual(["team_1"]);
+
+    // Blocked team_1 cannot change answer
+    state = gameReducer(state, {
+      type: "TUG_OF_WAR_ANSWER",
+      teamId: "team_1",
+      optionId: "B",
+    });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(state.tugOfWar.position).toBe(0);
+
+    // team_2 answers right -> pulls to +1
+    state = gameReducer(state, {
+      type: "TUG_OF_WAR_ANSWER",
+      teamId: "team_2",
+      optionId: "B",
+    });
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(state.tugOfWar.position).toBe(1);
+    expect(state.questionRecords[0]?.totalAnswers).toBe(2);
+    expect(state.questionRecords[0]?.correctAnswers).toBe(1);
+
+    // Q2: both teams miss -> REVEAL_ANSWER with position unchanged (+1)
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    state = gameReducer(state, {
+      type: "TUG_OF_WAR_ANSWER",
+      teamId: "team_1",
+      optionId: "C",
+    });
+    state = gameReducer(state, {
+      type: "TUG_OF_WAR_ANSWER",
+      teamId: "team_2",
+      optionId: "D",
+    });
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(state.tugOfWar.position).toBe(1);
+    expect(state.tugOfWar.lastOutcome).toBe("both_wrong");
+    expect(state.questionRecords[1]?.correctAnswers).toBe(0);
+
+    // Q3: timer hits 0 -> timeout reveal without moving rope
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    for (let i = 0; i < 30; i += 1) {
+      state = gameReducer(state, { type: "TICK_TIMER" });
+    }
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(state.tugOfWar.position).toBe(1);
+    expect(state.tugOfWar.lastOutcome).toBe("timeout");
+  });
+
+  it("CT04: finishes immediately on knockout (±targetPulls) and decides winner by rope position at deck end", () => {
+    // Scenario A: knockout at -3 in a 6-question deck
+    let knockoutState = createInitialMatchState(createMultiQuestionSession(6));
+    knockoutState = gameReducer(knockoutState, {
+      type: "SET_DYNAMIC",
+      dynamic: "tug_of_war",
+    });
+    knockoutState = gameReducer(knockoutState, {
+      type: "SET_TUG_OF_WAR_TARGET",
+      targetPulls: 3,
+    });
+    knockoutState = gameReducer(knockoutState, {
+      type: "START_GAME",
+      nowMs: 1_000,
+    });
+
+    for (let i = 0; i < 3; i += 1) {
+      knockoutState = gameReducer(knockoutState, {
+        type: "TUG_OF_WAR_ANSWER",
+        teamId: "team_1",
+        optionId: "B",
+      });
+      expect(knockoutState.phase).toBe("REVEAL_ANSWER");
+      knockoutState = gameReducer(knockoutState, { type: "ADVANCE_STEP" });
+    }
+
+    expect(knockoutState.phase).toBe("FINISHED");
+    expect(knockoutState.tugOfWar.position).toBe(-3);
+    const knockoutSummary = buildGameSessionSummary(
+      knockoutState,
+      new Date(61_000),
+    );
+    expect(knockoutSummary.dynamic).toBe("tug_of_war");
+    expect(knockoutSummary.teamRankings?.[0]?.teamName).toBe("Equipe Azul");
+    expect(knockoutSummary.tugOfWar).toEqual({ position: -3, targetPulls: 3 });
+
+    // Scenario B: 4-question deck ends with position = +1 -> team_2 wins
+    let advantageState = createInitialMatchState(createMultiQuestionSession(4));
+    advantageState = gameReducer(advantageState, {
+      type: "SET_DYNAMIC",
+      dynamic: "tug_of_war",
+    });
+    advantageState = gameReducer(advantageState, {
+      type: "SET_TUG_OF_WAR_TARGET",
+      targetPulls: 5,
+    });
+    advantageState = gameReducer(advantageState, {
+      type: "START_GAME",
+      nowMs: 1_000,
+    });
+
+    // Q1: team_2 pulls (+1), Q2: team_1 pulls (0), Q3: team_2 pulls (+1), Q4: both wrong (+1)
+    const sequence: Array<Array<{ teamId: string; optionId: "A" | "B" }>> = [
+      [{ teamId: "team_2", optionId: "B" }],
+      [{ teamId: "team_1", optionId: "B" }],
+      [{ teamId: "team_2", optionId: "B" }],
+      [
+        { teamId: "team_1", optionId: "A" },
+        { teamId: "team_2", optionId: "A" },
+      ],
+    ];
+    for (const round of sequence) {
+      for (const move of round) {
+        advantageState = gameReducer(advantageState, {
+          type: "TUG_OF_WAR_ANSWER",
+          ...move,
+        });
+      }
+      advantageState = gameReducer(advantageState, { type: "ADVANCE_STEP" });
+    }
+    expect(advantageState.phase).toBe("FINISHED");
+    expect(advantageState.tugOfWar.position).toBe(1);
+    const advSummary = buildGameSessionSummary(
+      advantageState,
+      new Date(61_000),
+    );
+    expect(advSummary.teamRankings?.[0]?.teamName).toBe("Equipe Verde");
+    expect(advSummary.teamRankings?.[0]?.rank).toBe(1);
+    expect(advSummary.teamRankings?.[1]?.rank).toBe(2);
+
+    // Scenario C: keyboard mapping for both teams (1-4 vs 7-0 / Q-W-E-R) and reset to lobby
+    let keyState = createInitialMatchState(createMultiQuestionSession(4));
+    keyState = gameReducer(keyState, {
+      type: "SET_DYNAMIC",
+      dynamic: "tug_of_war",
+    });
+    keyState = gameReducer(keyState, { type: "START_GAME", nowMs: 1_000 });
+    expect(mapArenaKeyToCommand("2", keyState)).toEqual({
+      kind: "SELECT_OPTION",
+      optionId: "B",
+      teamIndex: 0,
+    });
+    expect(mapArenaKeyToCommand("8", keyState)).toEqual({
+      kind: "SELECT_OPTION",
+      optionId: "B",
+      teamIndex: 1,
+    });
+    expect(mapArenaKeyToCommand("w", keyState)).toEqual({
+      kind: "SELECT_OPTION",
+      optionId: "B",
+      teamIndex: 1,
+    });
+
+    const reset = resetMatchStateToLobby(knockoutState);
+    expect(reset.phase).toBe("LOBBY");
+    expect(reset.dynamic).toBe("tug_of_war");
+    expect(reset.tugOfWar.position).toBe(0);
+    expect(reset.tugOfWar.targetPulls).toBe(3);
+  });
+});

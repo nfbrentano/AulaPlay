@@ -80,6 +80,7 @@ export function ResultsClient({
   const [reinforcementError, setReinforcementError] = useState<string | null>(
     null,
   );
+  const [rankingQuery, setRankingQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -216,6 +217,12 @@ export function ResultsClient({
         freshMatch = gameReducer(freshMatch, {
           type: "SET_DYNAMIC",
           dynamic: summary.dynamic,
+        });
+      }
+      if (summary?.dynamic === "tug_of_war" && summary.tugOfWar?.targetPulls) {
+        freshMatch = gameReducer(freshMatch, {
+          type: "SET_TUG_OF_WAR_TARGET",
+          targetPulls: summary.tugOfWar.targetPulls,
         });
       }
       saveMatchState(freshMatch);
@@ -383,6 +390,15 @@ export function ResultsClient({
 
   const analysis = analyzeThermometer(summary);
   const isCollective = summary.dynamic === "collective_challenge";
+  const isTugOfWar = summary.dynamic === "tug_of_war";
+  const isQrLive = summary.mode === "qr_live";
+  const playerRankings = summary.playerRankings ?? [];
+  const filteredPlayerRankings = rankingQuery.trim()
+    ? playerRankings.filter((p) =>
+        p.nickname.toLowerCase().includes(rankingQuery.trim().toLowerCase()),
+      )
+    : playerRankings;
+  const tugSummary = summary.tugOfWar;
   const collectiveQuestionsCorrect = summary.questionStats.reduce(
     (sum, stat) => sum + (stat.correctAnswers > 0 ? 1 : 0),
     0,
@@ -399,7 +415,11 @@ export function ResultsClient({
               <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
                 {isCollective
                   ? "Resultado Coletivo & Termômetro Pedagógico"
-                  : "Pódio & Termômetro Pedagógico"}
+                  : isQrLive
+                    ? "Ranking dos Alunos & Termômetro Pedagógico"
+                    : isTugOfWar
+                      ? "Resultado Cabo de Guerra & Termômetro Pedagógico"
+                      : "Pódio & Termômetro Pedagógico"}
               </span>
               {summary.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -542,13 +562,136 @@ export function ResultsClient({
                   />
                 </div>
               </>
+            ) : isQrLive ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                      Ranking Final dos Dispositivos ({playerRankings.length})
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      Classificação ordenada por pontuação, acertos e menor tempo
+                      médio de resposta.
+                    </p>
+                  </div>
+                  {playerRankings.length > 5 && (
+                    <input
+                      type="search"
+                      value={rankingQuery}
+                      onChange={(e) => setRankingQuery(e.target.value)}
+                      placeholder="Buscar apelido..."
+                      aria-label="Buscar participante no ranking"
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  )}
+                </div>
+
+                {playerRankings.length > 0 ? (
+                  <>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                      {playerRankings.slice(0, 3).map((player) => (
+                        <div
+                          key={player.playerId}
+                          className={`arena-motion rounded-2xl border-2 p-4 transition ${
+                            RANK_STYLES[player.rank] ??
+                            "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60"
+                          }`}
+                        >
+                          <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
+                            {player.rank}º Lugar
+                          </span>
+                          <p className="mt-2 truncate text-lg font-extrabold text-slate-900 dark:text-slate-100">
+                            {player.nickname}
+                          </p>
+                          <p className="mt-1 font-mono text-2xl font-black text-indigo-700 dark:text-indigo-300">
+                            {player.score} pts
+                          </p>
+                          <p className="text-xs text-slate-600 dark:text-slate-400">
+                            {player.correctCount}/{player.answeredCount} acertos
+                            {player.avgResponseMs !== undefined &&
+                            player.answeredCount > 0
+                              ? ` · ${(player.avgResponseMs / 1000).toFixed(1)}s`
+                              : ""}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-4 max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                      <table className="w-full text-left text-xs sm:text-sm">
+                        <thead className="sticky top-0 bg-slate-100 text-xs font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          <tr>
+                            <th className="px-3.5 py-2.5">Pos.</th>
+                            <th className="px-3.5 py-2.5">Participante</th>
+                            <th className="px-3.5 py-2.5">Acertos</th>
+                            <th className="px-3.5 py-2.5">Tempo Médio</th>
+                            <th className="px-3.5 py-2.5 text-right">Pontos</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                          {filteredPlayerRankings.map((player) => (
+                            <tr
+                              key={player.playerId}
+                              className="bg-white dark:bg-slate-900"
+                            >
+                              <td className="px-3.5 py-2.5 font-mono font-black">
+                                #{player.rank}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-bold">
+                                {player.nickname}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">
+                                {player.correctCount}/{player.answeredCount}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-400">
+                                {player.answeredCount > 0 &&
+                                player.avgResponseMs !== undefined
+                                  ? `${(player.avgResponseMs / 1000).toFixed(1)}s`
+                                  : "—"}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300">
+                                {player.score}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                    Nenhum participante enviou respostas nesta sala.
+                  </p>
+                )}
+              </>
             ) : (
               <>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  Pódio da Turma
+                  {isTugOfWar ? "Campeão do Cabo de Guerra" : "Pódio da Turma"}
                 </h2>
+                {isTugOfWar && tugSummary && (
+                  <div
+                    className={`mt-3 rounded-xl border px-4 py-3 text-sm font-bold ${
+                      tugSummary.position === 0
+                        ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                        : "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    }`}
+                  >
+                    {tugSummary.position === 0
+                      ? `Empate na Linha Central! As duas equipes terminaram equilibradas (meta: ${tugSummary.targetPulls} puxadas).`
+                      : Math.abs(tugSummary.position) >= tugSummary.targetPulls
+                        ? `Vitória por Nocaute! ${analysis.podium[0]?.teamName ?? "Equipe vencedora"} puxou a corda até cruzar a meta (${Math.abs(tugSummary.position)}/${tugSummary.targetPulls} puxadas).`
+                        : `Vitória por Vantagem na Corda! ${analysis.podium[0]?.teamName ?? "Equipe vencedora"} terminou com +${Math.abs(tugSummary.position)} de vantagem (meta: ${tugSummary.targetPulls}).`}
+                  </div>
+                )}
                 {analysis.podium.length > 0 ? (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div
+                    className={`mt-4 grid gap-3 ${
+                      isTugOfWar || analysis.podium.length === 2
+                        ? "sm:grid-cols-2"
+                        : "sm:grid-cols-3"
+                    }`}
+                  >
                     {analysis.podium.map((team) => (
                       <div
                         key={`${team.rank}-${team.teamName}`}
@@ -558,7 +701,9 @@ export function ResultsClient({
                         }`}
                       >
                         <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
-                          {team.rank}º Lugar
+                          {isTugOfWar && tugSummary?.position === 0
+                            ? "Empate"
+                            : `${team.rank}º Lugar`}
                         </span>
                         <p className="mt-2 text-lg font-extrabold text-slate-900 dark:text-slate-100">
                           {team.teamName}
@@ -567,12 +712,114 @@ export function ResultsClient({
                           {team.score} pts
                         </p>
                         <p className="text-xs text-slate-600 dark:text-slate-400">
-                          {team.correctCount} acertos
+                          {team.correctCount} {team.correctCount === 1 ? "acerto" : "acertos"}
                         </p>
                       </div>
                     ))}
                   </div>
+                ) : isQrLive ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                      Ranking Final dos Dispositivos ({playerRankings.length})
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      Classificação ordenada por pontuação, acertos e menor tempo
+                      médio de resposta.
+                    </p>
+                  </div>
+                  {playerRankings.length > 5 && (
+                    <input
+                      type="search"
+                      value={rankingQuery}
+                      onChange={(e) => setRankingQuery(e.target.value)}
+                      placeholder="Buscar apelido..."
+                      aria-label="Buscar participante no ranking"
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  )}
+                </div>
+
+                {playerRankings.length > 0 ? (
+                  <>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                      {playerRankings.slice(0, 3).map((player) => (
+                        <div
+                          key={player.playerId}
+                          className={`arena-motion rounded-2xl border-2 p-4 transition ${
+                            RANK_STYLES[player.rank] ??
+                            "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60"
+                          }`}
+                        >
+                          <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
+                            {player.rank}º Lugar
+                          </span>
+                          <p className="mt-2 truncate text-lg font-extrabold text-slate-900 dark:text-slate-100">
+                            {player.nickname}
+                          </p>
+                          <p className="mt-1 font-mono text-2xl font-black text-indigo-700 dark:text-indigo-300">
+                            {player.score} pts
+                          </p>
+                          <p className="text-xs text-slate-600 dark:text-slate-400">
+                            {player.correctCount}/{player.answeredCount} acertos
+                            {player.avgResponseMs !== undefined &&
+                            player.answeredCount > 0
+                              ? ` · ${(player.avgResponseMs / 1000).toFixed(1)}s`
+                              : ""}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-4 max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                      <table className="w-full text-left text-xs sm:text-sm">
+                        <thead className="sticky top-0 bg-slate-100 text-xs font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          <tr>
+                            <th className="px-3.5 py-2.5">Pos.</th>
+                            <th className="px-3.5 py-2.5">Participante</th>
+                            <th className="px-3.5 py-2.5">Acertos</th>
+                            <th className="px-3.5 py-2.5">Tempo Médio</th>
+                            <th className="px-3.5 py-2.5 text-right">Pontos</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                          {filteredPlayerRankings.map((player) => (
+                            <tr
+                              key={player.playerId}
+                              className="bg-white dark:bg-slate-900"
+                            >
+                              <td className="px-3.5 py-2.5 font-mono font-black">
+                                #{player.rank}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-bold">
+                                {player.nickname}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">
+                                {player.correctCount}/{player.answeredCount}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-400">
+                                {player.answeredCount > 0 &&
+                                player.avgResponseMs !== undefined
+                                  ? `${(player.avgResponseMs / 1000).toFixed(1)}s`
+                                  : "—"}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300">
+                                {player.score}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 ) : (
+                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                    Nenhum participante enviou respostas nesta sala.
+                  </p>
+                )}
+              </>
+            ) : (
                   <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
                     Participação concluída!
                   </p>
@@ -609,6 +856,108 @@ export function ResultsClient({
                   aula.
                 </p>
               </div>
+            ) : isQrLive ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                      Ranking Final dos Dispositivos ({playerRankings.length})
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      Classificação ordenada por pontuação, acertos e menor tempo
+                      médio de resposta.
+                    </p>
+                  </div>
+                  {playerRankings.length > 5 && (
+                    <input
+                      type="search"
+                      value={rankingQuery}
+                      onChange={(e) => setRankingQuery(e.target.value)}
+                      placeholder="Buscar apelido..."
+                      aria-label="Buscar participante no ranking"
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  )}
+                </div>
+
+                {playerRankings.length > 0 ? (
+                  <>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                      {playerRankings.slice(0, 3).map((player) => (
+                        <div
+                          key={player.playerId}
+                          className={`arena-motion rounded-2xl border-2 p-4 transition ${
+                            RANK_STYLES[player.rank] ??
+                            "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60"
+                          }`}
+                        >
+                          <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
+                            {player.rank}º Lugar
+                          </span>
+                          <p className="mt-2 truncate text-lg font-extrabold text-slate-900 dark:text-slate-100">
+                            {player.nickname}
+                          </p>
+                          <p className="mt-1 font-mono text-2xl font-black text-indigo-700 dark:text-indigo-300">
+                            {player.score} pts
+                          </p>
+                          <p className="text-xs text-slate-600 dark:text-slate-400">
+                            {player.correctCount}/{player.answeredCount} acertos
+                            {player.avgResponseMs !== undefined &&
+                            player.answeredCount > 0
+                              ? ` · ${(player.avgResponseMs / 1000).toFixed(1)}s`
+                              : ""}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-4 max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                      <table className="w-full text-left text-xs sm:text-sm">
+                        <thead className="sticky top-0 bg-slate-100 text-xs font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          <tr>
+                            <th className="px-3.5 py-2.5">Pos.</th>
+                            <th className="px-3.5 py-2.5">Participante</th>
+                            <th className="px-3.5 py-2.5">Acertos</th>
+                            <th className="px-3.5 py-2.5">Tempo Médio</th>
+                            <th className="px-3.5 py-2.5 text-right">Pontos</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                          {filteredPlayerRankings.map((player) => (
+                            <tr
+                              key={player.playerId}
+                              className="bg-white dark:bg-slate-900"
+                            >
+                              <td className="px-3.5 py-2.5 font-mono font-black">
+                                #{player.rank}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-bold">
+                                {player.nickname}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">
+                                {player.correctCount}/{player.answeredCount}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-400">
+                                {player.answeredCount > 0 &&
+                                player.avgResponseMs !== undefined
+                                  ? `${(player.avgResponseMs / 1000).toFixed(1)}s`
+                                  : "—"}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300">
+                                {player.score}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                    Nenhum participante enviou respostas nesta sala.
+                  </p>
+                )}
+              </>
             ) : (
               <div className="mt-4 space-y-3">
                 {analysis.attentionPoints.map((item) => (

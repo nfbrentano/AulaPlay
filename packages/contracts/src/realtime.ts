@@ -222,3 +222,36 @@ export const RealtimeServerToStudentMessageSchema = z.discriminatedUnion(
 export type RealtimeServerToStudentMessage = z.infer<
   typeof RealtimeServerToStudentMessageSchema
 >;
+
+export const LiveRoomPacingModeSchema = z.enum(["live_sync", "self_paced"]);
+export type LiveRoomPacingMode = z.infer<typeof LiveRoomPacingModeSchema>;
+
+export const LiveRoomPublicQuestionSchema = z.object({
+  id: z.string().trim().min(1),
+  questionNumber: z.number().int().min(1),
+  totalQuestions: z.number().int().min(1),
+  gameTitle: z.string().trim().min(1).optional(),
+  type: z.enum(["multiple_choice", "true_false"]),
+  prompt: z.string().trim().min(1),
+  options: z.array(GameQuestionOptionSchema).min(2).max(4),
+  timeLimitSeconds: TimeLimitSecondsSchema,
+  points: z.number().int().positive().default(1000),
+  startedAtMs: z.number().int().nonnegative().optional(),
+  deadlineMs: z.number().int().nonnegative().optional(),
+  correctOptionId: OptionIdSchema.optional(),
+  explanation: z.string().optional(),
+});
+export type LiveRoomPublicQuestion = z.infer<
+  typeof LiveRoomPublicQuestionSchema
+>;
+
+export const LiveRoomPlayerFeedbackSchema = z.object({
+  questionId: z.string().trim().min(1),
+  isCorrect: z.boolean(),
+  pointsEarned: z.number().int().min(0),
+  correctOptionId: OptionIdSchema,
+  explanation: z.string().optional(),
+});
+export type LiveRoomPlayerFeedback = z.infer<
+  typeof LiveRoomPlayerFeedbackSchema
+>;

@@ -313,11 +313,15 @@ export function HistoryClient() {
                       analysis?.allAttentionQuestions.length ?? 0;
                     const meta = entry.session.gameDeck.metadata;
                     const dynamicLabel =
-                      summary?.dynamic === "collective_challenge"
-                        ? "Desafio Coletivo"
-                        : summary?.dynamic === "classic"
-                          ? "Clássico"
-                          : "Batalha de Equipes";
+                      summary?.mode === "qr_live"
+                        ? "Dispositivos (QR + PIN)"
+                        : summary?.dynamic === "collective_challenge"
+                          ? "Desafio Coletivo"
+                          : summary?.dynamic === "classic"
+                            ? "Clássico"
+                            : summary?.dynamic === "tug_of_war"
+                              ? "Cabo de Guerra"
+                              : "Batalha de Equipes";
 
                     return (
                       <li

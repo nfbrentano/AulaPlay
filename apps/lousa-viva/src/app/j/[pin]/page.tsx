@@ -1,9 +1,14 @@
-import { StudentModeDisabledNotice } from "@/components/StudentModeDisabledNotice";
+import { StudentControllerClient } from "@/components/StudentControllerClient";
 
 export function generateStaticParams() {
   return [{ pin: "000000" }];
 }
 
-export default function StudentJoinPage() {
-  return <StudentModeDisabledNotice />;
+interface StudentJoinPageProps {
+  params: Promise<{ pin: string }>;
+}
+
+export default async function StudentJoinPage({ params }: StudentJoinPageProps) {
+  const { pin } = await params;
+  return <StudentControllerClient pin={pin} />;
 }

@@ -142,6 +142,38 @@ export const GameSessionTeamRankingSchema = z.object({
 
 export type GameSessionTeamRanking = z.infer<typeof GameSessionTeamRankingSchema>;
 
+export const GameSessionPlayerRankingSchema = z.object({
+  rank: z.number().int().min(1),
+  playerId: z.string().trim().min(1),
+  nickname: z.string().trim().min(1),
+  score: z.number().int().min(0),
+  correctCount: z.number().int().min(0),
+  answeredCount: z.number().int().min(0),
+  avgResponseMs: z.number().int().min(0).optional(),
+});
+
+export type GameSessionPlayerRanking = z.infer<
+  typeof GameSessionPlayerRankingSchema
+>;
+
+export const GameDynamicSchema = z.enum([
+  "team_battle",
+  "classic",
+  "collective_challenge",
+  "tug_of_war",
+]);
+
+export type GameDynamic = z.infer<typeof GameDynamicSchema>;
+
+export const GameSessionTugOfWarSummarySchema = z.object({
+  position: z.number().int(),
+  targetPulls: z.number().int().min(1),
+});
+
+export type GameSessionTugOfWarSummary = z.infer<
+  typeof GameSessionTugOfWarSummarySchema
+>;
+
 export const GameSessionSummarySchema = z.object({
   sessionId: z.string().trim().min(1),
   deckId: z.string().trim().min(1),
@@ -151,11 +183,13 @@ export const GameSessionSummarySchema = z.object({
   grade: z.string().optional(),
   bnccCodes: z.array(z.string().trim().min(1)),
   mode: z.enum(["teams_board", "qr_live"]),
-  dynamic: z.enum(["team_battle", "classic", "collective_challenge"]),
+  dynamic: GameDynamicSchema,
   totalParticipants: z.number().int().min(0),
   overallAccuracy: z.number().min(0).max(100),
   questionStats: z.array(GameSessionQuestionStatSchema).min(1),
   teamRankings: z.array(GameSessionTeamRankingSchema).optional(),
+  playerRankings: z.array(GameSessionPlayerRankingSchema).optional(),
+  tugOfWar: GameSessionTugOfWarSummarySchema.optional(),
   completedAt: z.string().datetime(),
   durationSeconds: z.number().int().min(0),
 });

@@ -1,5 +1,6 @@
 import {
   GameSessionSummarySchema,
+  type GameSessionPlayerRanking,
   type GameSessionQuestionStat,
   type GameSessionSummary,
   type GameSessionTeamRanking,
@@ -53,7 +54,8 @@ export function analyzeThermometer(
     : "Pontos de Atenção identificados para revisão imediata.";
 
   const isCollective = summary.dynamic === "collective_challenge";
-  const podium = isCollective
+  const isQrLive = summary.mode === "qr_live";
+  const podium = isCollective || isQrLive
     ? []
     : (summary.teamRankings ?? []).filter((ranking) => ranking.rank <= 3);
 
@@ -72,7 +74,7 @@ export function analyzeThermometer(
       description: "A turma superou a meta cooperativa de 80% de acertos.",
     });
   }
-  if (!isCollective && (summary.teamRankings?.length ?? 0) >= 2) {
+  if (!isCollective && !isQrLive && (summary.teamRankings?.length ?? 0) >= 2) {
     const topScore = summary.teamRankings![0]?.score ?? 0;
     const secondScore = summary.teamRankings![1]?.score ?? 0;
     if (topScore > 0 && topScore === secondScore) {
@@ -82,6 +84,18 @@ export function analyzeThermometer(
         description: "Equipes dividiram o 1º lugar com pontuação idêntica.",
       });
     }
+  }
+  if (
+    summary.dynamic === "tug_of_war" &&
+    summary.tugOfWar &&
+    Math.abs(summary.tugOfWar.position) >= summary.tugOfWar.targetPulls
+  ) {
+    achievements.push({
+      id: "tug_knockout",
+      label: "Vitória por Nocaute",
+      description:
+        "Uma equipe puxou a corda até cruzar a meta antes do fim do baralho.",
+    });
   }
   achievements.push({
     id: "completed",
@@ -125,7 +139,9 @@ export function buildSummaryCsv(summary: GameSessionSummary): string {
         ? "QR Code Ao Vivo"
         : summary.dynamic === "collective_challenge"
           ? "Turma Toda na Lousa"
-          : "Equipes na Lousa",
+          : summary.dynamic === "tug_of_war"
+            ? "Cabo de Guerra na Lousa"
+            : "Equipes na Lousa",
     ],
     ["Dinâmica", summary.dynamic],
     ["Taxa Geral de Acerto (%)", String(analysis.overallAccuracy)],
@@ -195,6 +211,29 @@ export function sanitizeWebhookSummaryPayload(
           })),
         }
       : {}),
+    ...(summary.playerRankings
+      ? {
+          playerRankings: summary.playerRankings.map((player) => ({
+            rank: player.rank,
+            playerId: player.playerId,
+            nickname: player.nickname,
+            score: player.score,
+            correctCount: player.correctCount,
+            answeredCount: player.answeredCount,
+            ...(player.avgResponseMs !== undefined
+              ? { avgResponseMs: player.avgResponseMs }
+              : {}),
+          })),
+        }
+      : {}),
+    ...(summary.tugOfWar
+      ? {
+          tugOfWar: {
+            position: summary.tugOfWar.position,
+            targetPulls: summary.tugOfWar.targetPulls,
+          },
+        }
+      : {}),
     completedAt: summary.completedAt,
     durationSeconds: summary.durationSeconds,
   });
@@ -258,6 +297,65 @@ export function aggregateBnccHistorySummary(
       attentionCount: data.attentionCount,
     }))
     .sort((a, b) => a.avgAccuracyPercent - b.avgAccuracyPercent);
+}
+
+export interface PlayerRankingInput {
+  playerId: string;
+  nickname: string;
+  score: number;
+  correctCount: number;
+  answeredCount: number;
+  totalResponseMs: number;
+}
+
+/**
+ * Sorts room participants into a deterministic 1-indexed ranking list,
+ * preserving tied ranks when score, correctCount and avgResponseMs match.
+ */
+export function buildPlayerRankings(
+  players: readonly PlayerRankingInput[],
+): GameSessionPlayerRanking[] {
+  const enriched = players.map((p) => {
+    const avgResponseMs =
+      p.answeredCount > 0 ? Math.round(p.totalResponseMs / p.answeredCount) : 0;
+    return { ...p, avgResponseMs };
+  });
+
+  enriched.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.correctCount !== a.correctCount) return b.correctCount - a.correctCount;
+    if (a.answeredCount > 0 && b.answeredCount > 0) {
+      if (a.avgResponseMs !== b.avgResponseMs) {
+        return a.avgResponseMs - b.avgResponseMs;
+      }
+    } else if (b.answeredCount !== a.answeredCount) {
+      return b.answeredCount - a.answeredCount;
+    }
+    return a.nickname.localeCompare(b.nickname, "pt-BR");
+  });
+
+  const rankings: GameSessionPlayerRanking[] = [];
+  for (let i = 0; i < enriched.length; i += 1) {
+    const current = enriched[i]!;
+    const prev = i > 0 ? enriched[i - 1] : undefined;
+    const isTie =
+      prev &&
+      prev.score === current.score &&
+      prev.correctCount === current.correctCount &&
+      prev.answeredCount === current.answeredCount &&
+      prev.avgResponseMs === current.avgResponseMs;
+    const rank = isTie ? rankings[i - 1]!.rank : i + 1;
+    rankings.push({
+      rank,
+      playerId: current.playerId,
+      nickname: current.nickname,
+      score: current.score,
+      correctCount: current.correctCount,
+      answeredCount: current.answeredCount,
+      avgResponseMs: current.avgResponseMs,
+    });
+  }
+  return rankings;
 }
 
 export function filterHistorySessions<

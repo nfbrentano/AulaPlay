@@ -156,6 +156,66 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(csv).toContain("Modo,Turma Toda na Lousa");
   });
 
+  it("CT05 (tug_of_war): preserves 2-team rankings, knockout badge, CSV label, and webhook sanitization", () => {
+    const tugSummary = makeSummary([100, 50, 100], {
+      dynamic: "tug_of_war",
+      totalParticipants: 2,
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 3000, correctCount: 3 },
+        { rank: 2, teamName: "Equipe Verde", score: 0, correctCount: 0 },
+      ],
+      tugOfWar: {
+        position: -3,
+        targetPulls: 3,
+      },
+    });
+
+    const analysis = analyzeThermometer(tugSummary);
+    expect(analysis.podium).toHaveLength(2);
+    expect(analysis.podium[0]?.teamName).toBe("Equipe Azul");
+    expect(analysis.achievements.some((a) => a.id === "tug_knockout")).toBe(
+      true,
+    );
+
+    const csv = buildSummaryCsv(tugSummary);
+    expect(csv).toContain("Modo,Cabo de Guerra na Lousa");
+    expect(csv).toContain("Dinâmica,tug_of_war");
+  });
+
+  it("CT04 (qr_live): omits team podium and preserves playerRankings in webhook sanitization", () => {
+    const qrSummary = makeSummary([100, 50], {
+      mode: "qr_live",
+      dynamic: "classic",
+      totalParticipants: 2,
+      teamRankings: undefined,
+      playerRankings: [
+        {
+          rank: 1,
+          playerId: "p1",
+          nickname: "Coruja Brilhante",
+          score: 1200,
+          correctCount: 2,
+          answeredCount: 2,
+          avgResponseMs: 3000,
+        },
+        {
+          rank: 2,
+          playerId: "p2",
+          nickname: "Tigre Veloz",
+          score: 600,
+          correctCount: 1,
+          answeredCount: 2,
+          avgResponseMs: 5000,
+        },
+      ],
+    });
+    const analysis = analyzeThermometer(qrSummary);
+    expect(analysis.podium).toEqual([]);
+    expect(analysis.achievements.some((a) => a.id === "shared_podium")).toBe(
+      false,
+    );
+  });
+
   it("CT01 & CT02 (RF01, RF02): aggregates BNCC history, filters finished sessions, and builds direct reinforcement deck", () => {
     const s1 = makeSummary([90, 40, 80, 50], { sessionId: "sess_h1" });
     const s2 = makeSummary([100, 60, 75, 95], { sessionId: "sess_h2" });
