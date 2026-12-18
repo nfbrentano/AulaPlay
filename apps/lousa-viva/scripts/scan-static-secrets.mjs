@@ -12,6 +12,8 @@ if (!fs.existsSync(outDir)) {
 
 const FORBIDDEN_PATTERNS = [
   { name: "GEMINI_API_KEY", regex: /GEMINI_API_KEY/g },
+  { name: "NVIDIA_API_KEY", regex: /NVIDIA_API_KEY/g },
+  { name: "NVAPI_TOKEN", regex: /nvapi-[A-Za-z0-9_-]{12,}/g },
   { name: "MEDIA_PROXY_SECRET", regex: /MEDIA_PROXY_SECRET/g },
   { name: "FIREBASE_TOKEN", regex: /FIREBASE_TOKEN/g },
   { name: "PRIVATE_KEY_BLOCK", regex: /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/g },

@@ -141,7 +141,7 @@ rules_version = '2';
 // Fields:
 //   - keyId: string (required, immutable, must equal path {keyId}, 1..80 chars)
 //   - label: string (required, 1..120 chars)
-//   - provider: string (required, enum: 'gemini')
+//   - provider: string (required, enum: 'gemini' | 'nvidia_nim')
 //   - model: string (required, 1..80 chars)
 //   - apiKey: string (required, 10..300 chars)
 //   - scope: string (required, enum: 'all_teachers' | 'teacher')
@@ -335,7 +335,7 @@ service cloud.firestore {
         ]) &&
         data.keyId is string && data.keyId == keyId &&
         data.label is string && data.label.size() > 0 && data.label.size() <= 120 &&
-        data.provider is string && data.provider in ['gemini'] &&
+        data.provider is string && data.provider in ['gemini', 'nvidia_nim'] &&
         data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
         data.apiKey is string && data.apiKey.size() >= 10 && data.apiKey.size() <= 300 &&
         data.scope is string && data.scope in ['all_teachers', 'teacher'] &&

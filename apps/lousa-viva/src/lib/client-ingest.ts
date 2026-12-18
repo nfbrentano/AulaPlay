@@ -31,6 +31,11 @@ import {
 import { XMLParser } from "fast-xml-parser";
 import JSZip from "jszip";
 import {
+  redactAiSecrets,
+  resolveNvidiaProxyEndpoint,
+  type AiProviderId,
+} from "./ai-providers";
+import {
   isPortableGameDeckShape,
   parseImportedGameDeckJson,
 } from "./deck-portability";
@@ -86,6 +91,7 @@ export function buildClientSessionId(): string {
 export interface ClientAiKey {
   apiKey: string;
   model: string;
+  provider?: AiProviderId;
 }
 
 export interface ClientIngestResult {
@@ -246,7 +252,8 @@ export async function ingestCanonicalPayloadClient(
   let factBankContext: string | undefined;
 
   try {
-    const useRemoteEmbeddings = isLargeDocument && needsAi;
+    const isGeminiProvider = (options.aiKey?.provider ?? "gemini") === "gemini";
+    const useRemoteEmbeddings = isLargeDocument && needsAi && isGeminiProvider;
     if (useRemoteEmbeddings) {
       options.onProgress?.(
         "Indexando fatos do arquivo grande no banco vetorial...",
@@ -297,6 +304,7 @@ export async function ingestCanonicalPayloadClient(
         {
           apiKey: options.aiKey.apiKey,
           model: options.aiKey.model,
+          provider: options.aiKey.provider,
           targetCount: neededCount,
           existingPrompts: combined.map((q) => q.prompt),
           factBankContext,
@@ -911,11 +919,97 @@ async function callGeminiGenerateContentJson(
     : new Error("Falha ao consultar o serviço de IA.");
 }
 
+async function callNvidiaProxyTextJson(
+  promptText: string,
+  options: {
+    apiKey: string;
+    model: string;
+  },
+): Promise<GeminiQuizRawResponse> {
+  const endpoint = resolveNvidiaProxyEndpoint(isStaticExportMode());
+  if (!endpoint) {
+    throw new Error(
+      "O provedor NVIDIA NIM requer servidor Node (/api/ai-proxy) ou NEXT_PUBLIC_NVIDIA_PROXY_URL configurado no build estático.",
+    );
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30_000);
+
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        provider: "nvidia_nim",
+        model: options.model,
+        apiKey: options.apiKey.trim(),
+        promptText,
+      }),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(
+        "O serviço NVIDIA NIM demorou mais de 30s para responder. Tente novamente em instantes.",
+      );
+    }
+    throw new Error("Falha de conexão ao chamar o proxy NVIDIA NIM.");
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  let payload: { text?: string; error?: string } = {};
+  try {
+    payload = (await res.json()) as { text?: string; error?: string };
+  } catch {
+    payload = {};
+  }
+
+  if (!res.ok) {
+    const safeDetail = payload.error
+      ? redactAiSecrets(payload.error)
+      : `Erro HTTP ${res.status} ao consultar NVIDIA NIM.`;
+    throw new Error(safeDetail);
+  }
+
+  const textResponse = String(payload.text ?? "").trim();
+  try {
+    return JSON.parse(stripMarkdownJsonFence(textResponse)) as GeminiQuizRawResponse;
+  } catch {
+    throw new Error(
+      "A resposta da NVIDIA NIM não veio em JSON válido. Tente novamente.",
+    );
+  }
+}
+
+async function callAiTextJson(
+  promptText: string,
+  options: {
+    apiKey: string;
+    model: string;
+    provider?: AiProviderId;
+    onProgress?: (message: string) => void;
+  },
+): Promise<GeminiQuizRawResponse> {
+  if (options.provider === "nvidia_nim") {
+    return callNvidiaProxyTextJson(promptText, {
+      apiKey: options.apiKey,
+      model: options.model,
+    });
+  }
+  return callGeminiGenerateContentJson([{ text: promptText }], options);
+}
+
 async function generateQuestionsFromSlidesWithKeyClient(
   payload: CanonicalLessonPayload,
   options: {
     apiKey: string;
     model: string;
+    provider?: AiProviderId;
     targetCount: number;
     existingPrompts?: string[];
     factBankContext?: string;
@@ -930,7 +1024,7 @@ async function generateQuestionsFromSlidesWithKeyClient(
     ) {
       const store = createClientFactStore({
         apiKey: options.apiKey,
-        useRemoteEmbeddings: true,
+        useRemoteEmbeddings: (options.provider ?? "gemini") === "gemini",
       });
       const { snapshot } = await store.indexLessonPayload(payload);
       const balanced = await store.retrieveBalancedFacts(snapshot, {
@@ -978,9 +1072,10 @@ async function generateQuestionsFromSlidesWithKeyClient(
     .filter(Boolean)
     .join("\n");
 
-  const parsed = await callGeminiGenerateContentJson([{ text: promptText }], {
+  const parsed = await callAiTextJson(promptText, {
     apiKey: options.apiKey,
     model: options.model,
+    provider: options.provider,
     onProgress: options.onProgress,
   });
 
@@ -1069,7 +1164,12 @@ export async function regenerateSingleQuestionWithKeyClient(
     ? await queryDeckFactContext(
         options.deckId,
         `${question.prompt} ${question.explanation ?? ""}`,
-        { apiKey: aiKey.apiKey, topK: 5, maxChars: 4_000 },
+        {
+          apiKey:
+            (aiKey.provider ?? "gemini") === "gemini" ? aiKey.apiKey : null,
+          topK: 5,
+          maxChars: 4_000,
+        },
       ).catch(() => "")
     : "";
 
@@ -1088,9 +1188,10 @@ export async function regenerateSingleQuestionWithKeyClient(
     .filter(Boolean)
     .join("\n");
 
-  const parsed = await callGeminiGenerateContentJson([{ text: promptText }], {
+  const parsed = await callAiTextJson(promptText, {
     apiKey: aiKey.apiKey,
     model: aiKey.model,
+    provider: aiKey.provider,
   });
 
   const valid = filterValidAiRawQuestions(parsed.questions);
@@ -1132,7 +1233,12 @@ export async function generateReinforcementQuestionsWithKeyClient(
           .slice(0, desiredCount)
           .map((s) => `${s.prompt} ${s.explanation ?? ""}`)
           .join(" "),
-        { apiKey: aiKey.apiKey, topK: 8, maxChars: 6_000 },
+        {
+          apiKey:
+            (aiKey.provider ?? "gemini") === "gemini" ? aiKey.apiKey : null,
+          topK: 8,
+          maxChars: 6_000,
+        },
       ).catch(() => "")
     : "";
 
@@ -1151,9 +1257,10 @@ export async function generateReinforcementQuestionsWithKeyClient(
     .filter(Boolean)
     .join("\n\n");
 
-  const parsed = await callGeminiGenerateContentJson([{ text: promptText }], {
+  const parsed = await callAiTextJson(promptText, {
     apiKey: aiKey.apiKey,
     model: aiKey.model,
+    provider: aiKey.provider,
   });
 
   const valid = filterValidAiRawQuestions(parsed.questions);
@@ -1176,12 +1283,18 @@ export async function ingestSlideImagesWithKeyClient(
   options: {
     apiKey: string;
     model: string;
+    provider?: AiProviderId;
     targetCount?: number;
     titleOverride?: string;
     source?: CanonicalLessonSource;
     returnUrl?: string;
   },
 ): Promise<ClientIngestResult> {
+  if (options.provider === "nvidia_nim") {
+    throw new Error(
+      "O provedor NVIDIA NIM está configurado apenas para textos e documentos. Para ler imagens de slides com IA, ative uma chave Gemini em /admin.",
+    );
+  }
   const targetCount = clampAiTargetCount(options.targetCount ?? 6);
   const parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }

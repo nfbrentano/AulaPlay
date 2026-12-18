@@ -718,6 +718,7 @@ export function LaunchClient({
               {
                 apiKey: aiKey.apiKey,
                 model: aiKey.model,
+                provider: aiKey.provider,
                 targetCount: effectiveTargetCount,
                 titleOverride: extensionHandoff.title,
                 source: "manual_import",

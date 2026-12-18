@@ -24,6 +24,10 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import {
+  getDefaultModelForProvider,
+  type AiProviderId,
+} from "./ai-providers";
+import {
   getFirebaseApp,
   getFirebaseAuth,
   getFirebaseDb,
@@ -42,7 +46,7 @@ export interface AdminTeacherRecord {
 export interface AdminAiKeyRecord {
   keyId: string;
   label: string;
-  provider: "gemini";
+  provider: AiProviderId;
   model: string;
   apiKey: string;
   scope: "all_teachers" | "teacher";
@@ -183,15 +187,18 @@ export async function createAiKey(
   adminUid: string,
   input: {
     label: string;
-    provider?: "gemini";
+    provider?: AiProviderId;
     model: string;
     apiKey: string;
     scope: "all_teachers" | "teacher";
     assignedToUid?: string | null;
   },
 ): Promise<AdminAiKeyRecord> {
+  const provider: AiProviderId =
+    input.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
   const label = input.label.trim().slice(0, 120);
-  const model = input.model.trim().slice(0, 80) || "gemini-3.5-flash-lite";
+  const model =
+    input.model.trim().slice(0, 80) || getDefaultModelForProvider(provider);
   const apiKey = input.apiKey.trim();
   if (!label) {
     throw new Error("Informe um nome/rótulo para a chave de IA.");
@@ -212,7 +219,7 @@ export async function createAiKey(
   await setDoc(doc(db, "aiKeys", keyId), {
     keyId,
     label,
-    provider: input.provider ?? "gemini",
+    provider,
     model,
     apiKey,
     scope: input.scope,
@@ -227,7 +234,7 @@ export async function createAiKey(
   return {
     keyId,
     label,
-    provider: input.provider ?? "gemini",
+    provider,
     model,
     apiKey,
     scope: input.scope,
@@ -256,7 +263,7 @@ export async function listAiKeysForAdmin(
     const data = docSnap.data() as {
       keyId?: string;
       label?: string;
-      provider?: "gemini";
+      provider?: string;
       model?: string;
       apiKey?: string;
       scope?: "all_teachers" | "teacher";
@@ -265,11 +272,13 @@ export async function listAiKeysForAdmin(
       createdAt?: Timestamp;
       updatedAt?: Timestamp;
     };
+    const provider: AiProviderId =
+      data.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
     return {
       keyId: data.keyId ?? docSnap.id,
       label: data.label ?? "Chave IA",
-      provider: data.provider ?? "gemini",
-      model: data.model ?? "gemini-3.5-flash-lite",
+      provider,
+      model: data.model ?? getDefaultModelForProvider(provider),
       apiKey: data.apiKey ?? "",
       scope: data.scope ?? "all_teachers",
       assignedToUid: data.assignedToUid ?? null,
@@ -302,9 +311,12 @@ export async function deleteAiKey(keyId: string): Promise<void> {
   await deleteDoc(doc(db, "aiKeys", keyId));
 }
 
-export async function getActiveAiKeyForTeacher(
-  uid: string,
-): Promise<{ apiKey: string; model: string; label: string } | null> {
+export async function getActiveAiKeyForTeacher(uid: string): Promise<{
+  apiKey: string;
+  model: string;
+  label: string;
+  provider: AiProviderId;
+} | null> {
   if (!isFirebaseClientConfigured() || !uid) {
     return null;
   }
@@ -324,12 +336,16 @@ export async function getActiveAiKeyForTeacher(
         apiKey?: string;
         model?: string;
         label?: string;
+        provider?: string;
       };
       if (data.apiKey) {
+        const provider: AiProviderId =
+          data.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
         return {
           apiKey: data.apiKey,
-          model: data.model ?? "gemini-3.5-flash-lite",
+          model: data.model ?? getDefaultModelForProvider(provider),
           label: data.label ?? "Chave pessoal",
+          provider,
         };
       }
     }
@@ -347,12 +363,16 @@ export async function getActiveAiKeyForTeacher(
         apiKey?: string;
         model?: string;
         label?: string;
+        provider?: string;
       };
       if (data.apiKey) {
+        const provider: AiProviderId =
+          data.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
         return {
           apiKey: data.apiKey,
-          model: data.model ?? "gemini-3.5-flash-lite",
+          model: data.model ?? getDefaultModelForProvider(provider),
           label: data.label ?? "Chave compartilhada",
+          provider,
         };
       }
     }

@@ -18,6 +18,14 @@ import {
   type AdminAiKeyRecord,
   type AdminTeacherRecord,
 } from "@/lib/admin-firestore";
+import {
+  GEMINI_MODEL_OPTIONS,
+  NVIDIA_MODEL_OPTIONS,
+  getDefaultModelForProvider,
+  resolveNvidiaProxyEndpoint,
+  type AiProviderId,
+} from "@/lib/ai-providers";
+import { isStaticExportMode } from "@/lib/client-ingest";
 import { translateFirebaseAuthError } from "@/lib/firebase-auth-shared";
 
 type AdminTab = "teachers" | "ai_keys";
@@ -48,7 +56,9 @@ export function AdminClient() {
 
   // Create AI key form
   const [keyLabel, setKeyLabel] = useState("");
+  const [keyProvider, setKeyProvider] = useState<AiProviderId>("gemini");
   const [keyModel, setKeyModel] = useState("gemini-3.5-flash-lite");
+  const [customModel, setCustomModel] = useState("");
   const [keySecret, setKeySecret] = useState("");
   const [keyScope, setKeyScope] = useState<"all_teachers" | "teacher">(
     "all_teachers",
@@ -172,12 +182,19 @@ export function AdminClient() {
       return;
     }
 
+    const resolvedModel =
+      keyModel === "__custom__" ? customModel.trim() : keyModel;
+    if (!resolvedModel) {
+      setErrorMsg("Informe o ID do modelo de IA.");
+      return;
+    }
+
     setCreatingKey(true);
     try {
       const created = await createAiKey(user.uid, {
         label: keyLabel,
-        provider: "gemini",
-        model: keyModel,
+        provider: keyProvider,
+        model: resolvedModel,
         apiKey: keySecret,
         scope: keyScope,
         assignedToUid: keyScope === "teacher" ? assignedTeacherUid : null,
@@ -185,6 +202,7 @@ export function AdminClient() {
       setAiKeys((prev) => [created, ...prev]);
       setKeyLabel("");
       setKeySecret("");
+      setCustomModel("");
       setSuccessMsg(`Chave de IA "${created.label}" salva com sucesso.`);
     } catch (err) {
       setErrorMsg(
@@ -489,10 +507,48 @@ export function AdminClient() {
               Nova Chave de Acesso à IA
             </h2>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-              Configure uma chave Gemini no Firestore para liberar extração
-              multimodal para todos os professores ou um professor específico.
+              Escolha o provedor ativo no Firestore entre Google Gemini (texto e
+              imagens) ou NVIDIA NIM (modelos abertos gratuitos para textos e
+              documentos).
             </p>
             <form onSubmit={handleCreateAiKey} className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="ai-key-provider"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Provedor de IA
+                </label>
+                <select
+                  id="ai-key-provider"
+                  value={keyProvider}
+                  onChange={(e) => {
+                    const nextProvider: AiProviderId =
+                      e.target.value === "nvidia_nim" ? "nvidia_nim" : "gemini";
+                    setKeyProvider(nextProvider);
+                    setKeyModel(getDefaultModelForProvider(nextProvider));
+                    setCustomModel("");
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                >
+                  <option value="gemini">Google Gemini (Texto + Imagens)</option>
+                  <option value="nvidia_nim">NVIDIA NIM · build.nvidia.com (Texto)</option>
+                </select>
+              </div>
+
+              {keyProvider === "nvidia_nim" &&
+                !resolveNvidiaProxyEndpoint(isStaticExportMode()) && (
+                  <p
+                    role="status"
+                    className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                  >
+                    Atenção: a API da NVIDIA bloqueia chamadas diretas do navegador
+                    por CORS. Para usar NVIDIA NIM em produção, rode o front em
+                    Node (<code>next start</code>) ou configure{" "}
+                    <code>NEXT_PUBLIC_NVIDIA_PROXY_URL</code>.
+                  </p>
+                )}
+
               <div>
                 <label
                   htmlFor="ai-key-label"
@@ -507,7 +563,11 @@ export function AdminClient() {
                   maxLength={120}
                   value={keyLabel}
                   onChange={(e) => setKeyLabel(e.target.value)}
-                  placeholder="Gemini Escola - Turma A"
+                  placeholder={
+                    keyProvider === "nvidia_nim"
+                      ? "NVIDIA Llama 3.3 - Escola"
+                      : "Gemini Escola - Turma A"
+                  }
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
@@ -517,7 +577,9 @@ export function AdminClient() {
                   htmlFor="ai-key-model"
                   className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
-                  Modelo Gemini
+                  {keyProvider === "nvidia_nim"
+                    ? "Modelo NVIDIA NIM"
+                    : "Modelo Gemini"}
                 </label>
                 <select
                   id="ai-key-model"
@@ -525,12 +587,32 @@ export function AdminClient() {
                   onChange={(e) => setKeyModel(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
-                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recomendado)</option>
-                  <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-                  <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                  <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
+                  {(keyProvider === "nvidia_nim"
+                    ? NVIDIA_MODEL_OPTIONS
+                    : GEMINI_MODEL_OPTIONS
+                  ).map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                  <option value="__custom__">Outro modelo (digitar ID)...</option>
                 </select>
+                {keyModel === "__custom__" && (
+                  <input
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={customModel}
+                    onChange={(e) => setCustomModel(e.target.value)}
+                    placeholder={
+                      keyProvider === "nvidia_nim"
+                        ? "Ex.: mistralai/mistral-large-2-instruct"
+                        : "Ex.: gemini-2.5-pro"
+                    }
+                    aria-label="ID personalizado do modelo"
+                    className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                )}
               </div>
 
               <div>
@@ -538,7 +620,9 @@ export function AdminClient() {
                   htmlFor="ai-key-secret"
                   className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
-                  Chave de API (Gemini)
+                  {keyProvider === "nvidia_nim"
+                    ? "Chave de API (NVIDIA NIM)"
+                    : "Chave de API (Gemini)"}
                 </label>
                 <input
                   id="ai-key-secret"
@@ -547,11 +631,26 @@ export function AdminClient() {
                   minLength={10}
                   value={keySecret}
                   onChange={(e) => setKeySecret(e.target.value)}
-                  placeholder="AQ... ou AIza..."
+                  placeholder={
+                    keyProvider === "nvidia_nim"
+                      ? "nvapi-..."
+                      : "AQ... ou AIza..."
+                  }
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  Cole sua chave de autorização do Google AI Studio (<code>AQ...</code> ou <code>AIza...</code>, gerada em aistudio.google.com/api-keys).
+                  {keyProvider === "nvidia_nim" ? (
+                    <>
+                      Cole sua chave gratuita gerada em{" "}
+                      <code>build.nvidia.com</code> (<code>nvapi-...</code>).
+                    </>
+                  ) : (
+                    <>
+                      Cole sua chave de autorização do Google AI Studio (
+                      <code>AQ...</code> ou <code>AIza...</code>, gerada em
+                      aistudio.google.com/api-keys).
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -635,10 +734,15 @@ export function AdminClient() {
                       className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {item.label}
                           </p>
+                          <span className="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+                            {item.provider === "nvidia_nim"
+                              ? "NVIDIA NIM"
+                              : "Gemini"}
+                          </span>
                           <span
                             className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                               item.active

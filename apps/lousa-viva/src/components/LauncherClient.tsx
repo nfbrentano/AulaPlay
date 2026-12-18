@@ -32,6 +32,7 @@ import {
   saveClientIngestWarning,
   shouldUseClientSideIngest,
   STATIC_VISION_GUIDANCE_MESSAGE,
+  type ClientAiKey,
   type ClientIngestResult,
 } from "@/lib/client-ingest";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
@@ -365,10 +366,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     setIsLoading(true);
 
     try {
-      const runVisionWithFirestoreKey = async (aiKey: {
-        apiKey: string;
-        model: string;
-      }) => {
+      const runVisionWithFirestoreKey = async (aiKey: ClientAiKey) => {
         setLoadingMessage(
           `Comprimindo ${selectedImages.length} imagem(ns) de slides...`,
         );
@@ -386,6 +384,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           {
             apiKey: aiKey.apiKey,
             model: aiKey.model,
+            provider: aiKey.provider,
             targetCount,
             titleOverride: lessonTitle.trim() || undefined,
           },
