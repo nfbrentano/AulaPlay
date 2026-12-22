@@ -84,3 +84,32 @@ export function playFinishSound(muted: boolean): void {
   playTone(783.99, 0.11, "triangle", 0.09, 0.2);
   playTone(1046.5, 0.28, "triangle", 0.1, 0.3);
 }
+
+export function playGameshowTickSound(muted: boolean, urgent: boolean): void {
+  if (muted) return;
+  playTone(urgent ? 987.77 : 783.99, 0.05, "sine", urgent ? 0.045 : 0.025);
+}
+
+export function playGameshowBonusFanfare(muted: boolean): void {
+  if (muted) return;
+  playTone(440, 0.09, "triangle", 0.07, 0);
+  playTone(554.37, 0.09, "triangle", 0.07, 0.08);
+  playTone(659.25, 0.1, "triangle", 0.08, 0.16);
+  playTone(880, 0.2, "triangle", 0.09, 0.24);
+}
+
+export function playGameshowBonusRevealSound(
+  muted: boolean,
+  positive: boolean,
+): void {
+  if (muted) return;
+  if (positive) {
+    playTone(587.33, 0.1, "triangle", 0.08, 0);
+    playTone(739.99, 0.1, "triangle", 0.08, 0.08);
+    playTone(880, 0.18, "triangle", 0.09, 0.16);
+    playTone(1174.66, 0.24, "sine", 0.08, 0.24);
+  } else {
+    playTone(349.23, 0.13, "sine", 0.06, 0);
+    playTone(293.66, 0.2, "sine", 0.06, 0.11);
+  }
+}

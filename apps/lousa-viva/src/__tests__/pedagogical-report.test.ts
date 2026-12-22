@@ -9,6 +9,7 @@ import {
   analyzeThermometer,
   buildSummaryCsv,
   filterHistorySessions,
+  sanitizeWebhookSummaryPayload,
 } from "@/lib/pedagogical-report";
 import { validateReturnUrl } from "@/lib/url-safety";
 
@@ -252,5 +253,78 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     });
     expect(reinforcementDeck.questions).toHaveLength(2);
     expect(reinforcementDeck.title).toContain("Reforço (Direto)");
+  });
+
+  it("CT06 (memory_game): preserves team podium, BNCC thermometer, and CSV label for Jogo da Memória", () => {
+    const memorySummary = makeSummary([100, 50, 100], {
+      dynamic: "memory_game",
+      totalParticipants: 2,
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 200, correctCount: 2 },
+        { rank: 2, teamName: "Equipe Verde", score: 100, correctCount: 1 },
+      ],
+    });
+
+    const analysis = analyzeThermometer(memorySummary);
+    expect(analysis.podium).toHaveLength(2);
+    expect(analysis.podium[0]?.teamName).toBe("Equipe Azul");
+    expect(analysis.attentionPoints).toHaveLength(1);
+
+    const csv = buildSummaryCsv(memorySummary);
+    expect(csv).toContain("Modo,Jogo da Memória na Lousa");
+    expect(csv).toContain("Dinâmica,memory_game");
+  });
+
+  it("CT07 (gameshow_quiz): preserves podium, bonus achievement badge, CSV label, and webhook sanitization", () => {
+    const gameshowSummary = makeSummary([100, 60, 80, 100], {
+      dynamic: "gameshow_quiz",
+      totalParticipants: 3,
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 2500, correctCount: 3 },
+        { rank: 2, teamName: "Equipe Verde", score: 1700, correctCount: 2 },
+        { rank: 3, teamName: "Equipe Laranja", score: 900, correctCount: 1 },
+      ],
+      gameshow: {
+        bonusPointsAwarded: 500,
+        bonusRoundsCompleted: 1,
+      },
+    });
+
+    const analysis = analyzeThermometer(gameshowSummary);
+    expect(analysis.podium).toHaveLength(3);
+    expect(analysis.achievements.some((a) => a.id === "gameshow_bonus")).toBe(
+      true,
+    );
+
+    const csv = buildSummaryCsv(gameshowSummary);
+    expect(csv).toContain("Modo,Gameshow Quiz na Lousa");
+    expect(csv).toContain("Dinâmica,gameshow_quiz");
+
+    const sanitized = sanitizeWebhookSummaryPayload(gameshowSummary);
+    expect(sanitized.gameshow).toEqual({
+      bonusPointsAwarded: 500,
+      bonusRoundsCompleted: 1,
+    });
+  });
+
+  it("CT08 (open_the_box): preserves team podium, BNCC thermometer, and CSV label for Abrir a Caixa", () => {
+    const openBoxSummary = makeSummary([100, 50, 100], {
+      dynamic: "open_the_box",
+      totalParticipants: 3,
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 2200, correctCount: 2 },
+        { rank: 2, teamName: "Equipe Verde", score: 1000, correctCount: 1 },
+        { rank: 3, teamName: "Equipe Laranja", score: 0, correctCount: 0 },
+      ],
+    });
+
+    const analysis = analyzeThermometer(openBoxSummary);
+    expect(analysis.podium).toHaveLength(3);
+    expect(analysis.podium[0]?.teamName).toBe("Equipe Azul");
+    expect(analysis.attentionPoints).toHaveLength(1);
+
+    const csv = buildSummaryCsv(openBoxSummary);
+    expect(csv).toContain("Modo,Abrir a Caixa na Lousa");
+    expect(csv).toContain("Dinâmica,open_the_box");
   });
 });

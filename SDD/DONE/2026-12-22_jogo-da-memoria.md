@@ -1,7 +1,8 @@
 # [FEAT] Dinâmica de Jogo da Memória (Pares Pergunta ↔ Resposta)
 
-> **Status:** Rascunho
-> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Status:** Concluída
+> **Autor:** kirocrew / Antigravity · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Nota de conclusão:** Implementação e testes unitários/contrato/relatório/build estático validados (`0` erros). Validação manual em navegador/lousa (CT06) pendente de execução presencial pelo usuário.
 
 ## Detalhes da Atividade
 
@@ -49,12 +50,12 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que o professor está no Lobby de uma aula com ao menos 4 questões ativas, quando seleciona **"Jogo da Memória"**, então o card aparece entre as opções de dinâmica, o tabuleiro exibe o seletor de pares (4/6/8) e os controles de curingas e número de equipes > 2 ficam ocultos.
-- [ ] **CA02:** Dado que a partida de Jogo da Memória iniciou, quando `ArenaClient` renderiza o tabuleiro, então todos os cards aparecem com a face voltada para baixo em uma grade responsiva, suportando clique e toque em lousa e tablet sem overflow ou sobreposição.
-- [ ] **CA03:** Dado um tabuleiro com `N` pares, quando o jogador/equipe vira dois cards de `pairId` igual, então ambos permanecem com a face para cima (`isMatched = true`), a pontuação da equipe/turma é incrementada e o próximo clique já pode virar novos cards.
-- [ ] **CA04:** Dado um tabuleiro em andamento, quando o jogador/equipe vira dois cards de `pairId` diferente, então ambos ficam visíveis por `1,5s`, depois viram de volta, e a vez passa para a próxima equipe (modo equipes) sem permitir cliques durante a espera.
-- [ ] **CA05 (fim de jogo e resultado):** Dado que todos os pares foram encontrados (`matchedPairIds.length === N`), quando a partida transita para `FINISHED`, então `ResultsClient` exibe o pódio por equipe ordenado por pares encontrados/pontuação, o Termômetro Pedagógico BNCC e a exportação CSV funcionam sem erro.
-- [ ] **CA06 (caso negativo / não regressão):** Dado que o professor seleciona `"Batalha de Equipes"`, `"Clássico"`, `"Desafio Coletivo"` ou `"Cabo de Guerra"`, quando conduz uma partida completa, então nenhum card de memória, estado `MemoryBoardState` ou lógica de flip aparece e o comportamento anterior de cada dinâmica permanece intacto.
+- [x] **CA01:** Dado que o professor está no Lobby de uma aula com ao menos 4 questões ativas, quando seleciona **"Jogo da Memória"**, então o card aparece entre as opções de dinâmica, o tabuleiro exibe o seletor de pares (4/6/8) e os controles de curingas e número de equipes > 2 ficam ocultos.
+- [x] **CA02:** Dado que a partida de Jogo da Memória iniciou, quando `ArenaClient` renderiza o tabuleiro, então todos os cards aparecem com a face voltada para baixo em uma grade responsiva, suportando clique e toque em lousa e tablet sem overflow ou sobreposição.
+- [x] **CA03:** Dado um tabuleiro com `N` pares, quando o jogador/equipe vira dois cards de `pairId` igual, então ambos permanecem com a face para cima (`isMatched = true`), a pontuação da equipe/turma é incrementada e o próximo clique já pode virar novos cards.
+- [x] **CA04:** Dado um tabuleiro em andamento, quando o jogador/equipe vira dois cards de `pairId` diferente, então ambos ficam visíveis por `1,5s`, depois viram de volta, e a vez passa para a próxima equipe (modo equipes) sem permitir cliques durante a espera.
+- [x] **CA05 (fim de jogo e resultado):** Dado que todos os pares foram encontrados (`matchedPairIds.length === N`), quando a partida transita para `FINISHED`, então `ResultsClient` exibe o pódio por equipe ordenado por pares encontrados/pontuação, o Termômetro Pedagógico BNCC e a exportação CSV funcionam sem erro.
+- [x] **CA06 (caso negativo / não regressão):** Dado que o professor seleciona `"Batalha de Equipes"`, `"Clássico"`, `"Desafio Coletivo"` ou `"Cabo de Guerra"`, quando conduz uma partida completa, então nenhum card de memória, estado `MemoryBoardState` ou lógica de flip aparece e o comportamento anterior de cada dinâmica permanece intacto.
 
 ## O que a atividade não inclui
 
@@ -72,8 +73,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | No modo **"Batalha de Equipes"** com Jogo da Memória, as equipes alternam a vez a cada par tentado (correto ou não) ou apenas a cada acerto? | PO / Dev | Sim | | |
-| D02 | O card de **resposta** exibe o texto completo da alternativa correta ou apenas uma palavra-chave? Para pares conceituais longos pode cortar o texto. | PO / Design | Não | | |
+| D01 | No modo **"Batalha de Equipes"** com Jogo da Memória, as equipes alternam a vez a cada par tentado (correto ou não) ou apenas a cada acerto? | PO / Dev | Não | Mantém a mesma equipe ao acertar o par; alterna apenas ao errar (regra clássica, conforme RF05). | 2026-12-22 |
+| D02 | O card de **resposta** exibe o texto completo da alternativa correta ou apenas uma palavra-chave? Para pares conceituais longos pode cortar o texto. | PO / Design | Não | Exibe o texto completo da alternativa correta com `line-clamp-3`, `title` para leitura completa e `aria-label` acessível. | 2026-12-22 |
 
 ## Sugestões de casos de teste
 

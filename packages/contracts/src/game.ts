@@ -161,6 +161,9 @@ export const GameDynamicSchema = z.enum([
   "classic",
   "collective_challenge",
   "tug_of_war",
+  "memory_game",
+  "gameshow_quiz",
+  "open_the_box",
 ]);
 
 export type GameDynamic = z.infer<typeof GameDynamicSchema>;
@@ -172,6 +175,15 @@ export const GameSessionTugOfWarSummarySchema = z.object({
 
 export type GameSessionTugOfWarSummary = z.infer<
   typeof GameSessionTugOfWarSummarySchema
+>;
+
+export const GameSessionGameshowSummarySchema = z.object({
+  bonusPointsAwarded: z.number().int().min(0),
+  bonusRoundsCompleted: z.number().int().min(0),
+});
+
+export type GameSessionGameshowSummary = z.infer<
+  typeof GameSessionGameshowSummarySchema
 >;
 
 export const GameSessionSummarySchema = z.object({
@@ -190,6 +202,7 @@ export const GameSessionSummarySchema = z.object({
   teamRankings: z.array(GameSessionTeamRankingSchema).optional(),
   playerRankings: z.array(GameSessionPlayerRankingSchema).optional(),
   tugOfWar: GameSessionTugOfWarSummarySchema.optional(),
+  gameshow: GameSessionGameshowSummarySchema.optional(),
   completedAt: z.string().datetime(),
   durationSeconds: z.number().int().min(0),
 });

@@ -225,6 +225,15 @@ export function ResultsClient({
           targetPulls: summary.tugOfWar.targetPulls,
         });
       }
+      if (summary?.dynamic === "gameshow_quiz") {
+        const prevInterval = loadMatchState(sessionId)?.gameshow?.bonusInterval;
+        if (prevInterval === 3 || prevInterval === 5) {
+          freshMatch = gameReducer(freshMatch, {
+            type: "SET_GAMESHOW_BONUS_INTERVAL",
+            bonusInterval: prevInterval,
+          });
+        }
+      }
       saveMatchState(freshMatch);
     } else {
       const localMatch = loadMatchState(sessionId);
@@ -391,6 +400,9 @@ export function ResultsClient({
   const analysis = analyzeThermometer(summary);
   const isCollective = summary.dynamic === "collective_challenge";
   const isTugOfWar = summary.dynamic === "tug_of_war";
+  const isMemoryGame = summary.dynamic === "memory_game";
+  const isGameshow = summary.dynamic === "gameshow_quiz";
+  const isOpenTheBox = summary.dynamic === "open_the_box";
   const isQrLive = summary.mode === "qr_live";
   const playerRankings = summary.playerRankings ?? [];
   const filteredPlayerRankings = rankingQuery.trim()
@@ -419,7 +431,13 @@ export function ResultsClient({
                     ? "Ranking dos Alunos & Termômetro Pedagógico"
                     : isTugOfWar
                       ? "Resultado Cabo de Guerra & Termômetro Pedagógico"
-                      : "Pódio & Termômetro Pedagógico"}
+                      : isMemoryGame
+                        ? "Resultado Jogo da Memória & Termômetro Pedagógico"
+                        : isGameshow
+                          ? "Resultado Gameshow Quiz & Termômetro Pedagógico"
+                          : isOpenTheBox
+                            ? "Resultado Abrir a Caixa & Termômetro Pedagógico"
+                            : "Pódio & Termômetro Pedagógico"}
               </span>
               {summary.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -667,8 +685,23 @@ export function ResultsClient({
             ) : (
               <>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  {isTugOfWar ? "Campeão do Cabo de Guerra" : "Pódio da Turma"}
+                  {isTugOfWar
+                    ? "Campeão do Cabo de Guerra"
+                    : isMemoryGame
+                      ? "Placar do Jogo da Memória"
+                      : isGameshow
+                        ? "Pódio do Gameshow Quiz"
+                        : isOpenTheBox
+                          ? "Placar do Abrir a Caixa"
+                          : "Pódio da Turma"}
                 </h2>
+                {isGameshow && summary.gameshow && (
+                  <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                    ★ Rodadas Bônus: {summary.gameshow.bonusRoundsCompleted}{" "}
+                    disputada(s) · +{summary.gameshow.bonusPointsAwarded} pts
+                    extras distribuídos nas Cartas da Sorte!
+                  </div>
+                )}
                 {isTugOfWar && tugSummary && (
                   <div
                     className={`mt-3 rounded-xl border px-4 py-3 text-sm font-bold ${
@@ -712,7 +745,14 @@ export function ResultsClient({
                           {team.score} pts
                         </p>
                         <p className="text-xs text-slate-600 dark:text-slate-400">
-                          {team.correctCount} {team.correctCount === 1 ? "acerto" : "acertos"}
+                          {team.correctCount}{" "}
+                          {isMemoryGame
+                            ? team.correctCount === 1
+                              ? "par encontrado"
+                              : "pares encontrados"
+                            : team.correctCount === 1
+                              ? "acerto"
+                              : "acertos"}
                         </p>
                       </div>
                     ))}

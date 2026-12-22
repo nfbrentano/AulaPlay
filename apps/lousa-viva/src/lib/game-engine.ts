@@ -13,7 +13,10 @@ export type GameDynamic =
   | "team_battle"
   | "classic"
   | "collective_challenge"
-  | "tug_of_war";
+  | "tug_of_war"
+  | "memory_game"
+  | "gameshow_quiz"
+  | "open_the_box";
 export type AnswerTurnMode = "simultaneous" | "turn_based";
 export type MatchPhase =
   | "LOBBY"
@@ -33,6 +36,100 @@ export interface TugOfWarState {
 }
 
 export const TUG_OF_WAR_TARGET_OPTIONS = [3, 5, 8] as const;
+
+// ---------------------------------------------------------------------------
+// Memory Game types
+// ---------------------------------------------------------------------------
+
+export type MemoryCardFace = "question" | "answer";
+
+export interface MemoryCard {
+  /** Unique card id within the board */
+  id: string;
+  /** Links the question-card to its answer-card */
+  pairId: string;
+  face: MemoryCardFace;
+  /** The text shown when the card is flipped (prompt or correct option text) */
+  text: string;
+  isFlipped: boolean;
+  isMatched: boolean;
+}
+
+export interface MemoryBoardState {
+  cards: MemoryCard[];
+  /** IDs of the 1-2 cards currently face-up and not yet matched */
+  flippedCardIds: string[];
+  /** pairIds of successfully matched pairs */
+  matchedPairIds: string[];
+  /** Index into state.teams for whose turn it is (teams mode) */
+  currentTeamIndex: number;
+  /** Whether we are in the brief "show mismatch" delay */
+  hidePending: boolean;
+}
+
+export const MEMORY_GAME_PAIR_OPTIONS = [4, 6, 8] as const;
+export type MemoryGamePairs = (typeof MEMORY_GAME_PAIR_OPTIONS)[number];
+
+// ---------------------------------------------------------------------------
+// Gameshow Quiz types
+// ---------------------------------------------------------------------------
+
+export type GameshowBonusEffect =
+  | "plus_300"
+  | "plus_500"
+  | "double_next"
+  | "zero";
+
+export interface GameshowBonusCard {
+  id: string;
+  label: string;
+  effect: GameshowBonusEffect;
+  revealed: boolean;
+}
+
+export interface GameshowState {
+  bonusInterval: number;
+  pendingBonusRound: boolean;
+  bonusCards: GameshowBonusCard[];
+  multiplierByTeamId: Record<string, number>;
+  extraTimeUsedByTeamId: Record<string, boolean>;
+  bonusTeamId: string | null;
+  pickedCardId: string | null;
+  bonusRoundsCompleted: number;
+  bonusPointsAwarded: number;
+}
+
+export const GAMESHOW_BONUS_INTERVAL_OPTIONS = [3, 5] as const;
+export type GameshowBonusInterval =
+  (typeof GAMESHOW_BONUS_INTERVAL_OPTIONS)[number];
+
+// ---------------------------------------------------------------------------
+// Abrir a Caixa (open_the_box) types
+// ---------------------------------------------------------------------------
+
+export type OpenBoxBonusType = "none" | "plus_200" | "double";
+
+export interface OpenBoxEntry {
+  /** Number shown on the closed box (1..N) */
+  boxNumber: number;
+  /** Active question revealed when the box is opened */
+  questionId: string;
+  /** Surprise modifier attached to this box */
+  bonusType: OpenBoxBonusType;
+  opened: boolean;
+  answeredCorrectly?: boolean;
+}
+
+export interface OpenBoxBoardState {
+  boxes: OpenBoxEntry[];
+  /** Box currently revealed (question being answered), null while picking */
+  activeBoxNumber: number | null;
+  /** Index into state.teams for whose turn picks the next box */
+  currentTeamIndex: number;
+}
+
+/** Maximum boxes rendered on the board (surprise boxes included) */
+export const OPEN_BOX_MAX_BOXES = 20;
 
 export interface TeamPreset {
   id: string;
@@ -100,6 +197,16 @@ export interface MatchState {
   startedAtMs: number | null;
   questionRecords: QuestionOutcomeRecord[];
   tugOfWar: TugOfWarState;
+  /** Present only when dynamic === "memory_game" */
+  memoryBoard: MemoryBoardState | null;
+  /** Number of pairs to use in memory_game (default 6) */
+  memoryPairs: MemoryGamePairs;
+  /** State for Gameshow Quiz bonus rounds, multipliers, and extra time */
+  gameshow: GameshowState;
+  /** Present only when dynamic === "open_the_box" */
+  openBoxBoard: OpenBoxBoardState | null;
+  /** Whether surprise boxes (+200 / 2x) are included (lobby toggle) */
+  openBoxBonusEnabled: boolean;
 }
 
 export type GameAction =
@@ -137,13 +244,29 @@ export type GameAction =
   | { type: "ADD_TIME"; seconds?: number }
   | { type: "ACTIVATE_WILDCARD_5050"; teamId: string }
   | { type: "ACTIVATE_WILDCARD_2X"; teamId: string }
+  | { type: "ACTIVATE_WILDCARD_EXTRA_TIME"; teamId: string; seconds?: number }
   | { type: "TOGGLE_PAUSE" }
   | { type: "TICK_TIMER" }
   | { type: "REVEAL_ANSWER" }
-  | { type: "ADVANCE_STEP" };
+  | { type: "ADVANCE_STEP" }
+  | { type: "SET_MEMORY_PAIRS"; pairs: MemoryGamePairs }
+  | { type: "MEMORY_FLIP_CARD"; cardId: string }
+  | { type: "MEMORY_HIDE_CARDS" }
+  | { type: "SET_GAMESHOW_BONUS_INTERVAL"; bonusInterval: number }
+  | {
+      type: "GAMESHOW_PICK_BONUS";
+      cardId: string;
+      teamId?: string;
+    }
+  | { type: "SET_OPEN_BOX_BONUS"; enabled: boolean }
+  | { type: "OPEN_BOX_SELECT"; boxNumber: number };
 
-function buildTeamList(count: number, existingTeams: TeamState[] = []): TeamState[] {
-  const clamped = Math.max(2, Math.min(6, count));
+function buildTeamList(
+  count: number,
+  existingTeams: TeamState[] = [],
+  minCount = 2,
+): TeamState[] {
+  const clamped = Math.max(minCount, Math.min(6, count));
   return Array.from({ length: clamped }, (_, idx) => {
     const existing = existingTeams[idx];
     const preset = TEAM_PRESETS[idx]!;
@@ -161,6 +284,18 @@ function buildTeamList(count: number, existingTeams: TeamState[] = []): TeamStat
       used2x: false,
     };
   });
+}
+
+export function resolveDefaultMemoryPairs(
+  activeQuestionCount: number,
+): MemoryGamePairs {
+  if (activeQuestionCount >= 8) {
+    return 8;
+  }
+  if (activeQuestionCount >= 6) {
+    return 6;
+  }
+  return 4;
 }
 
 export function resolveDefaultTargetPulls(activeQuestionCount: number): number {
@@ -185,6 +320,68 @@ export function getTugOfWarState(state: MatchState): TugOfWarState {
     lastWinnerTeamId: null,
     lastOutcome: null,
   };
+}
+
+export function createDefaultGameshowState(
+  bonusInterval = 3,
+): GameshowState {
+  return {
+    bonusInterval: bonusInterval === 5 ? 5 : 3,
+    pendingBonusRound: false,
+    bonusCards: [],
+    multiplierByTeamId: {},
+    extraTimeUsedByTeamId: {},
+    bonusTeamId: null,
+    pickedCardId: null,
+    bonusRoundsCompleted: 0,
+    bonusPointsAwarded: 0,
+  };
+}
+
+export function getGameshowState(state: MatchState): GameshowState {
+  if (state.gameshow) {
+    return {
+      ...createDefaultGameshowState(state.gameshow.bonusInterval),
+      ...state.gameshow,
+    };
+  }
+  return createDefaultGameshowState(3);
+}
+
+const GAMESHOW_BONUS_CARD_POOL: ReadonlyArray<{
+  effect: GameshowBonusEffect;
+  label: string;
+}> = [
+  { effect: "plus_300", label: "+300 Pontos" },
+  { effect: "plus_500", label: "+500 Pontos" },
+  { effect: "double_next", label: "2x na Próxima" },
+  { effect: "zero", label: "Tente de Novo" },
+];
+
+export function buildGameshowBonusCards(
+  rand: () => number = Math.random,
+): GameshowBonusCard[] {
+  const picked = shuffleArray([...GAMESHOW_BONUS_CARD_POOL], rand).slice(0, 3);
+  return picked.map((entry, idx) => ({
+    id: `bonus_card_${idx + 1}`,
+    label: entry.label,
+    effect: entry.effect,
+    revealed: false,
+  }));
+}
+
+function resolveGameshowBonusTeamId(state: MatchState): string | null {
+  if (state.teams.length === 0) return null;
+  if (state.teams.length === 1) return state.teams[0]!.id;
+  if (state.turnMode === "turn_based") {
+    const active = state.teams.find((t) => t.id === state.activeTeamId);
+    return active?.id ?? state.teams[0]!.id;
+  }
+  const minScore = Math.min(...state.teams.map((t) => t.score));
+  const lowestTeams = state.teams.filter((t) => t.score === minScore);
+  const gs = getGameshowState(state);
+  const idx = gs.bonusRoundsCompleted % lowestTeams.length;
+  return lowestTeams[idx]?.id ?? state.teams[0]!.id;
 }
 
 export function createInitialMatchState(session: PublicGameSession): MatchState {
@@ -230,6 +427,11 @@ export function createInitialMatchState(session: PublicGameSession): MatchState 
       lastWinnerTeamId: null,
       lastOutcome: null,
     },
+    memoryBoard: null,
+    memoryPairs: resolveDefaultMemoryPairs(questions.length),
+    gameshow: createDefaultGameshowState(3),
+    openBoxBoard: null,
+    openBoxBonusEnabled: true,
   };
 }
 
@@ -271,6 +473,11 @@ export function resetMatchStateToLobby(state: MatchState): MatchState {
       lastWinnerTeamId: null,
       lastOutcome: null,
     },
+    memoryBoard: null,
+    memoryPairs: state.memoryPairs ?? 6,
+    gameshow: createDefaultGameshowState(getGameshowState(state).bonusInterval),
+    openBoxBoard: null,
+    openBoxBonusEnabled: state.openBoxBonusEnabled ?? true,
   };
 }
 
@@ -334,7 +541,7 @@ function getCompetingTeams(state: MatchState): TeamState[] {
   if (state.dynamic === "collective_challenge") {
     return state.teams.slice(0, 1);
   }
-  if (state.turnMode === "turn_based") {
+  if (state.turnMode === "turn_based" || state.dynamic === "open_the_box") {
     const activeMatch = state.teams.find((t) => t.id === state.activeTeamId);
     if (activeMatch) {
       return [activeMatch];
@@ -387,9 +594,11 @@ function revealCurrentQuestion(state: MatchState): MatchState {
   const competing = getCompetingTeams(state);
   const competingIds = new Set(competing.map((t) => t.id));
   const speedBonus =
-    state.dynamic === "classic" && question.timeLimitSeconds > 0
+    (state.dynamic === "classic" || state.dynamic === "gameshow_quiz") &&
+    question.timeLimitSeconds > 0
       ? Math.round((state.timeLeftSeconds / question.timeLimitSeconds) * 250)
       : 0;
+  const currentGameshow = getGameshowState(state);
 
   let totalAnswers = 0;
   let correctAnswers = 0;
@@ -413,12 +622,29 @@ function revealCurrentQuestion(state: MatchState): MatchState {
     const nextStreak = team.streak + 1;
     const streakBonus =
       state.dynamic === "classic" ? Math.min(nextStreak - 1, 4) * 100 : 0;
-    const multiplier =
-      state.dynamic === "team_battle" &&
+    const wildcardMultiplier =
+      (state.dynamic === "team_battle" || state.dynamic === "gameshow_quiz") &&
       state.doublePointsTeamIds.includes(team.id)
         ? 2
         : 1;
-    const earned = (question.points + speedBonus + streakBonus) * multiplier;
+    const bonusMultiplier =
+      state.dynamic === "gameshow_quiz"
+        ? Math.max(1, currentGameshow.multiplierByTeamId[team.id] ?? 1)
+        : 1;
+    const openBox = getActiveOpenBox(state);
+    const openBoxFlatBonus =
+      state.dynamic === "open_the_box" && openBox?.bonusType === "plus_200"
+        ? 200
+        : 0;
+    const openBoxMultiplier =
+      state.dynamic === "open_the_box" && openBox?.bonusType === "double"
+        ? 2
+        : 1;
+    const multiplier =
+      wildcardMultiplier * bonusMultiplier * openBoxMultiplier;
+    const earned =
+      (question.points + speedBonus + streakBonus + openBoxFlatBonus) *
+      multiplier;
 
     return {
       ...team,
@@ -427,6 +653,21 @@ function revealCurrentQuestion(state: MatchState): MatchState {
       streak: nextStreak,
     };
   });
+
+  let nextGameshow = state.gameshow ?? createDefaultGameshowState();
+  if (state.dynamic === "gameshow_quiz") {
+    const nextMult = { ...currentGameshow.multiplierByTeamId };
+    let multChanged = false;
+    for (const cId of competingIds) {
+      if (cId in nextMult) {
+        delete nextMult[cId];
+        multChanged = true;
+      }
+    }
+    if (multChanged) {
+      nextGameshow = { ...currentGameshow, multiplierByTeamId: nextMult };
+    }
+  }
 
   const record: QuestionOutcomeRecord = {
     questionId: question.id,
@@ -443,6 +684,7 @@ function revealCurrentQuestion(state: MatchState): MatchState {
     phase: "REVEAL_ANSWER",
     paused: false,
     teams: updatedTeams,
+    gameshow: nextGameshow,
     questionRecords: [...state.questionRecords, record],
   };
 }
@@ -570,13 +812,34 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       const nextTeams =
         action.dynamic === "tug_of_war"
           ? buildTeamList(2, state.teams)
-          : state.teams;
+          : action.dynamic === "memory_game"
+            ? buildTeamList(Math.min(2, state.teams.length), state.teams, 1)
+            : action.dynamic === "gameshow_quiz"
+              ? buildTeamList(Math.max(1, state.teams.length), state.teams, 1)
+              : action.dynamic === "open_the_box"
+                ? buildTeamList(
+                    Math.max(1, state.teams.length),
+                    state.teams,
+                    1,
+                  )
+                : buildTeamList(Math.max(2, state.teams.length), state.teams);
       return {
         ...state,
         dynamic: action.dynamic,
         teams: nextTeams,
         activeTeamId: nextTeams[0]!.id,
         selections: {},
+        turnMode:
+          action.dynamic === "open_the_box"
+            ? "turn_based"
+            : state.turnMode,
+        memoryPairs:
+          action.dynamic === "memory_game"
+            ? resolveDefaultMemoryPairs(activeCount)
+            : state.memoryPairs,
+        gameshow: createDefaultGameshowState(
+          getGameshowState(state).bonusInterval,
+        ),
         tugOfWar: {
           position: 0,
           targetPulls:
@@ -604,6 +867,34 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
           ...state,
           teams: twoTeams,
           activeTeamId: twoTeams[0]!.id,
+        };
+      }
+      if (state.dynamic === "memory_game") {
+        const memTeams = buildTeamList(
+          Math.max(1, Math.min(2, action.count)),
+          state.teams,
+          1,
+        );
+        return {
+          ...state,
+          teams: memTeams,
+          activeTeamId: memTeams[0]!.id,
+        };
+      }
+      if (state.dynamic === "gameshow_quiz") {
+        const gsTeams = buildTeamList(action.count, state.teams, 1);
+        return {
+          ...state,
+          teams: gsTeams,
+          activeTeamId: gsTeams[0]!.id,
+        };
+      }
+      if (state.dynamic === "open_the_box") {
+        const obTeams = buildTeamList(action.count, state.teams, 1);
+        return {
+          ...state,
+          teams: obTeams,
+          activeTeamId: obTeams[0]!.id,
         };
       }
       const nextTeams = buildTeamList(action.count, state.teams);
@@ -758,6 +1049,19 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         used2x: false,
       }));
       const currentTug = getTugOfWarState(state);
+
+      const isMemory = state.dynamic === "memory_game";
+      const memoryBoard = isMemory
+        ? buildMemoryBoard(state.questions, state.memoryPairs)
+        : null;
+      const openBoxBoard =
+        state.dynamic === "open_the_box"
+          ? buildOpenBoxBoard(
+              state.questions,
+              state.openBoxBonusEnabled ?? true,
+            )
+          : null;
+
       return {
         ...state,
         phase: "QUESTION_ACTIVE",
@@ -778,6 +1082,11 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
           lastWinnerTeamId: null,
           lastOutcome: null,
         },
+        memoryBoard,
+        gameshow: createDefaultGameshowState(
+          getGameshowState(state).bonusInterval,
+        ),
+        openBoxBoard,
       };
     }
 
@@ -827,7 +1136,9 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     }
 
     case "ADD_TIME": {
-      if (state.phase !== "QUESTION_ACTIVE") return state;
+      if (state.phase !== "QUESTION_ACTIVE" || state.dynamic === "memory_game") {
+        return state;
+      }
       const delta = action.seconds ?? 15;
       if (!Number.isFinite(delta) || delta <= 0) return state;
       return {
@@ -875,7 +1186,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     case "ACTIVATE_WILDCARD_5050": {
       if (
         state.phase !== "QUESTION_ACTIVE" ||
-        state.dynamic !== "team_battle"
+        (state.dynamic !== "team_battle" && state.dynamic !== "gameshow_quiz")
       ) {
         return state;
       }
@@ -916,7 +1227,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     case "ACTIVATE_WILDCARD_2X": {
       if (
         state.phase !== "QUESTION_ACTIVE" ||
-        state.dynamic !== "team_battle"
+        (state.dynamic !== "team_battle" && state.dynamic !== "gameshow_quiz")
       ) {
         return state;
       }
@@ -937,13 +1248,53 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       };
     }
 
+    case "ACTIVATE_WILDCARD_EXTRA_TIME": {
+      if (
+        state.phase !== "QUESTION_ACTIVE" ||
+        state.dynamic !== "gameshow_quiz"
+      ) {
+        return state;
+      }
+      const team = state.teams.find((t) => t.id === action.teamId);
+      if (!team) {
+        return state;
+      }
+      const gs = getGameshowState(state);
+      if (gs.extraTimeUsedByTeamId[action.teamId]) {
+        return state;
+      }
+      const delta = action.seconds ?? 15;
+      if (!Number.isFinite(delta) || delta <= 0) {
+        return state;
+      }
+      return {
+        ...state,
+        timeLeftSeconds: Math.min(180, state.timeLeftSeconds + Math.round(delta)),
+        gameshow: {
+          ...gs,
+          extraTimeUsedByTeamId: {
+            ...gs.extraTimeUsedByTeamId,
+            [action.teamId]: true,
+          },
+        },
+      };
+    }
+
     case "TOGGLE_PAUSE": {
-      if (state.phase !== "QUESTION_ACTIVE") return state;
+      if (state.phase !== "QUESTION_ACTIVE" || state.dynamic === "memory_game") {
+        return state;
+      }
       return { ...state, paused: !state.paused };
     }
 
     case "TICK_TIMER": {
-      if (state.phase !== "QUESTION_ACTIVE" || state.paused) {
+      if (
+        state.phase !== "QUESTION_ACTIVE" ||
+        state.paused ||
+        state.dynamic === "memory_game" ||
+        (state.dynamic === "open_the_box" &&
+          getOpenBoxBoard(state)?.activeBoxNumber == null)
+      ) {
         return state;
       }
       if (state.timeLeftSeconds <= 1) {
@@ -953,12 +1304,65 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     }
 
     case "REVEAL_ANSWER": {
+      if (state.dynamic === "memory_game") {
+        return state;
+      }
       return revealCurrentQuestion(state);
     }
 
     case "ADVANCE_STEP": {
       const activeQuestions = getActiveQuestions(state.questions);
       if (state.phase === "REVEAL_ANSWER") {
+        if (state.dynamic === "open_the_box") {
+          const board = getOpenBoxBoard(state);
+          if (!board) {
+            return { ...state, phase: "FINISHED" };
+          }
+          const activeBoxNumber = board.activeBoxNumber;
+          const boxes = board.boxes.map((box) => {
+            if (activeBoxNumber !== null && box.boxNumber === activeBoxNumber) {
+              const record = [...state.questionRecords]
+                .reverse()
+                .find((rec) => rec.questionId === box.questionId);
+              return {
+                ...box,
+                opened: true,
+                answeredCorrectly: record
+                  ? record.correctAnswers > 0
+                  : undefined,
+              };
+            }
+            return box;
+          });
+          const allOpened = boxes.every((box) => box.opened);
+          if (allOpened) {
+            return {
+              ...state,
+              phase: "FINISHED",
+              openBoxBoard: { ...board, boxes, activeBoxNumber: null },
+            };
+          }
+          const nextTeamIndex =
+            (board.currentTeamIndex + 1) % Math.max(1, state.teams.length);
+          const nextTeam = state.teams[nextTeamIndex] ?? state.teams[0];
+          return {
+            ...state,
+            phase: "QUESTION_ACTIVE",
+            currentQuestionIndex: 0,
+            activeTeamId: nextTeam?.id ?? state.activeTeamId,
+            selections: {},
+            eliminatedOptionIds: [],
+            doublePointsTeamIds: [],
+            timeLeftSeconds: activeQuestions[0]?.timeLimitSeconds ?? 30,
+            paused: false,
+            openBoxBoard: {
+              ...board,
+              boxes,
+              activeBoxNumber: null,
+              currentTeamIndex: nextTeamIndex,
+            },
+          };
+        }
         if (state.dynamic === "tug_of_war") {
           const tug = getTugOfWarState(state);
           const knockoutReached = Math.abs(tug.position) >= tug.targetPulls;
@@ -1018,6 +1422,25 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
             paused: false,
           };
         }
+        if (state.dynamic === "gameshow_quiz") {
+          const gs = getGameshowState(state);
+          const completedCount = state.currentQuestionIndex + 1;
+          const shouldTriggerBonus =
+            gs.bonusInterval > 0 && completedCount % gs.bonusInterval === 0;
+          if (shouldTriggerBonus) {
+            return {
+              ...state,
+              phase: "SCOREBOARD",
+              gameshow: {
+                ...gs,
+                pendingBonusRound: true,
+                bonusCards: buildGameshowBonusCards(),
+                bonusTeamId: resolveGameshowBonusTeamId(state),
+                pickedCardId: null,
+              },
+            };
+          }
+        }
         return {
           ...state,
           phase: "SCOREBOARD",
@@ -1025,6 +1448,14 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       }
 
       if (state.phase === "SCOREBOARD") {
+        const gs = getGameshowState(state);
+        if (
+          state.dynamic === "gameshow_quiz" &&
+          gs.pendingBonusRound &&
+          !gs.pickedCardId
+        ) {
+          return state;
+        }
         const nextIndex = state.currentQuestionIndex + 1;
         const nextQuestion = activeQuestions[nextIndex];
         if (!nextQuestion) {
@@ -1045,10 +1476,258 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
           doublePointsTeamIds: [],
           timeLeftSeconds: nextQuestion.timeLimitSeconds,
           paused: false,
+          gameshow:
+            state.dynamic === "gameshow_quiz"
+              ? {
+                  ...gs,
+                  pendingBonusRound: false,
+                  bonusCards: [],
+                  bonusTeamId: null,
+                  pickedCardId: null,
+                }
+              : gs,
         };
       }
 
       return state;
+    }
+
+    case "SET_OPEN_BOX_BONUS": {
+      if (state.phase !== "LOBBY") return state;
+      return { ...state, openBoxBonusEnabled: action.enabled };
+    }
+
+    case "OPEN_BOX_SELECT": {
+      if (
+        state.dynamic !== "open_the_box" ||
+        state.phase !== "QUESTION_ACTIVE"
+      ) {
+        return state;
+      }
+      const board = getOpenBoxBoard(state);
+      if (!board || board.activeBoxNumber !== null) {
+        return state;
+      }
+      if (!Number.isInteger(action.boxNumber) || action.boxNumber < 1) {
+        return state;
+      }
+      const box = board.boxes.find(
+        (candidate) => candidate.boxNumber === action.boxNumber,
+      );
+      if (!box || box.opened) {
+        return state;
+      }
+      const active = getActiveQuestions(state.questions);
+      const questionIndex = active.findIndex((q) => q.id === box.questionId);
+      const question = active[questionIndex];
+      if (!question) {
+        return state;
+      }
+      const teamIndex =
+        board.currentTeamIndex % Math.max(1, state.teams.length);
+      const team = state.teams[teamIndex] ?? state.teams[0];
+      return {
+        ...state,
+        currentQuestionIndex: Math.max(0, questionIndex),
+        activeTeamId: team?.id ?? state.activeTeamId,
+        selections: {},
+        eliminatedOptionIds: [],
+        doublePointsTeamIds: [],
+        timeLeftSeconds: question.timeLimitSeconds,
+        paused: false,
+        openBoxBoard: { ...board, activeBoxNumber: box.boxNumber },
+      };
+    }
+
+    case "SET_MEMORY_PAIRS": {
+      if (!MEMORY_GAME_PAIR_OPTIONS.includes(action.pairs as 4 | 6 | 8)) {
+        return state;
+      }
+      return { ...state, memoryPairs: action.pairs };
+    }
+
+    case "MEMORY_FLIP_CARD": {
+      const board = state.memoryBoard;
+      if (!board || state.phase !== "QUESTION_ACTIVE" || board.hidePending) {
+        return state;
+      }
+      const card = board.cards.find((c) => c.id === action.cardId);
+      if (
+        !card ||
+        card.isFlipped ||
+        card.isMatched ||
+        board.flippedCardIds.length >= 2
+      ) {
+        return state;
+      }
+
+      const newFlipped = [...board.flippedCardIds, action.cardId];
+      const updatedCards = board.cards.map((c) =>
+        c.id === action.cardId ? { ...c, isFlipped: true } : c,
+      );
+
+      if (newFlipped.length < 2) {
+        return {
+          ...state,
+          memoryBoard: { ...board, cards: updatedCards, flippedCardIds: newFlipped },
+        };
+      }
+
+      // Two cards flipped — check for a match
+      const [idA, idB] = newFlipped as [string, string];
+      const cardA = updatedCards.find((c) => c.id === idA)!;
+      const cardB = updatedCards.find((c) => c.id === idB)!;
+
+      if (cardA.pairId === cardB.pairId) {
+        // Match!
+        const matchedCards = updatedCards.map((c) =>
+          c.id === idA || c.id === idB ? { ...c, isMatched: true } : c,
+        );
+        const matchedPairIds = [...board.matchedPairIds, cardA.pairId];
+        const totalPairs = matchedCards.length / 2;
+        const isAllMatched = matchedPairIds.length >= totalPairs;
+
+        // Award the active team
+        const teamIdx = board.currentTeamIndex % state.teams.length;
+        const updatedTeams = state.teams.map((t, i) =>
+          i === teamIdx
+            ? {
+                ...t,
+                score: t.score + 100,
+                correctCount: t.correctCount + 1,
+                streak: t.streak + 1,
+              }
+            : t,
+        );
+
+        const nextRecords = upsertMemoryQuestionRecord(
+          state.questionRecords,
+          state.questions,
+          cardA.pairId,
+          true,
+        );
+
+        return {
+          ...state,
+          phase: isAllMatched ? "FINISHED" : "QUESTION_ACTIVE",
+          teams: updatedTeams,
+          questionRecords: nextRecords,
+          memoryBoard: {
+            ...board,
+            cards: matchedCards,
+            flippedCardIds: [],
+            matchedPairIds,
+            // Keep same team on a match
+          },
+        };
+      }
+
+      // No match — record failed attempt and set hidePending so component schedules MEMORY_HIDE_CARDS
+      const targetPairId =
+        cardA.face === "question"
+          ? cardA.pairId
+          : cardB.face === "question"
+            ? cardB.pairId
+            : cardA.pairId;
+      const nextRecords = upsertMemoryQuestionRecord(
+        state.questionRecords,
+        state.questions,
+        targetPairId,
+        false,
+      );
+
+      return {
+        ...state,
+        questionRecords: nextRecords,
+        memoryBoard: {
+          ...board,
+          cards: updatedCards,
+          flippedCardIds: newFlipped,
+          hidePending: true,
+        },
+      };
+    }
+
+    case "MEMORY_HIDE_CARDS": {
+      const board = state.memoryBoard;
+      if (!board) return state;
+
+      const hiddenCards = board.cards.map((c) =>
+        board.flippedCardIds.includes(c.id) ? { ...c, isFlipped: false } : c,
+      );
+      const nextTeamIndex =
+        (board.currentTeamIndex + 1) % Math.max(1, state.teams.length);
+
+      return {
+        ...state,
+        memoryBoard: {
+          ...board,
+          cards: hiddenCards,
+          flippedCardIds: [],
+          hidePending: false,
+          currentTeamIndex: nextTeamIndex,
+        },
+      };
+    }
+
+    case "SET_GAMESHOW_BONUS_INTERVAL": {
+      if (state.phase !== "LOBBY") return state;
+      if (action.bonusInterval !== 3 && action.bonusInterval !== 5) {
+        return state;
+      }
+      return {
+        ...state,
+        gameshow: {
+          ...getGameshowState(state),
+          bonusInterval: action.bonusInterval,
+        },
+      };
+    }
+
+    case "GAMESHOW_PICK_BONUS": {
+      if (state.dynamic !== "gameshow_quiz") return state;
+      const gs = getGameshowState(state);
+      if (!gs.pendingBonusRound || gs.pickedCardId) return state;
+      const chosen = gs.bonusCards.find((c) => c.id === action.cardId);
+      if (!chosen) return state;
+
+      const targetTeamId =
+        action.teamId && state.teams.some((t) => t.id === action.teamId)
+          ? action.teamId
+          : (gs.bonusTeamId ?? state.activeTeamId);
+
+      let deltaPoints = 0;
+      const nextMultiplierByTeamId = { ...gs.multiplierByTeamId };
+      if (chosen.effect === "plus_300") {
+        deltaPoints = 300;
+      } else if (chosen.effect === "plus_500") {
+        deltaPoints = 500;
+      } else if (chosen.effect === "double_next" && targetTeamId) {
+        nextMultiplierByTeamId[targetTeamId] = 2;
+      }
+
+      const updatedTeams =
+        deltaPoints > 0 && targetTeamId
+          ? state.teams.map((t) =>
+              t.id === targetTeamId
+                ? { ...t, score: t.score + deltaPoints }
+                : t,
+            )
+          : state.teams;
+
+      return {
+        ...state,
+        teams: updatedTeams,
+        gameshow: {
+          ...gs,
+          bonusCards: gs.bonusCards.map((c) => ({ ...c, revealed: true })),
+          multiplierByTeamId: nextMultiplierByTeamId,
+          pickedCardId: chosen.id,
+          bonusTeamId: targetTeamId ?? null,
+          bonusRoundsCompleted: gs.bonusRoundsCompleted + 1,
+          bonusPointsAwarded: gs.bonusPointsAwarded + deltaPoints,
+        },
+      };
     }
 
     default:
@@ -1056,16 +1735,174 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
   }
 }
 
+function upsertMemoryQuestionRecord(
+  existingRecords: readonly QuestionOutcomeRecord[],
+  questions: readonly EditableDeckQuestion[],
+  questionId: string,
+  isCorrect: boolean,
+): QuestionOutcomeRecord[] {
+  const existingIdx = existingRecords.findIndex(
+    (rec) => rec.questionId === questionId,
+  );
+  if (existingIdx >= 0) {
+    return existingRecords.map((rec, idx) =>
+      idx === existingIdx
+        ? {
+            ...rec,
+            totalAnswers: rec.totalAnswers + 1,
+            correctAnswers: rec.correctAnswers + (isCorrect ? 1 : 0),
+          }
+        : rec,
+    );
+  }
+  const question = questions.find((q) => q.id === questionId);
+  if (!question) {
+    return [...existingRecords];
+  }
+  return [
+    ...existingRecords,
+    {
+      questionId: question.id,
+      prompt: question.prompt,
+      correctOptionId: question.correctOptionId,
+      ...(question.explanation ? { explanation: question.explanation } : {}),
+      ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
+      totalAnswers: 1,
+      correctAnswers: isCorrect ? 1 : 0,
+    },
+  ];
+}
+
+function shuffleArray<T>(arr: T[], rand: () => number = Math.random): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+  }
+  return copy;
+}
+
+export function buildMemoryBoard(
+  questions: readonly EditableDeckQuestion[],
+  pairCount: number,
+  rand: () => number = Math.random,
+): MemoryBoardState {
+  const active = questions.filter((q) => q.enabled);
+  const count = Math.min(pairCount, active.length);
+  const selected = shuffleArray([...active], rand).slice(0, count);
+
+  const cards: MemoryCard[] = [];
+  for (const q of selected) {
+    const pairId = q.id;
+    const answerOption = q.options.find((o) => o.id === q.correctOptionId);
+    cards.push({
+      id: `${pairId}__q`,
+      pairId,
+      face: "question",
+      text: q.prompt,
+      isFlipped: false,
+      isMatched: false,
+    });
+    cards.push({
+      id: `${pairId}__a`,
+      pairId,
+      face: "answer",
+      text: answerOption?.text ?? q.correctOptionId,
+      isFlipped: false,
+      isMatched: false,
+    });
+  }
+
+  return {
+    cards: shuffleArray(cards, rand),
+    flippedCardIds: [],
+    matchedPairIds: [],
+    currentTeamIndex: 0,
+    hidePending: false,
+  };
+}
+
+export function getMemoryBoard(state: MatchState): MemoryBoardState | null {
+  return state.memoryBoard ?? null;
+}
+
+export function buildOpenBoxBoard(
+  questions: readonly EditableDeckQuestion[],
+  includeBonusBoxes: boolean,
+  rand: () => number = Math.random,
+): OpenBoxBoardState {
+  const active = questions.filter((q) => q.enabled);
+  const selected = shuffleArray([...active], rand).slice(0, OPEN_BOX_MAX_BOXES);
+
+  const boxes: OpenBoxEntry[] = selected.map((question, idx) => ({
+    boxNumber: idx + 1,
+    questionId: question.id,
+    bonusType: "none",
+    opened: false,
+  }));
+
+  const targetBonusCount = includeBonusBoxes
+    ? Math.max(selected.length >= 5 ? 1 : 0, Math.round(selected.length * 0.2))
+    : 0;
+  const bonusSlots = shuffleArray(
+    boxes.map((_, idx) => idx),
+    rand,
+  ).slice(0, Math.min(targetBonusCount, boxes.length));
+  bonusSlots.forEach((slotIdx, order) => {
+    boxes[slotIdx] = {
+      ...boxes[slotIdx]!,
+      bonusType: order % 2 === 0 ? "plus_200" : "double",
+    };
+  });
+
+  return {
+    boxes,
+    activeBoxNumber: null,
+    currentTeamIndex: 0,
+  };
+}
+
+export function getOpenBoxBoard(
+  state: MatchState,
+): OpenBoxBoardState | null {
+  return state.openBoxBoard ?? null;
+}
+
+export function getActiveOpenBox(state: MatchState): OpenBoxEntry | null {
+  const board = getOpenBoxBoard(state);
+  if (!board || board.activeBoxNumber === null) {
+    return null;
+  }
+  return (
+    board.boxes.find((box) => box.boxNumber === board.activeBoxNumber) ?? null
+  );
+}
+
 export function buildGameSessionSummary(
   state: MatchState,
   completedAt: Date = new Date(),
 ): GameSessionSummary {
   const activeQuestions = getActiveQuestions(state.questions);
+  const isMemory = state.dynamic === "memory_game";
+  const isOpenBox = state.dynamic === "open_the_box";
+  const boardPairIds =
+    isMemory && state.memoryBoard
+      ? new Set(state.memoryBoard.cards.map((card) => card.pairId))
+      : null;
+  const openBoxQuestionIds =
+    isOpenBox && state.openBoxBoard
+      ? new Set(state.openBoxBoard.boxes.map((box) => box.questionId))
+      : null;
+  const statsQuestions = boardPairIds && boardPairIds.size > 0
+    ? activeQuestions.filter((q) => boardPairIds.has(q.id))
+    : openBoxQuestionIds && openBoxQuestionIds.size > 0
+      ? activeQuestions.filter((q) => openBoxQuestionIds.has(q.id))
+      : activeQuestions;
   const recordsById = new Map(
     state.questionRecords.map((rec) => [rec.questionId, rec]),
   );
 
-  const questionStats = activeQuestions.map((question) => {
+  const questionStats = statsQuestions.map((question) => {
     const rec = recordsById.get(question.id);
     const totalAnswers = rec?.totalAnswers ?? 0;
     const correctAnswers = rec?.correctAnswers ?? 0;
@@ -1169,6 +2006,14 @@ export function buildGameSessionSummary(
           },
         }
       : {}),
+    ...(state.dynamic === "gameshow_quiz"
+      ? {
+          gameshow: {
+            bonusPointsAwarded: getGameshowState(state).bonusPointsAwarded,
+            bonusRoundsCompleted: getGameshowState(state).bonusRoundsCompleted,
+          },
+        }
+      : {}),
     completedAt: completedAt.toISOString(),
     durationSeconds,
   });
@@ -1176,6 +2021,7 @@ export function buildGameSessionSummary(
 
 export type ArenaKeyboardCommand =
   | { kind: "SELECT_OPTION"; optionId: OptionId; teamIndex?: 0 | 1 }
+  | { kind: "OPEN_BOX"; boxNumber: number }
   | { kind: "TOGGLE_PAUSE" }
   | { kind: "REVEAL_ANSWER" }
   | { kind: "ADVANCE_STEP" }
@@ -1213,6 +2059,25 @@ export function mapArenaKeyToCommand(
     return { kind: "TOGGLE_FULLSCREEN" };
   }
 
+  if (state.dynamic === "memory_game") {
+    return null;
+  }
+
+  if (state.dynamic === "open_the_box") {
+    const board = getOpenBoxBoard(state);
+    const awaitingPick = !board || board.activeBoxNumber === null;
+    if (awaitingPick) {
+      if (
+        state.phase === "QUESTION_ACTIVE" &&
+        /^[1-9]$/.test(key) &&
+        board?.boxes.some((box) => box.boxNumber === Number(key) && !box.opened)
+      ) {
+        return { kind: "OPEN_BOX", boxNumber: Number(key) };
+      }
+      return null;
+    }
+  }
+
   if (state.phase === "QUESTION_ACTIVE") {
     const leftOptionId = KEY_TO_OPTION[key];
     if (leftOptionId) {
@@ -1241,6 +2106,14 @@ export function mapArenaKeyToCommand(
     key === "ArrowRight" &&
     (state.phase === "REVEAL_ANSWER" || state.phase === "SCOREBOARD")
   ) {
+    if (
+      state.phase === "SCOREBOARD" &&
+      state.dynamic === "gameshow_quiz" &&
+      getGameshowState(state).pendingBonusRound &&
+      !getGameshowState(state).pickedCardId
+    ) {
+      return null;
+    }
     return { kind: "ADVANCE_STEP" };
   }
 

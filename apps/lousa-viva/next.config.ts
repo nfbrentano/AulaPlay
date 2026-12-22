@@ -19,14 +19,30 @@ const nextConfig: NextConfig = {
   ],
   serverExternalPackages: ["unpdf", "ioredis"],
   poweredByHeader: false,
-  webpack: (config, { isServer }) => {
+  webpack: (config, { isServer, webpack }) => {
     if (!isServer) {
       config.resolve = config.resolve ?? {};
       config.resolve.alias = {
         ...config.resolve.alias,
         ioredis: false,
         "@google/genai": false,
+        fs: false,
+        https: false,
       };
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        https: false,
+      };
+      config.plugins = config.plugins ?? [];
+      config.plugins.push(
+        new webpack.NormalModuleReplacementPlugin(
+          /^node:(fs|https)$/,
+          (resource: { request: string }) => {
+            resource.request = resource.request.replace(/^node:/, "");
+          },
+        ),
+      );
     }
     return config;
   },

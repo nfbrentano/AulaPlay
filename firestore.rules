@@ -61,6 +61,15 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - updatedAt: timestamp (required, must equal request.time on create and update)
 //
+// Subcollection: /teachers/{uid}/preferences/{prefId}
+// Document ID: Must equal 'default' (single preferences document per teacher UID for Spark Free compliance)
+// Access: Active owner-only (active != false) unitary get, create, update, delete for prefId == 'default';
+//         collection list strictly denied.
+// Fields:
+//   - favorites: list of string deckIds (required, max 50 items)
+//   - folders: list of folder maps { id, name, deckIds } (required, max 20 items)
+//   - updatedAt: timestamp (required, must equal request.time on create and update)
+//
 // Collection: /publicRooms/{pin}
 // Document ID: 6-digit numeric PIN (string, matches '^[0-9]{6}$')
 // Access: Public unitary get (for anonymous students on /j/<pin>), no collection list.
@@ -418,6 +427,22 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidTeacherPreferences(data) {
+      return hasOnlyAllowedFields([
+          'favorites',
+          'folders',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'favorites',
+          'folders',
+          'updatedAt'
+        ]) &&
+        data.favorites is list && data.favorites.size() <= 50 &&
+        data.folders is list && data.folders.size() <= 20 &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidPublicRoom(data, pin) {
       return pin.matches('^[0-9]{6}$') &&
         hasOnlyAllowedFields([
@@ -657,6 +682,20 @@ service cloud.firestore {
           request.resource.data.updatedAt == request.time;
 
         allow delete: if isOwner(uid) && isActiveTeacher();
+      }
+
+      // Teacher's launcher preferences (single 'default' document per teacher, active owner-only)
+      match /preferences/{prefId} {
+        allow get: if isOwner(uid) && isActiveTeacher() && prefId == 'default';
+        allow list: if false;
+
+        allow create, update: if isOwner(uid) &&
+          isActiveTeacher() &&
+          prefId == 'default' &&
+          isValidTeacherPreferences(request.resource.data) &&
+          request.resource.data.updatedAt == request.time;
+
+        allow delete: if isOwner(uid) && isActiveTeacher() && prefId == 'default';
       }
     }
 

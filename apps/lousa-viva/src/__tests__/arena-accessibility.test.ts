@@ -196,9 +196,11 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     const componentFiles = [
       "LoginClient.tsx",
       "LauncherClient.tsx",
+      "SavedDecksOrganizer.tsx",
       "LobbyClient.tsx",
       "QuestionReviewDrawer.tsx",
       "HistoryClient.tsx",
+      "DashboardClient.tsx",
       "AdminClient.tsx",
     ];
     const extractFieldTags = (src: string): string[] => {
@@ -273,6 +275,10 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       resolve(process.cwd(), "src/components/LauncherClient.tsx"),
       "utf8",
     );
+    const savedDecksOrganizerSource = readFileSync(
+      resolve(process.cwd(), "src/components/SavedDecksOrganizer.tsx"),
+      "utf8",
+    );
     const lobbySource = readFileSync(
       resolve(process.cwd(), "src/components/LobbyClient.tsx"),
       "utf8",
@@ -302,8 +308,12 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(launcherSource).toContain(
       "Usar Extensão no Computador (Chrome Desktop)",
     );
-    expect(launcherSource).toContain("flex-col sm:flex-row");
-    expect(launcherSource).toContain("line-clamp-2");
+    expect(`${launcherSource}\n${savedDecksOrganizerSource}`).toContain(
+      "flex-col sm:flex-row",
+    );
+    expect(`${launcherSource}\n${savedDecksOrganizerSource}`).toContain(
+      "line-clamp-2",
+    );
 
     expect(lobbySource).toContain("sticky bottom-0");
     expect(lobbySource).toContain("lg:hidden");
@@ -357,9 +367,12 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
 
     const componentsWithDarkMode = [
       "LauncherClient.tsx",
+      "SavedDecksOrganizer.tsx",
       "LobbyClient.tsx",
       "ResultsClient.tsx",
       "HistoryClient.tsx",
+      "DashboardClient.tsx",
+      "BnccEvolutionChart.tsx",
       "AdminClient.tsx",
       "LoginClient.tsx",
       "LaunchClient.tsx",

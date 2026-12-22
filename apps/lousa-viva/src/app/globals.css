@@ -255,6 +255,52 @@ html.dark progress.loading-spinner:indeterminate {
     transition: none !important;
     animation: none !important;
   }
+
+  .gameshow-card,
+  .gameshow-spotlight {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .open-box-tile {
+    transition: none !important;
+  }
+}
+
+/* Gameshow Quiz stage & mystery card animations */
+@keyframes gameshow-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 22px 4px rgba(245, 158, 11, 0.45);
+  }
+}
+
+.gameshow-spotlight {
+  animation: gameshow-glow 2.4s ease-in-out infinite;
+}
+
+.gameshow-card {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease-out,
+    border-color 200ms ease-out;
+}
+
+.gameshow-card:not(:disabled):hover {
+  transform: translateY(-3px);
+}
+
+/* Abrir a Caixa (Open the Box) tile hover & reveal */
+.open-box-tile {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease-out, opacity 200ms ease-out;
+}
+
+.open-box-tile:not(:disabled):hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px -12px rgba(217, 119, 6, 0.45);
 }
 
 /* Cabo de Guerra (Tug of War) pull & stumble animations */

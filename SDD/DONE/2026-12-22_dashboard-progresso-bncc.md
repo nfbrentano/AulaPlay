@@ -1,7 +1,7 @@
 # [FEAT] Dashboard de Progresso da Turma por Competência BNCC
 
-> **Status:** Rascunho
-> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Status:** Concluída
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
 
 ## Detalhes da Atividade
 
@@ -36,11 +36,13 @@
 
 ### Dependências técnicas
 
-- `apps/lousa-viva/src/lib/teacher-firestore.ts` — `listTeacherSessions`, `SavedTeacherSessionEntry`
-- `apps/lousa-viva/src/lib/pedagogical-report.ts` — `aggregateBnccHistorySummary`, `filterHistorySessions`
+- `apps/lousa-viva/src/lib/teacher-firestore.ts` — `listTeacherSessions`, `SavedTeacherSessionEntry` (teto ampliado para até 50 sessões, mantendo padrão 20 no histórico)
+- `apps/lousa-viva/src/lib/pedagogical-report.ts` — `aggregateBnccHistorySummary`, `filterHistorySessions`, `filterSessionsByPeriod`, `buildBnccEvolutionSeries`
+- `apps/lousa-viva/src/app/dashboard/page.tsx`, `apps/lousa-viva/src/components/DashboardClient.tsx`, `apps/lousa-viva/src/components/BnccEvolutionChart.tsx` — nova rota `/dashboard` e gráfico de linhas em SVG inline
+- `apps/lousa-viva/src/lib/firebase-auth-shared.ts` — proteção da rota `/dashboard` em `isProtectedTeacherPage`
 - `packages/contracts/src/game.ts` — `GameSessionSummary`, `GameSessionQuestionStat`
-- `apps/lousa-viva/src/components/LauncherClient.tsx` — adicionar link de navegação
-- `apps/lousa-viva/src/components/HistoryClient.tsx` — adicionar botão secundário
+- `apps/lousa-viva/src/components/LauncherClient.tsx` — link "📊 Dashboard" no menu superior
+- `apps/lousa-viva/src/components/HistoryClient.tsx` — botão secundário "📊 Dashboard"
 - `apps/lousa-viva/src/components/AuthProvider.tsx` — `useAuth` para guard de rota
 
 ### Recursos necessários
@@ -50,11 +52,11 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que o professor está logado e acessa `/dashboard`, quando a página carrega, então o `DashboardClient` exibe o título "Dashboard de Progresso", carrega as sessões do Firestore e renderiza o gráfico em `< 3s`; professores não autenticados são redirecionados para `/login`.
-- [ ] **CA02:** Dado que o professor tem ao menos 2 sessões salvas com questões vinculadas a códigos BNCC, quando o dashboard renderiza, então o gráfico exibe ao menos uma linha/série por código BNCC com eixo X em datas e eixo Y em percentual de acerto (0–100%), com legenda legível.
-- [ ] **CA03:** Dado que o professor usa o filtro de período "Último mês", quando seleciona a opção, então o gráfico atualiza sem reload exibindo apenas as sessões do período selecionado; ao marcar/desmarcar um código BNCC no filtro de competências, a série correspondente aparece ou desaparece do gráfico.
-- [ ] **CA04 (caso-limite: sem sessões BNCC):** Dado que o professor não tem sessões com código BNCC nas questões, quando o dashboard carrega, então exibe mensagem amigável "Nenhuma competência BNCC registrada ainda" sem quebrar a renderização nem gerar erro no console.
-- [ ] **CA05 (caso negativo / não regressão):** Dado que o professor navega por `/history` e `/launch`, quando interage com essas telas, então o comportamento existente permanece intacto e nenhum link ou import do `DashboardClient` causa erro de build ou regressão no `HistoryClient`.
+- [x] **CA01:** Dado que o professor está logado e acessa `/dashboard`, quando a página carrega, então o `DashboardClient` exibe o título "Dashboard de Progresso", carrega as sessões do Firestore e renderiza o gráfico em `< 3s`; professores não autenticados são redirecionados para `/login`.
+- [x] **CA02:** Dado que o professor tem ao menos 2 sessões salvas com questões vinculadas a códigos BNCC, quando o dashboard renderiza, então o gráfico exibe ao menos uma linha/série por código BNCC com eixo X em datas e eixo Y em percentual de acerto (0–100%), com legenda legível.
+- [x] **CA03:** Dado que o professor usa o filtro de período "Último mês", quando seleciona a opção, então o gráfico atualiza sem reload exibindo apenas as sessões do período selecionado; ao marcar/desmarcar um código BNCC no filtro de competências, a série correspondente aparece ou desaparece do gráfico.
+- [x] **CA04 (caso-limite: sem sessões BNCC):** Dado que o professor não tem sessões com código BNCC nas questões, quando o dashboard carrega, então exibe mensagem amigável "Nenhuma competência BNCC registrada ainda" sem quebrar a renderização nem gerar erro no console.
+- [x] **CA05 (caso negativo / não regressão):** Dado que o professor navega por `/history` e `/launch`, quando interage com essas telas, então o comportamento existente permanece intacto e nenhum link ou import do `DashboardClient` causa erro de build ou regressão no `HistoryClient`.
 
 ## O que a atividade não inclui
 
@@ -72,8 +74,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | O gráfico deve ser de **linhas** (evolução contínua) ou de **barras agrupadas** (comparação entre sessões)? Ambos são viáveis em SVG inline. | PO / Design | Não | | |
-| D02 | Qual o limite de sessões a carregar? `listTeacherSessions` aceita um `limit`; usar 50 pode ser excessivo para o Firestore Spark Free se o professor tiver muitos alunos por sessão. | Dev | Não | | |
+| D01 | O gráfico deve ser de **linhas** (evolução contínua) ou de **barras agrupadas** (comparação entre sessões)? Ambos são viáveis em SVG inline. | PO / Design | Não | Gráfico de linhas em SVG inline com pontos clicáveis/focáveis por sessão e linha de referência em 70%. | 2026-12-22 |
+| D02 | Qual o limite de sessões a carregar? `listTeacherSessions` aceita um `limit`; usar 50 pode ser excessivo para o Firestore Spark Free se o professor tiver muitos alunos por sessão. | Dev | Não | `MAX_HISTORY_SESSIONS_LIMIT` ampliado para `50` (respeitando o teto `<= 50` de `firestore.rules`), mantendo o padrão `20` no `HistoryClient` e usando `50` no `DashboardClient` (1 leitura por sessão em documento único sem PII de alunos). | 2026-12-22 |
 
 ## Sugestões de casos de teste
 
