@@ -15,6 +15,12 @@ import {
   type TeacherPreferences,
 } from "@lousa-viva/contracts";
 import { useLocale } from "@/components/LocaleProvider";
+import {
+  CloseIcon,
+  GameButton,
+  MoreVerticalIcon,
+  StarIcon,
+} from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import type { SavedTeacherDeck } from "@/lib/teacher-firestore";
 import {
@@ -242,8 +248,9 @@ export function SavedDecksOrganizer({
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
       >
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
-          <button
-            type="button"
+          <GameButton
+            variant="icon"
+            size="sm"
             disabled={isLoading}
             aria-pressed={isFavorite}
             aria-label={
@@ -256,27 +263,14 @@ export function SavedDecksOrganizer({
                   })
             }
             onClick={() => handleToggleFavorite(saved.deckId)}
-            className={`mt-0.5 shrink-0 rounded-lg p-1.5 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 ${
+            className={
               isFavorite
                 ? "text-amber-500 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50"
-                : "text-slate-400 hover:bg-slate-200/70 hover:text-amber-500 dark:text-slate-500 dark:hover:bg-slate-700/70 dark:hover:text-amber-400"
-            }`}
+                : "text-slate-400 hover:text-amber-500 dark:text-slate-500 dark:hover:text-amber-400"
+            }
           >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="h-5 w-5"
-              fill={isFavorite ? "currentColor" : "none"}
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z"
-              />
-            </svg>
-          </button>
+            <StarIcon filled={isFavorite} />
+          </GameButton>
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 text-sm font-bold text-slate-900 dark:text-slate-100">
               {saved.title}
@@ -292,29 +286,30 @@ export function SavedDecksOrganizer({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <GameButton
+            variant="primary"
+            size="sm"
             disabled={isLoading}
             onClick={() => onReopenDeck(saved)}
-            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
           >
             {t.decks.openInLobby}
-          </button>
-          <button
-            type="button"
+          </GameButton>
+          <GameButton
+            variant="danger"
+            size="sm"
             disabled={isLoading}
             aria-label={formatMessage(t.decks.deleteDeckAria, {
               title: saved.title,
             })}
             onClick={() => onDeleteDeck(saved.deckId)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
           >
             {t.decks.deleteBtn}
-          </button>
+          </GameButton>
 
           <div className="relative" data-deck-menu-root="true">
-            <button
-              type="button"
+            <GameButton
+              variant="icon"
+              size="sm"
               disabled={isLoading}
               aria-haspopup="menu"
               aria-expanded={isMenuOpen}
@@ -330,17 +325,9 @@ export function SavedDecksOrganizer({
                   setMoveSubmenuOpen(false);
                 }
               }}
-              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                className="h-4 w-4"
-              >
-                <path d="M10 3a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM10 8.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM11.5 15.5a1.5 1.5 0 10-3 0 1.5 1.5 0 003 0z" />
-              </svg>
-            </button>
+              <MoreVerticalIcon />
+            </GameButton>
 
             {isMenuOpen && (
               <div
@@ -436,17 +423,18 @@ export function SavedDecksOrganizer({
           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
             {decks.length}
           </span>
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            accent="indigo"
+            size="sm"
             disabled={isLoading || folderLimitReached}
             onClick={() => {
               onSetPreferencesError(null);
               setCreatingFolder((prev) => !prev);
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
           >
             {t.decks.newFolderBtn}
-          </button>
+          </GameButton>
         </div>
       </div>
 
@@ -475,22 +463,19 @@ export function SavedDecksOrganizer({
             className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
-            >
+            <GameButton type="submit" variant="primary" size="sm">
               {t.decks.createBtn}
-            </button>
-            <button
-              type="button"
+            </GameButton>
+            <GameButton
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setCreatingFolder(false);
                 setNewFolderName("");
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {t.common.cancel}
-            </button>
+            </GameButton>
           </div>
         </form>
       )}
@@ -501,14 +486,14 @@ export function SavedDecksOrganizer({
           className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
         >
           <span>{preferencesError}</span>
-          <button
-            type="button"
+          <GameButton
+            variant="icon"
+            size="sm"
             onClick={() => onSetPreferencesError(null)}
             aria-label={t.decks.dismissPrefErrorAria}
-            className="rounded px-1.5 py-0.5 text-[11px] font-bold hover:bg-amber-200/60 dark:hover:bg-amber-900/60"
           >
-            ✕
-          </button>
+            <CloseIcon />
+          </GameButton>
         </div>
       )}
 
@@ -604,27 +589,27 @@ export function SavedDecksOrganizer({
                       </div>
 
                       {!isEditing && (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
+                        <div className="flex items-center gap-2">
+                          <GameButton
+                            variant="ghost"
+                            size="sm"
                             onClick={() => startRenamingFolder(folder)}
                             aria-label={formatMessage(t.decks.renameFolderAria, {
                               name: folder.name,
                             })}
-                            className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
                           >
                             {t.decks.renameBtn}
-                          </button>
-                          <button
-                            type="button"
+                          </GameButton>
+                          <GameButton
+                            variant="danger"
+                            size="sm"
                             onClick={() => handleDeleteFolder(folder.id)}
                             aria-label={formatMessage(t.decks.deleteFolderAria, {
                               name: folder.name,
                             })}
-                            className="rounded-lg px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/50"
                           >
                             {t.decks.deleteBtn}
-                          </button>
+                          </GameButton>
                         </div>
                       )}
                     </div>

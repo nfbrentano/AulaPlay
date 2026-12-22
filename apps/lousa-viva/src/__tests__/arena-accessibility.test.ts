@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TEAM_PRESETS } from "@/lib/game-engine";
@@ -7,6 +7,20 @@ import {
   OPTION_PALETTE,
   getContrastRatio,
 } from "@/lib/option-palette";
+
+function readArenaBundleSource(): string {
+  const componentsDir = resolve(process.cwd(), "src/components");
+  const files = [
+    resolve(componentsDir, "ArenaClient.tsx"),
+    ...readdirSync(resolve(componentsDir, "arena")).map((f) =>
+      resolve(componentsDir, "arena", f),
+    ),
+    ...readdirSync(resolve(componentsDir, "game")).map((f) =>
+      resolve(componentsDir, "game", f),
+    ),
+  ];
+  return files.map((file) => readFileSync(file, "utf8")).join("\n");
+}
 
 describe("Arena accessibility, colorblind shapes & broken image fallback", () => {
   it("CT08: guarantees 4 distinct geometric shapes and WCAG AA >= 4.5:1 contrast", () => {
@@ -35,11 +49,9 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
   });
 
   it("CT05 & RNF01: ArenaClient handles image onError gracefully and enforces zero-scroll 16:9 container on desktop lg+", () => {
-    const arenaSource = readFileSync(
-      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
-      "utf8",
-    );
-    expect(arenaSource).toContain("onError={() => setImageFailed(true)}");
+    const arenaSource = readArenaBundleSource();
+    expect(arenaSource).toContain("onError={onImageError}");
+    expect(arenaSource).toContain("setImageFailed(true)");
     expect(arenaSource).toContain(
       "min-h-dvh w-full flex-col lg:h-dvh lg:overflow-hidden",
     );
@@ -63,10 +75,7 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
   });
 
   it("Touch & Mouse UX: Arena, Controller, PinEntry and Login expose responsive grids, select-none, enterKeyHint and dvh", () => {
-    const arenaSource = readFileSync(
-      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
-      "utf8",
-    );
+    const arenaSource = readArenaBundleSource();
     const controllerSource = readFileSync(
       resolve(process.cwd(), "src/components/StudentControllerClient.tsx"),
       "utf8",
@@ -123,10 +132,7 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
   });
 
   it("RF05 (CA07, CA08) & RF01: ArenaClient exposes Clear, +15s, Random Team and accessible Zoom dialog, and UserMenu links to /history", () => {
-    const arenaSource = readFileSync(
-      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
-      "utf8",
-    );
+    const arenaSource = readArenaBundleSource();
     const ptBrSource = readFileSync(
       resolve(process.cwd(), "src/lib/i18n/pt-br.ts"),
       "utf8",
@@ -146,10 +152,7 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
   });
 
   it("Mobile-First CT01: ArenaClient stacks prompt/image on mobile, compacts controls and hides Fullscreen when unsupported", () => {
-    const arenaSource = readFileSync(
-      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
-      "utf8",
-    );
+    const arenaSource = readArenaBundleSource();
     expect(arenaSource).not.toContain("w-screen");
     expect(arenaSource).toContain("flex-col md:flex-row");
     expect(arenaSource).toContain("max-h-44 md:max-h-56 w-full md:w-72");
@@ -184,16 +187,22 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       "utf8",
     );
 
+    const gameButtonSource = readFileSync(
+      resolve(process.cwd(), "src/components/ui/GameButton.tsx"),
+      "utf8",
+    );
+
     expect(css).toContain(".touch-target");
     expect(css).toContain(".mobile-safe-shell");
+    expect(gameButtonSource).toContain("touch-target");
     expect(userMenuSource).toContain("max-w-full flex-wrap");
-    expect(userMenuSource).toContain("touch-target");
-    expect(historySource).toContain("touch-target");
+    expect(userMenuSource).toContain("GameButton");
+    expect(historySource).toContain("GameButton");
     expect(historySource).toContain("flex-col sm:flex-row");
     expect(historySource).toContain("line-clamp-2");
     expect(historySource).not.toContain("min-h-[40px]");
-    expect(resultsSource).toContain("touch-target");
-    expect(lobbySource).toContain("touch-target");
+    expect(resultsSource).toContain("GameButton");
+    expect(lobbySource).toContain("GameButton");
     expect(adminSource).toContain("touch-target");
   });
 
@@ -408,7 +417,7 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     const dialogFiles = [
       "QuestionReviewDrawer.tsx",
       "ReviewMissedModal.tsx",
-      "ArenaClient.tsx",
+      "arena/ArenaDialogs.tsx",
     ];
     for (const file of dialogFiles) {
       const src = readFileSync(
@@ -486,10 +495,7 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       );
     }
 
-    const arenaSource = readFileSync(
-      resolve(process.cwd(), "src/components/ArenaClient.tsx"),
-      "utf8",
-    );
+    const arenaSource = readArenaBundleSource();
     const controllerSource = readFileSync(
       resolve(process.cwd(), "src/components/StudentControllerClient.tsx"),
       "utf8",

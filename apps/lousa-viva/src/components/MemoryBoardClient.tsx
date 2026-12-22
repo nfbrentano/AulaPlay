@@ -4,6 +4,14 @@ import { useEffect, useRef } from "react";
 import type { MemoryBoardState, MemoryCard } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n";
+import {
+  CardsIcon,
+  GameBoardGrid,
+  GameFeedbackBanner,
+  GameScoreBoard,
+  GameStatusBar,
+  TrophySparkIcon,
+} from "@/components/game";
 
 interface MemoryBoardClientProps {
   board: MemoryBoardState;
@@ -81,7 +89,11 @@ function CardFace({
           }`}
           aria-hidden={isRevealed}
         >
-          <span className="text-2xl select-none">🃏</span>
+          <CardsIcon
+            className={`h-7 w-7 ${
+              isDark ? "text-indigo-300" : "text-indigo-600 dark:text-indigo-300"
+            }`}
+          />
           <span
             className={`mt-1 text-[10px] font-bold uppercase tracking-wider ${
               isDark ? "text-slate-400" : "text-slate-500 dark:text-slate-400"
@@ -165,94 +177,59 @@ export function MemoryBoardClient({
   const matchedCount = board.matchedPairIds.length;
   const totalPairs = board.cards.length / 2;
 
-  const activeTeam =
-    teams.length > 0 ? teams[board.currentTeamIndex % teams.length] : null;
+  const activeTeamIndex =
+    teams.length > 0 ? board.currentTeamIndex % teams.length : -1;
+  const activeTeam = activeTeamIndex >= 0 ? teams[activeTeamIndex] : null;
 
-  const gridClass =
+  const columnsClass =
     board.cards.length <= 8
       ? "grid-cols-2 sm:grid-cols-4"
       : board.cards.length <= 12
         ? "grid-cols-3 sm:grid-cols-4"
         : "grid-cols-4";
 
-  return (
-    <div className="flex w-full flex-1 flex-col gap-3 min-h-0">
-      {/* Status bar */}
-      <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2 ${
-          isDark
-            ? "border-slate-800 bg-slate-900/90"
-            : "border-slate-200 bg-white/90 dark:border-slate-800 dark:bg-slate-900/90"
-        }`}
-      >
-        <span
-          className={`text-sm font-semibold ${
-            isDark ? "text-slate-100" : "text-slate-800 dark:text-slate-100"
-          }`}
-        >
-          {t.boards.memoryFoundLabel}{" "}
-          <span
-            className={`font-mono font-extrabold ${
-              isDark ? "text-indigo-300" : "text-indigo-700 dark:text-indigo-300"
-            }`}
-          >
-            {matchedCount}/{totalPairs}
-          </span>
-        </span>
-        {activeTeam && !isFinished && (
-          <span
-            className="rounded-lg px-3 py-1 text-xs font-bold text-white shadow-sm"
-            style={{ backgroundColor: activeTeam.color }}
-          >
-            {teams.length > 1
-              ? formatMessage(t.boards.memoryTurnOf, {
-                  team: activeTeam.name,
-                })
-              : formatMessage(t.boards.memoryCollectiveMode, {
-                  team: activeTeam.name,
-                })}
-          </span>
-        )}
-        {board.hidePending && (
-          <span
-            role="status"
-            className={`text-xs font-bold ${
-              isDark ? "text-amber-300" : "text-amber-700 dark:text-amber-300"
-            }`}
-          >
-            {t.boards.memoryNotMatch}
-          </span>
-        )}
-      </div>
+  const turnLabel =
+    activeTeam && !isFinished
+      ? teams.length > 1
+        ? formatMessage(t.boards.memoryTurnOf, { team: activeTeam.name })
+        : formatMessage(t.boards.memoryCollectiveMode, {
+            team: activeTeam.name,
+          })
+      : undefined;
 
-      {/* Team scores */}
+  return (
+    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 min-h-0">
+      <GameStatusBar
+        icon={<CardsIcon className="h-5 w-5" />}
+        label={t.boards.memoryFoundLabel}
+        value={`${matchedCount}/${totalPairs}`}
+        turnLabel={turnLabel}
+        turnColor={activeTeam?.color}
+        statusBadge={
+          board.hidePending
+            ? { label: t.boards.memoryNotMatch, tone: "warning" }
+            : null
+        }
+      />
+
       {teams.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {teams.map((team, idx) => (
-            <div
-              key={team.id}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold text-white ${
-                idx === board.currentTeamIndex % teams.length && !isFinished
-                  ? "ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-slate-950"
-                  : "opacity-85"
-              }`}
-              style={{ backgroundColor: team.color }}
-            >
-              <span>{team.name}</span>
-              <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono">
-                {team.correctCount}{" "}
-                {team.correctCount === 1
-                  ? t.boards.memoryPairSingular
-                  : t.boards.memoryPairPlural}{" "}
-                · {formatNumber(team.score)} {t.common.pts}
-              </span>
-            </div>
-          ))}
-        </div>
+        <GameScoreBoard
+          variant="chips"
+          teams={teams.map((team, idx) => ({
+            id: team.id,
+            name: team.name,
+            color: team.color,
+            isActive: idx === activeTeamIndex && !isFinished,
+            scoreText: `${team.correctCount} ${
+              team.correctCount === 1
+                ? t.boards.memoryPairSingular
+                : t.boards.memoryPairPlural
+            } · ${formatNumber(team.score)} ${t.common.pts}`,
+          }))}
+        />
       )}
 
-      {/* Board grid */}
-      <div className={`grid flex-1 auto-rows-fr gap-2 sm:gap-3 ${gridClass}`}>
+      <GameBoardGrid columnsClass={columnsClass}>
         {board.cards.map((card) => (
           <CardFace
             key={card.id}
@@ -262,26 +239,14 @@ export function MemoryBoardClient({
             onClick={() => onFlip(card.id)}
           />
         ))}
-      </div>
+      </GameBoardGrid>
 
       {isFinished && (
-        <div
-          className={`mt-2 rounded-xl border px-4 py-3 text-center ${
-            isDark
-              ? "border-emerald-800 bg-emerald-950/50"
-              : "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/50"
-          }`}
-        >
-          <p
-            className={`text-base font-bold ${
-              isDark
-                ? "text-emerald-200"
-                : "text-emerald-800 dark:text-emerald-200"
-            }`}
-          >
-            {t.boards.memoryAllMatched}
-          </p>
-        </div>
+        <GameFeedbackBanner
+          tone="success"
+          icon={<TrophySparkIcon className="h-5 w-5 shrink-0" />}
+          title={t.boards.memoryAllMatched}
+        />
       )}
     </div>
   );

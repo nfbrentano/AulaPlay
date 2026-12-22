@@ -162,7 +162,7 @@ describe("Voltar para o lobby e retomar partida (SDD 2026-12-22)", () => {
       ),
     );
     expect(htmlNoReturn).toContain('href="/"');
-    expect(htmlNoReturn).toContain("← Voltar ao Início");
+    expect(htmlNoReturn).toContain("Voltar ao Início");
     expect(htmlNoReturn).toContain("min-h-[44px]");
 
     const htmlWithReturn = renderToString(
@@ -184,14 +184,17 @@ describe("Voltar para o lobby e retomar partida (SDD 2026-12-22)", () => {
       'href="https://stacy.example.com/lesson/123"',
     );
     expect(htmlWithReturn).toContain("Voltar para a Aula");
-    expect(htmlWithReturn).not.toContain("← Voltar ao Início");
+    expect(htmlWithReturn).not.toContain("Voltar ao Início");
   });
 
   it("CT02 & CT03: ArenaClient exposes Back to Lobby button with confirmation modal and preserves match state offline", () => {
-    const arenaSource = fs.readFileSync(
-      path.resolve(process.cwd(), "src/components/ArenaClient.tsx"),
-      "utf8",
-    );
+    const componentsDir = path.resolve(process.cwd(), "src/components");
+    const arenaSource = [
+      fs.readFileSync(path.join(componentsDir, "ArenaClient.tsx"), "utf8"),
+      ...fs
+        .readdirSync(path.join(componentsDir, "arena"))
+        .map((f) => fs.readFileSync(path.join(componentsDir, "arena", f), "utf8")),
+    ].join("\n");
 
     expect(arenaSource).toContain("t.arena.backToLobbyBtn");
     expect(arenaSource).toContain("t.arena.backToLobbyConfirmTitle");
@@ -239,10 +242,13 @@ describe("Voltar para o lobby e retomar partida (SDD 2026-12-22)", () => {
       path.resolve(process.cwd(), "src/components/LobbyClient.tsx"),
       "utf8",
     );
-    const arenaSource = fs.readFileSync(
-      path.resolve(process.cwd(), "src/components/ArenaClient.tsx"),
-      "utf8",
-    );
+    const componentsDir = path.resolve(process.cwd(), "src/components");
+    const arenaSource = [
+      fs.readFileSync(path.join(componentsDir, "ArenaClient.tsx"), "utf8"),
+      ...fs
+        .readdirSync(path.join(componentsDir, "arena"))
+        .map((f) => fs.readFileSync(path.join(componentsDir, "arena", f), "utf8")),
+    ].join("\n");
     const gameshowSource = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/GameshowBonusStage.tsx"),
       "utf8",
@@ -256,21 +262,25 @@ describe("Voltar para o lobby e retomar partida (SDD 2026-12-22)", () => {
     expect(lobbySource).toContain("t.lobby.newMatchBtn");
     expect(lobbySource).toContain("loadMatchState(sessionId)");
 
-    // Unified touch-target (>= 44px) and visible focus styling across Lobby, Arena and Gameshow stage
-    expect(lobbySource).toContain("min-h-[44px]");
-    expect(lobbySource).toContain("focus-visible:outline");
-    expect(arenaSource).toContain("min-h-[44px]");
-    expect(arenaSource).toContain("focus-visible:outline");
-    expect(gameshowSource).toContain("min-h-[44px]");
-    expect(gameshowSource).toContain("focus-visible:outline");
+    const gameButtonSource = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/ui/GameButton.tsx"),
+      "utf8",
+    );
+
+    // Unified touch-target (>= 44px) and visible focus styling via GameButton across Lobby, Arena and Gameshow stage
+    expect(gameButtonSource).toContain("min-h-[44px]");
+    expect(gameButtonSource).toContain("focus-visible:outline");
+    expect(lobbySource).toContain("GameButton");
+    expect(arenaSource).toContain("GameButton");
+    expect(gameshowSource).toContain("GameButton");
   });
 
   it("CT09: translates all new return/resume labels cleanly in EN-US with full key parity", () => {
     expect(auditDictionaryKeyParity(PT_BR_MESSAGES, EN_US_MESSAGES)).toEqual(
       [],
     );
-    expect(EN_US_MESSAGES.lobby.headerBackHomeBtn).toBe("← Back to Home");
-    expect(EN_US_MESSAGES.lobby.continueGameBtn).toBe("Continue Match →");
+    expect(EN_US_MESSAGES.lobby.headerBackHomeBtn).toBe("Back to Home");
+    expect(EN_US_MESSAGES.lobby.continueGameBtn).toBe("Continue Match");
     expect(EN_US_MESSAGES.lobby.newMatchBtn).toBe("New Match");
     expect(EN_US_MESSAGES.arena.backToLobbyBtn).toBe("Back to Lobby");
     expect(EN_US_MESSAGES.arena.backToLobbyConfirmTitle).toBe(

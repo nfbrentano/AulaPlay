@@ -23,6 +23,7 @@ import {
 import { formatMessage } from "@/lib/i18n";
 import {
   checkTeacherAccountActive,
+  getTeacherOnboardingStatus,
   syncTeacherProfile,
   TeacherAccountDisabledError,
 } from "@/lib/teacher-firestore";
@@ -72,7 +73,8 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         }
         const synced = await syncServerSession(user);
         if (synced) {
-          router.replace(safeNext);
+          const onboardingCompleted = await getTeacherOnboardingStatus(user.uid);
+          router.replace(onboardingCompleted ? safeNext : "/concluir-cadastro");
         }
       })();
     }
@@ -96,7 +98,10 @@ export function LoginClient({ rawNext }: LoginClientProps) {
       return;
     }
 
-    router.replace(safeNext);
+    const onboardingCompleted = await getTeacherOnboardingStatus(
+      signedInUser.uid,
+    );
+    router.replace(onboardingCompleted ? safeNext : "/concluir-cadastro");
   }
 
   async function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
@@ -126,7 +131,20 @@ export function LoginClient({ rawNext }: LoginClientProps) {
       );
       await finalizeTeacherLogin(cred.user);
     } catch (err) {
-      setErrorMessage(translateFirebaseAuthError(err));
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: unknown }).code ?? "")
+          : "";
+      const baseMsg = translateFirebaseAuthError(err);
+      if (
+        code === "auth/invalid-credential" ||
+        code === "auth/wrong-password" ||
+        code === "auth/user-not-found"
+      ) {
+        setErrorMessage(`${baseMsg} ${t.login.pendingInviteHint}`);
+      } else {
+        setErrorMessage(baseMsg);
+      }
     } finally {
       setBusy(false);
     }
@@ -150,7 +168,20 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         formatMessage(t.login.resetSent, { email: trimmedEmail }),
       );
     } catch (err) {
-      setErrorMessage(translateFirebaseAuthError(err));
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: unknown }).code ?? "")
+          : "";
+      const baseMsg = translateFirebaseAuthError(err);
+      if (
+        code === "auth/invalid-credential" ||
+        code === "auth/wrong-password" ||
+        code === "auth/user-not-found"
+      ) {
+        setErrorMessage(`${baseMsg} ${t.login.pendingInviteHint}`);
+      } else {
+        setErrorMessage(baseMsg);
+      }
     } finally {
       setBusy(false);
     }
@@ -271,6 +302,10 @@ export function LoginClient({ rawNext }: LoginClientProps) {
             {busy ? t.login.submitBusy : t.login.submitIdle}
           </button>
         </form>
+
+        <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
+          {t.login.pendingInviteHint}
+        </p>
       </div>
     </main>
   );

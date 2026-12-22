@@ -11,7 +11,12 @@ import {
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import {
+  BarChartIcon,
+  DownloadIcon,
+  GameButton,
+  PlayIcon,
+} from "@/components/ui";
 import {
   createEmptyTeacherPreferences,
   type GameDeck,
@@ -683,25 +688,27 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Link
+          <GameButton
+            variant="secondary"
             href="/dashboard"
-            className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            leftIcon={<BarChartIcon />}
           >
             {t.launcher.dashboardBtn}
-          </Link>
-          <Link
+          </GameButton>
+          <GameButton
+            variant="secondary"
+            accent="indigo"
             href="/j"
-            className="touch-target inline-flex items-center justify-center rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs sm:text-sm font-bold text-indigo-900 shadow-sm hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
           >
             {t.launcher.joinWithPinBtn}
-          </Link>
+          </GameButton>
           {simulatorEnabled && (
-            <a
+            <GameButton
+              variant="secondary"
               href="/dev/stacy-simulator"
-              className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {t.launcher.simulatorBtn}
-            </a>
+            </GameButton>
           )}
           <LanguageToggle />
           <ThemeToggle />
@@ -810,28 +817,29 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       onChange={handleImageFileChange}
                       className="sr-only"
                     />
-                    <button
-                      type="button"
+                    <GameButton
+                      variant="secondary"
+                      accent="indigo"
+                      size="sm"
                       disabled={
                         isLoading || selectedImages.length >= MAX_LAUNCHER_IMAGES
                       }
                       onClick={() => imageInputRef.current?.click()}
-                      className="rounded-lg border border-indigo-300 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
                     >
                       {formatMessage(t.launcher.selectPhotosBtn, {
                         count: selectedImages.length,
                         max: MAX_LAUNCHER_IMAGES,
                       })}
-                    </button>
+                    </GameButton>
                     {selectedImages.length > 0 && (
-                      <button
-                        type="button"
+                      <GameButton
+                        variant="secondary"
+                        size="sm"
                         disabled={isLoading}
                         onClick={handleClearAllImages}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                       >
                         {t.common.clear}
-                      </button>
+                      </GameButton>
                     )}
                   </div>
                 </div>
@@ -1022,13 +1030,15 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     {t.launcher.uploadLimitsHint}
                   </span>
                 )}
-                <button
+                <GameButton
                   type="submit"
-                  disabled={isLoading}
-                  className="w-full sm:w-auto rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+                  variant="primary"
+                  loading={isLoading}
+                  leftIcon={<PlayIcon />}
+                  className="w-full sm:w-auto"
                 >
                   {t.launcher.submitBtn}
-                </button>
+                </GameButton>
               </div>
             </form>
           </section>
@@ -1069,14 +1079,16 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Link
+                      <GameButton
+                        variant="primary"
+                        size="sm"
                         href={`/play/${room.sessionId || "session"}?livePin=${room.pin}`}
-                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500"
                       >
                         {t.launcher.openRoomBtn}
-                      </Link>
-                      <button
-                        type="button"
+                      </GameButton>
+                      <GameButton
+                        variant="danger"
+                        size="sm"
                         onClick={() => {
                           void deleteLiveRoom(room.pin).then(() => {
                             setActiveRooms((prev) =>
@@ -1084,10 +1096,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                             );
                           });
                         }}
-                        className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300"
                       >
                         {t.launcher.closeRoomBtn}
-                      </button>
+                      </GameButton>
                     </div>
                   </li>
                 ))}
@@ -1146,13 +1157,16 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   <li>{t.launcher.extensionStep2}</li>
                   <li>{t.launcher.extensionStep3}</li>
                 </ol>
-                <a
+                <GameButton
+                  variant="primary"
+                  size="sm"
                   href="/downloads/stacy-lousa-extension.zip"
                   download="aulaplay-extension.zip"
-                  className="touch-target mt-3 inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500"
+                  leftIcon={<DownloadIcon />}
+                  className="mt-3 w-full"
                 >
                   {t.launcher.extensionDownloadBtn}
-                </a>
+                </GameButton>
               </div>
             </details>
           </section>

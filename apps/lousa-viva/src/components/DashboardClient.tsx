@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { BnccEvolutionChart } from "@/components/BnccEvolutionChart";
@@ -9,6 +8,7 @@ import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
+import { ArrowLeftIcon, ArrowRightIcon, GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
   ATTENTION_THRESHOLD_PERCENT,
@@ -156,18 +156,20 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Link
+            <GameButton
+              variant="secondary"
               href="/"
-              className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              leftIcon={<ArrowLeftIcon />}
             >
               {t.common.backHome}
-            </Link>
-            <Link
+            </GameButton>
+            <GameButton
+              variant="secondary"
+              accent="indigo"
               href="/history"
-              className="touch-target justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
             >
               {t.dashboard.historyBtn}
-            </Link>
+            </GameButton>
             <LanguageToggle />
             <ThemeToggle />
             <UserMenu />
@@ -262,24 +264,25 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                       })}
                     </legend>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
+                      <GameButton
+                        variant="ghost"
+                        size="sm"
                         onClick={() => setHiddenCodes([])}
-                        className="rounded-md px-2 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                        className="text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
                       >
                         {t.common.selectAll}
-                      </button>
-                      <button
-                        type="button"
+                      </GameButton>
+                      <GameButton
+                        variant="ghost"
+                        size="sm"
                         onClick={() =>
                           setHiddenCodes(
                             evolution.series.map((s) => s.bnccCode),
                           )
                         }
-                        className="rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                       >
                         {t.common.clear}
-                      </button>
+                      </GameButton>
                     </div>
                   </div>
 
@@ -328,20 +331,21 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   {period !== "all" && sessions.length > 0 && (
-                    <button
-                      type="button"
+                    <GameButton
+                      variant="secondary"
+                      accent="indigo"
                       onClick={() => setPeriod("all")}
-                      className="touch-target inline-flex items-center justify-center rounded-xl border border-indigo-300 bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-200"
                     >
                       {t.dashboard.showAllHistory}
-                    </button>
+                    </GameButton>
                   )}
-                  <Link
+                  <GameButton
+                    variant="primary"
                     href="/"
-                    className="touch-target inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+                    rightIcon={<ArrowRightIcon />}
                   >
                     {t.dashboard.startNewLesson}
-                  </Link>
+                  </GameButton>
                 </div>
               </section>
             ) : (

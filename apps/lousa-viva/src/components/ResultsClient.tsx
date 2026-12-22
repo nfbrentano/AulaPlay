@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
   GameDeck,
@@ -13,6 +12,15 @@ import { useAuth } from "@/components/AuthProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import {
+  ArrowLeftIcon,
+  DownloadIcon,
+  DynamicIcon,
+  GameButton,
+  PrinterIcon,
+  RotateCcwIcon,
+  type DynamicBadgeIconId,
+} from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
@@ -386,12 +394,14 @@ export function ResultsClient({
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
             {t.results.notFoundHint}
           </p>
-          <Link
+          <GameButton
+            variant="primary"
             href="/"
-            className="touch-target mt-5 inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+            leftIcon={<ArrowLeftIcon />}
+            className="mt-5"
           >
             {t.results.openNewLesson}
-          </Link>
+          </GameButton>
         </div>
       </main>
     );
@@ -412,6 +422,15 @@ export function ResultsClient({
   const isSpeakingTurmaMode =
     isSpeakingCards && !(summary.teamRankings && summary.teamRankings.length > 1);
   const isQrLive = summary.mode === "qr_live";
+  const badgeIconDynamic: DynamicBadgeIconId = isQrLive
+    ? summary.dynamic === "speed_quiz"
+      ? "speed_quiz"
+      : isCryptoHack
+        ? "crypto_hack"
+        : "qr_classic"
+    : summary.dynamic === "speed_quiz"
+      ? "classic"
+      : summary.dynamic;
   const playerRankings = summary.playerRankings ?? [];
   const filteredPlayerRankings = rankingQuery.trim()
     ? playerRankings.filter((p) =>
@@ -441,7 +460,12 @@ export function ResultsClient({
         <header className="print-card flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+                <DynamicIcon
+                  dynamic={badgeIconDynamic}
+                  className="h-4 w-4 shrink-0"
+                />
+                <span>
                 {isCollective
                   ? t.results.headerCollective
                   : isQrLive
@@ -469,6 +493,7 @@ export function ResultsClient({
                                     : isWheel
                                       ? t.results.headerSpinWheel
                                       : t.results.headerTeams}
+                </span>
               </span>
               {summary.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -507,51 +532,54 @@ export function ResultsClient({
             <LanguageToggle />
             <ThemeToggle />
             {analysis.allAttentionQuestions.length > 0 && (
-              <button
-                type="button"
+              <GameButton
+                variant="primary"
+                accent="amber"
                 onClick={() => setReviewOpen(true)}
-                className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-400"
               >
                 {formatMessage(t.results.reviewMissedBtn, {
                   count: analysis.allAttentionQuestions.length,
                 })}
-              </button>
+              </GameButton>
             )}
-            <button
-              type="button"
+            <GameButton
+              variant="secondary"
+              accent="indigo"
+              leftIcon={<RotateCcwIcon />}
               onClick={() => void handlePlayAgain()}
-              className="rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
             >
               {t.results.playAgain}
-            </button>
-            <button
-              type="button"
+            </GameButton>
+            <GameButton
+              variant="secondary"
+              leftIcon={<DownloadIcon />}
               onClick={handleDownloadCsv}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {t.results.downloadCsv}
-            </button>
-            <button
-              type="button"
+            </GameButton>
+            <GameButton
+              variant="secondary"
+              leftIcon={<PrinterIcon />}
               onClick={handlePrintPdf}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {t.results.printPdf}
-            </button>
+            </GameButton>
             {safeReturnUrl && (
-              <a
+              <GameButton
+                variant="secondary"
                 href={safeReturnUrl}
-                className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                leftIcon={<ArrowLeftIcon />}
               >
                 {t.results.backToLesson}
-              </a>
+              </GameButton>
             )}
-            <Link
+            <GameButton
+              variant="primary"
+              accent="slate"
               href="/"
-              className="touch-target justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
             >
               {t.results.openNewLesson}
-            </Link>
+            </GameButton>
           </div>
         </header>
 
@@ -950,28 +978,32 @@ export function ResultsClient({
 
                 <div className="pt-2">
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
+                    <GameButton
+                      variant="primary"
+                      accent="amber"
+                      size="sm"
                       disabled={reinforcementBusy !== null}
+                      loading={reinforcementBusy === "direct"}
                       onClick={() => void handleCreateReinforcementQuiz(false)}
-                      className="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50"
                     >
                       {reinforcementBusy === "direct"
                         ? t.results.creatingReinforcement
                         : formatMessage(t.results.createReinforcementBtn, {
                             count: analysis.allAttentionQuestions.length,
                           })}
-                    </button>
-                    <button
-                      type="button"
+                    </GameButton>
+                    <GameButton
+                      variant="secondary"
+                      accent="indigo"
+                      size="sm"
                       disabled={reinforcementBusy !== null}
+                      loading={reinforcementBusy === "ai"}
                       onClick={() => void handleCreateReinforcementQuiz(true)}
-                      className="rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
                     >
                       {reinforcementBusy === "ai"
                         ? t.results.generatingAiVariations
                         : t.results.generateAiVariationsBtn}
-                    </button>
+                    </GameButton>
                   </div>
                   {reinforcementError && (
                     <p

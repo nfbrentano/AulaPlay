@@ -86,7 +86,34 @@ function normalizeDisplayName(user: User): string {
   return candidate.slice(0, 120);
 }
 
-export async function syncTeacherProfile(user: User): Promise<void> {
+export async function getTeacherOnboardingStatus(
+  uid: string,
+): Promise<boolean> {
+  if (!isFirebaseClientConfigured() || !uid) {
+    return true;
+  }
+  try {
+    const db = getFirebaseDb();
+    const snap = await getDoc(doc(db, "teachers", uid));
+    if (!snap.exists()) {
+      return true;
+    }
+    const data = snap.data() as { onboardingCompleted?: unknown } | undefined;
+    return data?.onboardingCompleted !== false;
+  } catch {
+    return true;
+  }
+}
+
+export interface SyncTeacherProfileOptions {
+  onboardingCompleted?: boolean;
+  displayNameOverride?: string;
+}
+
+export async function syncTeacherProfile(
+  user: User,
+  options: SyncTeacherProfileOptions = {},
+): Promise<void> {
   if (!isFirebaseClientConfigured() || !user.uid) {
     return;
   }
@@ -95,13 +122,21 @@ export async function syncTeacherProfile(user: User): Promise<void> {
   const teacherRef = doc(db, "teachers", user.uid);
   const existing = await getDoc(teacherRef);
 
-  const profileFields = {
+  const resolvedDisplayName = options.displayNameOverride?.trim()
+    ? options.displayNameOverride.trim().slice(0, 120)
+    : normalizeDisplayName(user);
+
+  const profileFields: Record<string, unknown> = {
     email: (user.email ?? "").trim().slice(0, 320),
-    displayName: normalizeDisplayName(user),
+    displayName: resolvedDisplayName,
     photoURL: user.photoURL ? user.photoURL.trim().slice(0, 1000) : null,
     provider: resolveTeacherProvider(user),
     lastLoginAt: serverTimestamp(),
   };
+
+  if (options.onboardingCompleted !== undefined) {
+    profileFields.onboardingCompleted = options.onboardingCompleted;
+  }
 
   if (existing.exists()) {
     const existingData = existing.data() as { active?: unknown } | undefined;

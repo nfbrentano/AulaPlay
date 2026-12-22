@@ -17,7 +17,8 @@ rules_version = '2';
 //
 // Collection: /teachers/{uid}
 // Document ID: Firebase Auth UID (string, 1..128 chars)
-// Access: Owner or Admin get; Owner (only while active != false, cannot set active/createdBy)
+// Access: Owner or Admin get; Owner (only while active != false, cannot set active/createdBy/invitedAt,
+//         cannot downgrade onboardingCompleted to false)
 //         or Admin create/update; Admin paginated list (limit <= 50) and delete.
 // Fields:
 //   - uid: string (required, immutable, must equal path {uid})
@@ -27,8 +28,10 @@ rules_version = '2';
 //   - provider: string (required, enum: 'google.com' | 'password')
 //   - active: bool (optional, admin-only on update; non-admin create may omit or set true)
 //   - createdBy: string (optional, admin-only, 1..128 chars, immutable for non-admin)
+//   - onboardingCompleted: bool (optional, non-admin owner cannot downgrade to false on update)
+//   - invitedAt: timestamp (optional, admin-only, must equal request.time when set/modified)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
-//   - lastLoginAt: timestamp (required, must equal request.time on create and update)
+//   - lastLoginAt: timestamp (required, must equal request.time on create and update; admins may preserve existing value on update)
 //
 // Subcollection: /teachers/{uid}/decks/{deckId}
 // Document ID: Deck identifier (string, 1..80 chars)
@@ -353,6 +356,8 @@ service cloud.firestore {
           'provider',
           'active',
           'createdBy',
+          'onboardingCompleted',
+          'invitedAt',
           'createdAt',
           'lastLoginAt'
         ]) &&
@@ -371,6 +376,8 @@ service cloud.firestore {
         data.provider is string && data.provider in ['google.com', 'password'] &&
         (!('active' in data) || data.active is bool) &&
         (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128)) &&
+        (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+        (!('invitedAt' in data) || data.invitedAt is timestamp) &&
         data.createdAt is timestamp &&
         data.lastLoginAt is timestamp;
     }
@@ -804,7 +811,9 @@ service cloud.firestore {
         isValidTeacher(request.resource.data, uid) &&
         (isAdmin() ||
           ((!('active' in request.resource.data) || request.resource.data.active == true) &&
-            !('createdBy' in request.resource.data))) &&
+            !('createdBy' in request.resource.data) &&
+            !('invitedAt' in request.resource.data))) &&
+        (!('invitedAt' in request.resource.data) || request.resource.data.invitedAt == request.time) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.lastLoginAt == request.time;
 
@@ -813,10 +822,16 @@ service cloud.firestore {
         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
         request.resource.data.uid == resource.data.uid &&
         request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.lastLoginAt == request.time &&
+        (request.resource.data.lastLoginAt == request.time ||
+          (isAdmin() && request.resource.data.lastLoginAt == resource.data.lastLoginAt)) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['invitedAt']) ||
+          ('invitedAt' in request.resource.data && request.resource.data.invitedAt == request.time)) &&
         (isAdmin() ||
           (resource.data.get('active', true) == true &&
-            areImmutableFieldsUnchanged(['active', 'createdBy'])));
+            areImmutableFieldsUnchanged(['active', 'createdBy', 'invitedAt']) &&
+            (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['onboardingCompleted']) ||
+              ('onboardingCompleted' in request.resource.data &&
+                request.resource.data.onboardingCompleted == true))));
 
       allow delete: if isAdmin();
 

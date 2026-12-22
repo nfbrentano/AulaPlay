@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { ArrowRightIcon, GameButton } from "@/components/ui";
 import type {
   CryptoHackConfig,
   CryptoHackEndCondition,
@@ -225,14 +225,15 @@ export function LobbyShareDevicesPanel({
           </p>
         </div>
 
-        <button
-          type="button"
+        <GameButton
+          variant="primary"
           disabled={creating || !userUid}
+          loading={creating}
+          rightIcon={<ArrowRightIcon />}
           onClick={() => void handleCreateLiveRoom()}
-          className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50"
         >
           {creating ? t.liveRoom.starting : t.liveRoom.releaseToStudents}
-        </button>
+        </GameButton>
       </div>
 
       {!userUid && (
@@ -273,10 +274,11 @@ export function LobbyShareDevicesPanel({
               },
             ] as Array<{ id: LiveRoomDynamic; label: string }>
           ).map((dynOpt) => (
-            <button
+            <GameButton
               key={dynOpt.id}
-              type="button"
-              aria-pressed={roomDynamic === dynOpt.id}
+              variant="secondary"
+              size="sm"
+              pressed={roomDynamic === dynOpt.id}
               onClick={() => {
                 setRoomDynamic(dynOpt.id);
                 if (dynOpt.id === "speed_quiz") {
@@ -285,14 +287,9 @@ export function LobbyShareDevicesPanel({
                   setPacingMode("self_paced");
                 }
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                roomDynamic === dynOpt.id
-                  ? "bg-indigo-600 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              }`}
             >
               {dynOpt.label}
-            </button>
+            </GameButton>
           ))}
         </div>
         {roomDynamic === "speed_quiz" && (
@@ -311,30 +308,24 @@ export function LobbyShareDevicesPanel({
                   {t.liveRoom.cryptoEndConditionLabel}
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    aria-pressed={cryptoEndCondition === "time"}
+                  <GameButton
+                    variant="secondary"
+                    accent="emerald"
+                    size="sm"
+                    pressed={cryptoEndCondition === "time"}
                     onClick={() => setCryptoEndCondition("time")}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                      cryptoEndCondition === "time"
-                        ? "bg-emerald-700 text-white"
-                        : "border border-emerald-300 bg-white text-emerald-900 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200"
-                    }`}
                   >
                     {t.liveRoom.cryptoByTime}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={cryptoEndCondition === "target_crypto"}
+                  </GameButton>
+                  <GameButton
+                    variant="secondary"
+                    accent="emerald"
+                    size="sm"
+                    pressed={cryptoEndCondition === "target_crypto"}
                     onClick={() => setCryptoEndCondition("target_crypto")}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                      cryptoEndCondition === "target_crypto"
-                        ? "bg-emerald-700 text-white"
-                        : "border border-emerald-300 bg-white text-emerald-900 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200"
-                    }`}
                   >
                     {t.liveRoom.cryptoByGoal}
-                  </button>
+                  </GameButton>
                 </div>
               </div>
 
@@ -347,39 +338,33 @@ export function LobbyShareDevicesPanel({
                 {cryptoEndCondition === "time" ? (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {[180, 300, 420].map((secs) => (
-                      <button
+                      <GameButton
                         key={secs}
-                        type="button"
-                        aria-pressed={cryptoDurationSeconds === secs}
+                        variant="secondary"
+                        accent="emerald"
+                        size="sm"
+                        pressed={cryptoDurationSeconds === secs}
                         onClick={() => setCryptoDurationSeconds(secs)}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                          cryptoDurationSeconds === secs
-                            ? "bg-slate-900 text-white dark:bg-emerald-600"
-                            : "border border-emerald-300 bg-white text-slate-700 dark:border-emerald-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {formatMessage(t.liveRoom.cryptoMinutesUnit, {
                           min: Math.round(secs / 60),
                         })}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 ) : (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {[1000, 2500].map((goal) => (
-                      <button
+                      <GameButton
                         key={goal}
-                        type="button"
-                        aria-pressed={cryptoTargetCrypto === goal}
+                        variant="secondary"
+                        accent="emerald"
+                        size="sm"
+                        pressed={cryptoTargetCrypto === goal}
                         onClick={() => setCryptoTargetCrypto(goal)}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                          cryptoTargetCrypto === goal
-                            ? "bg-slate-900 text-white dark:bg-emerald-600"
-                            : "border border-emerald-300 bg-white text-slate-700 dark:border-emerald-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {formatNumber(goal)} {t.common.crypto}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 )}
@@ -421,20 +406,16 @@ export function LobbyShareDevicesPanel({
                 (roomDynamic === "speed_quiz" && opt.id === "self_paced") ||
                 (roomDynamic === "crypto_hack" && opt.id === "live_sync");
               return (
-                <button
+                <GameButton
                   key={opt.id}
-                  type="button"
+                  variant="secondary"
+                  size="sm"
                   disabled={disabledOpt}
-                  aria-pressed={pacingMode === opt.id}
+                  pressed={pacingMode === opt.id}
                   onClick={() => setPacingMode(opt.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${
-                    pacingMode === opt.id
-                      ? "bg-slate-900 text-white dark:bg-indigo-600"
-                      : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                  }`}
                 >
                   {opt.label}
-                </button>
+                </GameButton>
               );
             })}
           </div>
@@ -455,30 +436,22 @@ export function LobbyShareDevicesPanel({
             Identificação dos alunos no ranking:
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              aria-pressed={!allowCustomName}
+            <GameButton
+              variant="secondary"
+              size="sm"
+              pressed={!allowCustomName}
               onClick={() => setAllowCustomName(false)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                !allowCustomName
-                  ? "bg-slate-900 text-white dark:bg-indigo-600"
-                  : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              }`}
             >
               Apelidos Seguros (LGPD)
-            </button>
-            <button
-              type="button"
-              aria-pressed={allowCustomName}
+            </GameButton>
+            <GameButton
+              variant="secondary"
+              size="sm"
+              pressed={allowCustomName}
               onClick={() => setAllowCustomName(true)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                allowCustomName
-                  ? "bg-slate-900 text-white dark:bg-indigo-600"
-                  : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              }`}
             >
               Permitir Nome Curto / Iniciais
-            </button>
+            </GameButton>
           </div>
         </div>
       </div>
@@ -538,21 +511,22 @@ export function LobbyShareDevicesPanel({
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
+            <GameButton
+              variant="secondary"
+              size="sm"
               onClick={() => handleCopyJoinLink(createdRoom.pin, locale)}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               {copiedPin === createdRoom.pin
                 ? t.liveRoom.linkCopied
                 : t.liveRoom.copyLinkBtn}
-            </button>
-            <Link
+            </GameButton>
+            <GameButton
+              variant="primary"
               href={`/play/${createdRoom.sessionId}?livePin=${createdRoom.pin}`}
-              className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white shadow hover:bg-indigo-500"
+              rightIcon={<ArrowRightIcon />}
             >
-              Abrir Painel da Sala →
-            </Link>
+              Abrir Painel da Sala
+            </GameButton>
           </div>
         </div>
       )}
@@ -586,27 +560,28 @@ export function LobbyShareDevicesPanel({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
+                <div className="flex items-center gap-2 shrink-0">
+                  <GameButton
+                    variant="secondary"
+                    size="sm"
                     onClick={() => handleCopyJoinLink(room.pin, room.locale)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
                     {copiedPin === room.pin ? t.common.copied : "Link"}
-                  </button>
-                  <Link
+                  </GameButton>
+                  <GameButton
+                    variant="primary"
+                    size="sm"
                     href={`/play/${room.sessionId || current.sessionId}?livePin=${room.pin}`}
-                    className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-500"
                   >
-                    {t.liveRoom.viewTop5Btn.replace(" Top 5 →", "")}
-                  </Link>
-                  <button
-                    type="button"
+                    {t.liveRoom.viewTop5Btn.replace(" Top 5", "")}
+                  </GameButton>
+                  <GameButton
+                    variant="danger"
+                    size="sm"
                     onClick={() => void handleCloseRoom(room.pin)}
-                    className="rounded-lg border border-red-200 bg-white px-2 py-1 text-[11px] font-bold text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300"
                   >
                     {t.common.close}
-                  </button>
+                  </GameButton>
                 </div>
               </li>
             ))}

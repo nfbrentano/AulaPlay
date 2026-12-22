@@ -264,7 +264,7 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
 
     // Original deck content remains verbatim even under en-US lookup helpers
     const enDict = getMessages("en-US");
-    expect(enDict.lobby.startGameBtn).toBe("Start Game →");
+    expect(enDict.lobby.startGameBtn).toBe("Start Game");
     expect(session.gameDeck.questions[0]?.prompt).toBe(
       "Qual mudança de estado transforma água líquida em vapor?",
     );

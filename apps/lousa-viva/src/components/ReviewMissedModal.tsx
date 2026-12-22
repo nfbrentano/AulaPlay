@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GameSessionQuestionStat } from "@lousa-viva/contracts/schemas";
 import { useLocale } from "@/components/LocaleProvider";
+import { ArrowLeftIcon, ArrowRightIcon, GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 
@@ -61,13 +62,15 @@ export function ReviewMissedModal({
             {t.reviewMissed.subtitle}
           </p>
         </div>
-        <button
-          type="button"
+        <GameButton
+          variant="primary"
+          accent="slate"
+          size="sm"
           onClick={() => dialogRef.current?.close()}
-          className="shrink-0 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+          className="shrink-0"
         >
           {t.common.close}
-        </button>
+        </GameButton>
       </div>
 
       <div className="flex-1 min-h-0 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
@@ -117,50 +120,56 @@ export function ReviewMissedModal({
 
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-t border-slate-200 px-4 py-3 sm:px-6 sm:py-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            size="sm"
             disabled={currentIndex <= 0}
+            leftIcon={<ArrowLeftIcon />}
             onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
             {t.common.previous}
-          </button>
-          <button
-            type="button"
+          </GameButton>
+          <GameButton
+            variant="primary"
+            size="sm"
             disabled={currentIndex >= missedQuestions.length - 1}
+            rightIcon={<ArrowRightIcon />}
             onClick={() =>
               setCurrentIndex((i) =>
                 Math.min(missedQuestions.length - 1, i + 1),
               )
             }
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
           >
             {t.common.next}
-          </button>
+          </GameButton>
         </div>
 
         {onCreateReinforcement && missedQuestions.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <GameButton
+              variant="primary"
+              accent="amber"
+              size="sm"
               disabled={reinforcementBusy !== null}
+              loading={reinforcementBusy === "direct"}
               onClick={() => void onCreateReinforcement(false)}
-              className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
             >
               {reinforcementBusy === "direct"
                 ? t.reviewMissed.buildingQuiz
                 : t.reviewMissed.createReinforcement}
-            </button>
-            <button
-              type="button"
+            </GameButton>
+            <GameButton
+              variant="secondary"
+              accent="indigo"
+              size="sm"
               disabled={reinforcementBusy !== null}
+              loading={reinforcementBusy === "ai"}
               onClick={() => void onCreateReinforcement(true)}
-              className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
             >
               {reinforcementBusy === "ai"
                 ? t.reviewMissed.generatingAi
                 : t.reviewMissed.aiVariations}
-            </button>
+            </GameButton>
           </div>
         )}
       </div>

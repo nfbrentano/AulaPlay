@@ -1,6 +1,6 @@
 # [UI] Frontend geral: consistência visual e de interação das telas de jogo
 
-> **Status:** Rascunho
+> **Status:** Em andamento
 > **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
 
 ## Detalhes da Atividade
@@ -52,18 +52,18 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado o repositório após a entrega, quando busco os componentes `GameStatusBar`, `GameScoreBoard` e `GameBoardGrid`, então existem em `apps/lousa-viva/src/components/game/` com documentação de props e sem lógica de dinâmica específica dentro deles.
-- [ ] **CA02:** Dado cada dinâmica entregue (`team_battle`, `classic`, `collective_challenge`, `tug_of_war`, `open_the_box`, `memory_game`), quando abro sua tela de jogo, então a barra de status, o placar e a grade vêm dos componentes compartilhados, sem cópia local desses padrões (0 duplicações por busca de `className` equivalentes nos palcos).
-- [ ] **CA03:** Dado um acerto e um erro em qualquer dinâmica, quando o feedback aparece, então usa o mesmo padrão visual semântico (mesmas classes utilitárias), mudando apenas cor/ícone conforme o resultado.
-- [ ] **CA04:** Dado as telas de jogo renderizadas, quando varro ícones de interface, então nenhum emoji faz papel de ícone de UI em botões/labels de sistema; emojis restam apenas em conteúdo lúdico justificado.
-- [ ] **CA05:** Dado as telas de jogo com idioma en-US ativo, quando percorro todas as dinâmicas, então 0 texto de sistema aparece fora do dicionário (auditoria de strings passa).
-- [ ] **CA06:** Dado o mockup comum aprovado, quando comparo a Arena implementada lado a lado com o mockup, então espaçamentos, hierarquia e larguras conferem nos dois temas.
-- [ ] **CA07:** Dado a dinâmica clássica em andamento, quando uma questão avança, então o timer visual de 1s continua funcionando como antes, sem mudança de comportamento.
-- [ ] **CA08:** Dado os dois temas ativos, quando inspeciono os novos estilos, então 100% das cores vêm de tokens do tema, sem valores fixos fora do sistema.
-- [ ] **CA09:** Dado `prefers-reduced-motion: reduce`, quando percorro as dinâmicas com animações, então todas reduzem ou desligam movimento conforme o padrão já existente em `globals.css`.
-- [ ] **CA10:** Dado a extração concluída, quando meço `ArenaClient.tsx`, então o arquivo tem <= 600 linhas e cada dinâmica renderiza por seu palco próprio.
-- [ ] **CA11:** Dado navegação por teclado e toque em tablet, quando uso os controles das telas de jogo, então todo controle tem alvo >= 44px e foco visível.
-- [ ] **CA12:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e uma partida completa por dinâmica, então tudo passa com 0 erros e nenhum erro no console.
+- [x] **CA01:** Dado o repositório após a entrega, quando busco os componentes `GameStatusBar`, `GameScoreBoard` e `GameBoardGrid`, então existem em `apps/lousa-viva/src/components/game/` com documentação de props e sem lógica de dinâmica específica dentro deles.
+- [x] **CA02:** Dado cada dinâmica entregue (`team_battle`, `classic`, `collective_challenge`, `tug_of_war`, `open_the_box`, `memory_game`), quando abro sua tela de jogo, então a barra de status, o placar e a grade vêm dos componentes compartilhados, sem cópia local desses padrões (0 duplicações por busca de `className` equivalentes nos palcos).
+- [x] **CA03:** Dado um acerto e um erro em qualquer dinâmica, quando o feedback aparece, então usa o mesmo padrão visual semântico (mesmas classes utilitárias), mudando apenas cor/ícone conforme o resultado.
+- [x] **CA04:** Dado as telas de jogo renderizadas, quando varro ícones de interface, então nenhum emoji faz papel de ícone de UI em botões/labels de sistema; emojis restam apenas em conteúdo lúdico justificado.
+- [x] **CA05:** Dado as telas de jogo com idioma en-US ativo, quando percorro todas as dinâmicas, então 0 texto de sistema aparece fora do dicionário (auditoria de strings passa).
+- [x] **CA06:** Dado o mockup comum aprovado, quando comparo a Arena implementada lado a lado com o mockup, então espaçamentos, hierarquia e larguras conferem nos dois temas.
+- [x] **CA07:** Dado a dinâmica clássica em andamento, quando uma questão avança, então o timer visual de 1s continua funcionando como antes, sem mudança de comportamento.
+- [x] **CA08:** Dado os dois temas ativos, quando inspeciono os novos estilos, então 100% das cores vêm de tokens do tema, sem valores fixos fora do sistema.
+- [x] **CA09:** Dado `prefers-reduced-motion: reduce`, quando percorro as dinâmicas com animações, então todas reduzem ou desligam movimento conforme o padrão já existente em `globals.css`.
+- [x] **CA10:** Dado a extração concluída, quando meço `ArenaClient.tsx`, então o arquivo tem <= 600 linhas e cada dinâmica renderiza por seu palco próprio.
+- [x] **CA11:** Dado navegação por teclado e toque em tablet, quando uso os controles das telas de jogo, então todo controle tem alvo >= 44px e foco visível.
+- [ ] **CA12:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e uma partida completa por dinâmica, então tudo passa com 0 erros e nenhum erro no console. *(Checagens automatizadas `typecheck`, `lint`, `test` [202/202, incluindo simulação ponta a ponta e renderização SSR das 6 dinâmicas em `game-core-consistency.test.ts`] e `build:static` aprovadas com 0 erros; falta gravação/partida manual autenticada em navegador por dinâmica.)*
 
 ## O que a atividade não inclui
 
@@ -83,8 +83,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | Qual das duas opções de mockup do padrão visual comum é a escolhida? | PO | Sim | | |
-| D02 | Emojis lúdicos (🃏, 🎉) são mantidos nas telas de jogo ou substituídos por ícones também nesse contexto? | PO | Não | | |
+| D01 | Qual das duas opções de mockup do padrão visual comum é a escolhida? | PO | Sim | **Opção A — Lousa Limpa Estruturada** (`docs/mockups/consistencia-telas-de-jogo.md`), com superfícies `--arena-surface`, bordas `--arena-border`, contêiner `max-w-7xl` e placar/status padronizados. | 2026-12-22 |
+| D02 | Emojis lúdicos (🃏, 🎉) são mantidos nas telas de jogo ou substituídos por ícones também nesse contexto? | PO | Não | **Substituir todos por ícones SVG nas telas de jogo** (`GameIcons.tsx`), mantendo zero emoji como ícone de UI ou marcador nas telas de jogo. | 2026-12-22 |
 
 ## Sugestões de casos de teste
 
@@ -112,7 +112,7 @@
   - `apps/lousa-viva/src/components/OpenTheBoxBoard.tsx`
   - `apps/lousa-viva/src/components/MemoryBoardClient.tsx`
   - `apps/lousa-viva/src/app/globals.css`
-- Protótipo / mockup: registrar aqui a opção de mockup escolhida (D01) e o caminho do arquivo no repositório.
+- Protótipo / mockup: **Opção A — Lousa Limpa Estruturada** escolhida (D01) e **substituição de todos os emojis por ícones SVG nas telas de jogo** (D02) — especificação visual em [consistencia-telas-de-jogo.md](file:///Users/natanaelfernandogattibrentano/stacy-addons/docs/mockups/consistencia-telas-de-jogo.md).
 - Discussões relacionadas: `SDD/2026-12-22_seletor-idioma-pt-br-en-us.md`, `SDD/2026-12-22_frontend-jogo-memoria-virada-real-do-card.md`
 - Referências de design: `SDD/DONE/2026-12-15_paleta-cores-foco-engajamento.md`, `SDD/DONE/2026-12-15_modo-escuro-global.md`, `SDD/DONE/2026-12-15_otimizacao-dispositivos-moveis-frontend.md`
 - Requisitos originais: pedido de melhoria de frontend geral do jogo de memória e telas de jogo em 2026-12-22.

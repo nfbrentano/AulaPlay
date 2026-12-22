@@ -251,7 +251,10 @@ html.dark progress.loading-spinner:indeterminate {
     --arc-end: 158deg;
   }
 
-  .arena-motion {
+  .arena-motion,
+  .tug-banner-enter,
+  .tug-knockout-shake,
+  .tug-champion-burst {
     transition: none !important;
     animation: none !important;
   }
@@ -361,6 +364,63 @@ html.dark progress.loading-spinner:indeterminate {
 
 .tug-stumble {
   animation: tug-stumble 420ms ease-in-out 2;
+}
+
+@keyframes tug-banner-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.tug-banner-enter {
+  animation: tug-banner-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tug-knockout-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+.tug-knockout-shake {
+  animation: tug-knockout-shake 480ms ease-out 1;
+}
+
+@keyframes tug-champion-burst {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.tug-champion-burst {
+  animation: tug-champion-burst 520ms cubic-bezier(0.22, 1, 0.36, 1) 1;
 }
 
 @keyframes progress-spin {
@@ -548,17 +608,11 @@ dialog.missed-modal::backdrop {
 
 /* Mobile form-factor adaptation & natural interactions (form-factor-adaptation + natural-interactions) */
 :root {
-  --target-size: 24px;
+  --target-size: 44px;
 }
 
 html {
   scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-@media (pointer: coarse) {
-  :root {
-    --target-size: 44px;
-  }
 }
 
 :where(

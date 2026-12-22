@@ -7,6 +7,7 @@ import type {
   WheelState,
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
+import { GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 
 interface SpinWheelStageProps {
@@ -326,14 +327,15 @@ export function SpinWheelStage({
 
       {/* Ação principal e legenda compacta quando > 12 fatias */}
       <div className="flex flex-col items-center gap-2">
-        <button
-          type="button"
+        <GameButton
+          variant="primary"
+          size="lg"
           disabled={wheel.spinning || total === 0}
           onClick={onSpinStart}
-          className="min-h-[48px] rounded-xl bg-indigo-600 px-8 py-2.5 text-base font-extrabold text-white shadow-md hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="px-8 font-extrabold shadow-md"
         >
           {wheel.spinning ? t.boards.wheelSpinningLong : t.boards.wheelSpinLong}
-        </button>
+        </GameButton>
 
         {isCompactLabels && (
           <p

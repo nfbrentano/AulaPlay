@@ -2,6 +2,75 @@ export const FIREBASE_SESSION_COOKIE_NAME = "aulaplay_session";
 
 const JWT_SEGMENT_PATTERN = /^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/;
 
+export const COMPLETE_SIGNUP_PATH = "/concluir-cadastro";
+export const EMAIL_FOR_SIGN_IN_STORAGE_KEY = "aulaplay:pending_invite_email";
+
+const BASIC_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isValidBasicEmail(email: string): boolean {
+  const cleaned = email.trim();
+  return cleaned.length > 0 && cleaned.length <= 320 && BASIC_EMAIL_PATTERN.test(cleaned);
+}
+
+/**
+ * Builds the canonical `/concluir-cadastro` redirect URL for Firebase Email Link.
+ */
+export function buildCompleteSignupUrl(origin?: string): string {
+  const rawOrigin =
+    origin?.trim() ||
+    (typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "") ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    "https://aulaplay-web.web.app";
+  const cleanOrigin = rawOrigin.replace(/\/+$/, "");
+  return `${cleanOrigin}${COMPLETE_SIGNUP_PATH}`;
+}
+
+export type CompleteSignupValidationErrorCode =
+  | "invalid_email"
+  | "invalid_name"
+  | "weak_password"
+  | "password_mismatch";
+
+export function validateCompleteSignupInput(input: {
+  email: string;
+  displayName: string;
+  password: string;
+  confirmPassword: string;
+}):
+  | {
+      ok: true;
+      email: string;
+      displayName: string;
+      password: string;
+    }
+  | {
+      ok: false;
+      errorCode: CompleteSignupValidationErrorCode;
+    } {
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!isValidBasicEmail(cleanEmail)) {
+    return { ok: false, errorCode: "invalid_email" };
+  }
+  const cleanName = input.displayName.trim();
+  if (cleanName.length < 2 || cleanName.length > 120) {
+    return { ok: false, errorCode: "invalid_name" };
+  }
+  if (input.password.length < 6) {
+    return { ok: false, errorCode: "weak_password" };
+  }
+  if (input.password !== input.confirmPassword) {
+    return { ok: false, errorCode: "password_mismatch" };
+  }
+  return {
+    ok: true,
+    email: cleanEmail,
+    displayName: cleanName,
+    password: input.password,
+  };
+}
+
 /**
  * Accepts only safe internal relative paths starting with a single `/`.
  * Prevents open redirects like `https://evil.com`, `//evil.com`, or `/\evil.com`.
@@ -22,7 +91,12 @@ export function sanitizeNextPath(rawNext: string | null | undefined): string {
   ) {
     return "/";
   }
-  if (trimmed === "/login" || trimmed.startsWith("/login?")) {
+  if (
+    trimmed === "/login" ||
+    trimmed.startsWith("/login?") ||
+    trimmed === COMPLETE_SIGNUP_PATH ||
+    trimmed.startsWith(`${COMPLETE_SIGNUP_PATH}?`)
+  ) {
     return "/";
   }
   return trimmed;
@@ -30,12 +104,14 @@ export function sanitizeNextPath(rawNext: string | null | undefined): string {
 
 /**
  * Teacher pages require authentication when Firebase is configured.
- * Student pages (`/j`, `/j/[pin]`) and health/static/API paths stay accessible
- * without HTML redirects (protected API routes enforce JSON 401 themselves).
+ * Student pages (`/j`, `/j/[pin]`), `/login`, `/concluir-cadastro`, and health/static/API paths
+ * stay accessible without HTML redirects (protected API routes enforce JSON 401 themselves).
  */
 export function isProtectedTeacherPage(pathname: string): boolean {
   if (
     pathname === "/login" ||
+    pathname === COMPLETE_SIGNUP_PATH ||
+    pathname.startsWith(`${COMPLETE_SIGNUP_PATH}/`) ||
     pathname === "/j" ||
     pathname.startsWith("/j/") ||
     pathname.startsWith("/api/") ||
@@ -106,8 +182,16 @@ export function translateFirebaseAuthError(error: unknown): string {
       return "Outra janela de login já está aberta. Conclua o acesso ou tente novamente.";
     case "auth/unauthorized-domain":
       return "Este domínio ainda não está autorizado no Firebase Authentication. Adicione o domínio nas configurações do projeto.";
+    case "auth/expired-action-code":
+      return "Este link de acesso expirou. Peça ao administrador para reenviar o convite ou use 'Esqueci minha senha' na tela de login.";
+    case "auth/invalid-action-code":
+      return "Este link de acesso é inválido ou já foi utilizado. Peça ao administrador para reenviar o convite.";
+    case "auth/user-mismatch":
+      return "O e-mail informado não corresponde ao link de convite recebido.";
+    case "auth/requires-recent-login":
+      return "A confirmação expirou. Abra novamente o link mais recente enviado ao seu e-mail.";
     case "auth/operation-not-allowed":
-      return "Este método de login ainda não está ativado no projeto Firebase (ative Google e E-mail/Senha no Firebase Console).";
+      return "Este método de login ainda não está ativado no projeto Firebase (ative E-mail/Senha e Link por E-mail no Firebase Console).";
     case "auth/network-request-failed":
       return "Falha de conexão com o Firebase. Verifique sua internet e tente novamente.";
     case "auth/user-disabled":

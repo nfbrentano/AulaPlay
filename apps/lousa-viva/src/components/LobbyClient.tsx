@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { GameDeck, PublicGameSession } from "@lousa-viva/contracts/schemas";
@@ -8,6 +8,17 @@ import { useAuth } from "@/components/AuthProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CloseIcon,
+  DownloadIcon,
+  DynamicIcon,
+  GameButton,
+  LanguagesIcon,
+  ListChecksIcon,
+  PlayIcon,
+} from "@/components/ui";
 import { formatMessage, type MessagesDictionary } from "@/lib/i18n";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
@@ -68,73 +79,86 @@ interface LobbyClientProps {
   safeReturnUrl?: string;
 }
 
-function getDynamicCards(
+export function getDynamicCards(
   t: MessagesDictionary,
 ): ReadonlyArray<{
   id: GameDynamic;
   title: string;
   subtitle: string;
+  icon: ReactNode;
 }> {
   return [
     {
       id: "team_battle",
       title: t.lobby.dynTeamBattleTitle,
       subtitle: t.lobby.dynTeamBattleSub,
+      icon: <DynamicIcon dynamic="team_battle" className="h-6 w-6" />,
     },
     {
       id: "classic",
       title: t.lobby.dynClassicTitle,
       subtitle: t.lobby.dynClassicSub,
+      icon: <DynamicIcon dynamic="classic" className="h-6 w-6" />,
     },
     {
       id: "collective_challenge",
       title: t.lobby.dynCollectiveTitle,
       subtitle: t.lobby.dynCollectiveSub,
+      icon: <DynamicIcon dynamic="collective_challenge" className="h-6 w-6" />,
     },
     {
       id: "tug_of_war",
       title: t.lobby.dynTugTitle,
       subtitle: t.lobby.dynTugSub,
+      icon: <DynamicIcon dynamic="tug_of_war" className="h-6 w-6" />,
     },
     {
       id: "memory_game",
       title: t.lobby.dynMemoryTitle,
       subtitle: t.lobby.dynMemorySub,
+      icon: <DynamicIcon dynamic="memory_game" className="h-6 w-6" />,
     },
     {
       id: "gameshow_quiz",
       title: t.lobby.dynGameshowTitle,
       subtitle: t.lobby.dynGameshowSub,
+      icon: <DynamicIcon dynamic="gameshow_quiz" className="h-6 w-6" />,
     },
     {
       id: "open_the_box",
       title: t.lobby.dynOpenBoxTitle,
       subtitle: t.lobby.dynOpenBoxSub,
+      icon: <DynamicIcon dynamic="open_the_box" className="h-6 w-6" />,
     },
     {
       id: "anagram",
       title: t.lobby.dynAnagramTitle,
       subtitle: t.lobby.dynAnagramSub,
+      icon: <DynamicIcon dynamic="anagram" className="h-6 w-6" />,
     },
     {
       id: "speaking_cards",
       title: t.lobby.dynSpeakingTitle,
       subtitle: t.lobby.dynSpeakingSub,
+      icon: <DynamicIcon dynamic="speaking_cards" className="h-6 w-6" />,
     },
     {
       id: "unjumble",
       title: t.lobby.dynUnjumbleTitle,
       subtitle: t.lobby.dynUnjumbleSub,
+      icon: <DynamicIcon dynamic="unjumble" className="h-6 w-6" />,
     },
     {
       id: "flash_cards",
       title: t.lobby.dynFlashCardsTitle,
       subtitle: t.lobby.dynFlashCardsSub,
+      icon: <DynamicIcon dynamic="flash_cards" className="h-6 w-6" />,
     },
     {
       id: "spin_the_wheel",
       title: t.lobby.dynSpinWheelTitle,
       subtitle: t.lobby.dynSpinWheelSub,
+      icon: <DynamicIcon dynamic="spin_the_wheel" className="h-6 w-6" />,
     },
   ];
 }
@@ -665,12 +689,14 @@ export function LobbyClient({
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
             {t.lobby.notFoundHint}
           </p>
-          <Link
+          <GameButton
+            variant="primary"
             href="/"
-            className="touch-target mt-6 inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+            leftIcon={<ArrowLeftIcon />}
+            className="mt-6"
           >
             {t.lobby.backHomeBtn}
-          </Link>
+          </GameButton>
         </div>
       </main>
     );
@@ -696,8 +722,9 @@ export function LobbyClient({
         <header className="mb-6 sm:mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-emerald-700 px-3.5 py-1 text-xs font-semibold text-white">
-                {getDynamicHeaderBadge(current.dynamic, t)}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 py-1 text-xs font-semibold text-white">
+                <DynamicIcon dynamic={current.dynamic} className="h-4 w-4 shrink-0" />
+                <span>{getDynamicHeaderBadge(current.dynamic, t)}</span>
               </span>
               {current.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -742,80 +769,74 @@ export function LobbyClient({
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             {safeReturnUrl ? (
-              <a
+              <GameButton
+                variant="secondary"
                 href={safeReturnUrl}
-                className="min-h-[44px] touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                leftIcon={<ArrowLeftIcon />}
               >
                 {t.lobby.backToLesson}
-              </a>
+              </GameButton>
             ) : (
-              <Link
+              <GameButton
+                variant="secondary"
                 href="/"
-                className="min-h-[44px] touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                leftIcon={<ArrowLeftIcon />}
               >
                 {t.lobby.headerBackHomeBtn}
-              </Link>
+              </GameButton>
             )}
             <LanguageToggle />
             <ThemeToggle />
-            <button
-              type="button"
+            <GameButton
+              variant="secondary"
               disabled={activeQuestions.length === 0 || exportingFormat !== null}
-              aria-busy={exportingFormat === "pptx"}
+              loading={exportingFormat === "pptx"}
+              leftIcon={<DownloadIcon />}
               onClick={() => void handleExportDeck("pptx")}
-              className="touch-target rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {exportingFormat === "pptx"
                 ? t.lobby.exportingPptx
                 : t.lobby.exportPptx}
-            </button>
-            <button
-              type="button"
+            </GameButton>
+            <GameButton
+              variant="secondary"
               disabled={activeQuestions.length === 0 || exportingFormat !== null}
-              aria-busy={exportingFormat === "pdf"}
+              loading={exportingFormat === "pdf"}
+              leftIcon={<DownloadIcon />}
               onClick={() => void handleExportDeck("pdf")}
-              className="touch-target rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {exportingFormat === "pdf"
                 ? t.lobby.exportingPdf
                 : t.lobby.exportPdf}
-            </button>
-            <button
-              type="button"
+            </GameButton>
+            <GameButton
+              variant="secondary"
+              accent="indigo"
+              leftIcon={<ListChecksIcon />}
               onClick={() => setDrawerOpen(true)}
-              className="min-h-[44px] rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
             >
               {formatMessage(t.lobby.reviewQuestionsBtn, {
                 count: activeQuestions.length,
               })}
-            </button>
+            </GameButton>
             <div className="relative">
-              <button
-                type="button"
+              <GameButton
+                variant="secondary"
+                accent="violet"
                 disabled={activeQuestions.length === 0 || isTranslating}
+                loading={isTranslating}
                 aria-expanded={translatePopoverOpen}
-                aria-busy={isTranslating}
+                leftIcon={<LanguagesIcon />}
                 onClick={() => void handleOpenTranslatePopover()}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-violet-300 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-950 hover:bg-violet-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200 dark:hover:bg-violet-900/60"
               >
-                {isTranslating ? (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="h-4 w-4 animate-spin rounded-full border-2 border-violet-600 border-t-transparent dark:border-violet-300 dark:border-t-transparent"
-                    />
-                    <span>
-                      {formatMessage(t.lobby.translatingProgress, {
-                        count:
-                          translationProgress?.totalQuestions ??
-                          activeQuestions.length,
-                      })}
-                    </span>
-                  </>
-                ) : (
-                  t.lobby.translateDeckBtn
-                )}
-              </button>
+                {isTranslating
+                  ? formatMessage(t.lobby.translatingProgress, {
+                      count:
+                        translationProgress?.totalQuestions ??
+                        activeQuestions.length,
+                    })
+                  : t.lobby.translateDeckBtn}
+              </GameButton>
 
               {translatePopoverOpen && !isTranslating && (
                 <div
@@ -826,7 +847,7 @@ export function LobbyClient({
                   <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
                     {t.lobby.translatePopoverTitle}
                   </p>
-                  <div className="mt-2.5 flex flex-col gap-1.5">
+                  <div className="mt-2.5 flex flex-col gap-2">
                     {DECK_TRANSLATION_LANGUAGES.map((lang) => {
                       const label = getTranslationLangLabel(lang.code);
                       const selected = selectedTargetLang === lang.code;
@@ -836,7 +857,7 @@ export function LobbyClient({
                           type="button"
                           aria-pressed={selected}
                           onClick={() => setSelectedTargetLang(lang.code)}
-                          className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors ${
+                          className={`touch-target flex min-h-[44px] items-center justify-between rounded-xl border px-3 py-2 text-left text-sm font-semibold transition-colors ${
                             selected
                               ? "border-violet-500 bg-violet-50 text-violet-950 dark:border-violet-500 dark:bg-violet-950/60 dark:text-violet-100"
                               : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -851,51 +872,56 @@ export function LobbyClient({
                     })}
                   </div>
                   <div className="mt-3 flex items-center justify-end gap-2">
-                    <button
-                      type="button"
+                    <GameButton
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setTranslatePopoverOpen(false)}
-                      className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
                       {t.lobby.translateCancelBtn}
-                    </button>
-                    <button
-                      type="button"
+                    </GameButton>
+                    <GameButton
+                      variant="primary"
+                      accent="violet"
+                      size="sm"
                       onClick={() =>
                         void handleStartTranslation(selectedTargetLang)
                       }
-                      className="rounded-lg bg-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-violet-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
                     >
                       {t.lobby.translateStartBtn}
-                    </button>
+                    </GameButton>
                   </div>
                 </div>
               )}
             </div>
             {hasInProgressMatch ? (
               <div className="hidden lg:inline-flex items-center gap-2">
-                <button
-                  type="button"
+                <GameButton
+                  variant="secondary"
+                  size="lg"
                   onClick={handleStartGame}
-                  className="min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                 >
                   {t.lobby.newMatchBtn}
-                </button>
-                <button
-                  type="button"
+                </GameButton>
+                <GameButton
+                  variant="primary"
+                  accent="emerald"
+                  size="lg"
+                  rightIcon={<ArrowRightIcon />}
                   onClick={handleContinueGame}
-                  className="min-h-[44px] inline-flex items-center justify-center rounded-xl bg-emerald-600 px-6 py-2.5 text-base font-bold text-white shadow-sm hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                 >
                   {t.lobby.continueGameBtn}
-                </button>
+                </GameButton>
               </div>
             ) : (
-              <button
-                type="button"
+              <GameButton
+                variant="primary"
+                size="lg"
+                leftIcon={<PlayIcon />}
                 onClick={handleStartGame}
-                className="hidden lg:inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-6 py-3 text-base font-bold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                className="hidden lg:inline-flex"
               >
                 {t.lobby.startGameBtn}
-              </button>
+              </GameButton>
             )}
           </div>
         </header>
@@ -912,20 +938,21 @@ export function LobbyClient({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
+              <GameButton
+                variant="secondary"
+                accent="emerald"
                 onClick={handleStartGame}
-                className="min-h-[44px] rounded-xl border border-emerald-400 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-emerald-950 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200 dark:hover:bg-slate-800"
               >
                 {t.lobby.newMatchBtn}
-              </button>
-              <button
-                type="button"
+              </GameButton>
+              <GameButton
+                variant="primary"
+                accent="emerald"
+                rightIcon={<ArrowRightIcon />}
                 onClick={handleContinueGame}
-                className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2 text-xs sm:text-sm font-bold text-white shadow-xs hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
               >
                 {t.lobby.continueGameBtn}
-              </button>
+              </GameButton>
             </div>
           </div>
         )}
@@ -961,13 +988,14 @@ export function LobbyClient({
                 )}
               </div>
             </div>
-            <button
-              type="button"
+            <GameButton
+              variant="secondary"
+              accent="violet"
+              size="sm"
               onClick={handleCancelTranslation}
-              className="min-h-[38px] rounded-lg border border-violet-400 bg-white px-3.5 py-1.5 text-xs font-bold text-violet-950 hover:bg-violet-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:border-violet-700 dark:bg-slate-900 dark:text-violet-100 dark:hover:bg-slate-800"
             >
               {t.lobby.translateCancelBtn}
-            </button>
+            </GameButton>
           </div>
         )}
 
@@ -985,13 +1013,13 @@ export function LobbyClient({
                 {t.lobby.translateAdminLink}
               </Link>
             </div>
-            <button
-              type="button"
+            <GameButton
+              variant="ghost"
+              size="sm"
               onClick={() => setTranslateNoKeyWarning(false)}
-              className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/60"
             >
               {t.common.close}
-            </button>
+            </GameButton>
           </div>
         )}
 
@@ -1002,20 +1030,21 @@ export function LobbyClient({
           >
             <p className="font-medium">{translationError}</p>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
+              <GameButton
+                variant="danger"
+                solidDanger
+                size="sm"
                 onClick={() => void handleStartTranslation(selectedTargetLang)}
-                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-600"
               >
                 {t.lobby.translateRetryBtn}
-              </button>
-              <button
-                type="button"
+              </GameButton>
+              <GameButton
+                variant="ghost"
+                size="sm"
                 onClick={() => setTranslationError(null)}
-                className="rounded-lg px-2 py-1 text-xs font-semibold text-red-900 hover:bg-red-100 dark:text-red-200 dark:hover:bg-red-900/60"
               >
                 {t.common.close}
-              </button>
+              </GameButton>
             </div>
           </div>
         )}
@@ -1026,13 +1055,13 @@ export function LobbyClient({
             className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950 shadow-sm dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100"
           >
             <p className="font-semibold">{translationNotice}</p>
-            <button
-              type="button"
+            <GameButton
+              variant="ghost"
+              size="sm"
               onClick={() => setTranslationNotice(null)}
-              className="rounded-lg px-2 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
             >
               {t.common.close}
-            </button>
+            </GameButton>
           </div>
         )}
 
@@ -1042,14 +1071,14 @@ export function LobbyClient({
             className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 shadow-sm dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
           >
             <p className="font-medium">{exportError}</p>
-            <button
-              type="button"
+            <GameButton
+              variant="icon"
+              size="sm"
               onClick={() => setExportError(null)}
               aria-label={t.lobby.closeExportErrAria}
-              className="rounded-lg px-2 py-1 text-xs font-semibold text-red-900 hover:bg-red-100 dark:text-red-200 dark:hover:bg-red-900/60"
             >
-              {t.common.close}
-            </button>
+              <CloseIcon />
+            </GameButton>
           </div>
         )}
 
@@ -1062,14 +1091,14 @@ export function LobbyClient({
               <p className="font-bold">{t.lobby.ingestWarningTitle}</p>
               <p className="mt-0.5 text-amber-900 dark:text-amber-200">{ingestWarning}</p>
             </div>
-            <button
-              type="button"
+            <GameButton
+              variant="icon"
+              size="sm"
               onClick={() => setIngestWarning(null)}
               aria-label={t.lobby.dismissWarningAria}
-              className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/60"
             >
-              {t.common.close}
-            </button>
+              <CloseIcon />
+            </GameButton>
           </div>
         )}
 
@@ -1096,17 +1125,29 @@ export function LobbyClient({
                       safeDispatch({ type: "SET_DYNAMIC", dynamic: card.id })
                     }
                     aria-pressed={selected}
-                    className={`flex flex-col items-start rounded-xl border-2 p-4 text-left transition ${
+                    className={`flex items-start gap-3.5 rounded-xl border-2 p-4 text-left transition ${
                       selected
                         ? "border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/60"
                         : "border-slate-200 bg-slate-50/50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-slate-700"
                     }`}
                   >
-                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      {card.title}
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                        selected
+                          ? "bg-indigo-600 text-white shadow-xs"
+                          : "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300"
+                      }`}
+                    >
+                      {card.icon}
                     </span>
-                    <span className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
-                      {card.subtitle}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {card.title}
+                      </span>
+                      <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
+                        {card.subtitle}
+                      </span>
                     </span>
                   </button>
                 );
@@ -1124,24 +1165,20 @@ export function LobbyClient({
                       const active =
                         getTugOfWarState(current).targetPulls === target;
                       return (
-                        <button
+                        <GameButton
                           key={target}
-                          type="button"
-                          aria-pressed={active}
+                          variant="secondary"
+                          size="sm"
+                          pressed={active}
                           onClick={() =>
                             safeDispatch({
                               type: "SET_TUG_OF_WAR_TARGET",
                               targetPulls: target,
                             })
                           }
-                          className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                            active
-                              ? "bg-indigo-600 text-white"
-                              : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                          }`}
                         >
                           {formatMessage(t.lobby.tugPullsOption, { target })}
-                        </button>
+                        </GameButton>
                       );
                     })}
                     {!TUG_OF_WAR_TARGET_OPTIONS.includes(
@@ -1181,27 +1218,23 @@ export function LobbyClient({
                       const isActive = current.memoryPairs === pairOpt;
                       const tooMany = pairOpt > activeQuestions.length;
                       return (
-                        <button
+                        <GameButton
                           key={pairOpt}
-                          type="button"
+                          variant="secondary"
+                          size="sm"
                           disabled={tooMany}
-                          aria-pressed={isActive}
+                          pressed={isActive}
                           onClick={() =>
                             safeDispatch({
                               type: "SET_MEMORY_PAIRS",
                               pairs: pairOpt,
                             })
                           }
-                          className={`rounded-lg px-3.5 py-1.5 text-xs font-bold disabled:opacity-40 ${
-                            isActive
-                              ? "bg-indigo-600 text-white"
-                              : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                          }`}
                         >
                           {formatMessage(t.lobby.memoryPairsOption, {
                             count: pairOpt,
                           })}
-                        </button>
+                        </GameButton>
                       );
                     })}
                   </div>
@@ -1227,26 +1260,23 @@ export function LobbyClient({
                       const isActive =
                         getGameshowState(current).bonusInterval === intervalOpt;
                       return (
-                        <button
+                        <GameButton
                           key={intervalOpt}
-                          type="button"
-                          aria-pressed={isActive}
+                          variant="secondary"
+                          accent="amber"
+                          size="sm"
+                          pressed={isActive}
                           onClick={() =>
                             safeDispatch({
                               type: "SET_GAMESHOW_BONUS_INTERVAL",
                               bonusInterval: intervalOpt,
                             })
                           }
-                          className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                            isActive
-                              ? "bg-amber-600 text-white dark:bg-amber-500 dark:text-slate-950"
-                              : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                          }`}
                         >
                           {formatMessage(t.lobby.gameshowIntervalOption, {
                             count: intervalOpt,
                           })}
-                        </button>
+                        </GameButton>
                       );
                     })}
                   </div>
@@ -1273,10 +1303,12 @@ export function LobbyClient({
                       { enabled: true, label: t.lobby.includeBtn },
                       { enabled: false, label: t.lobby.disableBtn },
                     ].map((opt) => (
-                      <button
+                      <GameButton
                         key={String(opt.enabled)}
-                        type="button"
-                        aria-pressed={
+                        variant="secondary"
+                        accent="emerald"
+                        size="sm"
+                        pressed={
                           (current.openBoxBonusEnabled ?? true) === opt.enabled
                         }
                         onClick={() =>
@@ -1285,14 +1317,9 @@ export function LobbyClient({
                             enabled: opt.enabled,
                           })
                         }
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                          (current.openBoxBonusEnabled ?? true) === opt.enabled
-                            ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {opt.label}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 </div>
@@ -1321,10 +1348,11 @@ export function LobbyClient({
                       { allowed: true, label: t.lobby.allowHintBtn },
                       { allowed: false, label: t.lobby.noHintBtn },
                     ].map((opt) => (
-                      <button
+                      <GameButton
                         key={String(opt.allowed)}
-                        type="button"
-                        aria-pressed={
+                        variant="secondary"
+                        size="sm"
+                        pressed={
                           (current.anagramHintAllowed ?? true) === opt.allowed
                         }
                         onClick={() =>
@@ -1333,14 +1361,9 @@ export function LobbyClient({
                             allowed: opt.allowed,
                           })
                         }
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                          (current.anagramHintAllowed ?? true) === opt.allowed
-                            ? "bg-indigo-600 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {opt.label}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 </div>
@@ -1380,10 +1403,11 @@ export function LobbyClient({
                       { shuffleEnabled: true, label: t.lobby.shuffleCardsBtn },
                       { shuffleEnabled: false, label: t.lobby.deckOrderBtn },
                     ].map((opt) => (
-                      <button
+                      <GameButton
                         key={String(opt.shuffleEnabled)}
-                        type="button"
-                        aria-pressed={
+                        variant="secondary"
+                        size="sm"
+                        pressed={
                           (current.flashCardsShuffleEnabled ?? true) ===
                           opt.shuffleEnabled
                         }
@@ -1393,15 +1417,9 @@ export function LobbyClient({
                             shuffleEnabled: opt.shuffleEnabled,
                           })
                         }
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                          (current.flashCardsShuffleEnabled ?? true) ===
-                          opt.shuffleEnabled
-                            ? "bg-indigo-600 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {opt.label}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 </div>
@@ -1415,10 +1433,11 @@ export function LobbyClient({
                       { invertSides: false, label: t.lobby.promptOnFrontBtn },
                       { invertSides: true, label: t.lobby.answerOnFrontBtn },
                     ].map((opt) => (
-                      <button
+                      <GameButton
                         key={String(opt.invertSides)}
-                        type="button"
-                        aria-pressed={
+                        variant="secondary"
+                        size="sm"
+                        pressed={
                           (current.flashCardsInvertSides ?? false) ===
                           opt.invertSides
                         }
@@ -1428,15 +1447,9 @@ export function LobbyClient({
                             invertSides: opt.invertSides,
                           })
                         }
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                          (current.flashCardsInvertSides ?? false) ===
-                          opt.invertSides
-                            ? "bg-indigo-600 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {opt.label}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 </div>
@@ -1458,10 +1471,11 @@ export function LobbyClient({
                       { remove: true, label: t.lobby.wheelRemoveBtn },
                       { remove: false, label: t.lobby.wheelKeepBtn },
                     ].map((opt) => (
-                      <button
+                      <GameButton
                         key={String(opt.remove)}
-                        type="button"
-                        aria-pressed={
+                        variant="secondary"
+                        size="sm"
+                        pressed={
                           (current.wheelRemoveAfterSpin ?? true) === opt.remove
                         }
                         onClick={() =>
@@ -1470,14 +1484,9 @@ export function LobbyClient({
                             removeAfterSpin: opt.remove,
                           })
                         }
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                          (current.wheelRemoveAfterSpin ?? true) === opt.remove
-                            ? "bg-indigo-600 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {opt.label}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 </div>
@@ -1496,21 +1505,17 @@ export function LobbyClient({
                           WHEEL_MAX_SLICES,
                         );
                         return (
-                          <button
+                          <GameButton
                             key={spinOpt === null ? "deck" : String(spinOpt)}
-                            type="button"
-                            aria-pressed={isActive}
+                            variant="secondary"
+                            size="sm"
+                            pressed={isActive}
                             onClick={() =>
                               safeDispatch({
                                 type: "SET_WHEEL_OPTIONS",
                                 maxSpins: spinOpt,
                               })
                             }
-                            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                              isActive
-                                ? "bg-indigo-600 text-white"
-                                : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                            }`}
                           >
                             {spinOpt === null
                               ? formatMessage(t.lobby.wheelSpinsDeckOption, {
@@ -1519,7 +1524,7 @@ export function LobbyClient({
                               : formatMessage(t.lobby.wheelSpinsOption, {
                                   count: spinOpt,
                                 })}
-                          </button>
+                          </GameButton>
                         );
                       })}
                     </div>
@@ -1550,10 +1555,12 @@ export function LobbyClient({
                       { shuffle: true, label: t.lobby.speakingShuffleBtn },
                       { shuffle: false, label: t.lobby.deckOrderBtn },
                     ].map((opt) => (
-                      <button
+                      <GameButton
                         key={String(opt.shuffle)}
-                        type="button"
-                        aria-pressed={
+                        variant="secondary"
+                        accent="emerald"
+                        size="sm"
+                        pressed={
                           (current.speakingShuffleEnabled ?? true) ===
                           opt.shuffle
                         }
@@ -1563,15 +1570,9 @@ export function LobbyClient({
                             shuffleEnabled: opt.shuffle,
                           })
                         }
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                          (current.speakingShuffleEnabled ?? true) ===
-                          opt.shuffle
-                            ? "bg-emerald-700 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {opt.label}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 </div>
@@ -1585,24 +1586,21 @@ export function LobbyClient({
                       const isActive =
                         (current.speakingTimerSeconds ?? null) === secOpt;
                       return (
-                        <button
+                        <GameButton
                           key={secOpt === null ? "none" : String(secOpt)}
-                          type="button"
-                          aria-pressed={isActive}
+                          variant="secondary"
+                          accent="emerald"
+                          size="sm"
+                          pressed={isActive}
                           onClick={() =>
                             safeDispatch({
                               type: "SET_SPEAKING_OPTIONS",
                               timerSeconds: secOpt,
                             })
                           }
-                          className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                            isActive
-                              ? "bg-emerald-700 text-white"
-                              : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                          }`}
                         >
                           {secOpt === null ? t.lobby.noTimerBtn : `${secOpt}s`}
-                        </button>
+                        </GameButton>
                       );
                     })}
                   </div>
@@ -1625,10 +1623,11 @@ export function LobbyClient({
                       { autoCheck: true, label: t.lobby.autoBtn },
                       { autoCheck: false, label: t.lobby.manualVerifyBtn },
                     ].map((opt) => (
-                      <button
+                      <GameButton
                         key={String(opt.autoCheck)}
-                        type="button"
-                        aria-pressed={
+                        variant="secondary"
+                        size="sm"
+                        pressed={
                           (current.unjumbleAutoCheck ?? true) === opt.autoCheck
                         }
                         onClick={() =>
@@ -1637,14 +1636,9 @@ export function LobbyClient({
                             autoCheck: opt.autoCheck,
                           })
                         }
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                          (current.unjumbleAutoCheck ?? true) === opt.autoCheck
-                            ? "bg-indigo-600 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {opt.label}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 </div>
@@ -1658,10 +1652,11 @@ export function LobbyClient({
                       { hintAllowed: true, label: t.lobby.allowHintBtn },
                       { hintAllowed: false, label: t.lobby.noHintBtn },
                     ].map((opt) => (
-                      <button
+                      <GameButton
                         key={String(opt.hintAllowed)}
-                        type="button"
-                        aria-pressed={
+                        variant="secondary"
+                        size="sm"
+                        pressed={
                           (current.unjumbleHintAllowed ?? true) ===
                           opt.hintAllowed
                         }
@@ -1671,15 +1666,9 @@ export function LobbyClient({
                             hintAllowed: opt.hintAllowed,
                           })
                         }
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                          (current.unjumbleHintAllowed ?? true) ===
-                          opt.hintAllowed
-                            ? "bg-indigo-600 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        }`}
                       >
                         {opt.label}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 </div>
@@ -1723,24 +1712,20 @@ export function LobbyClient({
                     { id: "turn_based", label: t.lobby.turnBased },
                   ] as Array<{ id: AnswerTurnMode; label: string }>
                 ).map((modeOpt) => (
-                  <button
+                  <GameButton
                     key={modeOpt.id}
-                    type="button"
-                    aria-pressed={current.turnMode === modeOpt.id}
+                    variant="secondary"
+                    size="sm"
+                    pressed={current.turnMode === modeOpt.id}
                     onClick={() =>
                       safeDispatch({
                         type: "SET_TURN_MODE",
                         turnMode: modeOpt.id,
                       })
                     }
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                      current.turnMode === modeOpt.id
-                        ? "bg-slate-900 text-white dark:bg-indigo-600"
-                        : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    }`}
                   >
                     {modeOpt.label}
-                  </button>
+                  </GameButton>
                 ))}
               </div>
             )}
@@ -1815,33 +1800,29 @@ export function LobbyClient({
                     {t.lobby.tugSidesBadge}
                   </span>
                 ) : current.dynamic === "memory_game" ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {[
                       { count: 1, label: t.lobby.wholeClassBtn },
                       { count: 2, label: t.lobby.twoTeamsBtn },
                     ].map((opt) => (
-                      <button
+                      <GameButton
                         key={opt.count}
-                        type="button"
-                        aria-pressed={current.teams.length === opt.count}
+                        variant="secondary"
+                        size="sm"
+                        pressed={current.teams.length === opt.count}
                         onClick={() =>
                           safeDispatch({
                             type: "SET_TEAM_COUNT",
                             count: opt.count,
                           })
                         }
-                        className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                          current.teams.length === opt.count
-                            ? "bg-indigo-600 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        }`}
                       >
                         {opt.label}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {((current.dynamic === "gameshow_quiz" ||
                       current.dynamic === "open_the_box" ||
                       current.dynamic === "anagram" ||
@@ -1851,26 +1832,23 @@ export function LobbyClient({
                       ? [1, 2, 3, 4, 5, 6]
                       : [2, 3, 4, 5, 6]
                     ).map((count) => (
-                      <button
+                      <GameButton
                         key={count}
-                        type="button"
+                        variant="secondary"
+                        size="sm"
                         aria-label={
                           count === 1
                             ? t.lobby.oneTeamAria
                             : formatMessage(t.lobby.nTeamsAria, { count })
                         }
-                        aria-pressed={current.teams.length === count}
+                        pressed={current.teams.length === count}
                         onClick={() =>
                           safeDispatch({ type: "SET_TEAM_COUNT", count })
                         }
-                        className={`h-8 min-w-[2rem] px-2 rounded-lg text-xs font-bold ${
-                          current.teams.length === count
-                            ? "bg-indigo-600 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        }`}
+                        className="min-w-[44px]"
                       >
                         {count}
-                      </button>
+                      </GameButton>
                     ))}
                   </div>
                 )}
@@ -1977,40 +1955,47 @@ export function LobbyClient({
       {/* Barra inferior fixa mobile/tablet para o CTA primário */}
       <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-6xl items-center gap-2">
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            accent="indigo"
+            size="sm"
+            leftIcon={<ListChecksIcon />}
             onClick={() => setDrawerOpen(true)}
-            className="min-h-[44px] rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
           >
             {formatMessage(t.lobby.reviewCompactBtn, {
               count: activeQuestions.length,
             })}
-          </button>
+          </GameButton>
           {hasInProgressMatch ? (
             <>
-              <button
-                type="button"
+              <GameButton
+                variant="secondary"
+                size="sm"
                 onClick={handleStartGame}
-                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               >
                 {t.lobby.newMatchBtn}
-              </button>
-              <button
-                type="button"
+              </GameButton>
+              <GameButton
+                variant="primary"
+                accent="emerald"
+                size="md"
+                rightIcon={<ArrowRightIcon />}
                 onClick={handleContinueGame}
-                className="min-h-[44px] flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-center text-sm font-bold text-white shadow-sm hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                className="flex-1"
               >
                 {t.lobby.continueCompactBtn}
-              </button>
+              </GameButton>
             </>
           ) : (
-            <button
-              type="button"
+            <GameButton
+              variant="primary"
+              size="lg"
+              leftIcon={<PlayIcon />}
               onClick={handleStartGame}
-              className="min-h-[44px] flex-1 rounded-xl bg-indigo-600 px-5 py-3 text-center text-base font-bold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              className="flex-1"
             >
               {t.lobby.startGameBtn}
-            </button>
+            </GameButton>
           )}
         </div>
       </div>

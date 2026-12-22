@@ -5,8 +5,10 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   sendPasswordResetEmail,
+  sendSignInLinkToEmail,
   signOut,
   updateProfile,
+  type ActionCodeSettings,
 } from "firebase/auth";
 import {
   collection,
@@ -21,12 +23,17 @@ import {
   setDoc,
   updateDoc,
   where,
+  type DocumentData,
   type Timestamp,
 } from "firebase/firestore";
 import {
   getDefaultModelForProvider,
   type AiProviderId,
 } from "./ai-providers";
+import {
+  buildCompleteSignupUrl,
+  isValidBasicEmail,
+} from "./firebase-auth-shared";
 import {
   getFirebaseApp,
   getFirebaseAuth,
@@ -40,8 +47,15 @@ export interface AdminTeacherRecord {
   displayName: string;
   active: boolean;
   provider: string;
+  onboardingCompleted: boolean;
+  invitedAtIso: string | null;
   createdAtIso: string;
 }
+
+export type InviteTeacherResult =
+  | { status: "invited"; teacher: AdminTeacherRecord }
+  | { status: "already_pending"; teacher: AdminTeacherRecord }
+  | { status: "already_completed"; teacher: AdminTeacherRecord | null };
 
 export interface AdminAiKeyRecord {
   keyId: string;
@@ -62,6 +76,74 @@ function getSecondaryProvisioningAuth() {
   const secondaryApp =
     existing ?? initializeApp(primaryApp.options, "admin-provisioning");
   return getAuth(secondaryApp);
+}
+
+/**
+ * Generates an ephemeral cryptographically random password used only to pre-create
+ * the Firebase Auth account before the teacher defines their own password via email link.
+ * Never persisted, returned, or logged.
+ */
+export function generateTemporaryProvisioningSecret(): string {
+  const bytes = new Uint8Array(24);
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    throw new Error("Secure random generator is unavailable in this environment.");
+  }
+  const alphabet =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*_-";
+  let out = "Aa1!";
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += alphabet[bytes[i]! % alphabet.length];
+  }
+  return out;
+}
+
+export function buildCompleteSignupActionCodeSettings(
+  origin?: string,
+): ActionCodeSettings {
+  return {
+    url: buildCompleteSignupUrl(origin),
+    handleCodeInApp: true,
+  };
+}
+
+function mapTeacherDocToRecord(
+  docId: string,
+  data: DocumentData,
+): AdminTeacherRecord {
+  const typed = data as {
+    uid?: string;
+    email?: string;
+    displayName?: string;
+    active?: boolean;
+    provider?: string;
+    onboardingCompleted?: boolean;
+    invitedAt?: Timestamp;
+    createdAt?: Timestamp;
+  };
+  const onboardingCompleted = typed.onboardingCompleted !== false;
+  return {
+    uid: typed.uid ?? docId,
+    email: typed.email ?? "",
+    displayName:
+      typed.displayName !== undefined
+        ? typed.displayName
+        : onboardingCompleted
+          ? "Professor"
+          : "",
+    active: typed.active !== false,
+    provider: typed.provider ?? "password",
+    onboardingCompleted,
+    invitedAtIso:
+      typed.invitedAt && typeof typed.invitedAt.toDate === "function"
+        ? typed.invitedAt.toDate().toISOString()
+        : null,
+    createdAtIso:
+      typed.createdAt && typeof typed.createdAt.toDate === "function"
+        ? typed.createdAt.toDate().toISOString()
+        : new Date().toISOString(),
+  };
 }
 
 export async function checkIsAdmin(uid: string): Promise<boolean> {
@@ -116,6 +198,7 @@ export async function createTeacherAccountAsAdmin(
     photoURL: null,
     provider: "password",
     active: true,
+    onboardingCompleted: true,
     createdBy: adminUid,
     createdAt: serverTimestamp(),
     lastLoginAt: serverTimestamp(),
@@ -127,8 +210,134 @@ export async function createTeacherAccountAsAdmin(
     displayName: cleanName,
     active: true,
     provider: "password",
+    onboardingCompleted: true,
+    invitedAtIso: null,
     createdAtIso: new Date().toISOString(),
   };
+}
+
+async function findTeacherByEmailForAdmin(
+  cleanEmail: string,
+): Promise<AdminTeacherRecord | null> {
+  const db = getFirebaseDb();
+  const snap = await getDocs(
+    query(
+      collection(db, "teachers"),
+      where("email", "==", cleanEmail),
+      limit(1),
+    ),
+  );
+  const first = snap.docs[0];
+  return first ? mapTeacherDocToRecord(first.id, first.data()) : null;
+}
+
+export async function inviteTeacherByEmailAsAdmin(
+  adminUid: string,
+  input: {
+    email: string;
+    origin?: string;
+  },
+): Promise<InviteTeacherResult> {
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!isValidBasicEmail(cleanEmail)) {
+    throw new Error("Informe um e-mail válido para o professor.");
+  }
+
+  const existingTeacher = await findTeacherByEmailForAdmin(cleanEmail);
+  if (existingTeacher) {
+    return existingTeacher.onboardingCompleted
+      ? { status: "already_completed", teacher: existingTeacher }
+      : { status: "already_pending", teacher: existingTeacher };
+  }
+
+  const secondaryAuth = getSecondaryProvisioningAuth();
+  const tempSecret = generateTemporaryProvisioningSecret();
+  let newUid = "";
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      secondaryAuth,
+      cleanEmail,
+      tempSecret,
+    );
+    newUid = cred.user.uid;
+  } catch (err) {
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code?: unknown }).code ?? "")
+        : "";
+    if (code === "auth/email-already-in-use") {
+      const existingAfterRace = await findTeacherByEmailForAdmin(cleanEmail);
+      if (existingAfterRace) {
+        return existingAfterRace.onboardingCompleted
+          ? { status: "already_completed", teacher: existingAfterRace }
+          : { status: "already_pending", teacher: existingAfterRace };
+      }
+      return { status: "already_completed", teacher: null };
+    }
+    throw err;
+  } finally {
+    await signOut(secondaryAuth).catch(() => {});
+  }
+
+  const db = getFirebaseDb();
+  await setDoc(doc(db, "teachers", newUid), {
+    uid: newUid,
+    email: cleanEmail.slice(0, 320),
+    displayName: "",
+    photoURL: null,
+    provider: "password",
+    active: true,
+    onboardingCompleted: false,
+    invitedAt: serverTimestamp(),
+    createdBy: adminUid,
+    createdAt: serverTimestamp(),
+    lastLoginAt: serverTimestamp(),
+  });
+
+  await sendSignInLinkToEmail(
+    getFirebaseAuth(),
+    cleanEmail,
+    buildCompleteSignupActionCodeSettings(input.origin),
+  );
+
+  const nowIso = new Date().toISOString();
+  return {
+    status: "invited",
+    teacher: {
+      uid: newUid,
+      email: cleanEmail,
+      displayName: "",
+      active: true,
+      provider: "password",
+      onboardingCompleted: false,
+      invitedAtIso: nowIso,
+      createdAtIso: nowIso,
+    },
+  };
+}
+
+export async function resendTeacherInviteLink(
+  teacher: Pick<AdminTeacherRecord, "uid" | "email" | "onboardingCompleted">,
+  origin?: string,
+): Promise<void> {
+  if (teacher.onboardingCompleted) {
+    throw new Error("Este professor já concluiu o cadastro.");
+  }
+  const cleanEmail = teacher.email.trim().toLowerCase();
+  if (!isValidBasicEmail(cleanEmail)) {
+    throw new Error("Informe um e-mail válido para reenviar o convite.");
+  }
+
+  await sendSignInLinkToEmail(
+    getFirebaseAuth(),
+    cleanEmail,
+    buildCompleteSignupActionCodeSettings(origin),
+  );
+
+  const db = getFirebaseDb();
+  await updateDoc(doc(db, "teachers", teacher.uid), {
+    invitedAt: serverTimestamp(),
+  });
 }
 
 export async function listTeachersForAdmin(
@@ -145,27 +354,9 @@ export async function listTeachersForAdmin(
     ),
   );
 
-  return snap.docs.map((docSnap) => {
-    const data = docSnap.data() as {
-      uid?: string;
-      email?: string;
-      displayName?: string;
-      active?: boolean;
-      provider?: string;
-      createdAt?: Timestamp;
-    };
-    return {
-      uid: data.uid ?? docSnap.id,
-      email: data.email ?? "",
-      displayName: data.displayName ?? "Professor",
-      active: data.active !== false,
-      provider: data.provider ?? "password",
-      createdAtIso:
-        data.createdAt && typeof data.createdAt.toDate === "function"
-          ? data.createdAt.toDate().toISOString()
-          : new Date().toISOString(),
-    };
-  });
+  return snap.docs.map((docSnap) =>
+    mapTeacherDocToRecord(docSnap.id, docSnap.data()),
+  );
 }
 
 export async function setTeacherActiveStatus(

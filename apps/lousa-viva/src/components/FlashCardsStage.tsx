@@ -6,6 +6,7 @@ import type {
   FlashCardsState,
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
+import { ArrowLeftIcon, GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 
 interface FlashCardsStageProps {
@@ -272,74 +273,61 @@ export function FlashCardsStage({
       {/* Controles de Ação */}
       <div className="flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            accent="indigo"
+            size="lg"
             onClick={onFlip}
-            className={`min-h-[48px] rounded-xl border px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
-              isDark
-                ? "border-indigo-400/70 bg-indigo-950/70 text-indigo-100 hover:bg-indigo-900/70"
-                : "border-indigo-300 bg-indigo-50 text-indigo-950 hover:bg-indigo-100"
-            }`}
           >
             {flashCards.isFlipped
               ? t.boards.flashShowFrontBtn
               : t.boards.flashFlipBtn}
-          </button>
+          </GameButton>
 
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            surface="arena"
+            size="lg"
             disabled={flashCards.undoStack.length === 0}
+            leftIcon={<ArrowLeftIcon />}
             onClick={onUndo}
-            className={`min-h-[48px] rounded-xl border px-4 py-2.5 text-sm font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-              isDark
-                ? "border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700"
-                : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-            }`}
           >
             {t.boards.flashUndoBtn}
-          </button>
+          </GameButton>
 
-          <button
-            type="button"
+          <GameButton
+            variant="danger"
+            size="lg"
             onClick={onFinish}
-            className={`min-h-[48px] rounded-xl border px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
-              isDark
-                ? "border-rose-600/70 bg-rose-950/60 text-rose-200 hover:bg-rose-900/60"
-                : "border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100"
-            }`}
           >
             {t.boards.flashFinishBtn}
-          </button>
+          </GameButton>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            accent="amber"
+            size="lg"
             onClick={onMarkReview}
-            className={`min-h-[48px] rounded-xl border-2 px-5 py-2.5 text-sm font-extrabold transition cursor-pointer ${
-              flashCards.flippedOnceOnCurrent
-                ? isDark
-                  ? "border-amber-400 bg-amber-900/70 text-amber-100 hover:bg-amber-800/80 shadow-md"
-                  : "border-amber-500 bg-amber-100 text-amber-950 hover:bg-amber-200 shadow-md"
-                : isDark
-                  ? "border-amber-600/60 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50"
-                  : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-            }`}
+            className={
+              flashCards.flippedOnceOnCurrent ? "shadow-md ring-2 ring-amber-400/50" : ""
+            }
           >
             {t.boards.flashReviewLaterBtn}
-          </button>
+          </GameButton>
 
-          <button
-            type="button"
+          <GameButton
+            variant="primary"
+            accent="emerald"
+            size="lg"
             onClick={onMarkKnown}
-            className={`min-h-[48px] rounded-xl border-2 px-5 py-2.5 text-sm font-extrabold text-white transition cursor-pointer ${
-              flashCards.flippedOnceOnCurrent
-                ? "border-emerald-400 bg-emerald-600 hover:bg-emerald-500 shadow-lg ring-2 ring-emerald-400/50"
-                : "border-emerald-700 bg-emerald-700 hover:bg-emerald-600"
-            }`}
+            className={
+              flashCards.flippedOnceOnCurrent ? "shadow-lg ring-2 ring-emerald-400/50" : ""
+            }
           >
             {t.boards.flashMasteredBtn}
-          </button>
+          </GameButton>
         </div>
       </div>
     </div>

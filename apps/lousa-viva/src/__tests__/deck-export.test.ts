@@ -267,8 +267,8 @@ describe("Deck Export (PPTX & PDF)", () => {
     expect(lobbySource).toMatch(/import\(\s*["']@\/lib\/deck-export["']\s*\)/);
     expect(lobbySource).toContain("t.lobby.exportPptx");
     expect(lobbySource).toContain("t.lobby.exportPdf");
-    expect(ptBrSource).toContain("⬇ Exportar PPTX");
-    expect(ptBrSource).toContain("⬇ Exportar PDF");
+    expect(ptBrSource).toContain("Exportar PPTX");
+    expect(ptBrSource).toContain("Exportar PDF");
     expect(ptBrSource).toContain("Gerando PPTX…");
     expect(ptBrSource).toContain("Gerando PDF…");
 

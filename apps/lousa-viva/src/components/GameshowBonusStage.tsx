@@ -4,6 +4,14 @@ import { useEffect, useRef } from "react";
 import type { GameshowBonusCard, GameshowState, TeamState } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage, type MessagesDictionary } from "@/lib/i18n";
+import {
+  FEEDBACK_TONE_CLASSES,
+  GameBoardGrid,
+  GameFeedbackBanner,
+  GameStatusBar,
+  TrophySparkIcon,
+} from "@/components/game";
+import { ArrowRightIcon, GameButton } from "@/components/ui";
 
 interface GameshowBonusStageProps {
   gameshow: GameshowState;
@@ -30,16 +38,14 @@ function getCardMeta(
         badge: boards.gameshowSuperBonusBadge,
         headline: boards.gameshowPlus500Title,
         detail: boards.gameshowAddedNowDetail,
-        accentClass:
-          "border-amber-500 bg-amber-50 text-amber-950 dark:border-amber-400 dark:bg-amber-950/70 dark:text-amber-100",
+        accentClass: FEEDBACK_TONE_CLASSES.warning,
       };
     case "plus_300":
       return {
         badge: boards.gameshowBonusBadge,
         headline: boards.gameshowPlus300Title,
         detail: boards.gameshowAddedNowDetail,
-        accentClass:
-          "border-emerald-500 bg-emerald-50 text-emerald-950 dark:border-emerald-400 dark:bg-emerald-950/70 dark:text-emerald-100",
+        accentClass: FEEDBACK_TONE_CLASSES.success,
       };
     case "double_next":
       return {
@@ -93,46 +99,41 @@ export function GameshowBonusStage({
     : null;
 
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-5 sm:gap-6 px-4 py-5 sm:px-8 sm:py-6 min-h-0">
-      <div className="text-center space-y-2">
-        <span
-          className={`gameshow-spotlight inline-flex items-center gap-2 rounded-full border px-4 py-1 text-xs sm:text-sm font-black uppercase tracking-wider ${
-            theme === "dark"
-              ? "border-amber-400/80 bg-amber-950/80 text-amber-200"
-              : "border-amber-500 bg-amber-100 text-amber-950"
-          }`}
-        >
-          {t.boards.gameshowSpotlightBadge}
-        </span>
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 sm:gap-6 px-4 py-5 sm:px-8 sm:py-6 min-h-0">
+      {bonusTeam && (
+        <GameStatusBar
+          icon={<TrophySparkIcon className="h-5 w-5" />}
+          label={
+            teams.length > 1
+              ? t.boards.gameshowTeamTurnLabel
+              : t.boards.gameshowClassLabel
+          }
+          turnLabel={formatMessage(t.boards.gameshowTeamScorePill, {
+            team: bonusTeam.name,
+            score: formatNumber(bonusTeam.score),
+          })}
+          turnColor={bonusTeam.color}
+          statusBadge={{
+            label: t.boards.gameshowSpotlightBadge,
+            tone: "warning",
+          }}
+        />
+      )}
+
+      <div className="text-center space-y-1.5">
         <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight">
           {hasPicked
             ? t.boards.gameshowResultHeading
             : t.boards.gameshowPickHeading}
         </h2>
-        {bonusTeam && (
-          <div className="flex flex-wrap items-center justify-center gap-2 text-sm sm:text-base font-semibold">
-            <span style={{ color: "var(--arena-muted)" }}>
-              {teams.length > 1
-                ? t.boards.gameshowTeamTurnLabel
-                : t.boards.gameshowClassLabel}
-            </span>
-            <span
-              className="rounded-xl px-3.5 py-1 text-sm font-extrabold text-white shadow-sm"
-              style={{ backgroundColor: bonusTeam.color }}
-            >
-              {formatMessage(t.boards.gameshowTeamScorePill, {
-                team: bonusTeam.name,
-                score: formatNumber(bonusTeam.score),
-              })}
-            </span>
-          </div>
-        )}
       </div>
 
-      <div
+      <GameBoardGrid
         role="group"
-        aria-label={t.boards.gameshowCardsAria}
-        className="grid w-full max-w-4xl grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5"
+        ariaLabel={t.boards.gameshowCardsAria}
+        maxWidth="4xl"
+        fillHeight={false}
+        columnsClass="grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5"
       >
         {gameshow.bonusCards.map((card, idx) => {
           const isPicked = gameshow.pickedCardId === card.id;
@@ -192,40 +193,40 @@ export function GameshowBonusStage({
             </div>
           );
         })}
-      </div>
+      </GameBoardGrid>
 
       {hasPicked && pickedCard ? (
-        <div className="flex flex-col items-center gap-3 text-center">
-          <p
-            role="status"
-            className={`rounded-xl border px-4 py-2 text-sm sm:text-base font-bold ${
-              theme === "dark"
-                ? "border-indigo-700 bg-indigo-950/70 text-indigo-100"
-                : "border-indigo-300 bg-indigo-50 text-indigo-950"
+        <div className="flex w-full max-w-4xl flex-col items-center gap-3 text-center">
+          <GameFeedbackBanner
+            tone={pickedCard.effect === "zero" ? "warning" : "info"}
+            title={`${bonusTeam ? `${bonusTeam.name}: ` : ""}${
+              pickedCard.effect === "plus_300"
+                ? t.boards.gameshowPlus300Msg
+                : pickedCard.effect === "plus_500"
+                  ? t.boards.gameshowPlus500Msg
+                  : pickedCard.effect === "double_next"
+                    ? t.boards.gameshowDoubleMsg
+                    : t.boards.gameshowZeroMsg
             }`}
-          >
-            {bonusTeam ? `${bonusTeam.name}: ` : ""}
-            {pickedCard.effect === "plus_300"
-              ? t.boards.gameshowPlus300Msg
-              : pickedCard.effect === "plus_500"
-                ? t.boards.gameshowPlus500Msg
-                : pickedCard.effect === "double_next"
-                  ? t.boards.gameshowDoubleMsg
-                  : t.boards.gameshowZeroMsg}
-          </p>
-          <button
-            type="button"
+          />
+          <GameButton
+            variant="primary"
+            size="lg"
+            rightIcon={<ArrowRightIcon />}
             onClick={onContinue}
-            className="min-h-[44px] inline-flex w-full sm:w-auto items-center justify-center rounded-xl bg-indigo-600 px-8 py-3 text-base sm:text-lg font-bold text-white shadow hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            className="w-full sm:w-auto px-8 sm:text-lg"
           >
             {formatMessage(t.boards.gameshowContinueBtn, {
               next: nextQuestionNumber,
               total: totalQuestions,
             })}
-          </button>
+          </GameButton>
         </div>
       ) : (
-        <p style={{ color: "var(--arena-muted)" }} className="text-xs sm:text-sm font-medium">
+        <p
+          style={{ color: "var(--arena-muted)" }}
+          className="text-xs sm:text-sm font-medium"
+        >
           {t.boards.gameshowFooterTip}
         </p>
       )}

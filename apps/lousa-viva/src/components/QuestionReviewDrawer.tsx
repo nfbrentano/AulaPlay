@@ -10,6 +10,7 @@ import {
   type GameAction,
 } from "@/lib/game-engine";
 import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
+import { GameButton } from "@/components/ui";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n";
 
@@ -142,8 +143,10 @@ export function QuestionReviewDrawer({
               {t.drawer.subtitle}
             </p>
           </div>
-          <button
-            type="button"
+          <GameButton
+            variant="primary"
+            accent="slate"
+            size="sm"
             onClick={() => {
               if (dialogRef.current?.open) {
                 dialogRef.current.close();
@@ -151,30 +154,30 @@ export function QuestionReviewDrawer({
               onClose();
             }}
             aria-label={t.drawer.closeAria}
-            className="shrink-0 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+            className="shrink-0"
           >
             {t.common.done}
-          </button>
+          </GameButton>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <GameButton
+            variant="primary"
+            size="sm"
             onClick={() => {
               setGuardWarning(null);
               dispatch({ type: "ADD_QUESTION" });
             }}
-            className="rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
           >
             {t.drawer.addQuestionBtn}
-          </button>
-          <button
-            type="button"
+          </GameButton>
+          <GameButton
+            variant="secondary"
+            size="sm"
             onClick={() => dispatch({ type: "SHUFFLE_QUESTIONS" })}
-            className="rounded-lg border border-slate-300 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             {t.drawer.shuffleBtn}
-          </button>
+          </GameButton>
         </div>
       </div>
 
@@ -257,20 +260,23 @@ export function QuestionReviewDrawer({
                 </label>
 
                 {onRegenerateQuestion && (
-                  <button
-                    type="button"
+                  <GameButton
+                    variant="secondary"
+                    accent="indigo"
+                    size="sm"
                     disabled={regeneratingId === question.id}
+                    loading={regeneratingId === question.id}
                     onClick={() => void handleRegenerateClick(question)}
-                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
                   >
                     {regeneratingId === question.id
                       ? t.drawer.regeneratingBtn
                       : t.drawer.regenerateBtn}
-                  </button>
+                  </GameButton>
                 )}
 
-                <button
-                  type="button"
+                <GameButton
+                  variant="secondary"
+                  size="sm"
                   onClick={() => {
                     setGuardWarning(null);
                     dispatch({
@@ -278,33 +284,30 @@ export function QuestionReviewDrawer({
                       questionId: question.id,
                     });
                   }}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 >
                   {t.drawer.duplicateBtn}
-                </button>
+                </GameButton>
 
-                <button
-                  type="button"
+                <GameButton
+                  variant="secondary"
+                  accent={question.enabled ? "emerald" : "slate"}
+                  size="sm"
+                  pressed={question.enabled}
                   onClick={() => handleToggleQuestion(question.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                    question.enabled
-                      ? "bg-emerald-100 text-emerald-900 hover:bg-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900"
-                      : "bg-slate-200 text-slate-800 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
-                  }`}
                 >
                   {question.enabled ? t.drawer.activeBtn : t.drawer.inactiveBtn}
-                </button>
+                </GameButton>
 
-                <button
-                  type="button"
+                <GameButton
+                  variant="danger"
+                  size="sm"
                   onClick={() => handleDeleteQuestion(question.id)}
                   aria-label={formatMessage(t.drawer.deleteAria, {
                     index: idx + 1,
                   })}
-                  className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
                 >
                   {t.drawer.deleteBtn}
-                </button>
+                </GameButton>
               </div>
             </div>
 
@@ -416,22 +419,25 @@ export function QuestionReviewDrawer({
               : t.drawer.savePromptUnauthed}
           </span>
           <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <GameButton
+              variant="primary"
+              accent="emerald"
+              size="sm"
               disabled={!canSaveDeck || saving}
+              loading={saving}
               onClick={() => void handleSaveClick(false)}
-              className="flex-1 sm:flex-initial rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+              className="flex-1 sm:flex-initial"
             >
               {saving ? t.drawer.savingBtn : t.drawer.saveChangesBtn}
-            </button>
-            <button
-              type="button"
+            </GameButton>
+            <GameButton
+              variant="secondary"
+              size="sm"
               disabled={!canSaveDeck || saving}
               onClick={() => void handleSaveClick(true)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {t.drawer.saveCopyBtn}
-            </button>
+            </GameButton>
           </div>
         </div>
       )}

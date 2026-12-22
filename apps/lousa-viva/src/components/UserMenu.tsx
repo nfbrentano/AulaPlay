@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { GameButton } from "@/components/ui";
 import { checkIsAdmin } from "@/lib/admin-firestore";
 import { formatMessage } from "@/lib/i18n";
 import { useAuth } from "./AuthProvider";
@@ -92,28 +92,28 @@ export function UserMenu() {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Link
-          href="/history"
-          className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-        >
+        <GameButton variant="secondary" size="sm" href="/history">
           {t.userMenu.history}
-        </Link>
+        </GameButton>
         {isAdmin && (
-          <Link
+          <GameButton
+            variant="secondary"
+            accent="indigo"
+            size="sm"
             href="/admin"
-            className="touch-target justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
           >
             {t.userMenu.admin}
-          </Link>
+          </GameButton>
         )}
-        <button
-          type="button"
+        <GameButton
+          variant="secondary"
+          size="sm"
           disabled={signingOut}
+          loading={signingOut}
           onClick={() => void handleSignOut()}
-          className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
         >
           {signingOut ? t.userMenu.signingOut : t.userMenu.signOut}
-        </button>
+        </GameButton>
       </div>
     </div>
   );
