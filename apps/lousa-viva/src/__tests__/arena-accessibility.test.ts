@@ -127,6 +127,10 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       resolve(process.cwd(), "src/components/ArenaClient.tsx"),
       "utf8",
     );
+    const ptBrSource = readFileSync(
+      resolve(process.cwd(), "src/lib/i18n/pt-br.ts"),
+      "utf8",
+    );
     const userMenuSource = readFileSync(
       resolve(process.cwd(), "src/components/UserMenu.tsx"),
       "utf8",
@@ -136,7 +140,8 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(arenaSource).toContain("ADD_TIME");
     expect(arenaSource).toContain("PICK_RANDOM_TEAM");
     expect(arenaSource).toContain('closedby: "any"');
-    expect(arenaSource).toContain("Visualização ampliada da ilustração");
+    expect(arenaSource).toContain("t.arena.zoomDialogTitle");
+    expect(ptBrSource).toContain("Visualização ampliada da ilustração");
     expect(userMenuSource).toContain('href="/history"');
   });
 
@@ -298,14 +303,18 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       ),
     ) as { short_name: string; display: string; icons: Array<{ src: string }> };
 
+    const ptBrSource = readFileSync(
+      resolve(process.cwd(), "src/lib/i18n/pt-br.ts"),
+      "utf8",
+    );
     expect(drawerSource).toContain("max-h-[92dvh]");
     expect(drawerSource).toContain("overflow-y-auto");
     expect(missedSource).toContain("max-h-[92dvh]");
     expect(missedSource).toContain("w-[calc(100%-1.5rem)]");
     expect(missedSource).toContain("overflow-y-auto");
 
-    expect(launcherSource).toContain("Selecionar ou tirar foto");
-    expect(launcherSource).toContain(
+    expect(`${launcherSource}\n${ptBrSource}`).toContain("Selecionar ou tirar foto");
+    expect(`${launcherSource}\n${ptBrSource}`).toContain(
       "Usar Extensão no Computador (Chrome Desktop)",
     );
     expect(`${launcherSource}\n${savedDecksOrganizerSource}`).toContain(

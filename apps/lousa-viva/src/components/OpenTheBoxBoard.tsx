@@ -1,6 +1,8 @@
 "use client";
 
 import type { OpenBoxEntry, OpenBoxBoardState } from "@/lib/game-engine";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n";
 
 interface OpenTheBoxBoardProps {
   board: OpenBoxBoardState;
@@ -15,12 +17,6 @@ interface OpenTheBoxBoardProps {
   onSelectBox: (boxNumber: number) => void;
 }
 
-const BONUS_LABEL: Record<OpenBoxEntry["bonusType"], string | null> = {
-  none: null,
-  plus_200: "+200 pontos",
-  double: "2x pontos",
-};
-
 function BoxTile({
   box,
   disabled,
@@ -30,7 +26,13 @@ function BoxTile({
   disabled: boolean;
   onSelect: () => void;
 }) {
-  const bonusLabel = BONUS_LABEL[box.bonusType];
+  const { t } = useLocale();
+  const bonusLabel =
+    box.bonusType === "plus_200"
+      ? t.boards.openBoxPlus200
+      : box.bonusType === "double"
+        ? t.boards.openBoxDouble
+        : null;
   const interactable = !box.opened && !disabled;
 
   return (
@@ -38,14 +40,16 @@ function BoxTile({
       type="button"
       aria-label={
         box.opened
-          ? `Caixa ${box.boxNumber} já aberta${
-              box.answeredCorrectly === undefined
-                ? ""
-                : box.answeredCorrectly
-                  ? " com resposta certa"
-                  : " com resposta errada"
-            }`
-          : `Abrir a caixa número ${box.boxNumber}`
+          ? box.answeredCorrectly === undefined
+            ? formatMessage(t.boards.openBoxAlreadyAria, { num: box.boxNumber })
+            : box.answeredCorrectly
+              ? formatMessage(t.boards.openBoxAlreadyRightAria, {
+                  num: box.boxNumber,
+                })
+              : formatMessage(t.boards.openBoxAlreadyWrongAria, {
+                  num: box.boxNumber,
+                })
+          : formatMessage(t.boards.openBoxOpenAria, { num: box.boxNumber })
       }
       aria-disabled={box.opened || disabled}
       disabled={!interactable}
@@ -62,14 +66,14 @@ function BoxTile({
       {box.opened ? (
         <span className="text-[10px] font-bold uppercase tracking-wider">
           {box.answeredCorrectly === undefined
-            ? "Aberta"
+            ? t.boards.openBoxOpenedTag
             : box.answeredCorrectly
-              ? "Acertou"
-              : "Errou"}
+              ? t.boards.openBoxRightTag
+              : t.boards.openBoxWrongTag}
         </span>
       ) : (
         <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
-          Abrir
+          {t.boards.openBoxOpenTag}
         </span>
       )}
       {box.opened && bonusLabel && (
@@ -87,6 +91,7 @@ export function OpenTheBoxBoard({
   phase,
   onSelectBox,
 }: OpenTheBoxBoardProps) {
+  const { t, formatNumber } = useLocale();
   const isFinished = phase === "FINISHED";
   const blocked = isFinished;
   const openedCount = board.boxes.filter((box) => box.opened).length;
@@ -108,7 +113,7 @@ export function OpenTheBoxBoard({
       {/* Status bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/90 px-4 py-2 dark:border-slate-800 dark:bg-slate-900/90">
         <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-          🎁 Caixas abertas:{" "}
+          {t.boards.openBoxOpenedLabel}{" "}
           <span className="font-mono font-extrabold text-teal-700 dark:text-teal-300">
             {openedCount}/{totalBoxes}
           </span>
@@ -119,8 +124,12 @@ export function OpenTheBoxBoard({
             style={{ backgroundColor: activeTeam.color }}
           >
             {teams.length > 1
-              ? `Escolhe a caixa: ${activeTeam.name}`
-              : `Modo Turma · ${activeTeam.name}`}
+              ? formatMessage(t.boards.openBoxTeamPicks, {
+                  team: activeTeam.name,
+                })
+              : formatMessage(t.boards.openBoxClassMode, {
+                  team: activeTeam.name,
+                })}
           </span>
         )}
       </div>
@@ -141,8 +150,10 @@ export function OpenTheBoxBoard({
               <span>{team.name}</span>
               <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono">
                 {team.correctCount}{" "}
-                {team.correctCount === 1 ? "acerto" : "acertos"} ·{" "}
-                {team.score} pts
+                {team.correctCount === 1
+                  ? t.boards.openBoxHitSingular
+                  : t.boards.openBoxHitPlural}{" "}
+                · {formatNumber(team.score)} {t.common.pts}
               </span>
             </div>
           ))}
@@ -164,7 +175,7 @@ export function OpenTheBoxBoard({
       {isFinished && (
         <div className="mt-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-center dark:border-emerald-800 dark:bg-emerald-950/50">
           <p className="text-base font-bold text-emerald-800 dark:text-emerald-200">
-            🎉 Todas as caixas foram abertas!
+            {t.boards.openBoxAllOpened}
           </p>
         </div>
       )}

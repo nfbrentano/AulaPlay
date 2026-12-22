@@ -6,6 +6,12 @@ import {
   type GameSessionTeamRanking,
 } from "@lousa-viva/contracts/schemas";
 
+import {
+  formatMessage,
+  getMessages,
+  type AppLocale,
+} from "@/lib/i18n";
+
 export const ATTENTION_THRESHOLD_PERCENT = 70;
 export const ALL_MASTERED_MESSAGE =
   "Excelente domínio da turma em todas as questões!";
@@ -28,7 +34,9 @@ export interface ThermometerAnalysis {
 
 export function analyzeThermometer(
   summary: GameSessionSummary,
+  locale: AppLocale = "pt-BR",
 ): ThermometerAnalysis {
+  const tr = getMessages(locale).report;
   const totalAnswersAll = summary.questionStats.reduce(
     (sum, item) => sum + item.totalAnswers,
     0,
@@ -50,8 +58,8 @@ export function analyzeThermometer(
   const attentionPoints = allAttentionQuestions.slice(0, 2);
   const isAllMastered = attentionPoints.length === 0;
   const statusMessage = isAllMastered
-    ? ALL_MASTERED_MESSAGE
-    : "Pontos de Atenção identificados para revisão imediata.";
+    ? tr.allMasteredMessage
+    : tr.attentionIdentifiedMessage;
 
   const isCollective = summary.dynamic === "collective_challenge";
   const isQrLive = summary.mode === "qr_live";
@@ -63,15 +71,15 @@ export function analyzeThermometer(
   if (isAllMastered) {
     achievements.push({
       id: "mastery",
-      label: "Domínio da Turma",
-      description: "Todas as questões atingiram 70% ou mais de acerto.",
+      label: tr.badgeMasteryLabel,
+      description: tr.badgeMasteryDesc,
     });
   }
   if (isCollective && computedAccuracy >= 80) {
     achievements.push({
       id: "collective_goal",
-      label: "Meta da Turma Batida",
-      description: "A turma superou a meta cooperativa de 80% de acertos.",
+      label: tr.badgeCollectiveLabel,
+      description: tr.badgeCollectiveDesc,
     });
   }
   if (!isCollective && !isQrLive && (summary.teamRankings?.length ?? 0) >= 2) {
@@ -80,8 +88,8 @@ export function analyzeThermometer(
     if (topScore > 0 && topScore === secondScore) {
       achievements.push({
         id: "shared_podium",
-        label: "Empate no Topo",
-        description: "Equipes dividiram o 1º lugar com pontuação idêntica.",
+        label: tr.badgeSharedPodiumLabel,
+        description: tr.badgeSharedPodiumDesc,
       });
     }
   }
@@ -92,9 +100,8 @@ export function analyzeThermometer(
   ) {
     achievements.push({
       id: "tug_knockout",
-      label: "Vitória por Nocaute",
-      description:
-        "Uma equipe puxou a corda até cruzar a meta antes do fim do baralho.",
+      label: tr.badgeTugKnockoutLabel,
+      description: tr.badgeTugKnockoutDesc,
     });
   }
   if (
@@ -103,8 +110,10 @@ export function analyzeThermometer(
   ) {
     achievements.push({
       id: "gameshow_bonus",
-      label: "Estrela do Auditório",
-      description: `Rodadas bônus renderam +${summary.gameshow!.bonusPointsAwarded} pts extras na partida.`,
+      label: tr.badgeGameshowBonusLabel,
+      description: formatMessage(tr.badgeGameshowBonusDesc, {
+        points: summary.gameshow!.bonusPointsAwarded,
+      }),
     });
   }
   if (
@@ -114,14 +123,18 @@ export function analyzeThermometer(
   ) {
     achievements.push({
       id: "gameshow_stage",
-      label: "Show de Auditório",
-      description: `${summary.gameshow!.bonusRoundsCompleted} rodada(s) bônus disputada(s) no Gameshow Quiz.`,
+      label: tr.badgeGameshowStageLabel,
+      description: formatMessage(tr.badgeGameshowStageDesc, {
+        rounds: summary.gameshow!.bonusRoundsCompleted,
+      }),
     });
   }
   achievements.push({
     id: "completed",
-    label: "Revisão Concluída",
-    description: `${summary.questionStats.length} questões trabalhadas em sala.`,
+    label: tr.badgeCompletedLabel,
+    description: formatMessage(tr.badgeCompletedDesc, {
+      count: summary.questionStats.length,
+    }),
   });
 
   return {
@@ -146,41 +159,59 @@ function escapeCsvCell(value: string | number): string {
 /**
  * Generates a UTF-8 BOM CSV summary strictly free of student PII.
  */
-export function buildSummaryCsv(summary: GameSessionSummary): string {
-  const analysis = analyzeThermometer(summary);
+export function buildSummaryCsv(
+  summary: GameSessionSummary,
+  locale: AppLocale = "pt-BR",
+): string {
+  const tr = getMessages(locale).report;
+  const analysis = analyzeThermometer(summary, locale);
   const rows: string[][] = [
-    ["Resumo Pedagógico — AulaPlay"],
-    ["Aula", summary.lessonTitle],
-    ["Disciplina", summary.subject ?? "Não informada"],
-    ["Série", summary.grade ?? "Não informada"],
-    ["Data de Conclusão", summary.completedAt],
+    [tr.csvTitle],
+    [tr.csvLesson, summary.lessonTitle],
+    [tr.csvSubject, summary.subject ?? tr.csvNotInformed],
+    [tr.csvGrade, summary.grade ?? tr.csvNotInformed],
+    [tr.csvCompletedAt, summary.completedAt],
     [
-      "Modo",
+      tr.csvMode,
       summary.mode === "qr_live"
-        ? "QR Code Ao Vivo"
+        ? summary.dynamic === "speed_quiz"
+          ? tr.modeQrSpeed
+          : summary.dynamic === "crypto_hack"
+            ? tr.modeQrCrypto
+            : tr.modeQrClassic
         : summary.dynamic === "collective_challenge"
-          ? "Turma Toda na Lousa"
+          ? tr.modeCollective
           : summary.dynamic === "tug_of_war"
-            ? "Cabo de Guerra na Lousa"
+            ? tr.modeTugOfWar
             : summary.dynamic === "memory_game"
-              ? "Jogo da Memória na Lousa"
+              ? tr.modeMemory
               : summary.dynamic === "gameshow_quiz"
-                ? "Gameshow Quiz na Lousa"
+                ? tr.modeGameshow
                 : summary.dynamic === "open_the_box"
-                  ? "Abrir a Caixa na Lousa"
-                  : "Equipes na Lousa",
+                  ? tr.modeOpenBox
+                  : summary.dynamic === "anagram"
+                    ? tr.modeAnagram
+                    : summary.dynamic === "speaking_cards"
+                      ? tr.modeSpeaking
+                      : summary.dynamic === "unjumble"
+                        ? tr.modeUnjumble
+                        : summary.dynamic === "flash_cards"
+                          ? tr.modeFlashCards
+                          : summary.dynamic === "spin_the_wheel"
+                            ? tr.modeSpinWheel
+                            : tr.modeTeams,
     ],
-    ["Dinâmica", summary.dynamic],
-    ["Taxa Geral de Acerto (%)", String(analysis.overallAccuracy)],
+    [tr.csvDynamic, summary.dynamic],
+    [tr.csvOverallAccuracy, String(analysis.overallAccuracy)],
     [],
     [
-      "Questão",
-      "Enunciado",
-      "Código BNCC",
-      "Gabarito",
-      "Total de Respostas",
-      "Acertos",
-      "Taxa de Acerto (%)",
+      tr.csvColQuestion,
+      tr.csvColPrompt,
+      tr.csvColBncc,
+      tr.csvColAnswer,
+      tr.csvColTotal,
+      tr.csvColHits,
+      tr.csvColAccuracy,
     ],
   ];
 

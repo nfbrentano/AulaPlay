@@ -265,6 +265,10 @@ html.dark progress.loading-spinner:indeterminate {
   .open-box-tile {
     transition: none !important;
   }
+
+  .flashcard-inner {
+    transition: none !important;
+  }
 }
 
 /* Gameshow Quiz stage & mystery card animations */
@@ -645,4 +649,29 @@ li {
     padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
     padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
   }
+}
+
+/* Flash Cards 3D Flip */
+.flashcard-perspective {
+  perspective: 1200px;
+}
+
+.flashcard-inner {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flashcard-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flashcard-face-back {
+  transform: rotateY(180deg);
 }

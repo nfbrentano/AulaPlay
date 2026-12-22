@@ -2,14 +2,22 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import type { LiveRoomPacingMode } from "@lousa-viva/contracts";
+import type {
+  CryptoHackConfig,
+  CryptoHackEndCondition,
+  LiveRoomPacingMode,
+} from "@lousa-viva/contracts";
+import { useLocale } from "@/components/LocaleProvider";
+import { DEFAULT_CRYPTO_HACK_CONFIG } from "@/lib/crypto-hack";
 import type { EditableDeckQuestion, MatchState } from "@/lib/game-engine";
+import { formatMessage } from "@/lib/i18n";
 import {
   createLiveRoom,
   deleteLiveRoom,
   listTeacherActiveLiveRooms,
   type CreatedLiveRoomResult,
   type LiveRoomDoc,
+  type LiveRoomDynamic,
   type LiveRoomHostQuestion,
 } from "@/lib/live-room-firestore";
 import {
@@ -28,6 +36,19 @@ export function LobbyShareDevicesPanel({
   activeQuestions,
   userUid,
 }: LobbyShareDevicesPanelProps) {
+  const { t, locale, formatNumber } = useLocale();
+  const [roomDynamic, setRoomDynamic] = useState<LiveRoomDynamic>("classic");
+  const [cryptoEndCondition, setCryptoEndCondition] =
+    useState<CryptoHackEndCondition>(DEFAULT_CRYPTO_HACK_CONFIG.endCondition);
+  const [cryptoDurationSeconds, setCryptoDurationSeconds] = useState<number>(
+    DEFAULT_CRYPTO_HACK_CONFIG.durationSeconds,
+  );
+  const [cryptoTargetCrypto, setCryptoTargetCrypto] = useState<number>(
+    DEFAULT_CRYPTO_HACK_CONFIG.targetCrypto,
+  );
+  const [cryptoHacksEnabled, setCryptoHacksEnabled] = useState<boolean>(
+    DEFAULT_CRYPTO_HACK_CONFIG.hacksEnabled,
+  );
   const [pacingMode, setPacingMode] =
     useState<LiveRoomPacingMode>("live_sync");
   const [allowCustomName, setAllowCustomName] = useState(false);
@@ -117,6 +138,16 @@ export function LobbyShareDevicesPanel({
           ? window.location.origin
           : "https://aulaplay-web.web.app";
 
+      const cryptoConfig: CryptoHackConfig | undefined =
+        roomDynamic === "crypto_hack"
+          ? {
+              endCondition: cryptoEndCondition,
+              durationSeconds: cryptoDurationSeconds,
+              targetCrypto: cryptoTargetCrypto,
+              hacksEnabled: cryptoHacksEnabled,
+            }
+          : undefined;
+
       const result = await createLiveRoom({
         ownerUid: userUid,
         sessionId: current.sessionId,
@@ -126,7 +157,15 @@ export function LobbyShareDevicesPanel({
         ...(current.subject ? { subject: current.subject } : {}),
         ...(current.grade ? { grade: current.grade } : {}),
         bnccCodes: current.bnccCodes,
-        pacingMode,
+        dynamic: roomDynamic,
+        ...(cryptoConfig ? { cryptoConfig } : {}),
+        locale,
+        pacingMode:
+          roomDynamic === "speed_quiz"
+            ? "live_sync"
+            : roomDynamic === "crypto_hack"
+              ? "self_paced"
+              : pacingMode,
         allowCustomName,
         questions: mergedQuestions,
         totalGames,
@@ -139,7 +178,7 @@ export function LobbyShareDevicesPanel({
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Não foi possível criar a sala compartilhada.",
+          : t.liveRoom.firebaseNotConfigured,
       );
     } finally {
       setCreating(false);
@@ -154,11 +193,12 @@ export function LobbyShareDevicesPanel({
     await refreshRoomsAndDecks();
   }
 
-  function handleCopyJoinLink(pin: string) {
+  function handleCopyJoinLink(pin: string, roomLocale?: string | null) {
     if (typeof window === "undefined" || typeof navigator === "undefined") {
       return;
     }
-    const url = `${window.location.origin}/j/${pin}`;
+    const effectiveLang = roomLocale ?? locale;
+    const url = `${window.location.origin}/j/${pin}?lang=${encodeURIComponent(effectiveLang)}`;
     void navigator.clipboard?.writeText(url).then(() => {
       setCopiedPin(pin);
       setTimeout(() => setCopiedPin(null), 2000);
@@ -171,18 +211,17 @@ export function LobbyShareDevicesPanel({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-indigo-100 px-3 py-0.5 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
-              Dispositivos dos Alunos · Multi-Salas
+              {t.liveRoom.dynamicSectionTitle.replace(":", "")} · Multi
             </span>
             <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-              QR Code + Código (PIN)
+              QR Code + PIN
             </span>
           </div>
           <h2 className="mt-2 text-lg font-bold text-slate-900 dark:text-slate-100">
-            Compartilhar Jogos para Celulares e Tablets
+            {t.liveRoom.dynamicSectionTitle.replace(":", "")}
           </h2>
           <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-            Gere um QR Code e código de 6 dígitos para os alunos responderem nos
-            próprios dispositivos e ranquearem na lista ao final.
+            {t.liveRoom.scanQrPill}
           </p>
         </div>
 
@@ -192,9 +231,7 @@ export function LobbyShareDevicesPanel({
           onClick={() => void handleCreateLiveRoom()}
           className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50"
         >
-          {creating
-            ? "Gerando sala..."
-            : "Gerar QR Code e Código (PIN)"}
+          {creating ? t.liveRoom.starting : t.liveRoom.releaseToStudents}
         </button>
       </div>
 
@@ -215,39 +252,202 @@ export function LobbyShareDevicesPanel({
       )}
 
       {/* Room options */}
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
+        <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+          {t.liveRoom.dynamicSectionTitle}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {(
+            [
+              {
+                id: "classic",
+                label: t.liveRoom.dynamicClassic,
+              },
+              {
+                id: "speed_quiz",
+                label: t.liveRoom.dynamicSpeedQuiz,
+              },
+              {
+                id: "crypto_hack",
+                label: t.liveRoom.dynamicCryptoHack,
+              },
+            ] as Array<{ id: LiveRoomDynamic; label: string }>
+          ).map((dynOpt) => (
+            <button
+              key={dynOpt.id}
+              type="button"
+              aria-pressed={roomDynamic === dynOpt.id}
+              onClick={() => {
+                setRoomDynamic(dynOpt.id);
+                if (dynOpt.id === "speed_quiz") {
+                  setPacingMode("live_sync");
+                } else if (dynOpt.id === "crypto_hack") {
+                  setPacingMode("self_paced");
+                }
+              }}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                roomDynamic === dynOpt.id
+                  ? "bg-indigo-600 text-white"
+                  : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              }`}
+            >
+              {dynOpt.label}
+            </button>
+          ))}
+        </div>
+        {roomDynamic === "speed_quiz" && (
+          <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+            {t.liveRoom.speedQuizNote}
+          </p>
+        )}
+        {roomDynamic === "crypto_hack" && (
+          <div className="mt-3 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 dark:border-emerald-800/60 dark:bg-emerald-950/30">
+            <p className="text-xs font-medium text-emerald-900 dark:text-emerald-200">
+              {t.liveRoom.cryptoDesc}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                  {t.liveRoom.cryptoEndConditionLabel}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={cryptoEndCondition === "time"}
+                    onClick={() => setCryptoEndCondition("time")}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                      cryptoEndCondition === "time"
+                        ? "bg-emerald-700 text-white"
+                        : "border border-emerald-300 bg-white text-emerald-900 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200"
+                    }`}
+                  >
+                    {t.liveRoom.cryptoByTime}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={cryptoEndCondition === "target_crypto"}
+                    onClick={() => setCryptoEndCondition("target_crypto")}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                      cryptoEndCondition === "target_crypto"
+                        ? "bg-emerald-700 text-white"
+                        : "border border-emerald-300 bg-white text-emerald-900 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200"
+                    }`}
+                  >
+                    {t.liveRoom.cryptoByGoal}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                  {cryptoEndCondition === "time"
+                    ? t.liveRoom.cryptoDurationLabel
+                    : t.liveRoom.cryptoGoalLabel}
+                </p>
+                {cryptoEndCondition === "time" ? (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {[180, 300, 420].map((secs) => (
+                      <button
+                        key={secs}
+                        type="button"
+                        aria-pressed={cryptoDurationSeconds === secs}
+                        onClick={() => setCryptoDurationSeconds(secs)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                          cryptoDurationSeconds === secs
+                            ? "bg-slate-900 text-white dark:bg-emerald-600"
+                            : "border border-emerald-300 bg-white text-slate-700 dark:border-emerald-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {formatMessage(t.liveRoom.cryptoMinutesUnit, {
+                          min: Math.round(secs / 60),
+                        })}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {[1000, 2500].map((goal) => (
+                      <button
+                        key={goal}
+                        type="button"
+                        aria-pressed={cryptoTargetCrypto === goal}
+                        onClick={() => setCryptoTargetCrypto(goal)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                          cryptoTargetCrypto === goal
+                            ? "bg-slate-900 text-white dark:bg-emerald-600"
+                            : "border border-emerald-300 bg-white text-slate-700 dark:border-emerald-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {formatNumber(goal)} {t.common.crypto}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+              <input
+                type="checkbox"
+                checked={cryptoHacksEnabled}
+                onChange={(e) => setCryptoHacksEnabled(e.target.checked)}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              {t.liveRoom.cryptoAllowHacksLabel}
+            </label>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3 grid gap-4 md:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
           <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-            Condução dos jogos na sala:
+            {t.liveRoom.pacingSectionTitle}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {(
               [
                 {
                   id: "live_sync",
-                  label: "Ao Vivo na Lousa (professor avança)",
+                  label: t.liveRoom.pacingLiveSync,
                 },
                 {
                   id: "self_paced",
-                  label: "Ritmo Próprio (cada aluno avança)",
+                  label: t.liveRoom.pacingSelfPaced,
                 },
               ] as Array<{ id: LiveRoomPacingMode; label: string }>
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                aria-pressed={pacingMode === opt.id}
-                onClick={() => setPacingMode(opt.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                  pacingMode === opt.id
-                    ? "bg-slate-900 text-white dark:bg-indigo-600"
-                    : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+            ).map((opt) => {
+              const disabledOpt =
+                (roomDynamic === "speed_quiz" && opt.id === "self_paced") ||
+                (roomDynamic === "crypto_hack" && opt.id === "live_sync");
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={disabledOpt}
+                  aria-pressed={pacingMode === opt.id}
+                  onClick={() => setPacingMode(opt.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${
+                    pacingMode === opt.id
+                      ? "bg-slate-900 text-white dark:bg-indigo-600"
+                      : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
+          {roomDynamic === "speed_quiz" && (
+            <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+              {t.liveRoom.speedQuizPacingNote}
+            </p>
+          )}
+          {roomDynamic === "crypto_hack" && (
+            <p className="mt-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+              {t.liveRoom.cryptoPacingNote}
+            </p>
+          )}
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
@@ -340,10 +540,12 @@ export function LobbyShareDevicesPanel({
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
-              onClick={() => handleCopyJoinLink(createdRoom.pin)}
+              onClick={() => handleCopyJoinLink(createdRoom.pin, locale)}
               className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
-              {copiedPin === createdRoom.pin ? "Link Copiado!" : "Copiar Link"}
+              {copiedPin === createdRoom.pin
+                ? t.liveRoom.linkCopied
+                : t.liveRoom.copyLinkBtn}
             </button>
             <Link
               href={`/play/${createdRoom.sessionId}?livePin=${createdRoom.pin}`}
@@ -387,23 +589,23 @@ export function LobbyShareDevicesPanel({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => handleCopyJoinLink(room.pin)}
+                    onClick={() => handleCopyJoinLink(room.pin, room.locale)}
                     className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
-                    {copiedPin === room.pin ? "Copiado" : "Link"}
+                    {copiedPin === room.pin ? t.common.copied : "Link"}
                   </button>
                   <Link
                     href={`/play/${room.sessionId || current.sessionId}?livePin=${room.pin}`}
                     className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-500"
                   >
-                    Abrir
+                    {t.liveRoom.viewTop5Btn.replace(" Top 5 →", "")}
                   </Link>
                   <button
                     type="button"
                     onClick={() => void handleCloseRoom(room.pin)}
                     className="rounded-lg border border-red-200 bg-white px-2 py-1 text-[11px] font-bold text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300"
                   >
-                    Encerrar
+                    {t.common.close}
                   </button>
                 </div>
               </li>

@@ -30,6 +30,8 @@ export const GameQuestionSchema = z
     imageUrl: z.string().trim().min(1).optional(),
     options: z.array(GameQuestionOptionSchema).min(2).max(4),
     correctOptionId: OptionIdSchema,
+    targetAnswer: z.string().trim().min(1).optional(),
+    targetSentence: z.string().trim().min(1).optional(),
     explanation: z.string().optional(),
     bnccCode: z.string().trim().min(1).optional(),
     timeLimitSeconds: TimeLimitSecondsSchema.default(30),
@@ -164,6 +166,13 @@ export const GameDynamicSchema = z.enum([
   "memory_game",
   "gameshow_quiz",
   "open_the_box",
+  "anagram",
+  "speed_quiz",
+  "speaking_cards",
+  "unjumble",
+  "flash_cards",
+  "spin_the_wheel",
+  "crypto_hack",
 ]);
 
 export type GameDynamic = z.infer<typeof GameDynamicSchema>;

@@ -327,4 +327,166 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(csv).toContain("Modo,Abrir a Caixa na Lousa");
     expect(csv).toContain("Dinâmica,open_the_box");
   });
+
+  it("CT09 (anagram): preserves podium, BNCC thermometer, and CSV label for Anagrama", () => {
+    const anagramSummary = makeSummary([100, 50, 100], {
+      dynamic: "anagram",
+      totalParticipants: 2,
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 2000, correctCount: 2 },
+        { rank: 2, teamName: "Equipe Verde", score: 1000, correctCount: 1 },
+      ],
+    });
+
+    const analysis = analyzeThermometer(anagramSummary);
+    expect(analysis.podium).toHaveLength(2);
+    expect(analysis.podium[0]?.teamName).toBe("Equipe Azul");
+    expect(analysis.attentionPoints).toHaveLength(1);
+
+    const csv = buildSummaryCsv(anagramSummary);
+    expect(csv).toContain("Modo,Anagrama na Lousa");
+    expect(csv).toContain("Dinâmica,anagram");
+  });
+
+  it("CT10 (speed_quiz): preserves QR playerRankings, BNCC thermometer, and CSV label for Contrarrelógio Individual", () => {
+    const speedSummary = makeSummary([100, 65, 100], {
+      mode: "qr_live",
+      dynamic: "speed_quiz",
+      totalParticipants: 2,
+      playerRankings: [
+        {
+          rank: 1,
+          playerId: "p1",
+          nickname: "Coruja",
+          score: 1850,
+          correctCount: 2,
+          answeredCount: 2,
+          avgResponseMs: 2400,
+        },
+        {
+          rank: 2,
+          playerId: "p2",
+          nickname: "Falcão",
+          score: 1200,
+          correctCount: 2,
+          answeredCount: 2,
+          avgResponseMs: 6100,
+        },
+      ],
+    });
+
+    const analysis = analyzeThermometer(speedSummary);
+    expect(analysis.attentionPoints).toHaveLength(1);
+
+    const csv = buildSummaryCsv(speedSummary);
+    expect(csv).toContain("Modo,QR Code Ao Vivo — Contrarrelógio Individual");
+    expect(csv).toContain("Dinâmica,speed_quiz");
+  });
+
+  it("CT11 (speaking_cards): preserves CSV label and BNCC stats including unshown cards with totalAnswers=0", () => {
+    const speakingSummary = makeSummary([100, 0, 0], {
+      dynamic: "speaking_cards",
+      totalParticipants: 1,
+    });
+    const fixedSummary = {
+      ...speakingSummary,
+      questionStats: speakingSummary.questionStats.map((stat, idx) =>
+        idx >= 1 ? { ...stat, totalAnswers: 0, correctAnswers: 0 } : stat,
+      ),
+    };
+
+    const csv = buildSummaryCsv(fixedSummary);
+    expect(csv).toContain("Modo,Cartas de Fala na Lousa");
+    expect(csv).toContain("Dinâmica,speaking_cards");
+    expect(csv).toContain(",0,0,0");
+  });
+
+  it("CT12 (unjumble): preserves podium, BNCC thermometer, and CSV label for Desembaralhar Frases", () => {
+    const unjumbleSummary = makeSummary([100, 50], {
+      dynamic: "unjumble",
+      totalParticipants: 2,
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 1150, correctCount: 1 },
+        { rank: 2, teamName: "Equipe Verde", score: 0, correctCount: 0 },
+      ],
+    });
+
+    const analysis = analyzeThermometer(unjumbleSummary);
+    expect(analysis.podium).toHaveLength(2);
+    expect(analysis.attentionPoints).toHaveLength(1);
+
+    const csv = buildSummaryCsv(unjumbleSummary);
+    expect(csv).toContain("Modo,Desembaralhar Frases na Lousa");
+    expect(csv).toContain("Dinâmica,unjumble");
+  });
+
+  it("CT13 (flash_cards): preserves BNCC attention points for reviewed cards and CSV label for Flash Cards", () => {
+    const flashSummary = makeSummary([50, 100], {
+      dynamic: "flash_cards",
+      totalParticipants: 1,
+      teamRankings: undefined,
+    });
+
+    const analysis = analyzeThermometer(flashSummary);
+    expect(analysis.attentionPoints).toHaveLength(1);
+    expect(analysis.podium).toHaveLength(0);
+
+    const csv = buildSummaryCsv(flashSummary);
+    expect(csv).toContain("Modo,Flash Cards na Lousa");
+    expect(csv).toContain("Dinâmica,flash_cards");
+  });
+
+  it("CT14 (spin_the_wheel): preserves podium, BNCC thermometer, and CSV label for Roleta da Sorte", () => {
+    const wheelSummary = makeSummary([100, 40], {
+      dynamic: "spin_the_wheel",
+      totalParticipants: 2,
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 1000, correctCount: 1 },
+        { rank: 2, teamName: "Equipe Verde", score: 0, correctCount: 0 },
+      ],
+    });
+
+    const analysis = analyzeThermometer(wheelSummary);
+    expect(analysis.podium).toHaveLength(2);
+    expect(analysis.attentionPoints).toHaveLength(1);
+
+    const csv = buildSummaryCsv(wheelSummary);
+    expect(csv).toContain("Modo,Roleta da Sorte na Lousa");
+    expect(csv).toContain("Dinâmica,spin_the_wheel");
+  });
+
+  it("CT15 (crypto_hack): preserves QR playerRankings, BNCC thermometer, and CSV label for Crypto Hack", () => {
+    const cryptoSummary = makeSummary([80, 40], {
+      mode: "qr_live",
+      dynamic: "crypto_hack",
+      totalParticipants: 2,
+      teamRankings: undefined,
+      playerRankings: [
+        {
+          rank: 1,
+          playerId: "p1",
+          nickname: "Coruja Rápida",
+          score: 750,
+          correctCount: 4,
+          answeredCount: 5,
+        },
+        {
+          rank: 2,
+          playerId: "p2",
+          nickname: "Lobo Ágil",
+          score: 300,
+          correctCount: 2,
+          answeredCount: 5,
+        },
+      ],
+    });
+
+    const analysis = analyzeThermometer(cryptoSummary);
+    expect(cryptoSummary.playerRankings).toHaveLength(2);
+    expect(analysis.attentionPoints).toHaveLength(1);
+
+    const csv = buildSummaryCsv(cryptoSummary);
+    expect(csv).toContain("Modo,QR Code Ao Vivo — Crypto Hack");
+    expect(csv).toContain("Dinâmica,crypto_hack");
+  });
 });

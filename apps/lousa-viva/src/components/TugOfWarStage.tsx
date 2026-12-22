@@ -4,6 +4,8 @@ import type { GameQuestion, OptionId } from "@lousa-viva/contracts";
 import type { TeamState, TugOfWarState } from "@/lib/game-engine";
 import { OPTION_PALETTE } from "@/lib/option-palette";
 import { OptionShapeIcon } from "./OptionShapeIcon";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n";
 
 interface TugOfWarStageProps {
   leftTeam: TeamState;
@@ -78,6 +80,7 @@ export function TugOfWarStage({
   isRevealed,
   theme,
 }: TugOfWarStageProps) {
+  const { t } = useLocale();
   const target = Math.max(1, tugOfWar.targetPulls);
   const clampedRatio = Math.max(-1, Math.min(1, tugOfWar.position / target));
   const translatePercent = clampedRatio * 32;
@@ -105,14 +108,14 @@ export function TugOfWarStage({
   const absPos = Math.abs(tugOfWar.position);
   const advantageLabel =
     tugOfWar.position === 0
-      ? "Corda no centro (0)"
+      ? t.boards.tugRopeCenter
       : tugOfWar.position < 0
         ? `${leftTeam.name} +${absPos}/${target}`
         : `${rightTeam.name} +${absPos}/${target}`;
 
   return (
     <section
-      aria-label="Campo do Cabo de Guerra"
+      aria-label={t.boards.tugStageLabel}
       style={{
         backgroundColor: "var(--arena-surface)",
         borderColor: "var(--arena-border)",
@@ -131,16 +134,19 @@ export function TugOfWarStage({
             {leftTeam.name}
           </span>
           <span className="rounded-md bg-slate-900/10 px-2 py-0.5 font-mono text-xs font-black dark:bg-white/10">
-            {leftTeam.correctCount} {leftTeam.correctCount === 1 ? "puxada" : "puxadas"}
+            {leftTeam.correctCount}{" "}
+            {leftTeam.correctCount === 1
+              ? t.boards.tugPullSingular
+              : t.boards.tugPullPlural}
           </span>
           {leftLocked && (
             <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-900 dark:bg-red-950 dark:text-red-200">
-              Bloqueada
+              {t.boards.tugLocked}
             </span>
           )}
           {leftWonRound && (
             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-              Puxou!
+              {t.boards.tugPulled}
             </span>
           )}
         </div>
@@ -154,22 +160,30 @@ export function TugOfWarStage({
                 : "bg-slate-100 text-slate-900"
           }`}
         >
-          {knockout ? `NOCAUTE! ${advantageLabel}` : `Meta: ${target} · ${advantageLabel}`}
+          {knockout
+            ? formatMessage(t.boards.tugKnockout, { advantage: advantageLabel })
+            : formatMessage(t.boards.tugMetaAdvantage, {
+                target,
+                advantage: advantageLabel,
+              })}
         </span>
 
         <div className="flex items-center gap-2 min-w-0">
           {rightLocked && (
             <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-900 dark:bg-red-950 dark:text-red-200">
-              Bloqueada
+              {t.boards.tugLocked}
             </span>
           )}
           {rightWonRound && (
             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-              Puxou!
+              {t.boards.tugPulled}
             </span>
           )}
           <span className="rounded-md bg-slate-900/10 px-2 py-0.5 font-mono text-xs font-black dark:bg-white/10">
-            {rightTeam.correctCount} {rightTeam.correctCount === 1 ? "puxada" : "puxadas"}
+            {rightTeam.correctCount}{" "}
+            {rightTeam.correctCount === 1
+              ? t.boards.tugPullSingular
+              : t.boards.tugPullPlural}
           </span>
           <span className="truncate text-sm sm:text-base font-extrabold">
             {rightTeam.name}
@@ -239,7 +253,7 @@ export function TugOfWarStage({
             <div className="relative mx-[-8px] flex flex-1 items-center">
               <div className="h-2.5 w-full rounded-full border border-amber-900/50 bg-gradient-to-b from-amber-300 to-amber-600 shadow-xs" />
               <div
-                aria-label="Marcador central da corda"
+                aria-label={t.boards.tugCenterKnotAria}
                 className="absolute left-1/2 top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-rose-600 text-[10px] font-black text-white shadow-md"
               >
                 ●
@@ -265,16 +279,15 @@ export function TugOfWarStage({
           }`}
         >
           {tugOfWar.lastOutcome === "pull"
-            ? `${
-                tugOfWar.lastWinnerTeamId === leftTeam.id
-                  ? leftTeam.name
-                  : rightTeam.name
-              } acertou primeiro e puxou a corda!${
-                knockout ? " Meta atingida — vitória definida!" : ""
-              }`
+            ? `${formatMessage(t.boards.tugPullFeedback, {
+                team:
+                  tugOfWar.lastWinnerTeamId === leftTeam.id
+                    ? leftTeam.name
+                    : rightTeam.name,
+              })}${knockout ? t.boards.tugKnockoutSuffix : ""}`
             : tugOfWar.lastOutcome === "timeout"
-              ? "Tempo esgotado! Nenhuma equipe puxou a corda."
-              : "As duas equipes erraram! A corda permaneceu parada."}
+              ? t.boards.tugTimeoutFeedback
+              : t.boards.tugBothWrongFeedback}
         </div>
       )}
     </section>
@@ -304,15 +317,16 @@ export function TugOfWarDualPanels({
   theme,
   onAnswer,
 }: TugOfWarDualPanelsProps) {
+  const { t } = useLocale();
   const teams: Array<{ team: TeamState; sideLabel: string; keysHint: string }> =
     [
-      { team: leftTeam, sideLabel: "Lado Esquerdo", keysHint: "1–4" },
-      { team: rightTeam, sideLabel: "Lado Direito", keysHint: "7–0" },
+      { team: leftTeam, sideLabel: t.boards.tugLeftSide, keysHint: "1–4" },
+      { team: rightTeam, sideLabel: t.boards.tugRightSide, keysHint: "7–0" },
     ];
 
   return (
     <section
-      aria-label="Painéis simultâneos das equipes"
+      aria-label={t.boards.tugDualPanelsAria}
       className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:flex-1 min-h-0"
     >
       {teams.map(({ team, sideLabel, keysHint }) => {
@@ -353,11 +367,11 @@ export function TugOfWarDualPanels({
                 </span>
                 {!isRevealed && isLocked ? (
                   <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
-                    Errou · Aguardando adversário
+                    {t.boards.tugWrongWait}
                   </span>
                 ) : isWinner ? (
                   <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
-                    Acertou primeiro!
+                    {t.boards.tugHitFirst}
                   </span>
                 ) : (
                   <span
@@ -367,7 +381,7 @@ export function TugOfWarDualPanels({
                     }}
                     className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
                   >
-                    Toque para puxar
+                    {t.boards.tugTapToPull}
                   </span>
                 )}
               </div>
@@ -386,7 +400,11 @@ export function TugOfWarDualPanels({
                     key={`${team.id}-${option.id}`}
                     type="button"
                     disabled={isRevealed || isLocked || isEliminated}
-                    aria-label={`${team.name} — Alternativa ${option.id}: ${option.text}`}
+                    aria-label={formatMessage(t.boards.tugOptionAria, {
+                      team: team.name,
+                      id: option.id,
+                      text: option.text,
+                    })}
                     onClick={() => onAnswer(team.id, option.id)}
                     style={{
                       backgroundColor: spec.bg,

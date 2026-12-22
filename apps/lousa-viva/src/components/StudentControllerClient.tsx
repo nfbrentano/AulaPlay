@@ -8,18 +8,36 @@ import {
   type LiveRoomPublicQuestion,
   type OptionId,
 } from "@lousa-viva/contracts";
+import { useLocale } from "@/components/LocaleProvider";
 import {
+  drawThreeTerminals,
+  getCycleQuestionId,
+  generateVaultPasswordOptions,
+  shuffleQuestionsForCycle,
+  type CryptoTerminalOption,
+} from "@/lib/crypto-hack";
+import { formatMessage, resolveLocaleFromSearch } from "@/lib/i18n";
+import {
+  clearStudentPlayerSession,
+  computeQuestionRemainingTimer,
   getOrCreateStudentPlayerId,
   joinLiveRoomAsStudent,
+  leaveLiveRoomAsStudent,
   submitLiveRoomAnswer,
   subscribeToLiveRoom,
   subscribeToSinglePlayer,
   type LiveRoomDoc,
   type LiveRoomPlayerDoc,
 } from "@/lib/live-room-firestore";
+import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
 import { OPTION_PALETTE } from "@/lib/option-palette";
 import { validatePin } from "@/lib/pin";
 import { resolveDynamicRouteParam } from "@/lib/route-params";
+import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
+import {
+  CryptoHackFeedbackBanner,
+  CryptoHackTerminalStage,
+} from "./CryptoHackStudentPanels";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 
 interface StudentControllerClientProps {
@@ -35,6 +53,7 @@ type UiStatus =
   | "SCOREBOARD"
   | "SELF_PACED_DONE"
   | "FINISHED"
+  | "LEFT"
   | "NOT_FOUND"
   | "KICKED";
 
@@ -65,6 +84,7 @@ function saveSubmittedMap(pin: string, map: Record<string, OptionId>): void {
 export function StudentControllerClient({
   pin: propPin,
 }: StudentControllerClientProps) {
+  const { locale, t, setRoomLocale, formatNumber } = useLocale();
   const rawPin = resolveDynamicRouteParam(propPin, "000000", /^\/j\/([^/]+)/);
   const pin = validatePin(rawPin) ?? rawPin;
 
@@ -80,23 +100,64 @@ export function StudentControllerClient({
   const [customNickInput, setCustomNickInput] = useState("");
   const [joining, setJoining] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [hasLeftVoluntarily, setHasLeftVoluntarily] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [submittedByQuestion, setSubmittedByQuestion] = useState<
     Record<string, OptionId>
   >(() => loadSubmittedMap(pin));
   const [selfPacedIndex, setSelfPacedIndex] = useState(0);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
+  // Crypto Hack states
+  const [vaultPasswordOptions, setVaultPasswordOptions] = useState<string[]>(
+    () => generateVaultPasswordOptions(),
+  );
+  const [selectedVaultPassword, setSelectedVaultPassword] = useState<string>(
+    () => vaultPasswordOptions[0] ?? "SOLAR-7",
+  );
+  const [cryptoDeck, setCryptoDeck] = useState<LiveRoomPublicQuestion[]>([]);
+  const [cryptoDeckPos, setCryptoDeckPos] = useState(0);
+  const [cryptoCycle, setCryptoCycle] = useState(0);
+  const [drawnTerminalsByQuestion, setDrawnTerminalsByQuestion] = useState<{
+    questionKey: string;
+    terminals: CryptoTerminalOption[];
+  } | null>(null);
+  const [dismissedHackReqId, setDismissedHackReqId] = useState<string | null>(
+    null,
+  );
+
+  const leaveDialogRef = useRef<HTMLDialogElement>(null);
   const questionStartMsRef = useRef<number>(Date.now());
+  const exitText = useMemo(() => getExitFlowMessages(locale), [locale]);
+
+  useAccessibleDialog(leaveDialogRef, leaveConfirmOpen, () =>
+    setLeaveConfirmOpen(false),
+  );
 
   useEffect(() => {
     setSubmittedByQuestion(loadSubmittedMap(pin));
   }, [pin]);
 
+  // Student strictly inherits the lesson/room locale (?lang= query or room.locale, default pt-BR)
+  useEffect(() => {
+    const queryLocale = resolveLocaleFromSearch();
+    const inherited = queryLocale ?? room?.locale ?? "pt-BR";
+    setRoomLocale(inherited);
+  }, [room?.locale, setRoomLocale]);
+
+  useEffect(() => {
+    return () => {
+      setRoomLocale(null);
+    };
+  }, [setRoomLocale]);
+
   useEffect(() => {
     if (!validatePin(pin)) {
       setRoom(null);
       setRoomLoaded(true);
-      setErrorText("Código de sala inválido. Digite 6 números.");
+      setErrorText(t.student.invalidRoomCode);
       return;
     }
 
@@ -109,7 +170,7 @@ export function StudentControllerClient({
       () => {
         setRoom(null);
         setRoomLoaded(true);
-        setErrorText("Não foi possível conectar à sala agora.");
+        setErrorText(t.student.connectRoomError);
       },
     );
 
@@ -129,31 +190,69 @@ export function StudentControllerClient({
       unsubRoom();
       unsubPlayer();
     };
-  }, [pin, playerId]);
+  }, [pin, playerId, t.student.connectRoomError, t.student.invalidRoomCode]);
 
-  // Keep selfPacedIndex aligned with unanswered questions on reconnect
+  const isCryptoHack = room?.dynamic === "crypto_hack";
+
+  // Keep selfPacedIndex aligned with unanswered questions on reconnect (non-crypto_hack)
   useEffect(() => {
-    if (!room || room.pacingMode !== "self_paced") return;
+    if (!room || room.pacingMode !== "self_paced" || isCryptoHack) return;
     const firstUnanswered = room.questionsPublic.findIndex(
       (q) => !(q.id in submittedByQuestion),
     );
     if (firstUnanswered >= 0 && selfPacedIndex < firstUnanswered) {
       setSelfPacedIndex(firstUnanswered);
     }
-  }, [room, selfPacedIndex, submittedByQuestion]);
+  }, [isCryptoHack, room, selfPacedIndex, submittedByQuestion]);
+
+  // Initialize shuffled deck when entering Crypto Hack
+  useEffect(() => {
+    if (
+      !isCryptoHack ||
+      !room ||
+      room.questionsPublic.length === 0 ||
+      cryptoDeck.length > 0
+    ) {
+      return;
+    }
+    setCryptoDeck(
+      shuffleQuestionsForCycle(
+        room.questionsPublic as unknown as Parameters<
+          typeof shuffleQuestionsForCycle
+        >[0],
+      ) as unknown as LiveRoomPublicQuestion[],
+    );
+  }, [cryptoDeck.length, isCryptoHack, room]);
 
   const activeQuestion: LiveRoomPublicQuestion | null = useMemo(() => {
     if (!room) return null;
+    if (isCryptoHack) {
+      return (
+        cryptoDeck[cryptoDeckPos] ??
+        room.questionsPublic[cryptoDeckPos] ??
+        room.questionsPublic[0] ??
+        null
+      );
+    }
     if (room.pacingMode === "self_paced") {
       return room.questionsPublic[selfPacedIndex] ?? null;
     }
     return room.currentQuestion;
-  }, [room, selfPacedIndex]);
+  }, [cryptoDeck, cryptoDeckPos, isCryptoHack, room, selfPacedIndex]);
+
+  const effectiveQuestionId = useMemo(() => {
+    if (!activeQuestion) return "";
+    if (isCryptoHack) {
+      return getCycleQuestionId(activeQuestion.id, cryptoCycle);
+    }
+    return activeQuestion.id;
+  }, [activeQuestion, cryptoCycle, isCryptoHack]);
 
   useEffect(() => {
     questionStartMsRef.current =
       activeQuestion?.startedAtMs ?? Date.now();
-  }, [activeQuestion?.id, activeQuestion?.startedAtMs]);
+    setNowMs(Date.now());
+  }, [effectiveQuestionId, activeQuestion?.startedAtMs]);
 
   const myRankingEntry = useMemo(() => {
     if (!room || !player) return null;
@@ -161,6 +260,7 @@ export function StudentControllerClient({
   }, [player, room]);
 
   const status: UiStatus = useMemo(() => {
+    if (hasLeftVoluntarily || player?.left) return "LEFT";
     if (!roomLoaded || !playerLoaded) return "CONNECTING";
     if (!room) return "NOT_FOUND";
     if (player?.kicked) return "KICKED";
@@ -171,7 +271,7 @@ export function StudentControllerClient({
     if (room.phase === "LOBBY") return "WAITING";
 
     if (room.pacingMode === "self_paced") {
-      if (selfPacedIndex >= room.questionsPublic.length) {
+      if (!isCryptoHack && selfPacedIndex >= room.questionsPublic.length) {
         return "SELF_PACED_DONE";
       }
       return "QUESTION_ACTIVE";
@@ -181,7 +281,88 @@ export function StudentControllerClient({
     if (room.phase === "REVEAL_ANSWER") return "REVEAL";
     if (room.phase === "SCOREBOARD") return "SCOREBOARD";
     return "WAITING";
-  }, [player, playerLoaded, room, roomLoaded, selfPacedIndex]);
+  }, [
+    hasLeftVoluntarily,
+    isCryptoHack,
+    player,
+    playerLoaded,
+    room,
+    roomLoaded,
+    selfPacedIndex,
+  ]);
+
+  const isSpeedQuiz = room?.dynamic === "speed_quiz";
+  const speedTimer = useMemo(() => {
+    if (!isSpeedQuiz || !activeQuestion || status !== "QUESTION_ACTIVE") {
+      return null;
+    }
+    return computeQuestionRemainingTimer({
+      startedAtMs: activeQuestion.startedAtMs,
+      deadlineMs: activeQuestion.deadlineMs,
+      timeLimitSeconds: activeQuestion.timeLimitSeconds,
+      nowMs,
+    });
+  }, [activeQuestion, isSpeedQuiz, nowMs, status]);
+
+  useEffect(() => {
+    if (
+      (!isSpeedQuiz && !isCryptoHack) ||
+      status !== "QUESTION_ACTIVE" ||
+      !activeQuestion
+    ) {
+      return;
+    }
+    setNowMs(Date.now());
+    const interval = setInterval(
+      () => {
+        setNowMs(Date.now());
+      },
+      isCryptoHack ? 500 : 200,
+    );
+    return () => clearInterval(interval);
+  }, [activeQuestion, isCryptoHack, isSpeedQuiz, status]);
+
+  const cryptoOpponents = useMemo(() => {
+    if (!room || !player) return [];
+    return room.rankings.filter((r) => r.playerId !== player.playerId);
+  }, [player, room]);
+
+  const cryptoRemainingSeconds = useMemo(() => {
+    if (!isCryptoHack || !room?.cryptoConfig) return null;
+    if (room.cryptoConfig.endCondition !== "time") return null;
+    if (typeof room.cryptoConfig.pausedRemainingMs === "number") {
+      return Math.max(0, Math.ceil(room.cryptoConfig.pausedRemainingMs / 1000));
+    }
+    if (typeof room.cryptoConfig.endsAtMs === "number") {
+      return Math.max(
+        0,
+        Math.ceil((room.cryptoConfig.endsAtMs - nowMs) / 1000),
+      );
+    }
+    return room.cryptoConfig.durationSeconds;
+  }, [isCryptoHack, nowMs, room?.cryptoConfig]);
+
+  const handleAdvanceCryptoQuestion = useMemo(
+    () => () => {
+      if (!room) return;
+      const total = cryptoDeck.length || room.questionsPublic.length;
+      if (cryptoDeckPos + 1 >= total) {
+        setCryptoCycle((c) => c + 1);
+        setCryptoDeckPos(0);
+        setCryptoDeck(
+          shuffleQuestionsForCycle(
+            room.questionsPublic as unknown as Parameters<
+              typeof shuffleQuestionsForCycle
+            >[0],
+          ) as unknown as LiveRoomPublicQuestion[],
+        );
+      } else {
+        setCryptoDeckPos((pos) => pos + 1);
+      }
+      setDrawnTerminalsByQuestion(null);
+    },
+    [cryptoDeck.length, cryptoDeckPos, room],
+  );
 
   async function handleJoinSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -204,11 +385,15 @@ export function StudentControllerClient({
         pin,
         playerId,
         nickname: finalNickname,
+        ...(isCryptoHack
+          ? {
+              passwordOptions: vaultPasswordOptions,
+              secretPassword: selectedVaultPassword,
+            }
+          : {}),
       });
     } catch {
-      setErrorText(
-        "Não foi possível entrar na sala. Verifique se o jogo ainda está aberto.",
-      );
+      setErrorText(t.student.joinRoomError);
     } finally {
       setJoining(false);
     }
@@ -219,8 +404,10 @@ export function StudentControllerClient({
       !room ||
       !player ||
       !activeQuestion ||
+      !effectiveQuestionId ||
       submitting ||
-      submittedByQuestion[activeQuestion.id]
+      submittedByQuestion[effectiveQuestionId] ||
+      (isSpeedQuiz && speedTimer?.expired)
     ) {
       return;
     }
@@ -233,21 +420,143 @@ export function StudentControllerClient({
       await submitLiveRoomAnswer({
         pin,
         playerId: player.playerId,
-        questionId: activeQuestion.id,
+        questionId: effectiveQuestionId,
         optionId,
         responseMs,
       });
       const updated = {
         ...submittedByQuestion,
-        [activeQuestion.id]: optionId,
+        [effectiveQuestionId]: optionId,
       };
       setSubmittedByQuestion(updated);
       saveSubmittedMap(pin, updated);
     } catch {
-      setErrorText("Falha ao enviar resposta. Tente novamente.");
+      setErrorText(t.student.submitAnswerError);
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleConfirmLeave() {
+    if (leaving) return;
+    setLeaving(true);
+    setErrorText(null);
+    try {
+      await leaveLiveRoomAsStudent({ pin, playerId });
+      clearStudentPlayerSession(pin);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.removeItem(`${SUBMITTED_CACHE_PREFIX}${pin}`);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      setLeaveConfirmOpen(false);
+      setHasLeftVoluntarily(true);
+    } catch {
+      setErrorText(exitText.studentLeaveError);
+      setLeaveConfirmOpen(false);
+    } finally {
+      setLeaving(false);
+    }
+  }
+
+  function handleExitButtonClick() {
+    if (status === "WAITING") {
+      void handleConfirmLeave();
+      return;
+    }
+    setLeaveConfirmOpen(true);
+  }
+
+  const chosenOption = effectiveQuestionId
+    ? submittedByQuestion[effectiveQuestionId]
+    : undefined;
+  const feedbackForActive =
+    player?.lastFeedback &&
+    effectiveQuestionId &&
+    player.lastFeedback.questionId === effectiveQuestionId
+      ? player.lastFeedback
+      : null;
+
+  // Draw 3 terminals once per correctly answered Crypto Hack question
+  useEffect(() => {
+    if (
+      !isCryptoHack ||
+      !feedbackForActive?.isCorrect ||
+      !effectiveQuestionId ||
+      drawnTerminalsByQuestion?.questionKey === effectiveQuestionId
+    ) {
+      return;
+    }
+    setDrawnTerminalsByQuestion({
+      questionKey: effectiveQuestionId,
+      terminals: drawThreeTerminals({
+        hacksEnabled: room?.cryptoConfig?.hacksEnabled ?? true,
+        hasTargets: cryptoOpponents.length > 0,
+      }),
+    });
+  }, [
+    cryptoOpponents.length,
+    drawnTerminalsByQuestion?.questionKey,
+    effectiveQuestionId,
+    feedbackForActive?.isCorrect,
+    isCryptoHack,
+    room?.cryptoConfig?.hacksEnabled,
+  ]);
+
+  // Auto-advance after brief 1.5s feedback on wrong answer in Crypto Hack
+  useEffect(() => {
+    if (
+      !isCryptoHack ||
+      status !== "QUESTION_ACTIVE" ||
+      !chosenOption ||
+      !feedbackForActive ||
+      feedbackForActive.isCorrect
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      handleAdvanceCryptoQuestion();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [
+    chosenOption,
+    feedbackForActive,
+    handleAdvanceCryptoQuestion,
+    isCryptoHack,
+    status,
+  ]);
+
+  const visibleHackFeedback =
+    isCryptoHack &&
+    player?.hackFeedback &&
+    player.hackFeedback.requestId !== dismissedHackReqId
+      ? player.hackFeedback
+      : null;
+
+  if (status === "LEFT") {
+    return (
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-[#F3F6FC] text-center dark:bg-[#0B1224]">
+        <div className="w-full space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+          <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+            {exitText.studentFarewellBadge}
+          </span>
+          <h1 className="text-xl font-extrabold text-slate-900 dark:text-slate-100">
+            {exitText.studentFarewellTitle}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {exitText.studentFarewellSubtitle}
+          </p>
+          <Link
+            href="/j"
+            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
+          >
+            {exitText.studentJoinAnotherClass}
+          </Link>
+        </div>
+      </main>
+    );
   }
 
   if (status === "NOT_FOUND" || status === "KICKED") {
@@ -256,57 +565,89 @@ export function StudentControllerClient({
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             {status === "KICKED"
-              ? "Participação encerrada"
-              : "Sala não encontrada ou expirada"}
+              ? t.student.kickedTitle
+              : t.student.notFoundTitle}
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             {status === "KICKED"
-              ? "O professor removeu sua participação desta sala."
-              : (errorText ??
-                "Verifique o código de 6 dígitos falado pelo professor e tente novamente.")}
+              ? t.student.kickedBody
+              : (errorText ?? t.student.notFoundBody)}
           </p>
           <Link
             href="/j"
             className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
           >
-            Digitar outro código
+            {t.student.enterAnotherCode}
           </Link>
         </div>
       </main>
     );
   }
 
-  const chosenOption = activeQuestion
-    ? submittedByQuestion[activeQuestion.id]
-    : undefined;
-  const feedbackForActive =
-    player?.lastFeedback &&
-    activeQuestion &&
-    player.lastFeedback.questionId === activeQuestion.id
-      ? player.lastFeedback
-      : null;
-
   return (
     <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-[#F3F6FC] text-slate-900 dark:bg-[#0B1224] dark:text-slate-100">
       <header className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Sala {pin} {room ? `· ${room.title}` : ""}
+            {formatMessage(t.student.roomPrefix, { pin })}{" "}
+            {room ? `· ${room.title}` : ""}
           </p>
           <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-            {player?.nickname ?? "Entrando..."}
+            {player?.nickname ?? t.student.joiningStatus}
           </p>
         </div>
-        <span className="shrink-0 rounded-lg bg-indigo-100 px-3 py-1 font-mono text-sm font-extrabold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
-          {player?.score ?? 0} pts
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          {isCryptoHack && player?.shieldActive && (
+            <span className="rounded-lg bg-sky-100 px-2.5 py-1 text-xs font-extrabold text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+              {t.common.shield}
+            </span>
+          )}
+          <span
+            className={`rounded-lg px-3 py-1 font-mono text-sm font-extrabold ${
+              isCryptoHack
+                ? "bg-emerald-100 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-200"
+                : "bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200"
+            }`}
+          >
+            {formatNumber(player?.score ?? 0)}{" "}
+            {isCryptoHack ? t.common.crypto : t.common.pts}
+          </span>
+          {player &&
+            (status === "WAITING" ||
+              status === "QUESTION_ACTIVE" ||
+              status === "REVEAL" ||
+              status === "SCOREBOARD" ||
+              status === "SELF_PACED_DONE") && (
+              <button
+                type="button"
+                disabled={leaving}
+                onClick={handleExitButtonClick}
+                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                {leaving
+                  ? exitText.studentLeavingBusy
+                  : status === "WAITING"
+                    ? exitText.studentLeaveWaitingButton
+                    : exitText.studentExitButton}
+              </button>
+            )}
+        </div>
       </header>
+
+      <CryptoHackFeedbackBanner
+        feedback={visibleHackFeedback}
+        onDismiss={() => {
+          if (player?.hackFeedback?.requestId) {
+            setDismissedHackReqId(player.hackFeedback.requestId);
+          }
+        }}
+      />
 
       {status === "CONNECTING" && (
         <section className="my-auto flex flex-col items-center gap-3 text-center">
-          <progress aria-label="Entrando na sala" className="loading-spinner" />
+          <progress aria-label={t.student.connectingAria} className="loading-spinner" />
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-            Conectando à sala {pin}...
+            {formatMessage(t.student.connectingText, { pin })}
           </p>
         </section>
       )}
@@ -315,17 +656,19 @@ export function StudentControllerClient({
         <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
           <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             {room.pacingMode === "self_paced"
-              ? "Ritmo Próprio"
-              : "Ao Vivo na Lousa"}
+              ? t.student.pacingSelf
+              : t.student.pacingLive}
           </span>
           <h1 className="mt-2 text-lg font-bold text-slate-900 dark:text-slate-100">
             {room.title}
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-            {room.totalQuestions} questão(ões) ·{" "}
-            {room.allowCustomName
-              ? "Digite seu nome curto ou use o apelido sugerido."
-              : "Apelido seguro gerado automaticamente (sem cadastro)."}
+            {formatMessage(
+              room.allowCustomName
+                ? t.student.roomSummaryCustomName
+                : t.student.roomSummarySafeName,
+              { count: room.totalQuestions },
+            )}
           </p>
 
           {errorText && (
@@ -344,7 +687,7 @@ export function StudentControllerClient({
                   htmlFor="student-nickname"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  Seu nome ou apelido (2–24 caracteres)
+                  {t.student.customNameLabel}
                 </label>
                 <input
                   id="student-nickname"
@@ -353,7 +696,9 @@ export function StudentControllerClient({
                   value={customNickInput}
                   onChange={(e) => setCustomNickInput(e.target.value)}
                   maxLength={24}
-                  placeholder={`Ex.: Ana S. (ou deixe vazio: ${suggestedNick})`}
+                  placeholder={formatMessage(t.student.customNamePlaceholder, {
+                    nick: suggestedNick,
+                  })}
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
@@ -361,7 +706,7 @@ export function StudentControllerClient({
               <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 dark:border-slate-700 dark:bg-slate-900">
                 <div>
                   <p className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
-                    Seu apelido na sala
+                    {t.student.safeNickLabel}
                   </p>
                   <p className="text-base font-extrabold text-slate-900 dark:text-slate-100">
                     {suggestedNick}
@@ -372,8 +717,49 @@ export function StudentControllerClient({
                   onClick={() => setSuggestedNick(generateSafeNickname())}
                   className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
                 >
-                  Trocar
+                  {t.student.swapNick}
                 </button>
+              </div>
+            )}
+
+            {isCryptoHack && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/30">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                    {t.student.vaultPasswordTitle}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextOpts = generateVaultPasswordOptions();
+                      setVaultPasswordOptions(nextOpts);
+                      setSelectedVaultPassword(nextOpts[0] ?? "SOLAR-7");
+                    }}
+                    className="rounded px-2 py-0.5 text-[11px] font-bold text-emerald-800 underline hover:text-emerald-600 dark:text-emerald-300"
+                  >
+                    {t.student.vaultReroll}
+                  </button>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {vaultPasswordOptions.map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      aria-pressed={selectedVaultPassword === code}
+                      onClick={() => setSelectedVaultPassword(code)}
+                      className={`rounded-lg border-2 px-2.5 py-2 font-mono text-xs font-black transition ${
+                        selectedVaultPassword === code
+                          ? "border-emerald-600 bg-emerald-600 text-white"
+                          : "border-emerald-200 bg-white text-slate-900 hover:border-emerald-400 dark:border-emerald-800 dark:bg-slate-900 dark:text-slate-100"
+                      }`}
+                    >
+                      {code}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] text-emerald-800 dark:text-emerald-300">
+                  {t.student.vaultHint}
+                </p>
               </div>
             )}
 
@@ -382,7 +768,7 @@ export function StudentControllerClient({
               disabled={joining}
               className="min-h-[48px] w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
             >
-              {joining ? "Entrando..." : "Entrar na Sala"}
+              {joining ? t.student.joiningStatus : t.student.enterRoomBtn}
             </button>
           </form>
         </section>
@@ -391,13 +777,13 @@ export function StudentControllerClient({
       {status === "WAITING" && player && (
         <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
           <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-            Você está na sala!
+            {t.student.waitingBadge}
           </span>
           <h1 className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
             {player.nickname}
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-            Olhe para a tela do professor e aguarde o início do jogo.
+            {t.student.waitingHint}
           </p>
         </section>
       )}
@@ -407,18 +793,76 @@ export function StudentControllerClient({
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase text-indigo-700 dark:text-indigo-300">
-                Questão {activeQuestion.questionNumber} de{" "}
-                {activeQuestion.totalQuestions}
+                {isCryptoHack
+                  ? formatMessage(t.student.cryptoRoundCounter, {
+                      round: cryptoCycle + 1,
+                      current: cryptoDeckPos + 1,
+                      total: cryptoDeck.length || activeQuestion.totalQuestions,
+                    })
+                  : formatMessage(t.student.questionCounter, {
+                      current: activeQuestion.questionNumber,
+                      total: activeQuestion.totalQuestions,
+                    })}
               </p>
-              {activeQuestion.gameTitle && (
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                  {activeQuestion.gameTitle}
-                </span>
-              )}
+              <div className="flex items-center gap-1.5">
+                {isCryptoHack && room?.cryptoConfig && (
+                  <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-extrabold text-emerald-950 dark:bg-emerald-950 dark:text-emerald-200">
+                    {room.cryptoConfig.endCondition === "time"
+                      ? typeof room.cryptoConfig.pausedRemainingMs === "number"
+                        ? t.common.paused
+                        : `${Math.floor((cryptoRemainingSeconds ?? 0) / 60)}:${String((cryptoRemainingSeconds ?? 0) % 60).padStart(2, "0")}`
+                      : formatMessage(t.student.cryptoGoalPill, {
+                          goal: formatNumber(room.cryptoConfig.targetCrypto),
+                        })}
+                  </span>
+                )}
+                {activeQuestion.gameTitle && (
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    {activeQuestion.gameTitle}
+                  </span>
+                )}
+              </div>
             </div>
             <h1 className="mt-1.5 text-base font-bold leading-snug text-slate-900 dark:text-slate-100">
               {activeQuestion.prompt}
             </h1>
+            {speedTimer && (
+              <div className="mt-3 space-y-1.5" aria-live="polite">
+                <div className="flex items-center justify-between text-xs font-extrabold">
+                  <span className="text-slate-700 dark:text-slate-200">
+                    {t.student.speedQuizBadge}
+                  </span>
+                  <span
+                    className={`rounded-md px-2 py-0.5 font-mono ${
+                      speedTimer.expired
+                        ? "bg-red-700 text-white"
+                        : speedTimer.remainingSeconds <= 5
+                          ? "bg-red-600 text-white"
+                          : "bg-indigo-100 text-indigo-950 dark:bg-indigo-950 dark:text-indigo-200"
+                    }`}
+                  >
+                    {speedTimer.expired
+                      ? t.student.timeUpBadge
+                      : `${speedTimer.remainingSeconds}s`}
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div
+                    role="progressbar"
+                    aria-label={t.student.timeRemainingAria}
+                    aria-valuemin={0}
+                    aria-valuemax={activeQuestion.timeLimitSeconds}
+                    aria-valuenow={speedTimer.remainingSeconds}
+                    style={{ width: `${speedTimer.progressPercent}%` }}
+                    className={`h-full transition-[width] duration-150 ${
+                      speedTimer.remainingSeconds <= 5 || speedTimer.expired
+                        ? "bg-red-600"
+                        : "bg-indigo-600 dark:bg-indigo-400"
+                    }`}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3">
@@ -432,7 +876,11 @@ export function StudentControllerClient({
                 <button
                   key={opt.id}
                   type="button"
-                  disabled={Boolean(chosenOption) || submitting}
+                  disabled={
+                    Boolean(chosenOption) ||
+                    submitting ||
+                    Boolean(speedTimer?.expired)
+                  }
                   onClick={() => void handleOptionClick(opt.id)}
                   style={{
                     backgroundColor: spec.bg,
@@ -476,13 +924,72 @@ export function StudentControllerClient({
             </p>
           )}
 
-          {chosenOption && room?.pacingMode === "live_sync" && (
-            <p className="text-center text-sm font-bold text-indigo-800 dark:text-indigo-300">
-              Resposta {chosenOption} enviada! Aguardando o gabarito na lousa...
+          {!chosenOption && speedTimer?.expired && (
+            <p
+              role="status"
+              className="text-center text-sm font-bold text-red-700 dark:text-red-300"
+            >
+              {t.student.timeUpWaiting}
             </p>
           )}
 
-          {chosenOption && room?.pacingMode === "self_paced" && (
+          {chosenOption && room?.pacingMode === "live_sync" && (
+            <p className="text-center text-sm font-bold text-indigo-800 dark:text-indigo-300">
+              {formatMessage(t.student.submittedLiveWaiting, {
+                option: chosenOption,
+              })}
+            </p>
+          )}
+
+          {chosenOption && isCryptoHack && player && (
+            feedbackForActive ? (
+              feedbackForActive.isCorrect ? (
+                drawnTerminalsByQuestion?.questionKey === effectiveQuestionId ? (
+                  <CryptoHackTerminalStage
+                    key={effectiveQuestionId}
+                    pin={pin}
+                    playerId={player.playerId}
+                    playerNickname={player.nickname}
+                    currentScore={player.score}
+                    questionKey={effectiveQuestionId}
+                    terminals={drawnTerminalsByQuestion.terminals}
+                    opponents={cryptoOpponents}
+                    onDone={handleAdvanceCryptoQuestion}
+                  />
+                ) : null
+              ) : (
+                <div className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-center shadow-sm dark:border-amber-700 dark:bg-amber-950/60">
+                  <p className="text-base font-extrabold text-amber-900 dark:text-amber-200">
+                    {formatMessage(t.student.cryptoWrongHeader, {
+                      option: feedbackForActive.correctOptionId,
+                    })}
+                  </p>
+                  {feedbackForActive.explanation && (
+                    <p className="text-xs text-amber-900/90 dark:text-amber-100">
+                      {feedbackForActive.explanation}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleAdvanceCryptoQuestion}
+                    className="min-h-[44px] w-full rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-500"
+                  >
+                    {t.student.cryptoAdvancingBtn}
+                  </button>
+                </div>
+              )
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {formatMessage(t.student.checkingAnswer, {
+                    option: chosenOption,
+                  })}
+                </p>
+              </div>
+            )
+          )}
+
+          {chosenOption && room?.pacingMode === "self_paced" && !isCryptoHack && (
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
               {feedbackForActive ? (
                 <>
@@ -494,8 +1001,12 @@ export function StudentControllerClient({
                     }`}
                   >
                     {feedbackForActive.isCorrect
-                      ? `Você acertou! +${feedbackForActive.pointsEarned} pts`
-                      : `Gabarito correto: ${feedbackForActive.correctOptionId}`}
+                      ? formatMessage(t.student.selfPacedRight, {
+                          points: feedbackForActive.pointsEarned,
+                        })
+                      : formatMessage(t.student.selfPacedWrong, {
+                          option: feedbackForActive.correctOptionId,
+                        })}
                   </p>
                   {feedbackForActive.explanation && (
                     <p className="text-xs text-slate-600 dark:text-slate-300">
@@ -505,7 +1016,9 @@ export function StudentControllerClient({
                 </>
               ) : (
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Resposta {chosenOption} registrada!
+                  {formatMessage(t.student.answerRecorded, {
+                    option: chosenOption,
+                  })}
                 </p>
               )}
 
@@ -515,8 +1028,8 @@ export function StudentControllerClient({
                 className="min-h-[44px] w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
               >
                 {selfPacedIndex + 1 >= room.questionsPublic.length
-                  ? "Concluir Jogo →"
-                  : "Próxima Questão →"}
+                  ? t.common.finishGame
+                  : t.common.nextQuestion}
               </button>
             </div>
           )}
@@ -533,19 +1046,22 @@ export function StudentControllerClient({
         >
           <h1 className="text-2xl font-extrabold">
             {feedbackForActive?.isCorrect
-              ? "Você acertou!"
+              ? t.student.revealRight
               : chosenOption
-                ? "Quase lá!"
-                : "Tempo encerrado"}
+                ? t.student.revealAlmost
+                : t.student.revealTimeout}
           </h1>
           <p className="mt-2 text-sm font-semibold">
             {feedbackForActive?.isCorrect
-              ? `+${feedbackForActive.pointsEarned} pontos`
-              : `Gabarito correto: ${
-                  room.currentQuestion?.correctOptionId ??
-                  feedbackForActive?.correctOptionId ??
-                  "—"
-                }`}
+              ? formatMessage(t.student.revealPointsEarned, {
+                  points: feedbackForActive.pointsEarned,
+                })
+              : formatMessage(t.student.revealCorrectOption, {
+                  option:
+                    room.currentQuestion?.correctOptionId ??
+                    feedbackForActive?.correctOptionId ??
+                    "—",
+                })}
           </p>
           {(room.currentQuestion?.explanation ||
             feedbackForActive?.explanation) && (
@@ -560,16 +1076,18 @@ export function StudentControllerClient({
       {status === "SCOREBOARD" && (
         <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
           <p className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
-            Sua posição atual
+            {t.student.scoreboardLabel}
           </p>
           <h1 className="mt-2 text-4xl font-black text-indigo-700 dark:text-indigo-300">
             #{myRankingEntry?.rank ?? "-"}
           </h1>
           <p className="mt-1 text-sm font-bold text-slate-700 dark:text-slate-200">
-            {player?.score ?? 0} pontos
+            {formatMessage(t.student.scoreboardPoints, {
+              score: formatNumber(player?.score ?? 0),
+            })}
           </p>
           <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
-            Prepare-se para a próxima questão na tela do professor!
+            {t.student.scoreboardHint}
           </p>
         </section>
       )}
@@ -577,18 +1095,23 @@ export function StudentControllerClient({
       {status === "SELF_PACED_DONE" && (
         <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
           <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-            Respostas Concluídas!
+            {t.student.selfPacedDoneBadge}
           </span>
           <h1 className="mt-3 text-xl font-extrabold text-slate-900 dark:text-slate-100">
-            Você completou todas as questões
+            {t.student.selfPacedDoneTitle}
           </h1>
           <p className="mt-2 text-base font-bold text-indigo-700 dark:text-indigo-300">
-            Pontuação atual: {player?.score ?? 0} pts
-            {myRankingEntry ? ` · #${myRankingEntry.rank} na sala` : ""}
+            {formatMessage(t.student.selfPacedDoneScore, {
+              score: formatNumber(player?.score ?? 0),
+            })}
+            {myRankingEntry
+              ? formatMessage(t.student.selfPacedDoneRank, {
+                  rank: myRankingEntry.rank,
+                })
+              : ""}
           </p>
           <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
-            Aguarde o professor encerrar a sala para conferir o ranking final
-            na tela.
+            {t.student.selfPacedDoneHint}
           </p>
         </section>
       )}
@@ -596,22 +1119,29 @@ export function StudentControllerClient({
       {status === "FINISHED" && (
         <section className="my-auto space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
           <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-            Jogo Encerrado
+            {t.student.finishedBadge}
           </span>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-            {player ? `Parabéns, ${player.nickname}!` : "Sala encerrada"}
+            {player
+              ? formatMessage(t.student.finishedCongrats, {
+                  name: player.nickname,
+                })
+              : t.student.finishedFallback}
           </h1>
           {player && (
             <p className="text-base font-bold text-indigo-700 dark:text-indigo-300">
-              Posição final: #{myRankingEntry?.rank ?? "-"} de{" "}
-              {room?.rankings.length || room?.playerCount || "-"} ·{" "}
-              {myRankingEntry?.score ?? player.score} pts
+              {formatMessage(t.student.finishedRankLine, {
+                rank: myRankingEntry?.rank ?? "-",
+                total: room?.rankings.length || room?.playerCount || "-",
+                score: formatNumber(myRankingEntry?.score ?? player.score),
+                unit: isCryptoHack ? t.common.crypto : t.common.pts,
+              })}
             </p>
           )}
           {room && room.rankings.length > 0 && (
             <div className="space-y-1.5 text-left">
               <p className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
-                Classificação da Sala
+                {t.student.leaderboardTitle}
               </p>
               {room.rankings.slice(0, 5).map((entry) => (
                 <div
@@ -625,7 +1155,10 @@ export function StudentControllerClient({
                   <span>
                     #{entry.rank} · {entry.nickname}
                   </span>
-                  <span className="font-mono">{entry.score} pts</span>
+                  <span className="font-mono">
+                    {formatNumber(entry.score)}{" "}
+                    {isCryptoHack ? t.common.crypto : t.common.pts}
+                  </span>
                 </div>
               ))}
             </div>
@@ -634,14 +1167,51 @@ export function StudentControllerClient({
             href="/j"
             className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
           >
-            Entrar em outra sala
+            {t.student.joinAnotherRoom}
           </Link>
         </section>
       )}
 
       <footer className="py-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
-        AulaPlay · Dispositivos Conectados
+        {t.student.footerLabel}
       </footer>
+
+      <dialog
+        ref={leaveDialogRef}
+        aria-labelledby="student-leave-dialog-title"
+        {...({ closedby: "any" } as Record<string, string>)}
+        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-[#162036] dark:text-slate-100"
+      >
+        <h2
+          id="student-leave-dialog-title"
+          className="text-lg font-extrabold text-slate-900 dark:text-slate-100"
+        >
+          {exitText.studentConfirmTitle}
+        </h2>
+        <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
+          {exitText.studentConfirmBody}
+        </p>
+        <p className="mt-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-950 dark:bg-indigo-950/70 dark:text-indigo-200">
+          {exitText.studentConfirmKeepScoreNote}
+        </p>
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => setLeaveConfirmOpen(false)}
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+          >
+            {exitText.studentCancelAction}
+          </button>
+          <button
+            type="button"
+            disabled={leaving}
+            onClick={() => void handleConfirmLeave()}
+            className="min-h-[44px] rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-500 disabled:opacity-60"
+          >
+            {leaving ? exitText.studentLeavingBusy : exitText.studentConfirmAction}
+          </button>
+        </div>
+      </dialog>
     </main>
   );
 }

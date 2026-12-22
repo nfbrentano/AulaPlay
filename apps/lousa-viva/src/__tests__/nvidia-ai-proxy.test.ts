@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { InMemorySessionStore } from "@lousa-viva/contracts";
 import { POST } from "@/app/api/ai-proxy/route";
+import { createAiProxyHandler } from "@/lib/ai-proxy";
+import { getAiProxyServerKeyRateLimit } from "@/lib/env";
 import {
   NVIDIA_CHAT_COMPLETIONS_URL,
   buildNvidiaChatRequestBody,
@@ -275,5 +278,213 @@ describe("NVIDIA NIM AI Proxy & Config Provider Selection", () => {
         choices: [{ message: { content: "  ok  " } }],
       }),
     ).toBe("ok");
+  });
+
+  it("CT01 & CT02: rejects unauthenticated or invalid-token requests when server NVIDIA_API_KEY would be used", async () => {
+    const originalEnvKey = process.env.NVIDIA_API_KEY;
+    process.env.NVIDIA_API_KEY = "nvapi-server-key-secret-123456";
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const verifyTokenSpy = vi.fn(async () => null);
+
+    try {
+      const handler = createAiProxyHandler({
+        sessionStore: new InMemorySessionStore({ sweepIntervalMs: 0 }),
+        verifyToken: verifyTokenSpy,
+      });
+
+      // CT01: missing Authorization header -> 401
+      const noAuthRes = await handler(
+        new Request("http://localhost:3000/api/ai-proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "nvidia_nim",
+            model: "meta/llama-3.3-70b-instruct",
+            promptText: "Teste sem token",
+          }),
+        }),
+      );
+      expect(noAuthRes.status).toBe(401);
+      const noAuthBody = (await noAuthRes.json()) as { error: string };
+      expect(noAuthBody.error).toBe(
+        "Autenticação obrigatória para usar o proxy de IA do servidor.",
+      );
+      expect(verifyTokenSpy).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // CT02: invalid Bearer token -> 401 (tested through POST route as well)
+      const invalidTokenRes = await handler(
+        new Request("http://localhost:3000/api/ai-proxy", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer token-invalido",
+          },
+          body: JSON.stringify({
+            provider: "nvidia_nim",
+            model: "meta/llama-3.3-70b-instruct",
+            promptText: "Teste token inválido",
+          }),
+        }),
+      );
+      expect(invalidTokenRes.status).toBe(401);
+      expect(verifyTokenSpy).toHaveBeenCalledWith("token-invalido");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const routeInvalidRes = await POST(
+        new Request("http://localhost:3000/api/ai-proxy", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer forged-jwt-token",
+          },
+          body: JSON.stringify({
+            provider: "nvidia_nim",
+            model: "meta/llama-3.3-70b-instruct",
+            promptText: "Teste rota sem env project id",
+          }),
+        }),
+      );
+      expect(routeInvalidRes.status).toBe(401);
+    } finally {
+      fetchSpy.mockRestore();
+      if (originalEnvKey === undefined) {
+        delete process.env.NVIDIA_API_KEY;
+      } else {
+        process.env.NVIDIA_API_KEY = originalEnvKey;
+      }
+    }
+  });
+
+  it("CT03: enforces per-uid rate limit on server NVIDIA_API_KEY and returns 429 with Retry-After", async () => {
+    const originalEnvKey = process.env.NVIDIA_API_KEY;
+    const originalRateLimit = process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT;
+    process.env.NVIDIA_API_KEY = "nvapi-server-key-secret-123456";
+    delete process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT;
+
+    expect(getAiProxyServerKeyRateLimit()).toBe(20);
+    process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT = "2";
+    expect(getAiProxyServerKeyRateLimit()).toBe(2);
+
+    const store = new InMemorySessionStore({ sweepIntervalMs: 0 });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"ok":true}' } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+
+    try {
+      const handler = createAiProxyHandler({
+        sessionStore: store,
+        verifyToken: async (token: string) => {
+          if (token === "token-prof-1") return { uid: "uid_prof_1" };
+          if (token === "token-prof-2") return { uid: "uid_prof_2" };
+          return null;
+        },
+      });
+
+      const makeReq = (token: string) =>
+        new Request("http://localhost:3000/api/ai-proxy", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            provider: "nvidia_nim",
+            model: "meta/llama-3.3-70b-instruct",
+            promptText: "Gerar questão",
+          }),
+        });
+
+      // 1st and 2nd calls for uid_prof_1 pass
+      expect((await handler(makeReq("token-prof-1"))).status).toBe(200);
+      expect((await handler(makeReq("token-prof-1"))).status).toBe(200);
+
+      // 3rd call for uid_prof_1 returns 429 with Retry-After and does NOT call NVIDIA
+      const limitedRes = await handler(makeReq("token-prof-1"));
+      expect(limitedRes.status).toBe(429);
+      expect(limitedRes.headers.get("Retry-After")).toBe("3600");
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      // Different uid (uid_prof_2) has its own isolated quota
+      expect((await handler(makeReq("token-prof-2"))).status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      fetchMock.mockRestore();
+      if (originalEnvKey === undefined) {
+        delete process.env.NVIDIA_API_KEY;
+      } else {
+        process.env.NVIDIA_API_KEY = originalEnvKey;
+      }
+      if (originalRateLimit === undefined) {
+        delete process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT;
+      } else {
+        process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT = originalRateLimit;
+      }
+    }
+  });
+
+  it("CT04: bypasses Firebase token check and uid rate limit when caller supplies own body.apiKey", async () => {
+    const originalEnvKey = process.env.NVIDIA_API_KEY;
+    const originalRateLimit = process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT;
+    process.env.NVIDIA_API_KEY = "nvapi-server-key-secret-123456";
+    process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT = "1";
+
+    const verifyTokenSpy = vi.fn(async () => null);
+    const store = new InMemorySessionStore({ sweepIntervalMs: 0 });
+    const incrementSpy = vi.spyOn(store, "increment");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"ok":true}' } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+
+    try {
+      const handler = createAiProxyHandler({
+        sessionStore: store,
+        verifyToken: verifyTokenSpy,
+      });
+
+      for (let i = 0; i < 3; i += 1) {
+        const res = await handler(
+          new Request("http://localhost:3000/api/ai-proxy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              provider: "nvidia_nim",
+              model: "meta/llama-3.3-70b-instruct",
+              apiKey: "nvapi-teacher-own-key-123456",
+              promptText: "Gerar questão com chave própria",
+            }),
+          }),
+        );
+        expect(res.status).toBe(200);
+      }
+
+      expect(verifyTokenSpy).not.toHaveBeenCalled();
+      expect(incrementSpy).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      fetchMock.mockRestore();
+      if (originalEnvKey === undefined) {
+        delete process.env.NVIDIA_API_KEY;
+      } else {
+        process.env.NVIDIA_API_KEY = originalEnvKey;
+      }
+      if (originalRateLimit === undefined) {
+        delete process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT;
+      } else {
+        process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT = originalRateLimit;
+      }
+    }
   });
 });

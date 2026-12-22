@@ -59,11 +59,25 @@ describe("Realtime contracts & safe nickname dictionary", () => {
     ).toBe(true);
 
     expect(
+      RealtimeHostToServerMessageSchema.safeParse({
+        type: "HOST_END_GAME",
+        hostToken: "secret",
+      }).success,
+    ).toBe(true);
+
+    expect(
       RealtimeStudentToServerMessageSchema.safeParse({
         type: "STUDENT_SUBMIT_ANSWER",
         playerToken: "tok_1",
         questionId: "q1",
         optionId: "A",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      RealtimeStudentToServerMessageSchema.safeParse({
+        type: "STUDENT_LEAVE",
+        playerToken: "tok_1",
       }).success,
     ).toBe(true);
 

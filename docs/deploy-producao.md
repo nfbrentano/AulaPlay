@@ -35,3 +35,13 @@ No repositório `nfbrentano/AulaPlay` em **Settings → Secrets and variables �
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | `519456372933` | Opcional (já tem fallback no workflow). |
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | `1:519456372933:web:998ad65c38d8458fced8ac` | Opcional (já tem fallback no workflow). |
 | `NEXT_PUBLIC_REALTIME_WS_URL` | `wss://...` | Opcional — necessário apenas se reativar o modo QR Code Ao Vivo em Cloudflare Workers/PartyServer. |
+
+## 3. Variáveis de Rate Limit e Proxies (Backend Node.js)
+
+Quando as rotas `/api/*` são executadas em um servidor Node.js (Cloud Run, VPS ou local):
+
+- `TRUSTED_PROXY_COUNT` (padrão `1`): quantidade de proxies confiáveis à frente do servidor para ler o IP real em `x-forwarded-for` a partir da direita (`parts[parts.length - TRUSTED_PROXY_COUNT]`).
+  - `0`: servidor exposto diretamente sem proxy (ignora `x-forwarded-for`, usa `x-real-ip` se válido ou `127.0.0.1`).
+  - `1`: 1 proxy confiável à frente (ex.: Cloud Run direto, nginx ou Firebase Hosting CDN com rewrite direto).
+  - `2`: Cloud Run atrás do Firebase Hosting (Fastly CDN + load balancer/frontend do Cloud Run; restrinja o ingress do Cloud Run para não expor o domínio `.run.app` diretamente).
+- `AI_PROXY_SERVER_KEY_RATE_LIMIT` (padrão `20`): máximo de chamadas por hora por `uid` autenticado ao usar `NVIDIA_API_KEY` do servidor em `/api/ai-proxy`.

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   CanonicalLessonPayloadSchema,
+  CryptoHackConfigSchema,
+  CryptoHackEventSchema,
+  CryptoHackPlayerFeedbackSchema,
   GameDeckSchema,
   GameSessionSchema,
   GameSessionSummarySchema,
@@ -335,6 +338,281 @@ describe("CanonicalLessonPayloadSchema & Game schemas", () => {
     });
     expect(openBoxSummary.dynamic).toBe("open_the_box");
     expect(openBoxSummary.teamRankings?.[0]?.score).toBe(1200);
+
+    const anagramSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_anagram_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Vocabulário em Inglês",
+      bnccCodes: ["EF06LI05"],
+      mode: "teams_board",
+      dynamic: "anagram",
+      totalParticipants: 2,
+      overallAccuracy: 100,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Gerúndio do verbo brincar em inglês",
+          correctOptionId: "A",
+          bnccCode: "EF06LI05",
+          totalAnswers: 1,
+          correctAnswers: 1,
+          accuracyPercent: 100,
+        },
+      ],
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 1200, correctCount: 1 },
+        { rank: 2, teamName: "Equipe Verde", score: 0, correctCount: 0 },
+      ],
+      completedAt: now,
+      durationSeconds: 45,
+    });
+    expect(anagramSummary.dynamic).toBe("anagram");
+
+    const speedQuizSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_speed_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Sistema Solar",
+      bnccCodes: ["EF06CI05"],
+      mode: "qr_live",
+      dynamic: "speed_quiz",
+      totalParticipants: 2,
+      overallAccuracy: 100,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Qual é o planeta mais próximo do Sol?",
+          correctOptionId: "A",
+          bnccCode: "EF06CI05",
+          totalAnswers: 2,
+          correctAnswers: 2,
+          accuracyPercent: 100,
+        },
+      ],
+      playerRankings: [
+        {
+          rank: 1,
+          playerId: "p1",
+          nickname: "Coruja Rápida",
+          score: 900,
+          correctCount: 1,
+          answeredCount: 1,
+          avgResponseMs: 1500,
+        },
+        {
+          rank: 2,
+          playerId: "p2",
+          nickname: "Lobo Calmo",
+          score: 650,
+          correctCount: 1,
+          answeredCount: 1,
+          avgResponseMs: 5250,
+        },
+      ],
+      completedAt: now,
+      durationSeconds: 30,
+    });
+    expect(speedQuizSummary.dynamic).toBe("speed_quiz");
+    expect(speedQuizSummary.playerRankings?.[0]?.avgResponseMs).toBe(1500);
+
+    const speakingSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_speaking_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Present Continuous Speaking",
+      bnccCodes: ["EF06LI05"],
+      mode: "teams_board",
+      dynamic: "speaking_cards",
+      totalParticipants: 1,
+      overallAccuracy: 100,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Are you reading a book right now?",
+          correctOptionId: "A",
+          bnccCode: "EF06LI05",
+          totalAnswers: 1,
+          correctAnswers: 1,
+          accuracyPercent: 100,
+        },
+        {
+          questionId: "q2",
+          prompt: "What are your friends doing?",
+          correctOptionId: "B",
+          bnccCode: "EF06LI05",
+          totalAnswers: 0,
+          correctAnswers: 0,
+          accuracyPercent: 0,
+        },
+      ],
+      completedAt: now,
+      durationSeconds: 120,
+    });
+    expect(speakingSummary.dynamic).toBe("speaking_cards");
+
+    const unjumbleSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_unjumble_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Present Continuous Questions",
+      bnccCodes: ["EF06LI05"],
+      mode: "teams_board",
+      dynamic: "unjumble",
+      totalParticipants: 2,
+      overallAccuracy: 100,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Forme a pergunta correta",
+          correctOptionId: "A",
+          bnccCode: "EF06LI05",
+          totalAnswers: 1,
+          correctAnswers: 1,
+          accuracyPercent: 100,
+        },
+      ],
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 1150, correctCount: 1 },
+        { rank: 2, teamName: "Equipe Verde", score: 0, correctCount: 0 },
+      ],
+      completedAt: now,
+      durationSeconds: 45,
+    });
+    expect(unjumbleSummary.dynamic).toBe("unjumble");
+
+    const flashCardsSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_flash_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Revisão Present Continuous",
+      bnccCodes: ["EF06LI05"],
+      mode: "teams_board",
+      dynamic: "flash_cards",
+      totalParticipants: 1,
+      overallAccuracy: 67,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Pergunta 1",
+          correctOptionId: "A",
+          bnccCode: "EF06LI05",
+          totalAnswers: 2,
+          correctAnswers: 1,
+          accuracyPercent: 50,
+        },
+        {
+          questionId: "q2",
+          prompt: "Pergunta 2",
+          correctOptionId: "B",
+          bnccCode: "EF06LI05",
+          totalAnswers: 1,
+          correctAnswers: 1,
+          accuracyPercent: 100,
+        },
+      ],
+      completedAt: now,
+      durationSeconds: 90,
+    });
+    expect(flashCardsSummary.dynamic).toBe("flash_cards");
+
+    const wheelSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_wheel_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Roleta Present Continuous",
+      bnccCodes: ["EF06LI05"],
+      mode: "teams_board",
+      dynamic: "spin_the_wheel",
+      totalParticipants: 2,
+      overallAccuracy: 100,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Qual é o planeta mais próximo do Sol?",
+          correctOptionId: "A",
+          bnccCode: "EF06CI05",
+          totalAnswers: 1,
+          correctAnswers: 1,
+          accuracyPercent: 100,
+        },
+      ],
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 1000, correctCount: 1 },
+        { rank: 2, teamName: "Equipe Verde", score: 0, correctCount: 0 },
+      ],
+      completedAt: now,
+      durationSeconds: 70,
+    });
+    expect(wheelSummary.dynamic).toBe("spin_the_wheel");
+
+    const cryptoSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_crypto_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Crypto Hack — Revolução Industrial",
+      bnccCodes: ["EF08HI03"],
+      mode: "qr_live",
+      dynamic: "crypto_hack",
+      totalParticipants: 3,
+      overallAccuracy: 85,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Qual invenção impulsionou a indústria têxtil?",
+          correctOptionId: "A",
+          bnccCode: "EF08HI03",
+          totalAnswers: 5,
+          correctAnswers: 4,
+          accuracyPercent: 80,
+        },
+      ],
+      playerRankings: [
+        {
+          rank: 1,
+          playerId: "p1",
+          nickname: "Coruja Rápida",
+          score: 1250,
+          correctCount: 6,
+          answeredCount: 7,
+        },
+      ],
+      completedAt: now,
+      durationSeconds: 300,
+    });
+    expect(cryptoSummary.dynamic).toBe("crypto_hack");
+
+    const cryptoConfig = CryptoHackConfigSchema.parse({
+      endCondition: "time",
+      durationSeconds: 300,
+      targetCrypto: 1000,
+      hacksEnabled: true,
+    });
+    expect(cryptoConfig.durationSeconds).toBe(300);
+
+    const cryptoEvent = CryptoHackEventSchema.parse({
+      eventId: "evt_1",
+      type: "hack_success",
+      actorId: "p1",
+      actorNickname: "Coruja Rápida",
+      targetId: "p2",
+      targetNickname: "Raposa Astuta",
+      amount: 125,
+      blocked: false,
+      message: "Coruja Rápida hackeou Raposa Astuta (-125 Crypto)!",
+      createdAtMs: Date.now(),
+    });
+    expect(cryptoEvent.amount).toBe(125);
+
+    const feedback = CryptoHackPlayerFeedbackSchema.parse({
+      requestId: "req_1",
+      kind: "hack_attempt",
+      outcome: "hack_success",
+      deltaCrypto: 125,
+      peerNickname: "Raposa Astuta",
+      updatedAtMs: Date.now(),
+    });
+    expect(feedback.outcome).toBe("hack_success");
   });
 
   it("CT03: rejects empty slides, unsupported schemaVersion, 1-option question and blank prompt", () => {

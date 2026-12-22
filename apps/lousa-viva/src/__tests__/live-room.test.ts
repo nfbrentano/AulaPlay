@@ -1,7 +1,25 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  EXIT_FLOW_DICTIONARY,
+  getExitFlowMessages,
+  normalizeExitFlowLocale,
+} from "@/lib/exit-flow-i18n";
+import {
+  computeCryptoReward,
+  createMiniChallengePuzzle,
+  drawThreeTerminals,
+  generateVaultPasswordOptions,
+  getCycleQuestionId,
+  resolveCryptoHackTransfer,
+  shuffleQuestionsForCycle,
+  stripCycleQuestionSuffix,
+} from "@/lib/crypto-hack";
 import {
   buildLiveRoomSummary,
   computeLiveAnswerScore,
+  computeQuestionRemainingTimer,
   generateLiveRoomQrSvg,
   toLiveRoomCurrentQuestion,
   toLiveRoomPublicQuestions,
@@ -236,5 +254,447 @@ describe("Live Rooms (Spark Free Firestore) & Player Ranking", () => {
     expect(summary.playerRankings?.[0]?.nickname).toBe("Coruja Brilhante");
     expect(summary.playerRankings?.[1]?.score).toBe(0);
     expect(summary.overallAccuracy).toBe(100);
+  });
+
+  it("D01 & CA07: preserves partial scores and answers in summary for students who left voluntarily", () => {
+    const summary = buildLiveRoomSummary({
+      host: SAMPLE_HOST,
+      players: [
+        {
+          playerId: "p1",
+          nickname: "Coruja Brilhante",
+          score: 1200,
+          correctCount: 1,
+          answeredCount: 1,
+          streak: 1,
+          totalResponseMs: 3_000,
+          kicked: false,
+          left: true,
+          leftAtMs: 5_000,
+          lastFeedback: null,
+          joinedAtMs: 1_000,
+        },
+        {
+          playerId: "p2",
+          nickname: "Águia Solar",
+          score: 2100,
+          correctCount: 2,
+          answeredCount: 2,
+          streak: 2,
+          totalResponseMs: 4_000,
+          kicked: false,
+          left: false,
+          lastFeedback: null,
+          joinedAtMs: 1_100,
+        },
+        {
+          playerId: "p_kicked",
+          nickname: "Removido",
+          score: 500,
+          correctCount: 1,
+          answeredCount: 1,
+          streak: 0,
+          totalResponseMs: 5_000,
+          kicked: true,
+          lastFeedback: null,
+          joinedAtMs: 1_200,
+        },
+      ],
+      answers: [
+        {
+          answerId: "p1_q1",
+          playerId: "p1",
+          questionId: "q1",
+          optionId: "A",
+          responseMs: 3_000,
+          submittedAtMs: 4_000,
+        },
+        {
+          answerId: "p2_q1",
+          playerId: "p2",
+          questionId: "q1",
+          optionId: "A",
+          responseMs: 2_000,
+          submittedAtMs: 3_500,
+        },
+      ],
+      startedAtMs: 1_000,
+      completedAt: new Date(61_000),
+    });
+
+    // p1 (left voluntarily) stays in report; p_kicked is excluded
+    expect(summary.totalParticipants).toBe(2);
+    expect(summary.playerRankings?.map((r) => r.playerId)).toEqual(["p2", "p1"]);
+    expect(summary.playerRankings?.[1]?.score).toBe(1200);
+  });
+
+  it("CT08 (CA10): provides complete pt-BR and en-US exit-flow dictionary parity", () => {
+    const ptKeys = Object.keys(EXIT_FLOW_DICTIONARY["pt-BR"]).sort();
+    const enKeys = Object.keys(EXIT_FLOW_DICTIONARY["en-US"]).sort();
+    expect(enKeys).toEqual(ptKeys);
+
+    for (const key of ptKeys) {
+      const k = key as keyof typeof EXIT_FLOW_DICTIONARY["pt-BR"];
+      expect(EXIT_FLOW_DICTIONARY["pt-BR"][k].trim().length).toBeGreaterThan(0);
+      expect(EXIT_FLOW_DICTIONARY["en-US"][k].trim().length).toBeGreaterThan(0);
+    }
+
+    expect(normalizeExitFlowLocale("en")).toBe("en-US");
+    expect(normalizeExitFlowLocale("en-US")).toBe("en-US");
+    expect(normalizeExitFlowLocale("pt-BR")).toBe("pt-BR");
+
+    const enMsgs = getExitFlowMessages("en-US");
+    expect(enMsgs.studentExitButton).toBe("Leave game");
+    expect(enMsgs.studentConfirmAction).toBe("Confirm leave");
+    expect(enMsgs.teacherEndMatchButton).toBe("End match");
+    expect(enMsgs.studentJoinAnotherClass).toBe("Join another class");
+
+    const defaultMsgs = getExitFlowMessages();
+    expect(defaultMsgs.studentExitButton).toBe("Sair do jogo");
+  });
+
+  it("CT09 (CA03, CA04): firestore.rules restricts student voluntary self-leave to left/leftAt/lastActiveAt only", () => {
+    const rules = readFileSync(
+      resolve(process.cwd(), "../../firestore.rules"),
+      "utf8",
+    );
+    expect(rules).toContain("affectedKeys().hasOnly(['left', 'leftAt', 'lastActiveAt'])");
+    expect(rules).toContain("request.resource.data.left == true");
+    expect(rules).toContain("resource.data.kicked == false");
+    expect(rules).toContain("resource.data.get('left', false) == false");
+    expect(rules).toContain("'dynamic'");
+    expect(rules).toContain("data.dynamic in ['classic', 'speed_quiz', 'crypto_hack']");
+    expect(rules).toContain("match /secrets/{playerId}");
+    expect(rules).toContain("match /hackRequests/{requestId}");
+    expect(rules).toContain("match /events/{eventId}");
+    expect(rules).toContain("allow get, list, delete: if isLiveRoomOwner(pin);");
+    expect(rules).toContain("isValidLiveRoomSecret");
+    expect(rules).toContain("isValidLiveRoomHackRequest");
+    expect(rules).toContain("isValidLiveRoomEvent");
+  });
+
+  it("Speed Quiz CT01-CT03: computes proportional speed_quiz score (>= 0.5 floor), local startedAtMs timer, and Top-5 ranking", () => {
+    const score2s = computeLiveAnswerScore({
+      isCorrect: true,
+      basePoints: 1000,
+      responseMs: 2_000,
+      timeLimitSeconds: 15,
+      nextStreak: 3,
+      dynamic: "speed_quiz",
+    });
+    const score5s = computeLiveAnswerScore({
+      isCorrect: true,
+      basePoints: 1000,
+      responseMs: 5_000,
+      timeLimitSeconds: 15,
+      nextStreak: 3,
+      dynamic: "speed_quiz",
+    });
+    const score10s = computeLiveAnswerScore({
+      isCorrect: true,
+      basePoints: 1000,
+      responseMs: 10_000,
+      timeLimitSeconds: 15,
+      nextStreak: 1,
+      dynamic: "speed_quiz",
+    });
+    const scoreWrong = computeLiveAnswerScore({
+      isCorrect: false,
+      basePoints: 1000,
+      responseMs: 1_000,
+      timeLimitSeconds: 15,
+      nextStreak: 0,
+      dynamic: "speed_quiz",
+    });
+
+    expect(score2s).toBe(867);
+    expect(score5s).toBe(667);
+    expect(score10s).toBe(500);
+    expect(scoreWrong).toBe(0);
+    expect(score2s).toBeGreaterThan(score5s);
+    expect(score5s).toBeGreaterThan(score10s);
+
+    const activeTimer = computeQuestionRemainingTimer({
+      startedAtMs: 10_000,
+      timeLimitSeconds: 15,
+      nowMs: 15_000,
+    });
+    expect(activeTimer.remainingSeconds).toBe(10);
+    expect(activeTimer.expired).toBe(false);
+
+    const expiredTimer = computeQuestionRemainingTimer({
+      startedAtMs: 10_000,
+      timeLimitSeconds: 15,
+      nowMs: 25_000,
+    });
+    expect(expiredTimer.remainingSeconds).toBe(0);
+    expect(expiredTimer.progressPercent).toBe(0);
+    expect(expiredTimer.expired).toBe(true);
+
+    const summary = buildLiveRoomSummary({
+      host: { ...SAMPLE_HOST, dynamic: "speed_quiz" },
+      players: [
+        {
+          playerId: "p1",
+          nickname: "Falcão",
+          score: 867,
+          correctCount: 1,
+          answeredCount: 1,
+          streak: 1,
+          totalResponseMs: 2_000,
+          kicked: false,
+          lastFeedback: null,
+          joinedAtMs: 1_000,
+        },
+        {
+          playerId: "p2",
+          nickname: "Coruja",
+          score: 667,
+          correctCount: 1,
+          answeredCount: 1,
+          streak: 1,
+          totalResponseMs: 5_000,
+          kicked: false,
+          lastFeedback: null,
+          joinedAtMs: 1_000,
+        },
+        {
+          playerId: "p3",
+          nickname: "Lince",
+          score: 500,
+          correctCount: 1,
+          answeredCount: 1,
+          streak: 1,
+          totalResponseMs: 10_000,
+          kicked: false,
+          lastFeedback: null,
+          joinedAtMs: 1_000,
+        },
+        {
+          playerId: "p4",
+          nickname: "Raposa",
+          score: 510,
+          correctCount: 1,
+          answeredCount: 1,
+          streak: 1,
+          totalResponseMs: 7_350,
+          kicked: false,
+          lastFeedback: null,
+          joinedAtMs: 1_000,
+        },
+        {
+          playerId: "p5",
+          nickname: "Lobo",
+          score: 0,
+          correctCount: 0,
+          answeredCount: 1,
+          streak: 0,
+          totalResponseMs: 12_000,
+          kicked: false,
+          lastFeedback: null,
+          joinedAtMs: 1_000,
+        },
+      ],
+      answers: [
+        {
+          answerId: "p1_q1",
+          playerId: "p1",
+          questionId: "q1",
+          optionId: "A",
+          responseMs: 2_000,
+          submittedAtMs: 3_000,
+        },
+      ],
+      startedAtMs: 1_000,
+      completedAt: new Date(31_000),
+    });
+
+    expect(summary.dynamic).toBe("speed_quiz");
+    expect(summary.playerRankings?.slice(0, 5).map((r) => r.nickname)).toEqual([
+      "Falcão",
+      "Coruja",
+      "Raposa",
+      "Lince",
+      "Lobo",
+    ]);
+    expect(summary.playerRankings?.[0]?.avgResponseMs).toBe(2_000);
+  });
+
+  it("Crypto Hack CT01-CT04: vault passwords, terminal rewards, mini-challenge, shield blocking, 25% transfer floor, and loop stat normalization", () => {
+    // Vault password generation produces 4 distinct non-empty safe codes
+    const pwOpts = generateVaultPasswordOptions();
+    expect(pwOpts).toHaveLength(4);
+    expect(new Set(pwOpts).size).toBe(4);
+
+    // Terminal draws respect hacksEnabled & hasTargets
+    const noHackTerminals = drawThreeTerminals({
+      hacksEnabled: false,
+      hasTargets: true,
+    });
+    expect(noHackTerminals).toHaveLength(3);
+    expect(noHackTerminals.some((t) => t.rewardType === "hack")).toBe(false);
+    expect(new Set(noHackTerminals.map((t) => t.rewardType)).size).toBe(3);
+
+    const noTargetsTerminals = drawThreeTerminals({
+      hacksEnabled: true,
+      hasTargets: false,
+    });
+    expect(noTargetsTerminals.some((t) => t.rewardType === "hack")).toBe(false);
+
+    // Reward math
+    expect(computeCryptoReward({ rewardType: "flat_25", currentScore: 0 })).toEqual({
+      deltaPoints: 25,
+      activatesShield: false,
+    });
+    expect(computeCryptoReward({ rewardType: "plus_50_pct", currentScore: 20 })).toEqual({
+      deltaPoints: 15,
+      activatesShield: false,
+    });
+    expect(computeCryptoReward({ rewardType: "plus_50_pct", currentScore: 101 })).toEqual({
+      deltaPoints: 51,
+      activatesShield: false,
+    });
+    expect(computeCryptoReward({ rewardType: "double", currentScore: 0 })).toEqual({
+      deltaPoints: 25,
+      activatesShield: false,
+    });
+    expect(computeCryptoReward({ rewardType: "double", currentScore: 140 })).toEqual({
+      deltaPoints: 140,
+      activatesShield: false,
+    });
+    expect(computeCryptoReward({ rewardType: "shield", currentScore: 50 })).toEqual({
+      deltaPoints: 0,
+      activatesShield: true,
+    });
+    expect(
+      computeCryptoReward({
+        rewardType: "mini_bonus",
+        currentScore: 10,
+        miniChallengeSuccess: true,
+      }),
+    ).toEqual({ deltaPoints: 60, activatesShield: false });
+
+    const puzzle = createMiniChallengePuzzle();
+    expect(puzzle.targetsAscending).toHaveLength(4);
+    expect(puzzle.shuffledButtons).toHaveLength(4);
+    expect([...puzzle.shuffledButtons].sort((a, b) => a - b)).toEqual(
+      puzzle.targetsAscending,
+    );
+
+    // Hack transfer logic (wrong password, shield block, valid transfer >=10 min, never negative)
+    expect(
+      resolveCryptoHackTransfer({
+        attackerScore: 100,
+        targetScore: 200,
+        targetShieldActive: false,
+        guessedPassword: "WRONG-1",
+        targetSecretPassword: "SOLAR-7",
+      }),
+    ).toEqual({
+      outcome: "hack_wrong_password",
+      stolenAmount: 0,
+      newAttackerScore: 100,
+      newTargetScore: 200,
+      targetShieldRemaining: false,
+    });
+
+    expect(
+      resolveCryptoHackTransfer({
+        attackerScore: 100,
+        targetScore: 200,
+        targetShieldActive: true,
+        guessedPassword: "SOLAR-7",
+        targetSecretPassword: "SOLAR-7",
+      }),
+    ).toEqual({
+      outcome: "hack_blocked",
+      stolenAmount: 0,
+      newAttackerScore: 100,
+      newTargetScore: 200,
+      targetShieldRemaining: false,
+    });
+
+    expect(
+      resolveCryptoHackTransfer({
+        attackerScore: 100,
+        targetScore: 200,
+        targetShieldActive: false,
+        guessedPassword: "SOLAR-7",
+        targetSecretPassword: "SOLAR-7",
+      }),
+    ).toEqual({
+      outcome: "hack_success",
+      stolenAmount: 50,
+      newAttackerScore: 150,
+      newTargetScore: 150,
+      targetShieldRemaining: false,
+    });
+
+    // Minimum floor of 10, capped at existing target score of 6
+    expect(
+      resolveCryptoHackTransfer({
+        attackerScore: 20,
+        targetScore: 6,
+        targetShieldActive: false,
+        guessedPassword: "SOLAR-7",
+        targetSecretPassword: "SOLAR-7",
+      }),
+    ).toEqual({
+      outcome: "hack_success",
+      stolenAmount: 6,
+      newAttackerScore: 26,
+      newTargetScore: 0,
+      targetShieldRemaining: false,
+    });
+
+    // Deck shuffling & continuous loop normalization onto canonical question ids
+    const shuffled = shuffleQuestionsForCycle(SAMPLE_HOST.questions);
+    expect(shuffled).toHaveLength(SAMPLE_HOST.questions.length);
+    const cycledQ1 = getCycleQuestionId("q1", 2);
+    expect(cycledQ1).toBe("q1__r2");
+    expect(stripCycleQuestionSuffix(cycledQ1)).toBe("q1");
+
+    const cryptoSummary = buildLiveRoomSummary({
+      host: { ...SAMPLE_HOST, dynamic: "crypto_hack", pacingMode: "self_paced" },
+      players: [
+        {
+          playerId: "p1",
+          nickname: "Coruja",
+          score: 350,
+          correctCount: 2,
+          answeredCount: 2,
+          streak: 2,
+          totalResponseMs: 3_000,
+          kicked: false,
+          lastFeedback: null,
+          joinedAtMs: 1_000,
+        },
+      ],
+      answers: [
+        {
+          answerId: "p1_q1",
+          playerId: "p1",
+          questionId: "q1",
+          optionId: "A",
+          responseMs: 1_500,
+          submittedAtMs: 2_000,
+        },
+        {
+          answerId: "p1_q1__r1",
+          playerId: "p1",
+          questionId: "q1__r1",
+          optionId: "A",
+          responseMs: 1_500,
+          submittedAtMs: 4_000,
+        },
+      ],
+      startedAtMs: 1_000,
+      completedAt: new Date(301_000),
+    });
+
+    expect(cryptoSummary.dynamic).toBe("crypto_hack");
+    expect(cryptoSummary.questionStats[0]?.totalAnswers).toBe(2);
+    expect(cryptoSummary.questionStats[0]?.correctAnswers).toBe(2);
+    expect(cryptoSummary.durationSeconds).toBe(300);
   });
 });

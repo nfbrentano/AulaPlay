@@ -251,6 +251,10 @@ describe("Deck Export (PPTX & PDF)", () => {
       resolve(process.cwd(), "src/components/LobbyClient.tsx"),
       "utf8",
     );
+    const ptBrSource = readFileSync(
+      resolve(process.cwd(), "src/lib/i18n/pt-br.ts"),
+      "utf8",
+    );
     const exportSource = readFileSync(
       resolve(process.cwd(), "src/lib/deck-export.ts"),
       "utf8",
@@ -261,10 +265,12 @@ describe("Deck Export (PPTX & PDF)", () => {
     expect(lobbySource).not.toMatch(/^import\s+.*jspdf/m);
     expect(lobbySource).not.toMatch(/^import\s+.*deck-export/m);
     expect(lobbySource).toMatch(/import\(\s*["']@\/lib\/deck-export["']\s*\)/);
-    expect(lobbySource).toContain("⬇ Exportar PPTX");
-    expect(lobbySource).toContain("⬇ Exportar PDF");
-    expect(lobbySource).toContain("Gerando PPTX…");
-    expect(lobbySource).toContain("Gerando PDF…");
+    expect(lobbySource).toContain("t.lobby.exportPptx");
+    expect(lobbySource).toContain("t.lobby.exportPdf");
+    expect(ptBrSource).toContain("⬇ Exportar PPTX");
+    expect(ptBrSource).toContain("⬇ Exportar PDF");
+    expect(ptBrSource).toContain("Gerando PPTX…");
+    expect(ptBrSource).toContain("Gerando PDF…");
 
     // deck-export must load pptxgenjs, jspdf and jspdf-autotable dynamically
     expect(exportSource).not.toMatch(/^import\s+.*pptxgenjs/m);

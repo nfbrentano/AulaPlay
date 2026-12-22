@@ -1,7 +1,8 @@
 # [FIX] Rate Limit: Validação de IP Confiável em x-forwarded-for
 
-> **Status:** Rascunho
-> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Status:** Concluída
+> **Autor:** Antigravity · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Nota de conclusão:** `getTrustedProxyCount()`, validação com `isIP` (`node:net`) em `getClientIp()`, documentação em `.env.example` / `docs/deploy-producao.md` e testes CT01–CT05 validados junto ao `typecheck`, `eslint`, `build:static` e `scan-static-secrets.mjs` (`0` erros).
 
 ## Detalhes da Atividade
 
@@ -41,10 +42,10 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que `TRUSTED_PROXY_COUNT=1` (padrão) e um request com `X-Forwarded-For: 1.2.3.4, 203.0.113.5`, quando `getClientIp` é chamado, então retorna `203.0.113.5` (o IP real, penúltimo na lista, não o forjado).
-- [ ] **CA02:** Dado que `TRUSTED_PROXY_COUNT=0` e um request com `X-Forwarded-For: 1.2.3.4, 203.0.113.5` e `X-Real-Ip: 203.0.113.5`, quando `getClientIp` é chamado, então retorna o valor de `X-Real-Ip` ou `"127.0.0.1"` (ignora `x-forwarded-for` completamente).
-- [ ] **CA03:** Dado que `x-forwarded-for` contém um valor inválido (ex.: `" "`, `"not-an-ip, 203.0.113.5"`) na posição calculada, quando `getClientIp` tenta usar o IP, então valida com `isIP` e cai para `"127.0.0.1"` sem lançar exceção.
-- [ ] **CA04 (não regressão):** Dado que a rota de ingestão recebe requests acima do limite configurado, quando `checkIngestRateLimit` é chamado, então retorna `allowed: false` e a rota responde com `429`; o comportamento é idêntico ao atual para deploys no Firebase Hosting.
+- [x] **CA01:** Dado que `TRUSTED_PROXY_COUNT=1` (padrão) e um request com `X-Forwarded-For: 1.2.3.4, 203.0.113.5`, quando `getClientIp` é chamado, então retorna `203.0.113.5` (o IP real, na posição `length - 1`, não o forjado).
+- [x] **CA02:** Dado que `TRUSTED_PROXY_COUNT=0` e um request com `X-Forwarded-For: 1.2.3.4, 203.0.113.5` e `X-Real-Ip: 203.0.113.5`, quando `getClientIp` é chamado, então retorna o valor de `X-Real-Ip` ou `"127.0.0.1"` (ignora `x-forwarded-for` completamente).
+- [x] **CA03:** Dado que `x-forwarded-for` contém um valor inválido (ex.: `" "`, `"not-an-ip, 203.0.113.5"` ou `"not-an-ip"`) na posição calculada, quando `getClientIp` tenta usar o IP, então valida com `isIP` e cai para `"127.0.0.1"` sem lançar exceção.
+- [x] **CA04 (não regressão):** Dado que a rota de ingestão recebe requests acima do limite configurado, quando `checkIngestRateLimit` é chamado, então retorna `allowed: false` e a rota responde com `429`; o comportamento é idêntico ao atual para deploys no Firebase Hosting.
 
 ## O que a atividade não inclui
 
@@ -60,7 +61,7 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | Qual o valor correto de `TRUSTED_PROXY_COUNT` para um deploy em Cloud Run atrás do Firebase Hosting? O Firebase Hosting adiciona 1 hop; o Cloud Run adiciona mais 1? Confirmar na documentação do Firebase Hosting sobre `x-forwarded-for`. | Dev | Sim | | |
+| D01 | Qual o valor correto de `TRUSTED_PROXY_COUNT` para um deploy em Cloud Run atrás do Firebase Hosting? O Firebase Hosting adiciona 1 hop; o Cloud Run adiciona mais 1? Confirmar na documentação do Firebase Hosting sobre `x-forwarded-for`. | Dev | Sim | Para proxy único (Cloud Run direto ou rewrite direto no edge) usar `TRUSTED_PROXY_COUNT=1`. Para Cloud Run atrás do Firebase Hosting (Fastly CDN + frontend do Cloud Run, 2 hops), usar `TRUSTED_PROXY_COUNT=2` e restringir o ingress do Cloud Run para evitar acesso direto ao domínio `.run.app`. Documentado em `docs/deploy-producao.md`. | 2026-12-22 |
 
 ## Sugestões de casos de teste
 

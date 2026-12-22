@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import type { GameshowBonusCard, GameshowState, TeamState } from "@/lib/game-engine";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage, type MessagesDictionary } from "@/lib/i18n";
 
 interface GameshowBonusStageProps {
   gameshow: GameshowState;
@@ -13,7 +15,10 @@ interface GameshowBonusStageProps {
   onContinue: () => void;
 }
 
-function getCardMeta(effect: GameshowBonusCard["effect"]): {
+function getCardMeta(
+  effect: GameshowBonusCard["effect"],
+  boards: MessagesDictionary["boards"],
+): {
   badge: string;
   headline: string;
   detail: string;
@@ -22,34 +27,34 @@ function getCardMeta(effect: GameshowBonusCard["effect"]): {
   switch (effect) {
     case "plus_500":
       return {
-        badge: "SUPER BÔNUS",
-        headline: "+500 Pontos",
-        detail: "Adicionados imediatamente ao placar",
+        badge: boards.gameshowSuperBonusBadge,
+        headline: boards.gameshowPlus500Title,
+        detail: boards.gameshowAddedNowDetail,
         accentClass:
           "border-amber-500 bg-amber-50 text-amber-950 dark:border-amber-400 dark:bg-amber-950/70 dark:text-amber-100",
       };
     case "plus_300":
       return {
-        badge: "BÔNUS",
-        headline: "+300 Pontos",
-        detail: "Adicionados imediatamente ao placar",
+        badge: boards.gameshowBonusBadge,
+        headline: boards.gameshowPlus300Title,
+        detail: boards.gameshowAddedNowDetail,
         accentClass:
           "border-emerald-500 bg-emerald-50 text-emerald-950 dark:border-emerald-400 dark:bg-emerald-950/70 dark:text-emerald-100",
       };
     case "double_next":
       return {
-        badge: "MULTIPLICADOR",
-        headline: "2x na Próxima",
-        detail: "Dobra a pontuação na próxima questão",
+        badge: boards.gameshowMultBadge,
+        headline: boards.gameshowDoubleTitle,
+        detail: boards.gameshowDoubleDetail,
         accentClass:
           "border-purple-500 bg-purple-50 text-purple-950 dark:border-purple-400 dark:bg-purple-950/70 dark:text-purple-100",
       };
     case "zero":
     default:
       return {
-        badge: "QUASE!",
-        headline: "Tente de Novo",
-        detail: "Nenhum ponto extra nesta rodada",
+        badge: boards.gameshowMissBadge,
+        headline: boards.gameshowZeroTitle,
+        detail: boards.gameshowZeroDetail,
         accentClass:
           "border-slate-400 bg-slate-100 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100",
       };
@@ -65,6 +70,7 @@ export function GameshowBonusStage({
   onPickCard,
   onContinue,
 }: GameshowBonusStageProps) {
+  const { t, formatNumber } = useLocale();
   const onContinueRef = useRef(onContinue);
   useEffect(() => {
     onContinueRef.current = onContinue;
@@ -96,23 +102,28 @@ export function GameshowBonusStage({
               : "border-amber-500 bg-amber-100 text-amber-950"
           }`}
         >
-          ★ Rodada Bônus · Cartas da Sorte ★
+          {t.boards.gameshowSpotlightBadge}
         </span>
         <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight">
           {hasPicked
-            ? "Resultado das Cartas da Sorte!"
-            : "Escolha 1 Carta Misteriosa!"}
+            ? t.boards.gameshowResultHeading
+            : t.boards.gameshowPickHeading}
         </h2>
         {bonusTeam && (
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm sm:text-base font-semibold">
             <span style={{ color: "var(--arena-muted)" }}>
-              {teams.length > 1 ? "Equipe da vez:" : "Turma:"}
+              {teams.length > 1
+                ? t.boards.gameshowTeamTurnLabel
+                : t.boards.gameshowClassLabel}
             </span>
             <span
               className="rounded-xl px-3.5 py-1 text-sm font-extrabold text-white shadow-sm"
               style={{ backgroundColor: bonusTeam.color }}
             >
-              {bonusTeam.name} ({bonusTeam.score} pts)
+              {formatMessage(t.boards.gameshowTeamScorePill, {
+                team: bonusTeam.name,
+                score: formatNumber(bonusTeam.score),
+              })}
             </span>
           </div>
         )}
@@ -120,12 +131,12 @@ export function GameshowBonusStage({
 
       <div
         role="group"
-        aria-label="Cartas da Sorte da Rodada Bônus"
+        aria-label={t.boards.gameshowCardsAria}
         className="grid w-full max-w-4xl grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5"
       >
         {gameshow.bonusCards.map((card, idx) => {
           const isPicked = gameshow.pickedCardId === card.id;
-          const meta = getCardMeta(card.effect);
+          const meta = getCardMeta(card.effect, t.boards);
 
           if (!card.revealed) {
             return (
@@ -134,7 +145,9 @@ export function GameshowBonusStage({
                 type="button"
                 disabled={hasPicked}
                 onClick={() => onPickCard(card.id)}
-                aria-label={`Escolher Carta Misteriosa ${idx + 1}`}
+                aria-label={formatMessage(t.boards.gameshowPickCardAria, {
+                  num: idx + 1,
+                })}
                 className={`gameshow-card min-h-[150px] sm:min-h-[210px] flex flex-col items-center justify-center gap-3 rounded-2xl border-4 p-5 text-center shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400 ${
                   theme === "dark"
                     ? "border-amber-400 bg-gradient-to-b from-indigo-950 to-slate-900 text-amber-200 hover:border-amber-300"
@@ -145,10 +158,10 @@ export function GameshowBonusStage({
                   ?
                 </span>
                 <span className="text-lg sm:text-xl font-black tracking-wide text-white">
-                  Carta {idx + 1}
+                  {formatMessage(t.boards.gameshowCardLabel, { num: idx + 1 })}
                 </span>
                 <span className="rounded-full bg-amber-400/20 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-200">
-                  Toque para revelar
+                  {t.boards.gameshowTapReveal}
                 </span>
               </button>
             );
@@ -165,7 +178,10 @@ export function GameshowBonusStage({
               }`}
             >
               <span className="rounded-full bg-black/15 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider dark:bg-white/15">
-                {isPicked ? "✓ Carta Escolhida" : "Não escolhida"} · {meta.badge}
+                {isPicked
+                  ? t.boards.gameshowPickedTag
+                  : t.boards.gameshowUnpickedTag}{" "}
+                · {meta.badge}
               </span>
               <p className="mt-1 text-2xl sm:text-3xl font-black">
                 {meta.headline}
@@ -190,24 +206,27 @@ export function GameshowBonusStage({
           >
             {bonusTeam ? `${bonusTeam.name}: ` : ""}
             {pickedCard.effect === "plus_300"
-              ? "+300 pontos adicionados!"
+              ? t.boards.gameshowPlus300Msg
               : pickedCard.effect === "plus_500"
-                ? "+500 pontos adicionados!"
+                ? t.boards.gameshowPlus500Msg
                 : pickedCard.effect === "double_next"
-                  ? "Multiplicador 2x ativado para a próxima questão!"
-                  : "Sem bônus desta vez — vamos para a próxima questão!"}
+                  ? t.boards.gameshowDoubleMsg
+                  : t.boards.gameshowZeroMsg}
           </p>
           <button
             type="button"
             onClick={onContinue}
-            className="min-h-[44px] w-full sm:w-auto rounded-xl bg-indigo-600 px-8 py-3 text-base sm:text-lg font-bold text-white shadow hover:bg-indigo-500"
+            className="min-h-[44px] inline-flex w-full sm:w-auto items-center justify-center rounded-xl bg-indigo-600 px-8 py-3 text-base sm:text-lg font-bold text-white shadow hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
           >
-            Ir para Questão {nextQuestionNumber}/{totalQuestions} (→)
+            {formatMessage(t.boards.gameshowContinueBtn, {
+              next: nextQuestionNumber,
+              total: totalQuestions,
+            })}
           </button>
         </div>
       ) : (
         <p style={{ color: "var(--arena-muted)" }} className="text-xs sm:text-sm font-medium">
-          As outras duas cartas também serão reveladas após a escolha para transparência da turma.
+          {t.boards.gameshowFooterTip}
         </p>
       )}
     </main>

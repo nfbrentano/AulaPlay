@@ -113,3 +113,11 @@ export function playGameshowBonusRevealSound(
     playTone(293.66, 0.2, "sine", 0.06, 0.11);
   }
 }
+
+export function playWheelSpinSound(muted: boolean): void {
+  if (muted) return;
+  const offsets = [0, 0.09, 0.2, 0.34, 0.51, 0.72, 0.98, 1.3, 1.68];
+  offsets.forEach((delay, idx) => {
+    playTone(640 + (idx % 2) * 140, 0.04, "triangle", 0.045, delay);
+  });
+}

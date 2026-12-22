@@ -9,6 +9,8 @@ import {
   type User,
 } from "firebase/auth";
 import { useAuth } from "@/components/AuthProvider";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   getFirebaseAuth,
@@ -18,6 +20,7 @@ import {
   sanitizeNextPath,
   translateFirebaseAuthError,
 } from "@/lib/firebase-auth-shared";
+import { formatMessage } from "@/lib/i18n";
 import {
   checkTeacherAccountActive,
   syncTeacherProfile,
@@ -31,6 +34,7 @@ interface LoginClientProps {
 export function LoginClient({ rawNext }: LoginClientProps) {
   const router = useRouter();
   const { user, loading, syncServerSession } = useAuth();
+  const { t } = useLocale();
   const [resolvedRawNext, setResolvedRawNext] = useState<string | undefined>(
     rawNext,
   );
@@ -44,12 +48,10 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         }
       }
       if (sp.get("disabled") === "1") {
-        setErrorMessage(
-          "Esta conta de professor foi desativada pelo administrador.",
-        );
+        setErrorMessage(t.login.accountDisabled);
       }
     }
-  }, [rawNext]);
+  }, [rawNext, t.login.accountDisabled]);
   const safeNext = sanitizeNextPath(resolvedRawNext);
   const firebaseReady = isFirebaseClientConfigured();
 
@@ -65,9 +67,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         const active = await checkTeacherAccountActive(user.uid);
         if (!active) {
           await signOut(getFirebaseAuth()).catch(() => {});
-          setErrorMessage(
-            "Esta conta de professor foi desativada pelo administrador.",
-          );
+          setErrorMessage(t.login.accountDisabled);
           return;
         }
         const synced = await syncServerSession(user);
@@ -76,7 +76,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         }
       })();
     }
-  }, [busy, loading, router, safeNext, syncServerSession, user]);
+  }, [busy, loading, router, safeNext, syncServerSession, t.login.accountDisabled, user]);
 
   async function finalizeTeacherLogin(signedInUser: User) {
     try {
@@ -92,9 +92,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
 
     const synced = await syncServerSession(signedInUser);
     if (!synced) {
-      setErrorMessage(
-        "Login confirmado no Firebase, mas não foi possível validar a sessão no servidor. Tente novamente.",
-      );
+      setErrorMessage(t.login.serverSyncFailed);
       return;
     }
 
@@ -110,11 +108,11 @@ export function LoginClient({ rawNext }: LoginClientProps) {
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
-      setErrorMessage("Informe um endereço de e-mail válido.");
+      setErrorMessage(t.login.invalidEmail);
       return;
     }
     if (!password) {
-      setErrorMessage("Informe sua senha para continuar.");
+      setErrorMessage(t.login.missingPassword);
       return;
     }
 
@@ -141,9 +139,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
-      setErrorMessage(
-        "Digite seu e-mail acima antes de clicar em 'Esqueci minha senha'.",
-      );
+      setErrorMessage(t.login.resetRequiresEmail);
       return;
     }
 
@@ -151,7 +147,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
     try {
       await sendPasswordResetEmail(getFirebaseAuth(), trimmedEmail);
       setInfoMessage(
-        `Enviamos um link de redefinição de senha para ${trimmedEmail}. Confira também sua caixa de spam.`,
+        formatMessage(t.login.resetSent, { email: trimmedEmail }),
       );
     } catch (err) {
       setErrorMessage(translateFirebaseAuthError(err));
@@ -162,20 +158,20 @@ export function LoginClient({ rawNext }: LoginClientProps) {
 
   return (
     <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-center">
-      <div className="mb-3 flex justify-end">
+      <div className="mb-3 flex items-center justify-end gap-2">
+        <LanguageToggle />
         <ThemeToggle />
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <header className="text-center">
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-            AulaPlay · Área do Professor
+            {t.login.badge}
           </span>
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Entrar na sua conta
+            {t.login.title}
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Acesse seus baralhos salvos e transforme qualquer aula em jogo em
-            segundos.
+            {t.login.subtitle}
           </p>
         </header>
 
@@ -184,8 +180,9 @@ export function LoginClient({ rawNext }: LoginClientProps) {
             role="alert"
             className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
           >
-            Configuração do Firebase ausente. Preencha as variáveis{" "}
-            <code>NEXT_PUBLIC_FIREBASE_*</code> em{" "}
+            {t.login.firebaseMissingPrefix}{" "}
+            <code>NEXT_PUBLIC_FIREBASE_*</code>{" "}
+            {t.login.firebaseMissingMiddle}{" "}
             <code>apps/lousa-viva/.env.local</code>.
           </div>
         )}
@@ -215,7 +212,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
               htmlFor="teacher-email"
               className="block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
-              E-mail
+              {t.login.emailLabel}
             </label>
             <input
               id="teacher-email"
@@ -229,7 +226,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="professor@escola.edu.br"
+              placeholder={t.login.emailPlaceholder}
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
@@ -240,7 +237,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
                 htmlFor="teacher-password"
                 className="block text-sm font-medium text-slate-700 dark:text-slate-300"
               >
-                Senha
+                {t.login.passwordLabel}
               </label>
               <button
                 type="button"
@@ -248,7 +245,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
                 onClick={() => void handlePasswordReset()}
                 className="text-xs font-semibold text-indigo-700 hover:underline disabled:opacity-60 dark:text-indigo-400"
               >
-                Esqueci minha senha
+                {t.login.forgotPassword}
               </button>
             </div>
             <input
@@ -271,7 +268,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
             disabled={!firebaseReady || busy}
             className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
           >
-            {busy ? "Processando..." : "Entrar"}
+            {busy ? t.login.submitBusy : t.login.submitIdle}
           </button>
         </form>
       </div>

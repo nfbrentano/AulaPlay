@@ -18,9 +18,12 @@ import {
   type TeacherPreferences,
 } from "@lousa-viva/contracts";
 import { useAuth } from "@/components/AuthProvider";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { useLocale } from "@/components/LocaleProvider";
 import { SavedDecksOrganizer } from "@/components/SavedDecksOrganizer";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
+import { formatMessage } from "@/lib/i18n";
 import {
   compressImageFileToJpegDataUrl,
   extractClipboardFiles,
@@ -82,6 +85,7 @@ type TargetCountOption = (typeof TARGET_COUNT_OPTIONS)[number];
 export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const router = useRouter();
   const { user } = useAuth();
+  const { t, formatNumber } = useLocale();
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("");
   const [ingestError, setIngestError] = useState<string | null>(null);
@@ -483,7 +487,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
 
         let clientResult: ClientIngestResult;
         if (selectedFile) {
-          setLoadingMessage("Extraindo perguntas e montando o jogo...");
+          setLoadingMessage(t.launcher.msgExtracting);
           clientResult = await ingestDocumentFileClient(selectedFile, {
             targetCount,
             titleOverride: lessonTitle.trim() || undefined,
@@ -491,12 +495,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             onProgress: setLoadingMessage,
           });
         } else {
-          setLoadingMessage("Extraindo perguntas e montando o jogo...");
+          setLoadingMessage(t.launcher.msgExtracting);
           const trimmed = textInput.trim();
           if (!trimmed) {
-            setIngestError(
-              "Selecione um arquivo (.pptx, .pdf com texto, .txt, .json) ou cole o texto da aula.",
-            );
+            setIngestError(t.launcher.errNoTextOrFile);
             setIsLoading(false);
             return;
           }
@@ -505,7 +507,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             try {
               parsedJson = JSON.parse(trimmed);
             } catch {
-              setIngestError("O JSON colado está malformado.");
+              setIngestError(t.launcher.errMalformedJson);
               setIsLoading(false);
               return;
             }
@@ -542,7 +544,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         }
 
         setLoadingMessage(
-          `Comprimindo ${selectedImages.length} imagem(ns) de slides...`,
+          formatMessage(t.launcher.msgCompressing, {
+            count: selectedImages.length,
+          }),
         );
         const compressedImages: Array<{ dataUrl: string }> = [];
         for (const item of selectedImages) {
@@ -551,7 +555,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         }
 
         setLoadingMessage(
-          `Lendo slides e gerando ${targetCount} perguntas...`,
+          formatMessage(t.launcher.msgReadingVision, { count: targetCount }),
         );
         response = await fetch(buildApiUrl("/api/ingest/vision"), {
           method: "POST",
@@ -563,7 +567,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           }),
         });
       } else if (selectedFile) {
-        setLoadingMessage("Extraindo perguntas e montando o jogo...");
+        setLoadingMessage(t.launcher.msgExtracting);
         const formData = new FormData();
         formData.set("file", selectedFile);
         formData.set("targetCount", String(targetCount));
@@ -575,12 +579,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           body: formData,
         });
       } else {
-        setLoadingMessage("Extraindo perguntas e montando o jogo...");
+        setLoadingMessage(t.launcher.msgExtracting);
         const trimmed = textInput.trim();
         if (!trimmed) {
-          setIngestError(
-            "Envie/cole imagens de slides, selecione um arquivo (.pdf, .pptx, .txt, .json) ou cole o texto da aula.",
-          );
+          setIngestError(t.launcher.errNoInput);
           setIsLoading(false);
           return;
         }
@@ -590,7 +592,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           try {
             parsedJson = JSON.parse(trimmed);
           } catch {
-            setIngestError("O JSON colado está malformado.");
+            setIngestError(t.launcher.errMalformedJson);
             setIsLoading(false);
             return;
           }
@@ -635,9 +637,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         message?: string;
       };
       if (!response.ok || !data.sessionId) {
-        setIngestError(
-          data.message ?? "Não foi possível importar o material enviado.",
-        );
+        setIngestError(data.message ?? t.launcher.errImportFailed);
         setIsLoading(false);
         return;
       }
@@ -662,7 +662,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       setIngestError(
         err instanceof Error && shouldUseClientSideIngest()
           ? err.message
-          : "Erro de rede ao importar a aula.",
+          : t.launcher.errNetwork,
       );
       setIsLoading(false);
     }
@@ -673,14 +673,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       <header className="mb-6 sm:mb-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-            AulaPlay
+            {t.common.appName}
           </span>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-slate-100">
-            Transforme sua aula em jogo em 1 clique
+            {t.launcher.heroTitle}
           </h1>
           <p className="mt-1 text-sm sm:text-base text-slate-600 dark:text-slate-400">
-            Importe imagens/prints, PDF ou PowerPoint, ou conecte slides direto
-            do navegador (Google Slides, Canva, PowerPoint Online, PDFs e web).
+            {t.launcher.heroSubtitle}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -688,22 +687,23 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             href="/dashboard"
             className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
-            📊 Dashboard
+            {t.launcher.dashboardBtn}
           </Link>
           <Link
             href="/j"
             className="touch-target inline-flex items-center justify-center rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs sm:text-sm font-bold text-indigo-900 shadow-sm hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
           >
-            Entrar com Código (PIN)
+            {t.launcher.joinWithPinBtn}
           </Link>
           {simulatorEnabled && (
             <a
               href="/dev/stacy-simulator"
               className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              Simulador de Integração (Dev)
+              {t.launcher.simulatorBtn}
             </a>
           )}
+          <LanguageToggle />
           <ThemeToggle />
           <UserMenu />
         </div>
@@ -716,7 +716,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           className="mb-8 flex items-center gap-4 rounded-xl border border-indigo-200 bg-indigo-50 p-5 dark:border-indigo-900 dark:bg-indigo-950/50"
         >
           <progress
-            aria-label="Preparando jogo no AulaPlay"
+            aria-label={t.launcher.loadingAria}
             className="loading-spinner shrink-0"
           />
           <div className="flex-1">
@@ -735,7 +735,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           role="alert"
           className="mb-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
         >
-          <strong className="font-semibold">Não foi possível continuar: </strong>
+          <strong className="font-semibold">{t.launcher.errorPrefix} </strong>
           {ingestError}
         </div>
       )}
@@ -745,12 +745,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           {/* Bloco 1: Importar Aula */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 id="import-heading" className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
-              1. Importar Aula (Imagens/Prints, PDF, PPTX, Texto ou JSON)
+              {t.launcher.section1Title}
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Envie fotos/prints dos slides (até {MAX_LAUNCHER_IMAGES} imagens),
-              suba um arquivo (<code>.pdf</code>, <code>.pptx</code>,{" "}
-              <code>.txt</code>, <code>.json</code>) ou cole o texto abaixo.
+              {formatMessage(t.launcher.section1Subtitle, {
+                max: MAX_LAUNCHER_IMAGES,
+              })}
             </p>
 
             <form
@@ -775,18 +775,18 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       htmlFor="lesson-images"
                       className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
                     >
-                      Imagens ou prints de slides (até {MAX_LAUNCHER_IMAGES})
+                      {formatMessage(t.launcher.imagesLabel, {
+                        max: MAX_LAUNCHER_IMAGES,
+                      })}
                     </label>
                     <p
                       id="lesson-images-hint"
                       className="mt-0.5 text-xs text-slate-600 dark:text-slate-400"
                     >
-                      Aceita <code>.png</code>, <code>.jpg</code> e{" "}
-                      <code>.webp</code>. Escolha da galeria ou tire foto no
-                      celular.
+                      {t.launcher.imagesHintMobile}
                       <span className="pointer-fine-only">
                         {" "}
-                        No computador, arraste aqui ou aperte{" "}
+                        {t.launcher.imagesHintDesktopPrefix}{" "}
                         <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                           Ctrl+V
                         </kbd>{" "}
@@ -794,7 +794,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                         <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                           Cmd+V
                         </kbd>{" "}
-                        para colar prints do Canva ou PowerPoint.
+                        {t.launcher.imagesHintDesktopSuffix}
                       </span>
                     </p>
                   </div>
@@ -818,8 +818,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       onClick={() => imageInputRef.current?.click()}
                       className="rounded-lg border border-indigo-300 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
                     >
-                      Selecionar ou tirar foto ({selectedImages.length}/
-                      {MAX_LAUNCHER_IMAGES})
+                      {formatMessage(t.launcher.selectPhotosBtn, {
+                        count: selectedImages.length,
+                        max: MAX_LAUNCHER_IMAGES,
+                      })}
                     </button>
                     {selectedImages.length > 0 && (
                       <button
@@ -828,7 +830,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                         onClick={handleClearAllImages}
                         className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                       >
-                        Limpar
+                        {t.common.clear}
                       </button>
                     )}
                   </div>
@@ -873,15 +875,20 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                         />
                         <div className="mt-1.5 flex items-center justify-between gap-1">
                           <span className="truncate text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                            Slide {idx + 1}
+                            {formatMessage(t.launcher.slideLabel, {
+                              num: idx + 1,
+                            })}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleRemoveImage(img.id)}
-                            aria-label={`Remover slide ${idx + 1} (${img.name})`}
+                            aria-label={formatMessage(
+                              t.launcher.removeSlideAria,
+                              { num: idx + 1, name: img.name },
+                            )}
                             className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-red-300 dark:hover:bg-red-950/50"
                           >
-                            Remover
+                            {t.common.remove}
                           </button>
                         </div>
                       </li>
@@ -896,7 +903,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     htmlFor="lesson-title"
                     className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                   >
-                    Título da aula (opcional)
+                    {t.launcher.titleOptionalLabel}
                   </label>
                   <input
                     id="lesson-title"
@@ -904,7 +911,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     type="text"
                     value={lessonTitle}
                     onChange={(e) => setLessonTitle(e.target.value)}
-                    placeholder="Ex.: Fotossíntese — 7º Ano"
+                    placeholder={t.launcher.titlePlaceholder}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                 </div>
@@ -914,7 +921,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     htmlFor="lesson-file"
                     className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                   >
-                    Ou arquivo da aula (.pdf, .pptx, .txt, .json)
+                    {t.launcher.fileInputLabel}
                   </label>
                   <input
                     ref={fileInputRef}
@@ -937,7 +944,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               {/* Seletor de quantidade de questões (IA) — radio buttons acessíveis (RF04 + RNF01) */}
               <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
                 <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
-                  Quantidade de questões (geração com IA)
+                  {t.launcher.questionCountLegend}
                 </legend>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   {TARGET_COUNT_OPTIONS.map((qty) => {
@@ -962,7 +969,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                           className="accent-indigo-600"
                         />
                         <span>
-                          {qty} questões{qty === 6 ? " (padrão)" : ""}
+                          {formatMessage(t.launcher.questionCountOption, { qty })}
+                          {qty === 6 ? t.launcher.questionCountDefaultSuffix : ""}
                         </span>
                       </label>
                     );
@@ -975,7 +983,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   htmlFor="lesson-text"
                   className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
-                  Ou cole o texto dos slides / JSON canônico
+                  {t.launcher.pasteLabel}
                 </label>
                 <textarea
                   id="lesson-text"
@@ -983,7 +991,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   rows={4}
                   value={textInput}
                   onChange={(e) => setTextInput(e.target.value)}
-                  placeholder="Cole aqui o texto dos slides (separados por --- ou Slide N) ou um JSON CanonicalLessonPayload v1.0..."
+                  placeholder={t.launcher.pastePlaceholder}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
@@ -991,8 +999,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {selectedImages.length > 0 ? (
                   <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                    {selectedImages.length} imagem(ns) pronta(s) para leitura
-                    visual ({targetCount} questões).
+                    {formatMessage(t.launcher.imagesReadyStatus, {
+                      count: selectedImages.length,
+                      target: targetCount,
+                    })}
                   </span>
                 ) : selectedFile ? (
                   <button
@@ -1003,12 +1013,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     }}
                     className="text-xs font-medium text-slate-600 underline dark:text-slate-400"
                   >
-                    Remover arquivo ({selectedFile.name})
+                    {formatMessage(t.launcher.removeFileBtn, {
+                      name: selectedFile.name,
+                    })}
                   </button>
                 ) : (
                   <span className="text-xs text-slate-500 dark:text-slate-400">
-                    Até 15 imagens comprimidas automaticamente, 15 MB para
-                    documentos ou 512 KB para JSON.
+                    {t.launcher.uploadLimitsHint}
                   </span>
                 )}
                 <button
@@ -1016,7 +1027,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   disabled={isLoading}
                   className="w-full sm:w-auto rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
                 >
-                  Importar e Gerar Jogo
+                  {t.launcher.submitBtn}
                 </button>
               </div>
             </form>
@@ -1027,10 +1038,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                    Salas Compartilhadas Ativas ({activeRooms.length})
+                    {formatMessage(t.launcher.activeRoomsTitle, {
+                      count: activeRooms.length,
+                    })}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                    Multi-salas abertas com QR Code e código de 6 dígitos para dispositivos dos alunos.
+                    {t.launcher.activeRoomsSubtitle}
                   </p>
                 </div>
               </div>
@@ -1046,7 +1059,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                           PIN {room.pin}
                         </span>
                         <span className="text-xs text-slate-600 dark:text-slate-400">
-                          {room.playerCount} aluno(s)
+                          {formatMessage(t.launcher.activeRoomsPlayers, {
+                            count: formatNumber(room.playerCount),
+                          })}
                         </span>
                       </div>
                       <p className="mt-1 truncate text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -1058,7 +1073,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                         href={`/play/${room.sessionId || "session"}?livePin=${room.pin}`}
                         className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500"
                       >
-                        Abrir Sala
+                        {t.launcher.openRoomBtn}
                       </Link>
                       <button
                         type="button"
@@ -1071,7 +1086,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                         }}
                         className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300"
                       >
-                        Encerrar
+                        {t.launcher.closeRoomBtn}
                       </button>
                     </div>
                   </li>
@@ -1103,12 +1118,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           {/* Bloco 2: Conectar Slides do Navegador (Extensão Chrome) */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
-              2. Conectar Slides do Navegador
+              {t.launcher.section2Title}
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              No computador, capture direto do <strong>Google Slides</strong>,{" "}
-              <strong>Canva</strong>, <strong>PowerPoint Online</strong>,{" "}
-              <strong>PDF aberto no Chrome</strong> ou qualquer página de aula.
+              {t.launcher.section2Subtitle}
             </p>
 
             <details
@@ -1117,41 +1130,28 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/40"
             >
               <summary className="cursor-pointer text-xs font-bold text-indigo-950 dark:text-indigo-200">
-                Usar Extensão no Computador (Chrome Desktop)
+                {t.launcher.extensionSummary}
               </summary>
 
               <p className="mt-2 text-xs text-slate-700 lg:hidden dark:text-slate-300">
-                Disponível para Google Chrome em computadores (Windows, Mac ou
-                Chromebook). No celular, use fotos/arquivos acima.
+                {t.launcher.extensionMobileNote}
               </p>
 
               <div className="mt-3">
                 <span className="inline-block rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
-                  Extensão Chrome · AulaPlay
+                  {t.launcher.extensionBadge}
                 </span>
                 <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs text-slate-700 dark:text-slate-300">
-                  <li>
-                    Abra <code>chrome://extensions</code> e ative o{" "}
-                    <strong>Modo do desenvolvedor</strong>.
-                  </li>
-                  <li>
-                    Clique em <strong>Carregar sem compactação</strong> e
-                    selecione <code>packages/stacy-extension/dist</code> (ou
-                    extraia o <code>.zip</code> abaixo).
-                  </li>
-                  <li>
-                    Abra seus slides no{" "}
-                    <strong>Google Slides, PDF, Canva, PowerPoint ou Web</strong>{" "}
-                    e clique no ícone do <strong>AulaPlay</strong> na barra do
-                    Chrome.
-                  </li>
+                  <li>{t.launcher.extensionStep1}</li>
+                  <li>{t.launcher.extensionStep2}</li>
+                  <li>{t.launcher.extensionStep3}</li>
                 </ol>
                 <a
                   href="/downloads/stacy-lousa-extension.zip"
                   download="aulaplay-extension.zip"
                   className="touch-target mt-3 inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500"
                 >
-                  Baixar Extensão AulaPlay (.zip)
+                  {t.launcher.extensionDownloadBtn}
                 </a>
               </div>
             </details>

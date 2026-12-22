@@ -7,12 +7,17 @@ import { POST as ingestStacyPost } from "@/app/api/ingest/stacy/route";
 import { GET as getSession } from "@/app/api/sessions/[sessionId]/route";
 import { GET as getDeck } from "@/app/api/decks/[deckId]/route";
 import { DEMO_LESSONS } from "@/data/demo-lessons";
+import { getTrustedProxyCount } from "@/lib/env";
 import {
   HOST_SECRET_COOKIE_NAME,
   ingestCanonicalPayload,
   toErrorResponse,
 } from "@/lib/ingest-service";
-import { checkIngestRateLimit, rateLimitErrorResponse } from "@/lib/rate-limit";
+import {
+  checkIngestRateLimit,
+  getClientIp,
+  rateLimitErrorResponse,
+} from "@/lib/rate-limit";
 
 describe("Ingest payload, sessions, rate limit & image policy", () => {
   beforeEach(() => {
@@ -308,5 +313,120 @@ describe("Ingest payload, sessions, rate limit & image policy", () => {
     expect(res.status).toBe(503);
     const body = (await res.json()) as { error?: string };
     expect(body.error).toBe("AI_EXTRACTION_UNAVAILABLE");
+  });
+
+  it("CT01-CT05 (TRUSTED_PROXY_COUNT): validates X-Forwarded-For from right, prevents IP spoofing bypass, and falls back safely on invalid IPs", async () => {
+    const originalProxyCount = process.env.TRUSTED_PROXY_COUNT;
+    try {
+      delete process.env.TRUSTED_PROXY_COUNT;
+      expect(getTrustedProxyCount()).toBe(1);
+      process.env.TRUSTED_PROXY_COUNT = "";
+      expect(getTrustedProxyCount()).toBe(1);
+      process.env.TRUSTED_PROXY_COUNT = "-2";
+      expect(getTrustedProxyCount()).toBe(1);
+      process.env.TRUSTED_PROXY_COUNT = "0";
+      expect(getTrustedProxyCount()).toBe(0);
+      process.env.TRUSTED_PROXY_COUNT = "2";
+      expect(getTrustedProxyCount()).toBe(2);
+
+      // CT01 & CT02: TRUSTED_PROXY_COUNT=1 picks rightmost IP, ignoring spoofed prefix
+      process.env.TRUSTED_PROXY_COUNT = "1";
+      expect(
+        getClientIp(
+          new Request("http://localhost:3000/api/ingest/payload", {
+            headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.5" },
+          }),
+        ),
+      ).toBe("203.0.113.5");
+      expect(
+        getClientIp(
+          new Request("http://localhost:3000/api/ingest/payload", {
+            headers: { "x-forwarded-for": "evil-forged, 203.0.113.5" },
+          }),
+        ),
+      ).toBe("203.0.113.5");
+
+      // Multi-hop (TRUSTED_PROXY_COUNT=2) e.g. Firebase Hosting + Cloud Run
+      process.env.TRUSTED_PROXY_COUNT = "2";
+      expect(
+        getClientIp(
+          new Request("http://localhost:3000/api/ingest/payload", {
+            headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.5, 10.0.0.1" },
+          }),
+        ),
+      ).toBe("203.0.113.5");
+
+      // CT03: TRUSTED_PROXY_COUNT=0 ignores X-Forwarded-For and uses X-Real-Ip / 127.0.0.1
+      process.env.TRUSTED_PROXY_COUNT = "0";
+      expect(
+        getClientIp(
+          new Request("http://localhost:3000/api/ingest/payload", {
+            headers: {
+              "x-forwarded-for": "1.2.3.4, 198.51.100.9",
+              "x-real-ip": "203.0.113.5",
+            },
+          }),
+        ),
+      ).toBe("203.0.113.5");
+      expect(
+        getClientIp(
+          new Request("http://localhost:3000/api/ingest/payload", {
+            headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.9" },
+          }),
+        ),
+      ).toBe("127.0.0.1");
+
+      // CT04: Invalid IP values fall back cleanly to 127.0.0.1; valid IPv6 passes
+      process.env.TRUSTED_PROXY_COUNT = "1";
+      expect(
+        getClientIp(
+          new Request("http://localhost:3000/api/ingest/payload", {
+            headers: { "x-forwarded-for": "not-an-ip" },
+          }),
+        ),
+      ).toBe("127.0.0.1");
+      expect(
+        getClientIp(
+          new Request("http://localhost:3000/api/ingest/payload", {
+            headers: { "x-forwarded-for": "   " },
+          }),
+        ),
+      ).toBe("127.0.0.1");
+      expect(
+        getClientIp(
+          new Request("http://localhost:3000/api/ingest/payload", {
+            headers: { "x-forwarded-for": "1.2.3.4, 2001:db8::1" },
+          }),
+        ),
+      ).toBe("2001:db8::1");
+
+      // CT05: Varying forged prefix cannot bypass checkIngestRateLimit for real IP
+      const store = globalThis.__lousaSessionStore!;
+      const realClientIp = "198.51.100.42";
+      for (let i = 1; i <= 5; i += 1) {
+        const res = await checkIngestRateLimit(
+          new Request("http://localhost:3000/api/ingest/payload", {
+            headers: { "x-forwarded-for": `10.0.0.${i}, ${realClientIp}` },
+          }),
+          store,
+          { maxRequests: 5, windowSeconds: 600 },
+        );
+        expect(res.allowed).toBe(true);
+      }
+      const blocked = await checkIngestRateLimit(
+        new Request("http://localhost:3000/api/ingest/payload", {
+          headers: { "x-forwarded-for": `9.9.9.9, ${realClientIp}` },
+        }),
+        store,
+        { maxRequests: 5, windowSeconds: 600 },
+      );
+      expect(blocked.allowed).toBe(false);
+    } finally {
+      if (originalProxyCount === undefined) {
+        delete process.env.TRUSTED_PROXY_COUNT;
+      } else {
+        process.env.TRUSTED_PROXY_COUNT = originalProxyCount;
+      }
+    }
   });
 });

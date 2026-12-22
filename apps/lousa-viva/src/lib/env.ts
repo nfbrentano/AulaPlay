@@ -67,6 +67,20 @@ export function getIngestRateLimitWindowSeconds(): number {
   return Number.isInteger(raw) && raw > 0 ? raw : 600;
 }
 
+export function getAiProxyServerKeyRateLimit(): number {
+  const raw = Number(process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT);
+  return Number.isInteger(raw) && raw > 0 ? raw : 20;
+}
+
+export function getTrustedProxyCount(): number {
+  const rawValue = process.env.TRUSTED_PROXY_COUNT?.trim();
+  if (!rawValue) {
+    return 1;
+  }
+  const parsed = Number(rawValue);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : 1;
+}
+
 export function getAllowedWebhookHosts(): string[] {
   const configured = parseCommaSeparatedList(process.env.ALLOWED_WEBHOOK_HOSTS);
   if (configured.length > 0) {

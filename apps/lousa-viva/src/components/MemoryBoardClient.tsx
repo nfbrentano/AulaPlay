@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import type { MemoryBoardState, MemoryCard } from "@/lib/game-engine";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n";
 
 interface MemoryBoardClientProps {
   board: MemoryBoardState;
@@ -26,17 +28,22 @@ function CardFace({
   onClick: () => void;
   disabled: boolean;
 }) {
+  const { t } = useLocale();
   const isRevealed = card.isFlipped || card.isMatched;
   const isInteractable = !isRevealed && !disabled;
 
   return (
     <button
       type="button"
-      title={isRevealed ? card.text : "Virar card"}
+      title={isRevealed ? card.text : t.boards.memoryFlipTitle}
       aria-label={
         isRevealed
-          ? `${card.face === "question" ? "Pergunta" : "Resposta"}: ${card.text}`
-          : "Card virado para baixo"
+          ? `${
+              card.face === "question"
+                ? t.boards.memoryQuestionLabel
+                : t.boards.memoryAnswerLabel
+            }: ${card.text}`
+          : t.boards.memoryFaceDownAria
       }
       aria-pressed={isRevealed}
       disabled={!isInteractable}
@@ -57,7 +64,7 @@ function CardFace({
         >
           <span className="text-2xl select-none">🃏</span>
           <span className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Virar
+            {t.boards.memoryFlipTag}
           </span>
         </span>
 
@@ -74,11 +81,13 @@ function CardFace({
         >
           {card.isMatched ? (
             <span className="rounded bg-emerald-700/15 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200">
-              ✓ Par encontrado
+              {t.boards.memoryMatchedTag}
             </span>
           ) : (
             <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide dark:bg-white/10">
-              {card.face === "question" ? "Pergunta" : "Resposta"}
+              {card.face === "question"
+                ? t.boards.memoryQuestionLabel
+                : t.boards.memoryAnswerLabel}
             </span>
           )}
           <span className="line-clamp-3 leading-snug break-words">
@@ -97,6 +106,7 @@ export function MemoryBoardClient({
   onFlip,
   onHideCards,
 }: MemoryBoardClientProps) {
+  const { t, formatNumber } = useLocale();
   const onHideCardsRef = useRef(onHideCards);
   useEffect(() => {
     onHideCardsRef.current = onHideCards;
@@ -131,7 +141,7 @@ export function MemoryBoardClient({
       {/* Status bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/90 px-4 py-2 dark:border-slate-800 dark:bg-slate-900/90">
         <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-          🃏 Pares encontrados:{" "}
+          {t.boards.memoryFoundLabel}{" "}
           <span className="font-mono font-extrabold text-indigo-700 dark:text-indigo-300">
             {matchedCount}/{totalPairs}
           </span>
@@ -142,8 +152,12 @@ export function MemoryBoardClient({
             style={{ backgroundColor: activeTeam.color }}
           >
             {teams.length > 1
-              ? `Vez de: ${activeTeam.name}`
-              : `Modo Coletivo · ${activeTeam.name}`}
+              ? formatMessage(t.boards.memoryTurnOf, {
+                  team: activeTeam.name,
+                })
+              : formatMessage(t.boards.memoryCollectiveMode, {
+                  team: activeTeam.name,
+                })}
           </span>
         )}
         {board.hidePending && (
@@ -151,7 +165,7 @@ export function MemoryBoardClient({
             role="status"
             className="text-xs font-bold text-amber-700 dark:text-amber-300"
           >
-            Não combinam — virando de volta…
+            {t.boards.memoryNotMatch}
           </span>
         )}
       </div>
@@ -171,8 +185,11 @@ export function MemoryBoardClient({
             >
               <span>{team.name}</span>
               <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono">
-                {team.correctCount} {team.correctCount === 1 ? "par" : "pares"} ·{" "}
-                {team.score} pts
+                {team.correctCount}{" "}
+                {team.correctCount === 1
+                  ? t.boards.memoryPairSingular
+                  : t.boards.memoryPairPlural}{" "}
+                · {formatNumber(team.score)} {t.common.pts}
               </span>
             </div>
           ))}
@@ -194,7 +211,7 @@ export function MemoryBoardClient({
       {isFinished && (
         <div className="mt-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-center dark:border-emerald-800 dark:bg-emerald-950/50">
           <p className="text-base font-bold text-emerald-800 dark:text-emerald-200">
-            🎉 Todos os pares encontrados!
+            {t.boards.memoryAllMatched}
           </p>
         </div>
       )}

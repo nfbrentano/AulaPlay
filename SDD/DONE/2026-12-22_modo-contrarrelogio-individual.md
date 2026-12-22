@@ -1,6 +1,6 @@
 # [FEAT] Modo Contrarrelógio Individual via QR/PIN (Speed Quiz)
 
-> **Status:** Rascunho
+> **Status:** Concluída
 > **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
 
 ## Detalhes da Atividade
@@ -52,12 +52,12 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que o professor está no painel "Compartilhar para Dispositivos" (QR/PIN), quando seleciona a opção **"Contrarrelógio Individual"**, então a sala é criada com `dynamic: "speed_quiz"` e os alunos que entrarem via `/j/<pin>` recebem a experiência de contrarrelógio.
-- [ ] **CA02:** Dado que uma questão está ativa no modo `speed_quiz`, quando o aluno visualiza a questão no `StudentControllerClient`, então uma barra de progresso e um contador regressivo (calculado a partir de `startedAt` publicado no Firestore) aparecem no topo da tela e contam de `timeLimitSeconds` até `0` sem travar a UI.
-- [ ] **CA03:** Dado que a questão encerrou e o professor avança para `REVEAL_ANSWER`, quando o `QrLiveArenaClient` processa as respostas, então a pontuação de cada aluno é calculada com bônus de velocidade proporcional ao `responseMs`, e alunos que responderam mais rápido e certo recebem mais pontos que os que responderam mais tarde.
-- [ ] **CA04:** Dado que a questão entrou em `REVEAL_ANSWER`, quando a tela do professor exibe o gabarito, então o ranking dos top-5 jogadores por pontuação acumulada aparece na lousa em `< 2s`, com posição, apelido e pontuação.
-- [ ] **CA05 (resultado final):** Dado que a sessão `speed_quiz` encerrou, quando `ResultsClient` abre, então exibe o ranking completo `playerRankings` ordenado por pontuação, com `avgResponseMs` por jogador, Termômetro Pedagógico BNCC e exportação CSV funcionando.
-- [ ] **CA06 (caso negativo / não regressão):** Dado que o professor usa qualquer dinâmica Zero-Celular (`team_battle`, `classic`, `collective_challenge`, `tug_of_war`) ou o modo QR com `classic`, quando conduz uma partida completa, então nenhum timer de `speed_quiz` ou lógica de `startedAt` interfere no comportamento.
+- [x] **CA01:** Dado que o professor está no painel "Compartilhar para Dispositivos" (QR/PIN), quando seleciona a opção **"Contrarrelógio Individual"**, então a sala é criada com `dynamic: "speed_quiz"` e os alunos que entrarem via `/j/<pin>` recebem a experiência de contrarrelógio.
+- [x] **CA02:** Dado que uma questão está ativa no modo `speed_quiz`, quando o aluno visualiza a questão no `StudentControllerClient`, então uma barra de progresso e um contador regressivo (calculado a partir de `startedAt` publicado no Firestore) aparecem no topo da tela e contam de `timeLimitSeconds` até `0` sem travar a UI.
+- [x] **CA03:** Dado que a questão encerrou e o professor avança para `REVEAL_ANSWER`, quando o `QrLiveArenaClient` processa as respostas, então a pontuação de cada aluno é calculada com bônus de velocidade proporcional ao `responseMs`, e alunos que responderam mais rápido e certo recebem mais pontos que os que responderam mais tarde.
+- [x] **CA04:** Dado que a questão entrou em `REVEAL_ANSWER`, quando a tela do professor exibe o gabarito, então o ranking dos top-5 jogadores por pontuação acumulada aparece na lousa em `< 2s`, com posição, apelido e pontuação.
+- [x] **CA05 (resultado final):** Dado que a sessão `speed_quiz` encerrou, quando `ResultsClient` abre, então exibe o ranking completo `playerRankings` ordenado por pontuação, com `avgResponseMs` por jogador, Termômetro Pedagógico BNCC e exportação CSV funcionando.
+- [x] **CA06 (caso negativo / não regressão):** Dado que o professor usa qualquer dinâmica Zero-Celular (`team_battle`, `classic`, `collective_challenge`, `tug_of_war`) ou o modo QR com `classic`, quando conduz uma partida completa, então nenhum timer de `speed_quiz` ou lógica de `startedAt` interfere no comportamento.
 
 ## O que a atividade não inclui
 
@@ -75,8 +75,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | O `speed_quiz` deve ser um novo `GameDynamic` independente ou uma flag/opção de configuração dentro do `classic` QR? Um novo valor de `GameDynamic` é mais limpo no contrato, mas aumenta os branches no motor. | Dev | Sim | | |
-| D02 | O ranking ao vivo após cada questão substitui a fase `SCOREBOARD` existente ou é exibido dentro do `REVEAL_ANSWER`? | PO / Dev | Não | | |
+| D01 | O `speed_quiz` deve ser um novo `GameDynamic` independente ou uma flag/opção de configuração dentro do `classic` QR? Um novo valor de `GameDynamic` é mais limpo no contrato, mas aumenta os branches no motor. | Dev | Sim | Novo `GameDynamic` `"speed_quiz"` em `packages/contracts` e `game-engine.ts`, selecionável apenas no painel QR/PIN (`LobbyShareDevicesPanel.tsx`, sem card Zero-Celular nos cards principais do Lobby). | 2026-12-22 |
+| D02 | O ranking ao vivo após cada questão substitui a fase `SCOREBOARD` existente ou é exibido dentro do `REVEAL_ANSWER`? | PO / Dev | Não | Exibir o Top-5 já dentro do `REVEAL_ANSWER` na lousa (junto ao gabarito) e o CTA avança direto para a próxima questão (ou resultados finais na última), sem etapa intermediária de `SCOREBOARD`. | 2026-12-22 |
 
 ## Sugestões de casos de teste
 

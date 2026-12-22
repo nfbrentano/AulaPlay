@@ -4,8 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
+import { formatMessage } from "@/lib/i18n";
 import {
   buildApiUrl,
   ingestDeckClient,
@@ -23,20 +26,10 @@ import {
   type SavedTeacherSessionEntry,
 } from "@/lib/teacher-firestore";
 
-function formatDatePtBr(isoString: string): string {
-  try {
-    return new Intl.DateTimeFormat("pt-BR", {
-      dateStyle: "short",
-      timeStyle: "short",
-    }).format(new Date(isoString));
-  } catch {
-    return isoString;
-  }
-}
-
 export function HistoryClient() {
   const router = useRouter();
   const { user, loading: authLoading, isConfigured } = useAuth();
+  const { t, formatDate } = useLocale();
   const [sessions, setSessions] = useState<SavedTeacherSessionEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -65,9 +58,7 @@ export function HistoryClient() {
       })
       .catch(() => {
         if (!cancelled) {
-          setErrorMessage(
-            "Não foi possível carregar o histórico de partidas do Firestore.",
-          );
+          setErrorMessage(t.history.loadError);
         }
       })
       .finally(() => {
@@ -79,7 +70,7 @@ export function HistoryClient() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, isConfigured, user?.uid]);
+  }, [authLoading, isConfigured, t.history.loadError, user?.uid]);
 
   const finishedSessions = useMemo(
     () =>
@@ -133,9 +124,7 @@ export function HistoryClient() {
         message?: string;
       };
       if (!res.ok || !data.sessionId) {
-        setErrorMessage(
-          data.message ?? "Não foi possível reaplicar esta aula agora.",
-        );
+        setErrorMessage(data.message ?? t.history.replayErrorApi);
         return;
       }
       if (data.gameDeck) {
@@ -147,7 +136,7 @@ export function HistoryClient() {
       }
       router.push(`/lobby/${data.sessionId}`);
     } catch {
-      setErrorMessage("Erro ao preparar nova partida para esta aula.");
+      setErrorMessage(t.history.replayErrorGeneric);
     } finally {
       setReplayingId(null);
     }
@@ -159,14 +148,13 @@ export function HistoryClient() {
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-              Histórico Pedagógico
+              {t.history.badge}
             </span>
             <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-slate-100">
-              Partidas Finalizadas e Evolução BNCC
+              {t.history.title}
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Consulte as últimas 20 aulas aplicadas, reabra relatórios completos
-              ou reaplique o jogo em outra turma.
+              {t.history.subtitle}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -174,14 +162,15 @@ export function HistoryClient() {
               href="/dashboard"
               className="touch-target justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
             >
-              📊 Dashboard
+              {t.history.dashboardBtn}
             </Link>
             <Link
               href="/"
               className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              ← Nova Aula
+              {t.common.backHome}
             </Link>
+            <LanguageToggle />
             <ThemeToggle />
             <UserMenu />
           </div>
@@ -199,27 +188,26 @@ export function HistoryClient() {
         {loading ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <progress
-              aria-label="Carregando histórico de partidas"
+              aria-label={t.history.loadingAria}
               className="loading-spinner"
             />
             <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
-              Buscando partidas salvas na sua conta...
+              {t.history.loadingText}
             </p>
           </div>
         ) : finishedSessions.length === 0 ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-              Nenhuma partida finalizada ainda
+              {t.history.emptyTitle}
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-slate-600 dark:text-slate-400">
-              Assim que você concluir uma partida com a turma na lousa, o
-              Termômetro Pedagógico e as habilidades BNCC ficarão salvos aqui.
+              {t.history.emptyHint}
             </p>
             <Link
               href="/"
               className="touch-target mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
             >
-              Iniciar uma Nova Aula →
+              {t.history.startNewLesson}
             </Link>
           </section>
         ) : (
@@ -233,11 +221,10 @@ export function HistoryClient() {
                   id="bncc-history-heading"
                   className="text-lg font-bold text-slate-900 dark:text-slate-100"
                 >
-                  Desempenho Consolidado por Habilidade BNCC
+                  {t.history.bnccHeading}
                 </h2>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                  Ordenado das habilidades que mais precisam de reforço para as
-                  mais consolidadas (sem identificação individual de alunos).
+                  {t.history.bnccSubtitle}
                 </p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {bnccSummary.slice(0, 8).map((item) => {
@@ -266,8 +253,10 @@ export function HistoryClient() {
                           </span>
                         </div>
                         <p className="mt-2 text-xs text-slate-700 dark:text-slate-300">
-                          {item.questionCount} questão(ões) em{" "}
-                          {item.sessionCount} partida(s)
+                          {formatMessage(t.history.questionsInMatches, {
+                            questions: item.questionCount,
+                            matches: item.sessionCount,
+                          })}
                         </p>
                       </div>
                     );
@@ -286,20 +275,22 @@ export function HistoryClient() {
                     id="sessions-list-heading"
                     className="text-lg font-bold text-slate-900 dark:text-slate-100"
                   >
-                    Aulas Aplicadas ({filteredSessions.length}/
-                    {finishedSessions.length})
+                    {formatMessage(t.history.listHeading, {
+                      filtered: filteredSessions.length,
+                      total: finishedSessions.length,
+                    })}
                   </h2>
                 </div>
                 <div className="w-full sm:w-72">
                   <label htmlFor="history-filter" className="visually-hidden">
-                    Filtrar por título, disciplina ou código BNCC
+                    {t.history.filterLabel}
                   </label>
                   <input
                     id="history-filter"
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filtrar por título, disciplina ou BNCC..."
+                    placeholder={t.history.filterPlaceholder}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                 </div>
@@ -307,7 +298,9 @@ export function HistoryClient() {
 
               {filteredSessions.length === 0 ? (
                 <p className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
-                  Nenhuma partida corresponde ao filtro &ldquo;{searchQuery}&rdquo;.
+                  {formatMessage(t.history.noFilterMatch, {
+                    query: searchQuery,
+                  })}
                 </p>
               ) : (
                 <ul role="list" className="mt-5 space-y-3">
@@ -320,20 +313,34 @@ export function HistoryClient() {
                     const meta = entry.session.gameDeck.metadata;
                     const dynamicLabel =
                       summary?.mode === "qr_live"
-                        ? "Dispositivos (QR + PIN)"
+                        ? summary.dynamic === "speed_quiz"
+                          ? t.history.dynamicQrSpeed
+                          : summary.dynamic === "crypto_hack"
+                            ? t.history.dynamicQrCrypto
+                            : t.history.dynamicQrClassic
                         : summary?.dynamic === "collective_challenge"
-                          ? "Desafio Coletivo"
+                          ? t.history.dynamicCollective
                           : summary?.dynamic === "classic"
-                            ? "Clássico"
+                            ? t.history.dynamicClassic
                             : summary?.dynamic === "tug_of_war"
-                              ? "Cabo de Guerra"
+                              ? t.history.dynamicTugOfWar
                               : summary?.dynamic === "memory_game"
-                                ? "Jogo da Memória"
+                                ? t.history.dynamicMemory
                                 : summary?.dynamic === "gameshow_quiz"
-                                ? "Gameshow Quiz"
-                                : summary?.dynamic === "open_the_box"
-                                  ? "Abrir a Caixa"
-                                  : "Batalha de Equipes";
+                                  ? t.history.dynamicGameshow
+                                  : summary?.dynamic === "open_the_box"
+                                    ? t.history.dynamicOpenBox
+                                    : summary?.dynamic === "anagram"
+                                      ? t.history.dynamicAnagram
+                                      : summary?.dynamic === "speaking_cards"
+                                        ? t.history.dynamicSpeaking
+                                        : summary?.dynamic === "unjumble"
+                                          ? t.history.dynamicUnjumble
+                                          : summary?.dynamic === "flash_cards"
+                                            ? t.history.dynamicFlashCards
+                                            : summary?.dynamic === "spin_the_wheel"
+                                              ? t.history.dynamicSpinWheel
+                                              : t.history.dynamicTeamBattle;
 
                     return (
                       <li
@@ -346,8 +353,12 @@ export function HistoryClient() {
                               {dynamicLabel}
                             </span>
                             <span className="text-xs text-slate-500 dark:text-slate-400">
-                              {formatDatePtBr(
+                              {formatDate(
                                 summary?.completedAt ?? entry.updatedAtIso,
+                                {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                },
                               )}
                             </span>
                             {meta.subject && (
@@ -368,7 +379,7 @@ export function HistoryClient() {
                             {entry.title}
                           </h3>
                           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                            Taxa geral:{" "}
+                            {t.history.overallRate}{" "}
                             <strong
                               className={
                                 accuracy >= 70
@@ -378,11 +389,15 @@ export function HistoryClient() {
                             >
                               {accuracy}%
                             </strong>{" "}
-                            · {summary?.questionStats.length ?? entry.session.gameDeck.questions.length}{" "}
-                            questões
+                            ·{" "}
+                            {formatMessage(t.history.questionsCount, {
+                              count:
+                                summary?.questionStats.length ??
+                                entry.session.gameDeck.questions.length,
+                            })}
                             {attentionCount > 0
-                              ? ` · ${attentionCount} ponto(s) de atenção (<70%)`
-                              : " · Todos os conceitos consolidados"}
+                              ? ` · ${formatMessage(t.history.attentionPointsCount, { count: attentionCount })}`
+                              : ` · ${t.history.allConsolidated}`}
                           </p>
                         </div>
 
@@ -391,7 +406,7 @@ export function HistoryClient() {
                             href={`/results/${entry.sessionId}`}
                             className="touch-target inline-flex items-center justify-center rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
                           >
-                            Ver Relatório
+                            {t.history.viewReport}
                           </Link>
                           <button
                             type="button"
@@ -400,8 +415,8 @@ export function HistoryClient() {
                             className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                           >
                             {replayingId === entry.sessionId
-                              ? "Preparando..."
-                              : "Aplicar Novamente"}
+                              ? t.history.preparing
+                              : t.history.replay}
                           </button>
                         </div>
                       </li>

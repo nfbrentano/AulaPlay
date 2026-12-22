@@ -14,6 +14,8 @@ import {
   type TeacherFolder,
   type TeacherPreferences,
 } from "@lousa-viva/contracts";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n";
 import type { SavedTeacherDeck } from "@/lib/teacher-firestore";
 import {
   createFolder,
@@ -51,6 +53,7 @@ export function SavedDecksOrganizer({
   onReopenDeck,
   onDeleteDeck,
 }: SavedDecksOrganizerProps) {
+  const { t } = useLocale();
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [collapsedFolderIds, setCollapsedFolderIds] = useState<
@@ -245,8 +248,12 @@ export function SavedDecksOrganizer({
             aria-pressed={isFavorite}
             aria-label={
               isFavorite
-                ? `Desmarcar favorito: ${saved.title}`
-                : `Marcar como favorito: ${saved.title}`
+                ? formatMessage(t.decks.toggleFavoriteRemoveAria, {
+                    title: saved.title,
+                  })
+                : formatMessage(t.decks.toggleFavoriteAddAria, {
+                    title: saved.title,
+                  })
             }
             onClick={() => handleToggleFavorite(saved.deckId)}
             className={`mt-0.5 shrink-0 rounded-lg p-1.5 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 ${
@@ -275,7 +282,9 @@ export function SavedDecksOrganizer({
               {saved.title}
             </p>
             <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-              {saved.questionCount} questões
+              {formatMessage(t.decks.questionsMeta, {
+                count: saved.questionCount,
+              })}
               {saved.subject ? ` · ${saved.subject}` : ""}
               {saved.grade ? ` · ${saved.grade}` : ""}
             </p>
@@ -289,16 +298,18 @@ export function SavedDecksOrganizer({
             onClick={() => onReopenDeck(saved)}
             className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
           >
-            Abrir no Lobby
+            {t.decks.openInLobby}
           </button>
           <button
             type="button"
             disabled={isLoading}
-            aria-label={`Excluir baralho ${saved.title}`}
+            aria-label={formatMessage(t.decks.deleteDeckAria, {
+              title: saved.title,
+            })}
             onClick={() => onDeleteDeck(saved.deckId)}
             className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
           >
-            Excluir
+            {t.decks.deleteBtn}
           </button>
 
           <div className="relative" data-deck-menu-root="true">
@@ -307,7 +318,9 @@ export function SavedDecksOrganizer({
               disabled={isLoading}
               aria-haspopup="menu"
               aria-expanded={isMenuOpen}
-              aria-label={`Mais ações para ${saved.title}`}
+              aria-label={formatMessage(t.decks.moreActionsAria, {
+                title: saved.title,
+              })}
               onClick={() => {
                 if (isMenuOpen) {
                   setOpenMenuKey(null);
@@ -332,7 +345,9 @@ export function SavedDecksOrganizer({
             {isMenuOpen && (
               <div
                 role="menu"
-                aria-label={`Ações de organização para ${saved.title}`}
+                aria-label={formatMessage(t.decks.menuAria, {
+                  title: saved.title,
+                })}
                 className="absolute right-0 z-20 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900"
               >
                 <button
@@ -342,7 +357,7 @@ export function SavedDecksOrganizer({
                   onClick={() => setMoveSubmenuOpen((prev) => !prev)}
                   className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
                 >
-                  <span>Mover para pasta →</span>
+                  <span>{t.decks.moveToFolder}</span>
                   <span className="text-[11px] text-slate-400">
                     {moveSubmenuOpen ? "▾" : "▸"}
                   </span>
@@ -352,7 +367,7 @@ export function SavedDecksOrganizer({
                   <div className="mt-1 space-y-0.5 border-l-2 border-indigo-200 pl-2 dark:border-indigo-800">
                     {preferences.folders.length === 0 ? (
                       <p className="px-2.5 py-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        Nenhuma pasta criada ainda.
+                        {t.decks.noFoldersYet}
                       </p>
                     ) : (
                       preferences.folders.map((folder) => {
@@ -371,7 +386,7 @@ export function SavedDecksOrganizer({
                             <span className="truncate">{folder.name}</span>
                             {isCurrent && (
                               <span className="ml-2 shrink-0 text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
-                                Atual
+                                {t.decks.currentFolderTag}
                               </span>
                             )}
                           </button>
@@ -388,7 +403,7 @@ export function SavedDecksOrganizer({
                     onClick={() => handleRemoveFromFolder(saved.deckId)}
                     className="mt-0.5 flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
-                    Remover da pasta
+                    {t.decks.removeFromFolder}
                   </button>
                 )}
               </div>
@@ -411,31 +426,26 @@ export function SavedDecksOrganizer({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-            Meus baralhos recentes
+            {t.decks.title}
           </h2>
           <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-            Salvos na sua conta para reabrir no Lobby sem reprocessar com IA.
+            {t.decks.subtitle}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-            {decks.length} salvo(s)
+            {decks.length}
           </span>
           <button
             type="button"
             disabled={isLoading || folderLimitReached}
-            title={
-              folderLimitReached
-                ? `Limite máximo de ${MAX_TEACHER_FOLDERS} pastas atingido`
-                : "Criar uma nova pasta para organizar seus baralhos"
-            }
             onClick={() => {
               onSetPreferencesError(null);
               setCreatingFolder((prev) => !prev);
             }}
             className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
           >
-            + Nova Pasta
+            {t.decks.newFolderBtn}
           </button>
         </div>
       </div>
@@ -446,7 +456,7 @@ export function SavedDecksOrganizer({
           className="mt-3 flex flex-col gap-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 sm:flex-row sm:items-center dark:border-indigo-900 dark:bg-indigo-950/30"
         >
           <label htmlFor="new-folder-name" className="sr-only">
-            Nome da nova pasta
+            {t.decks.createFolderAria}
           </label>
           <input
             ref={newFolderInputRef}
@@ -461,7 +471,7 @@ export function SavedDecksOrganizer({
                 setNewFolderName("");
               }
             }}
-            placeholder="Ex.: Português 7º Ano"
+            placeholder={t.decks.createFolderPlaceholder}
             className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           <div className="flex items-center gap-2">
@@ -469,7 +479,7 @@ export function SavedDecksOrganizer({
               type="submit"
               className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
             >
-              Criar
+              {t.decks.createBtn}
             </button>
             <button
               type="button"
@@ -479,7 +489,7 @@ export function SavedDecksOrganizer({
               }}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              Cancelar
+              {t.common.cancel}
             </button>
           </div>
         </form>
@@ -494,7 +504,7 @@ export function SavedDecksOrganizer({
           <button
             type="button"
             onClick={() => onSetPreferencesError(null)}
-            aria-label="Fechar aviso de preferências"
+            aria-label={t.decks.dismissPrefErrorAria}
             className="rounded px-1.5 py-0.5 text-[11px] font-bold hover:bg-amber-200/60 dark:hover:bg-amber-900/60"
           >
             ✕
@@ -504,15 +514,15 @@ export function SavedDecksOrganizer({
 
       {loadingDecks ? (
         <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-          Carregando seus baralhos...
+          {t.decks.loadingDecks}
         </p>
       ) : (
         <div className="mt-4 space-y-5">
           {hasFavorites && (
-            <div aria-label="Favoritos">
+            <div aria-label={t.decks.favoritesAria}>
               <div className="mb-2 flex items-center gap-2">
                 <span className="text-sm font-bold text-amber-700 dark:text-amber-300">
-                  ★ Favoritos
+                  {t.decks.favoritesLabel}
                 </span>
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
                   {partitioned.favoriteDecks.length}
@@ -527,7 +537,7 @@ export function SavedDecksOrganizer({
           )}
 
           {hasFolders && (
-            <div className="space-y-3" aria-label="Pastas">
+            <div className="space-y-3" aria-label={t.decks.foldersAria}>
               {partitioned.folderSections.map(({ folder, decks: folderDecks }) => {
                 const isCollapsed = Boolean(collapsedFolderIds[folder.id]);
                 const isEditing = editingFolderId === folder.id;
@@ -547,8 +557,12 @@ export function SavedDecksOrganizer({
                           aria-controls={panelId}
                           aria-label={
                             isCollapsed
-                              ? `Expandir pasta ${folder.name}`
-                              : `Recolher pasta ${folder.name}`
+                              ? formatMessage(t.decks.expandFolderAria, {
+                                  name: folder.name,
+                                })
+                              : formatMessage(t.decks.collapseFolderAria, {
+                                  name: folder.name,
+                                })
                           }
                           onClick={() => toggleFolderCollapsed(folder.id)}
                           className="rounded-md p-1 text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -562,7 +576,7 @@ export function SavedDecksOrganizer({
                           <input
                             ref={renameInputRef}
                             type="text"
-                            aria-label="Novo nome da pasta"
+                            aria-label={t.decks.newFolderNameAria}
                             value={editingFolderName}
                             maxLength={MAX_FOLDER_NAME_LENGTH}
                             onChange={(e) =>
@@ -577,7 +591,7 @@ export function SavedDecksOrganizer({
                         ) : (
                           <span
                             onDoubleClick={() => startRenamingFolder(folder)}
-                            title="Clique duas vezes para renomear"
+                            title={t.decks.renameDoubleClickHint}
                             className="cursor-text truncate text-sm font-bold text-slate-800 dark:text-slate-100"
                           >
                             {folder.name}
@@ -594,19 +608,22 @@ export function SavedDecksOrganizer({
                           <button
                             type="button"
                             onClick={() => startRenamingFolder(folder)}
-                            aria-label={`Renomear pasta ${folder.name}`}
+                            aria-label={formatMessage(t.decks.renameFolderAria, {
+                              name: folder.name,
+                            })}
                             className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
                           >
-                            Renomear
+                            {t.decks.renameBtn}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteFolder(folder.id)}
-                            aria-label={`Excluir pasta ${folder.name}`}
-                            title="Excluir pasta (os baralhos voltam para a lista geral)"
+                            aria-label={formatMessage(t.decks.deleteFolderAria, {
+                              name: folder.name,
+                            })}
                             className="rounded-lg px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/50"
                           >
-                            Excluir pasta
+                            {t.decks.deleteBtn}
                           </button>
                         </div>
                       )}
@@ -616,7 +633,7 @@ export function SavedDecksOrganizer({
                       <div id={panelId} className="mt-3">
                         {folderDecks.length === 0 ? (
                           <p className="rounded-lg border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                            Nenhuma aula nesta pasta
+                            {t.decks.emptyFolderHint}
                           </p>
                         ) : (
                           <ul role="list" className="space-y-2.5">
@@ -637,7 +654,7 @@ export function SavedDecksOrganizer({
             {(hasFavorites || hasFolders) && (
               <div className="mb-2 flex items-center gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                  {`Lista geral (${partitioned.generalDecks.length})`}
+                  {`${t.decks.ungroupedTitle} (${partitioned.generalDecks.length})`}
                 </h3>
               </div>
             )}
@@ -651,7 +668,7 @@ export function SavedDecksOrganizer({
             ) : (
               decks.length > 0 && (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Todos os baralhos salvos estão organizados nas seções acima.
+                  {t.decks.emptyDecks}
                 </p>
               )
             )}

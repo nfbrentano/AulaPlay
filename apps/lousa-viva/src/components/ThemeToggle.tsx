@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/components/LocaleProvider";
 import { useAppTheme } from "@/components/ThemeProvider";
 
 interface ThemeToggleProps {
@@ -8,6 +9,7 @@ interface ThemeToggleProps {
 
 export function ThemeToggle({ className = "" }: ThemeToggleProps) {
   const { theme, mounted, toggleTheme } = useAppTheme();
+  const { t } = useLocale();
   const isDark = mounted && theme === "dark";
 
   return (
@@ -18,16 +20,16 @@ export function ThemeToggle({ className = "" }: ThemeToggleProps) {
       aria-label={
         mounted
           ? isDark
-            ? "Alternar para modo claro"
-            : "Alternar para modo escuro"
-          : "Alternar tema claro ou escuro"
+            ? t.theme.toLight
+            : t.theme.toDark
+          : t.theme.toGeneric
       }
       title={
         mounted
           ? isDark
-            ? "Alternar para modo claro"
-            : "Alternar para modo escuro"
-          : "Alternar tema"
+            ? t.theme.toLight
+            : t.theme.toDark
+          : t.theme.titleGeneric
       }
       className={`touch-target inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 ${className}`.trim()}
     >
@@ -54,7 +56,13 @@ export function ThemeToggle({ className = "" }: ThemeToggleProps) {
           <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
         </svg>
       )}
-      <span>{mounted ? (isDark ? "Modo Claro" : "Modo Escuro") : "Tema"}</span>
+      <span>
+        {mounted
+          ? isDark
+            ? t.theme.labelLight
+            : t.theme.labelDark
+          : t.theme.labelGeneric}
+      </span>
     </button>
   );
 }

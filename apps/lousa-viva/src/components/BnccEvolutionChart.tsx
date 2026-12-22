@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n";
 import {
   ATTENTION_THRESHOLD_PERCENT,
   type BnccEvolutionPoint,
@@ -46,6 +48,7 @@ export function BnccEvolutionChart({
   sessions,
   series,
 }: BnccEvolutionChartProps) {
+  const { t, formatDate } = useLocale();
   const [activeDetail, setActiveDetail] = useState<ActivePointDetail | null>(
     null,
   );
@@ -61,7 +64,7 @@ export function BnccEvolutionChart({
         <svg
           viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
           role="img"
-          aria-label="Gráfico de linhas com a evolução de acerto da turma por competência BNCC"
+          aria-label={t.bnccChart.svgAria}
           className="h-auto w-full select-none"
         >
           {/* Horizontal grid lines & Y-axis labels */}
@@ -106,7 +109,9 @@ export function BnccEvolutionChart({
             textAnchor="end"
             className="fill-emerald-700 text-[10px] font-semibold dark:fill-emerald-400"
           >
-            {`Meta ${ATTENTION_THRESHOLD_PERCENT}%`}
+            {formatMessage(t.bnccChart.targetLabel, {
+              target: ATTENTION_THRESHOLD_PERCENT,
+            })}
           </text>
 
           {/* X-axis baseline & session date ticks */}
@@ -187,7 +192,12 @@ export function BnccEvolutionChart({
                       strokeWidth={2}
                       tabIndex={0}
                       role="button"
-                      aria-label={`${item.bnccCode} em ${pt.dateLabel} (${pt.sessionTitle}): ${pt.accuracyPercent}% de acerto`}
+                      aria-label={formatMessage(t.bnccChart.pointAria, {
+                        code: item.bnccCode,
+                        date: pt.dateLabel,
+                        title: pt.sessionTitle,
+                        percent: pt.accuracyPercent,
+                      })}
                       className="cursor-pointer outline-none focus:stroke-slate-900 dark:focus:stroke-white"
                       onMouseEnter={() =>
                         setActiveDetail({
@@ -233,18 +243,26 @@ export function BnccEvolutionChart({
                 {activeDetail.bnccCode}
               </strong>
               <span>· {activeDetail.point.sessionTitle}</span>
-              <span>· {activeDetail.point.dateLabel}</span>
+              <span>
+                ·{" "}
+                {activeDetail.point.dateIso
+                  ? formatDate(activeDetail.point.dateIso)
+                  : activeDetail.point.dateLabel}
+              </span>
               <span className="font-bold text-indigo-700 dark:text-indigo-300">
-                {activeDetail.point.accuracyPercent}% de acerto
+                {formatMessage(t.bnccChart.accuracyDetail, {
+                  percent: activeDetail.point.accuracyPercent,
+                })}
               </span>
               <span className="text-slate-500 dark:text-slate-400">
-                ({activeDetail.point.questionCount} questão(ões))
+                {formatMessage(t.bnccChart.questionCountParen, {
+                  count: activeDetail.point.questionCount,
+                })}
               </span>
             </div>
           ) : (
             <span className="text-slate-500 dark:text-slate-400">
-              Passe o cursor ou toque em qualquer ponto do gráfico para ver os
-              detalhes da sessão.
+              {t.bnccChart.hoverHint}
             </span>
           )}
         </div>
@@ -253,13 +271,13 @@ export function BnccEvolutionChart({
       {/* Legend */}
       <ul
         role="list"
-        aria-label="Legenda de competências BNCC"
+        aria-label={t.bnccChart.legendAria}
         className="flex flex-wrap gap-2.5"
       >
         {series.map((item) => {
           const deltaLabel =
             item.points.length < 2
-              ? "1 sessão"
+              ? t.bnccChart.singleSession
               : item.deltaPercent > 0
                 ? `+${item.deltaPercent}%`
                 : `${item.deltaPercent}%`;

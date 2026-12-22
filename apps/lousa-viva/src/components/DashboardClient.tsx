@@ -5,8 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { BnccEvolutionChart } from "@/components/BnccEvolutionChart";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
+import { formatMessage } from "@/lib/i18n";
 import {
   ATTENTION_THRESHOLD_PERCENT,
   aggregateBnccHistorySummary,
@@ -19,16 +22,6 @@ import {
   type SavedTeacherSessionEntry,
 } from "@/lib/teacher-firestore";
 
-const PERIOD_OPTIONS: ReadonlyArray<{
-  value: BnccDashboardPeriod;
-  label: string;
-}> = [
-  { value: "7d", label: "Última semana" },
-  { value: "30d", label: "Último mês" },
-  { value: "90d", label: "Últimos 3 meses" },
-  { value: "all", label: "Tudo" },
-];
-
 interface DashboardClientProps {
   initialSessions?: SavedTeacherSessionEntry[];
 }
@@ -36,6 +29,7 @@ interface DashboardClientProps {
 export function DashboardClient({ initialSessions }: DashboardClientProps) {
   const router = useRouter();
   const { user, loading: authLoading, isConfigured } = useAuth();
+  const { t, formatNumber } = useLocale();
   const [sessions, setSessions] = useState<SavedTeacherSessionEntry[]>(
     initialSessions ?? [],
   );
@@ -43,6 +37,16 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [period, setPeriod] = useState<BnccDashboardPeriod>("all");
   const [hiddenCodes, setHiddenCodes] = useState<string[]>([]);
+
+  const periodOptions: ReadonlyArray<{
+    value: BnccDashboardPeriod;
+    label: string;
+  }> = [
+    { value: "7d", label: t.dashboard.period7d },
+    { value: "30d", label: t.dashboard.period30d },
+    { value: "90d", label: t.dashboard.period90d },
+    { value: "all", label: t.dashboard.periodAll },
+  ];
 
   useEffect(() => {
     if (isConfigured && !authLoading && !user) {
@@ -74,9 +78,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
       })
       .catch(() => {
         if (!cancelled) {
-          setErrorMessage(
-            "Não foi possível carregar as sessões do Firestore para o dashboard.",
-          );
+          setErrorMessage(t.dashboard.loadError);
         }
       })
       .finally(() => {
@@ -88,7 +90,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, initialSessions, isConfigured, user?.uid]);
+  }, [authLoading, initialSessions, isConfigured, t.dashboard.loadError, user?.uid]);
 
   const periodSessions = useMemo(
     () => filterSessionsByPeriod(sessions, period),
@@ -144,14 +146,13 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-              Evolução Pedagógica
+              {t.dashboard.badge}
             </span>
             <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-slate-100">
-              Dashboard de Progresso
+              {t.dashboard.title}
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Acompanhe a curva de acertos da turma por competência BNCC ao
-              longo das sessões aplicadas.
+              {t.dashboard.subtitle}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -159,14 +160,15 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
               href="/"
               className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              ← Nova Aula
+              {t.common.backHome}
             </Link>
             <Link
               href="/history"
               className="touch-target justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
             >
-              Histórico
+              {t.dashboard.historyBtn}
             </Link>
+            <LanguageToggle />
             <ThemeToggle />
             <UserMenu />
           </div>
@@ -184,18 +186,18 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
         {loading || (isConfigured && authLoading) ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <progress
-              aria-label="Carregando dashboard de progresso BNCC"
+              aria-label={t.dashboard.loadingAria}
               className="loading-spinner"
             />
             <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
-              Carregando sessões e competências BNCC...
+              {t.dashboard.loadingText}
             </p>
           </div>
         ) : (
           <>
             {/* Filters */}
             <section
-              aria-label="Filtros do dashboard"
+              aria-label={t.dashboard.filtersAria}
               className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
@@ -204,7 +206,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                     htmlFor="dashboard-period"
                     className="block text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300"
                   >
-                    Período das sessões
+                    {t.dashboard.periodLabel}
                   </label>
                   <select
                     id="dashboard-period"
@@ -214,7 +216,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                     }
                     className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm font-medium text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   >
-                    {PERIOD_OPTIONS.map((option) => (
+                    {periodOptions.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
@@ -225,23 +227,23 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                 <div className="grid grid-cols-3 gap-3 sm:gap-4">
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Sessões
+                      {t.dashboard.metricSessions}
                     </p>
                     <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-slate-100">
-                      {periodSessions.length}
+                      {formatNumber(periodSessions.length)}
                     </p>
                   </div>
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      BNCCs
+                      {t.dashboard.metricBnccs}
                     </p>
                     <p className="mt-0.5 text-lg font-extrabold text-indigo-700 dark:text-indigo-300">
-                      {evolution.series.length}
+                      {formatNumber(evolution.series.length)}
                     </p>
                   </div>
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Média
+                      {t.dashboard.metricAverage}
                     </p>
                     <p className="mt-0.5 text-lg font-extrabold text-emerald-700 dark:text-emerald-300">
                       {overallBnccAverage}%
@@ -254,8 +256,10 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                 <fieldset className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-800">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <legend className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">
-                      Competências BNCC no gráfico ({visibleSeries.length}/
-                      {evolution.series.length})
+                      {formatMessage(t.dashboard.bnccLegendTitle, {
+                        visible: visibleSeries.length,
+                        total: evolution.series.length,
+                      })}
                     </legend>
                     <div className="flex items-center gap-2">
                       <button
@@ -263,7 +267,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                         onClick={() => setHiddenCodes([])}
                         className="rounded-md px-2 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
                       >
-                        Marcar todas
+                        {t.common.selectAll}
                       </button>
                       <button
                         type="button"
@@ -274,7 +278,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                         }
                         className="rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                       >
-                        Limpar
+                        {t.common.clear}
                       </button>
                     </div>
                   </div>
@@ -315,12 +319,12 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
             {evolution.series.length === 0 ? (
               <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                  Nenhuma competência BNCC registrada ainda
+                  {t.dashboard.emptyTitle}
                 </h2>
                 <p className="mx-auto mt-2 max-w-md text-sm text-slate-600 dark:text-slate-400">
                   {period !== "all" && sessions.length > 0
-                    ? "Não encontramos sessões com códigos BNCC no período selecionado. Experimente ampliar o período para Tudo."
-                    : "Aplique partidas com questões vinculadas a códigos BNCC para visualizar a evolução da turma aqui."}
+                    ? t.dashboard.emptyPeriodHint
+                    : t.dashboard.emptyAllHint}
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   {period !== "all" && sessions.length > 0 && (
@@ -329,14 +333,14 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                       onClick={() => setPeriod("all")}
                       className="touch-target inline-flex items-center justify-center rounded-xl border border-indigo-300 bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-200"
                     >
-                      Mostrar todo o histórico
+                      {t.dashboard.showAllHistory}
                     </button>
                   )}
                   <Link
                     href="/"
                     className="touch-target inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
                   >
-                    Iniciar uma Nova Aula →
+                    {t.dashboard.startNewLesson}
                   </Link>
                 </div>
               </section>
@@ -352,19 +356,19 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                         id="bncc-chart-heading"
                         className="text-lg font-bold text-slate-900 dark:text-slate-100"
                       >
-                        Evolução de Acerto por Competência BNCC
+                        {t.dashboard.chartHeading}
                       </h2>
                       <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                        Percentual de acerto por sessão aplicada (meta sugerida:{" "}
-                        {ATTENTION_THRESHOLD_PERCENT}%).
+                        {formatMessage(t.dashboard.chartSubtitle, {
+                          target: ATTENTION_THRESHOLD_PERCENT,
+                        })}
                       </p>
                     </div>
                   </div>
 
                   {visibleSeries.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
-                      Selecione ao menos uma competência BNCC acima para
-                      visualizar o gráfico.
+                      {t.dashboard.selectAtLeastOne}
                     </p>
                   ) : (
                     <BnccEvolutionChart
@@ -384,11 +388,10 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                       id="bncc-consolidated-heading"
                       className="text-lg font-bold text-slate-900 dark:text-slate-100"
                     >
-                      Consolidado por Competência no Período
+                      {t.dashboard.consolidatedHeading}
                     </h2>
                     <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                      Ordenado das competências com menor média de acerto para
-                      as mais consolidadas.
+                      {t.dashboard.consolidatedSubtitle}
                     </p>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       {bnccSummary.map((item) => {
@@ -419,8 +422,10 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                               </span>
                             </div>
                             <p className="mt-2 text-xs text-slate-700 dark:text-slate-300">
-                              {item.questionCount} questão(ões) em{" "}
-                              {item.sessionCount} sessão(ões)
+                              {formatMessage(t.dashboard.questionsInSessions, {
+                                questions: item.questionCount,
+                                sessions: item.sessionCount,
+                              })}
                             </p>
                           </div>
                         );

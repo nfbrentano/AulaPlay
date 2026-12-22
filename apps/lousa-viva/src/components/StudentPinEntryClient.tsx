@@ -3,10 +3,12 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLocale } from "@/components/LocaleProvider";
 import { validatePin } from "@/lib/pin";
 
 export function StudentPinEntryClient() {
   const router = useRouter();
+  const { t } = useLocale();
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -14,7 +16,7 @@ export function StudentPinEntryClient() {
     event.preventDefault();
     const valid = validatePin(pin);
     if (!valid) {
-      setError("Digite exatamente 6 dígitos numéricos.");
+      setError(t.student.pinInvalidError);
       return;
     }
     setError(null);
@@ -25,10 +27,10 @@ export function StudentPinEntryClient() {
     <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-[#F3F6FC] dark:bg-[#0B1224]">
       <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
         <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-          AulaPlay · Entrar na Sala
+          {t.student.pinEntryBadge}
         </span>
         <h1 className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-          Digite o PIN da Lousa
+          {t.student.pinEntryTitle}
         </h1>
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
@@ -36,13 +38,13 @@ export function StudentPinEntryClient() {
               htmlFor="join-pin"
               className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
             >
-              Código de 6 dígitos
+              {t.student.pinFieldLabel}
             </label>
             <span
               id="join-pin-hint"
               className="block text-xs text-slate-500 dark:text-slate-400"
             >
-              Sem cadastro e sem senha.
+              {t.student.pinFieldHint}
             </span>
             <input
               id="join-pin"
@@ -73,7 +75,7 @@ export function StudentPinEntryClient() {
             type="submit"
             className="min-h-[48px] w-full rounded-xl bg-indigo-600 px-4 py-3 text-base font-bold text-white hover:bg-indigo-500"
           >
-            Entrar no Jogo
+            {t.student.pinJoinButton}
           </button>
         </form>
 
@@ -81,7 +83,7 @@ export function StudentPinEntryClient() {
           href="/"
           className="mt-5 block text-center text-xs font-semibold text-slate-600 underline dark:text-slate-300"
         >
-          Voltar à tela inicial
+          {t.student.pinBackHome}
         </Link>
       </div>
     </main>

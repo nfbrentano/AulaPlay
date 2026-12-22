@@ -16,7 +16,14 @@ export type GameDynamic =
   | "tug_of_war"
   | "memory_game"
   | "gameshow_quiz"
-  | "open_the_box";
+  | "open_the_box"
+  | "anagram"
+  | "speed_quiz"
+  | "speaking_cards"
+  | "unjumble"
+  | "flash_cards"
+  | "spin_the_wheel"
+  | "crypto_hack";
 export type AnswerTurnMode = "simultaneous" | "turn_based";
 export type MatchPhase =
   | "LOBBY"
@@ -131,6 +138,104 @@ export interface OpenBoxBoardState {
 /** Maximum boxes rendered on the board (surprise boxes included) */
 export const OPEN_BOX_MAX_BOXES = 20;
 
+// ---------------------------------------------------------------------------
+// Anagram types
+// ---------------------------------------------------------------------------
+
+export const ANAGRAM_MAX_RECOMMENDED_CHARS = 28;
+
+export interface AnagramTile {
+  tileId: string;
+  char: string;
+  used: boolean;
+}
+
+export interface AnagramState {
+  targetText: string;
+  tiles: AnagramTile[];
+  placedTileIds: string[];
+  lockedSlotIndices: number[];
+  hintsUsed: number;
+  attempts: number;
+  lastAttemptWrong: boolean;
+  hintAllowed: boolean;
+}
+
+export const WHEEL_MAX_SLICES = 16;
+export const WHEEL_SPIN_COUNT_OPTIONS: ReadonlyArray<number | null> = [
+  null,
+  5,
+  10,
+  15,
+];
+
+export interface WheelState {
+  initialQuestionIds: string[];
+  remainingQuestionIds: string[];
+  selectedQuestionId: string | null;
+  removeAfterSpin: boolean;
+  spinning: boolean;
+  rotationDeg: number;
+  currentTeamIndex: number;
+  spinsCompleted: number;
+  maxSpins: number | null;
+}
+
+export interface FlashCardsUndoSnapshot {
+  queueQuestionIds: string[];
+  masteredQuestionIds: string[];
+  reviewCounts: Record<string, number>;
+  questionRecords: QuestionOutcomeRecord[];
+}
+
+export interface FlashCardsState {
+  queueQuestionIds: string[];
+  masteredQuestionIds: string[];
+  reviewCounts: Record<string, number>;
+  isFlipped: boolean;
+  flippedOnceOnCurrent: boolean;
+  invertSides: boolean;
+  undoStack: FlashCardsUndoSnapshot[];
+}
+
+export interface UnjumbleToken {
+  tokenId: string;
+  text: string;
+  used: boolean;
+}
+
+export interface UnjumbleState {
+  targetSentence: string;
+  tokens: UnjumbleToken[];
+  placedTokenIds: string[];
+  lockedSlotIndices: number[];
+  hintsUsed: number;
+  attempts: number;
+  lastError: boolean;
+  hintAllowed: boolean;
+  autoCheck: boolean;
+}
+
+export const SPEAKING_TIMER_OPTIONS: ReadonlyArray<number | null> = [
+  null,
+  15,
+  30,
+  45,
+  60,
+];
+
+export interface SpeakingCardsState {
+  deckOrder: string[];
+  currentIndex: number;
+  dealtCount: number;
+  cardFlipped: boolean;
+  spokenQuestionIds: string[];
+  returnedQuestionIds: string[];
+  useTimer: boolean;
+  timerSeconds: number;
+  timerExpired: boolean;
+}
+
 export interface TeamPreset {
   id: string;
   name: string;
@@ -207,6 +312,34 @@ export interface MatchState {
   openBoxBoard: OpenBoxBoardState | null;
   /** Whether surprise boxes (+200 / 2x) are included (lobby toggle) */
   openBoxBonusEnabled: boolean;
+  /** Present only when dynamic === "anagram" */
+  anagramState: AnagramState | null;
+  /** Whether the Dica button is enabled in anagram (lobby toggle) */
+  anagramHintAllowed: boolean;
+  /** Present only when dynamic === "speaking_cards" */
+  speakingState: SpeakingCardsState | null;
+  /** Whether speaking_cards shuffles the deck on start (lobby toggle) */
+  speakingShuffleEnabled: boolean;
+  /** Optional speech timer in seconds (null = no timer) */
+  speakingTimerSeconds: number | null;
+  /** Present only when dynamic === "unjumble" */
+  unjumbleState: UnjumbleState | null;
+  /** Whether the Dica button is enabled in unjumble (lobby toggle) */
+  unjumbleHintAllowed: boolean;
+  /** Whether completing all unjumble slots auto-checks immediately (lobby toggle) */
+  unjumbleAutoCheck: boolean;
+  /** Present only when dynamic === "flash_cards" */
+  flashCardsState: FlashCardsState | null;
+  /** Whether flash_cards shuffles cards on start (lobby toggle) */
+  flashCardsShuffleEnabled: boolean;
+  /** Whether flash_cards swaps front and back sides (lobby toggle) */
+  flashCardsInvertSides: boolean;
+  /** Present only when dynamic === "spin_the_wheel" */
+  wheelState: WheelState | null;
+  /** Whether spun slices are removed after answering (lobby toggle) */
+  wheelRemoveAfterSpin: boolean;
+  /** Optional cap on spins when wheelRemoveAfterSpin is false (null = deck size) */
+  wheelMaxSpins: number | null;
 }
 
 export type GameAction =
@@ -249,6 +382,7 @@ export type GameAction =
   | { type: "TICK_TIMER" }
   | { type: "REVEAL_ANSWER" }
   | { type: "ADVANCE_STEP" }
+  | { type: "FINISH_GAME" }
   | { type: "SET_MEMORY_PAIRS"; pairs: MemoryGamePairs }
   | { type: "MEMORY_FLIP_CARD"; cardId: string }
   | { type: "MEMORY_HIDE_CARDS" }
@@ -259,7 +393,53 @@ export type GameAction =
       teamId?: string;
     }
   | { type: "SET_OPEN_BOX_BONUS"; enabled: boolean }
-  | { type: "OPEN_BOX_SELECT"; boxNumber: number };
+  | { type: "OPEN_BOX_SELECT"; boxNumber: number }
+  | { type: "SET_ANAGRAM_HINT_ALLOWED"; allowed: boolean }
+  | { type: "ANAGRAM_PICK_TILE"; tileId: string }
+  | { type: "ANAGRAM_REMOVE_TILE"; slotIndex: number }
+  | { type: "ANAGRAM_CLEAR" }
+  | { type: "ANAGRAM_HINT" }
+  | { type: "ANAGRAM_CHECK" }
+  | { type: "ANAGRAM_SUBMIT" }
+  | {
+      type: "SET_SPEAKING_OPTIONS";
+      shuffleEnabled?: boolean;
+      timerSeconds?: number | null;
+    }
+  | { type: "SPEAKING_DEAL_NEXT" }
+  | { type: "SPEAKING_RETURN_CARD" }
+  | { type: "SPEAKING_TOGGLE_HINT" }
+  | {
+      type: "SPEAKING_MARK_RESULT";
+      outcome?: "correct" | "pass" | "done";
+    }
+  | { type: "SPEAKING_SHUFFLE"; seedRandom?: () => number }
+  | {
+      type: "SET_UNJUMBLE_OPTIONS";
+      hintAllowed?: boolean;
+      autoCheck?: boolean;
+    }
+  | { type: "UNJUMBLE_PICK_TOKEN"; tokenId: string }
+  | { type: "UNJUMBLE_REMOVE_TOKEN"; slotIndex: number }
+  | { type: "UNJUMBLE_CLEAR" }
+  | { type: "UNJUMBLE_HINT" }
+  | { type: "UNJUMBLE_CHECK" }
+  | {
+      type: "SET_FLASHCARDS_OPTIONS";
+      shuffleEnabled?: boolean;
+      invertSides?: boolean;
+    }
+  | { type: "FLASHCARD_FLIP" }
+  | { type: "FLASHCARD_MARK_KNOWN" }
+  | { type: "FLASHCARD_MARK_REVIEW" }
+  | { type: "FLASHCARD_UNDO" }
+  | {
+      type: "SET_WHEEL_OPTIONS";
+      removeAfterSpin?: boolean;
+      maxSpins?: number | null;
+    }
+  | { type: "WHEEL_SPIN_START"; seedRandom?: () => number }
+  | { type: "WHEEL_SPIN_COMPLETE" };
 
 function buildTeamList(
   count: number,
@@ -384,6 +564,665 @@ function resolveGameshowBonusTeamId(state: MatchState): string | null {
   return lowestTeams[idx]?.id ?? state.teams[0]!.id;
 }
 
+export function resolveAnagramTargetText(
+  question: Pick<GameQuestion, "options" | "correctOptionId"> & {
+    targetAnswer?: string;
+  },
+): string {
+  if (question.targetAnswer?.trim()) {
+    return question.targetAnswer.trim().replace(/\s+/g, " ");
+  }
+  const correctOpt = question.options.find(
+    (opt) => opt.id === question.correctOptionId,
+  );
+  return (correctOpt?.text ?? question.correctOptionId)
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+export function extractAnagramWords(targetText: string): string[] {
+  const normalized = targetText.trim().replace(/\s+/g, " ");
+  if (!normalized) return [];
+  const words = normalized
+    .split(" ")
+    .map((word) => {
+      const matches = word.match(/[\p{L}\p{N}]/gu);
+      return matches ? matches.join("") : "";
+    })
+    .filter((w) => w.length > 0);
+  if (words.length > 0) {
+    return words;
+  }
+  return [normalized.replace(/\s+/g, "")].filter((w) => w.length > 0);
+}
+
+export function extractAnagramChars(targetText: string): string[] {
+  return extractAnagramWords(targetText).flatMap((word) => Array.from(word));
+}
+
+export function normalizeAnagramCharForKey(ch: string): string {
+  return ch
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+}
+
+export function scrambleAnagramTiles(
+  chars: readonly string[],
+  rand: () => number = Math.random,
+): AnagramTile[] {
+  const tiles: AnagramTile[] = chars.map((char, idx) => ({
+    tileId: `tile_${idx}`,
+    char,
+    used: false,
+  }));
+  const uniqueChars = new Set(chars.map((c) => c.toUpperCase()));
+  if (uniqueChars.size < 2 || tiles.length < 2) {
+    return tiles;
+  }
+
+  const originalUpper = chars.join("").toUpperCase();
+  let shuffled = shuffleArray([...tiles], rand);
+  let tries = 0;
+  while (
+    shuffled.map((t) => t.char).join("").toUpperCase() === originalUpper &&
+    tries < 12
+  ) {
+    shuffled = shuffleArray([...tiles], rand);
+    tries += 1;
+  }
+
+  if (shuffled.map((t) => t.char).join("").toUpperCase() === originalUpper) {
+    const swapIdx = shuffled.findIndex(
+      (t) => t.char.toUpperCase() !== shuffled[0]!.char.toUpperCase(),
+    );
+    if (swapIdx > 0) {
+      const tmp = shuffled[0]!;
+      shuffled[0] = shuffled[swapIdx]!;
+      shuffled[swapIdx] = tmp;
+    }
+  }
+
+  return shuffled;
+}
+
+export function buildAnagramState(
+  question: Pick<GameQuestion, "options" | "correctOptionId"> & {
+    targetAnswer?: string;
+  },
+  hintAllowed: boolean = true,
+  rand: () => number = Math.random,
+): AnagramState {
+  const targetText = resolveAnagramTargetText(question);
+  const chars = extractAnagramChars(targetText);
+  return {
+    targetText,
+    tiles: scrambleAnagramTiles(chars, rand),
+    placedTileIds: [],
+    lockedSlotIndices: [],
+    hintsUsed: 0,
+    attempts: 0,
+    lastAttemptWrong: false,
+    hintAllowed,
+  };
+}
+
+export function getAnagramState(state: MatchState): AnagramState | null {
+  return state.anagramState ?? null;
+}
+
+function evaluateAnagramSubmission(state: MatchState): MatchState {
+  const anag = state.anagramState;
+  const question = getCurrentQuestion(state);
+  if (
+    state.dynamic !== "anagram" ||
+    state.phase !== "QUESTION_ACTIVE" ||
+    !anag ||
+    !question
+  ) {
+    return state;
+  }
+
+  const targetChars = extractAnagramChars(anag.targetText);
+  if (anag.placedTileIds.length < targetChars.length) {
+    return state;
+  }
+
+  const tileById = new Map(anag.tiles.map((t) => [t.tileId, t]));
+  const assembled = anag.placedTileIds
+    .map((id) => tileById.get(id)?.char ?? "")
+    .join("");
+  const targetJoined = targetChars.join("");
+
+  if (assembled.toUpperCase() === targetJoined.toUpperCase()) {
+    const speedBonus =
+      question.timeLimitSeconds > 0
+        ? Math.round((state.timeLeftSeconds / question.timeLimitSeconds) * 250)
+        : 0;
+    const hintPenalty = anag.hintsUsed * 100;
+    const earned = Math.max(100, question.points + speedBonus - hintPenalty);
+
+    const updatedTeams = state.teams.map((team) =>
+      team.id === state.activeTeamId
+        ? {
+            ...team,
+            score: team.score + earned,
+            correctCount: team.correctCount + 1,
+            streak: team.streak + 1,
+          }
+        : team,
+    );
+
+    const record: QuestionOutcomeRecord = {
+      questionId: question.id,
+      prompt: question.prompt,
+      correctOptionId: question.correctOptionId,
+      ...(question.explanation ? { explanation: question.explanation } : {}),
+      ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
+      totalAnswers: anag.attempts + 1,
+      correctAnswers: 1,
+    };
+
+    return {
+      ...state,
+      phase: "REVEAL_ANSWER",
+      paused: false,
+      teams: updatedTeams,
+      anagramState: {
+        ...anag,
+        lastAttemptWrong: false,
+      },
+      questionRecords: [...state.questionRecords, record],
+    };
+  }
+
+  const lockedSet = new Set(anag.lockedSlotIndices);
+  const keptTileIds: string[] = [];
+  const keptLockedIndices: number[] = [];
+  for (let i = 0; i < anag.placedTileIds.length; i += 1) {
+    if (lockedSet.has(i) && keptTileIds.length === i) {
+      keptTileIds.push(anag.placedTileIds[i]!);
+      keptLockedIndices.push(i);
+    }
+  }
+  const keptTileSet = new Set(keptTileIds);
+
+  return {
+    ...state,
+    anagramState: {
+      ...anag,
+      tiles: anag.tiles.map((t) => ({
+        ...t,
+        used: keptTileSet.has(t.tileId),
+      })),
+      placedTileIds: keptTileIds,
+      lockedSlotIndices: keptLockedIndices,
+      attempts: anag.attempts + 1,
+      lastAttemptWrong: true,
+    },
+  };
+}
+
+export function buildSpeakingState(
+  questions: readonly EditableDeckQuestion[],
+  shuffleEnabled: boolean = true,
+  timerSeconds: number | null = null,
+  rand: () => number = Math.random,
+): SpeakingCardsState {
+  const activeIds = questions.filter((q) => q.enabled).map((q) => q.id);
+  const deckOrder = shuffleEnabled
+    ? shuffleArray(activeIds, rand)
+    : [...activeIds];
+  const hasTimer = timerSeconds !== null && timerSeconds > 0;
+  return {
+    deckOrder,
+    currentIndex: 0,
+    dealtCount: 0,
+    cardFlipped: false,
+    spokenQuestionIds: [],
+    returnedQuestionIds: [],
+    useTimer: hasTimer,
+    timerSeconds: hasTimer ? timerSeconds : 30,
+    timerExpired: false,
+  };
+}
+
+export function getSpeakingState(
+  state: MatchState,
+): SpeakingCardsState | null {
+  return state.speakingState ?? null;
+}
+
+function advanceSpeakingCard(
+  state: MatchState,
+  outcome: "correct" | "pass" | "done",
+): MatchState {
+  const sp = state.speakingState;
+  if (
+    state.dynamic !== "speaking_cards" ||
+    state.phase !== "QUESTION_ACTIVE" ||
+    !sp
+  ) {
+    return state;
+  }
+
+  const active = getActiveQuestions(state.questions);
+  const currentCardId = sp.deckOrder[sp.currentIndex];
+  const question =
+    (currentCardId
+      ? active.find((q) => q.id === currentCardId)
+      : undefined) ?? getCurrentQuestion(state);
+
+  if (!currentCardId || !question) {
+    return { ...state, phase: "FINISHED", paused: false };
+  }
+
+  const isTeamScoring = state.teams.length > 1 && outcome !== "done";
+  const wasCorrect = outcome !== "pass";
+
+  let updatedTeams = state.teams;
+  let nextActiveTeamId = state.activeTeamId;
+
+  if (isTeamScoring) {
+    const activeIdx = Math.max(
+      0,
+      state.teams.findIndex((t) => t.id === state.activeTeamId),
+    );
+    updatedTeams = state.teams.map((team) => {
+      if (team.id !== state.activeTeamId) return team;
+      if (outcome === "correct") {
+        return {
+          ...team,
+          score: team.score + question.points,
+          correctCount: team.correctCount + 1,
+          streak: team.streak + 1,
+        };
+      }
+      return { ...team, streak: 0 };
+    });
+    nextActiveTeamId =
+      state.teams[(activeIdx + 1) % state.teams.length]?.id ??
+      state.activeTeamId;
+  }
+
+  const nextRecords = upsertMemoryQuestionRecord(
+    state.questionRecords,
+    state.questions,
+    question.id,
+    wasCorrect,
+  );
+
+  const nextSpoken = sp.spokenQuestionIds.includes(currentCardId)
+    ? sp.spokenQuestionIds
+    : [...sp.spokenQuestionIds, currentCardId];
+  const nextIndex = sp.currentIndex + 1;
+  const nextDealt = sp.dealtCount + 1;
+
+  if (nextIndex >= sp.deckOrder.length) {
+    return {
+      ...state,
+      phase: "FINISHED",
+      paused: false,
+      teams: updatedTeams,
+      activeTeamId: nextActiveTeamId,
+      questionRecords: nextRecords,
+      speakingState: {
+        ...sp,
+        dealtCount: nextDealt,
+        cardFlipped: false,
+        spokenQuestionIds: nextSpoken,
+        timerExpired: false,
+      },
+    };
+  }
+
+  const nextCardId = sp.deckOrder[nextIndex];
+  const nextQuestion = active.find((q) => q.id === nextCardId);
+  const nextTimeLeft = sp.useTimer
+    ? sp.timerSeconds
+    : (nextQuestion?.timeLimitSeconds ?? 30);
+
+  return {
+    ...state,
+    phase: "QUESTION_ACTIVE",
+    paused: false,
+    teams: updatedTeams,
+    activeTeamId: nextActiveTeamId,
+    questionRecords: nextRecords,
+    timeLeftSeconds: nextTimeLeft,
+    speakingState: {
+      ...sp,
+      currentIndex: nextIndex,
+      dealtCount: nextDealt,
+      cardFlipped: false,
+      spokenQuestionIds: nextSpoken,
+      timerExpired: false,
+    },
+  };
+}
+
+export function computeWheelTargetRotation(
+  sliceIndex: number,
+  totalSlices: number,
+  currentDeg: number = 0,
+  extraSpins: number = 5,
+): number {
+  const safeSpins = Math.max(1, extraSpins);
+  if (totalSlices <= 1) {
+    return currentDeg + safeSpins * 360;
+  }
+  const sliceAngle = 360 / totalSlices;
+  const sliceCenterDeg = (sliceIndex + 0.5) * sliceAngle;
+  const desiredMod = (360 - (sliceCenterDeg % 360)) % 360;
+  const currentMod = ((currentDeg % 360) + 360) % 360;
+  const delta = (desiredMod - currentMod + 360) % 360;
+  return currentDeg + safeSpins * 360 + delta;
+}
+
+export function buildWheelState(
+  questions: readonly EditableDeckQuestion[],
+  removeAfterSpin: boolean = true,
+  maxSpins: number | null = null,
+  rand: () => number = Math.random,
+): WheelState {
+  const activeIds = questions.filter((q) => q.enabled).map((q) => q.id);
+  const selectedIds =
+    activeIds.length > WHEEL_MAX_SLICES
+      ? shuffleArray(activeIds, rand).slice(0, WHEEL_MAX_SLICES)
+      : [...activeIds];
+  return {
+    initialQuestionIds: selectedIds,
+    remainingQuestionIds: selectedIds,
+    selectedQuestionId: null,
+    removeAfterSpin,
+    spinning: false,
+    rotationDeg: 0,
+    currentTeamIndex: 0,
+    spinsCompleted: 0,
+    maxSpins: removeAfterSpin ? null : maxSpins,
+  };
+}
+
+export function getWheelState(state: MatchState): WheelState | null {
+  return state.wheelState ?? null;
+}
+
+export function buildFlashCardsState(
+  questions: readonly EditableDeckQuestion[],
+  shuffleEnabled: boolean = true,
+  invertSides: boolean = false,
+  rand: () => number = Math.random,
+): FlashCardsState {
+  const activeIds = questions.filter((q) => q.enabled).map((q) => q.id);
+  const queueQuestionIds = shuffleEnabled
+    ? shuffleArray(activeIds, rand)
+    : [...activeIds];
+  return {
+    queueQuestionIds,
+    masteredQuestionIds: [],
+    reviewCounts: {},
+    isFlipped: false,
+    flippedOnceOnCurrent: false,
+    invertSides,
+    undoStack: [],
+  };
+}
+
+export function getFlashCardsState(
+  state: MatchState,
+): FlashCardsState | null {
+  return state.flashCardsState ?? null;
+}
+
+function applyFlashcardDecision(
+  state: MatchState,
+  mode: "known" | "review",
+): MatchState {
+  const fc = state.flashCardsState;
+  if (
+    state.dynamic !== "flash_cards" ||
+    state.phase !== "QUESTION_ACTIVE" ||
+    !fc ||
+    fc.queueQuestionIds.length === 0
+  ) {
+    return state;
+  }
+
+  const headId = fc.queueQuestionIds[0]!;
+  const remainingRest = fc.queueQuestionIds.slice(1);
+  const snapshot: FlashCardsUndoSnapshot = {
+    queueQuestionIds: [...fc.queueQuestionIds],
+    masteredQuestionIds: [...fc.masteredQuestionIds],
+    reviewCounts: { ...fc.reviewCounts },
+    questionRecords: [...state.questionRecords],
+  };
+  const nextUndoStack = [...fc.undoStack.slice(-19), snapshot];
+
+  if (mode === "known") {
+    const nextMastered = fc.masteredQuestionIds.includes(headId)
+      ? fc.masteredQuestionIds
+      : [...fc.masteredQuestionIds, headId];
+    const nextRecords = upsertMemoryQuestionRecord(
+      state.questionRecords,
+      state.questions,
+      headId,
+      true,
+    );
+    const nextPhase: MatchPhase =
+      remainingRest.length === 0 ? "FINISHED" : "QUESTION_ACTIVE";
+    return {
+      ...state,
+      phase: nextPhase,
+      paused: false,
+      questionRecords: nextRecords,
+      flashCardsState: {
+        ...fc,
+        queueQuestionIds: remainingRest,
+        masteredQuestionIds: nextMastered,
+        isFlipped: false,
+        flippedOnceOnCurrent: false,
+        undoStack: nextUndoStack,
+      },
+    };
+  }
+
+  const nextQueue = [...remainingRest, headId];
+  const nextReviewCounts = {
+    ...fc.reviewCounts,
+    [headId]: (fc.reviewCounts[headId] ?? 0) + 1,
+  };
+  const nextRecords = upsertMemoryQuestionRecord(
+    state.questionRecords,
+    state.questions,
+    headId,
+    false,
+  );
+  return {
+    ...state,
+    paused: false,
+    questionRecords: nextRecords,
+    flashCardsState: {
+      ...fc,
+      queueQuestionIds: nextQueue,
+      reviewCounts: nextReviewCounts,
+      isFlipped: false,
+      flippedOnceOnCurrent: false,
+      undoStack: nextUndoStack,
+    },
+  };
+}
+
+export function resolveUnjumbleTargetSentence(
+  question: Pick<GameQuestion, "options" | "correctOptionId"> & {
+    targetSentence?: string;
+    targetAnswer?: string;
+  },
+): string {
+  const explicitSentence = question.targetSentence?.trim();
+  if (explicitSentence) {
+    return explicitSentence;
+  }
+  const explicitAnswer = question.targetAnswer?.trim();
+  if (explicitAnswer) {
+    return explicitAnswer;
+  }
+  const correctOpt = question.options.find(
+    (o) => o.id === question.correctOptionId,
+  );
+  return (correctOpt?.text ?? question.options[0]?.text ?? "").trim();
+}
+
+export function tokenizeUnjumbleSentence(sentence: string): string[] {
+  return sentence
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.toUpperCase());
+}
+
+export function scrambleUnjumbleTokens(
+  words: readonly string[],
+  rand: () => number = Math.random,
+): UnjumbleToken[] {
+  const tokens: UnjumbleToken[] = words.map((word, idx) => ({
+    tokenId: `tok_${idx}`,
+    text: word.toUpperCase(),
+    used: false,
+  }));
+  const uniqueTexts = new Set(tokens.map((t) => t.text));
+  if (uniqueTexts.size < 2 || tokens.length < 2) {
+    return tokens;
+  }
+
+  const originalJoined = tokens.map((t) => t.text).join("\u0000");
+  let shuffled = shuffleArray([...tokens], rand);
+  let tries = 0;
+  while (
+    shuffled.map((t) => t.text).join("\u0000") === originalJoined &&
+    tries < 12
+  ) {
+    shuffled = shuffleArray([...tokens], rand);
+    tries += 1;
+  }
+
+  if (shuffled.map((t) => t.text).join("\u0000") === originalJoined) {
+    const swapIdx = shuffled.findIndex((t) => t.text !== shuffled[0]!.text);
+    if (swapIdx > 0) {
+      const tmp = shuffled[0]!;
+      shuffled[0] = shuffled[swapIdx]!;
+      shuffled[swapIdx] = tmp;
+    }
+  }
+
+  return shuffled;
+}
+
+export function buildUnjumbleState(
+  question: Pick<GameQuestion, "options" | "correctOptionId"> & {
+    targetSentence?: string;
+    targetAnswer?: string;
+  },
+  hintAllowed: boolean = true,
+  autoCheck: boolean = true,
+  rand: () => number = Math.random,
+): UnjumbleState {
+  const targetSentence = resolveUnjumbleTargetSentence(question);
+  const words = tokenizeUnjumbleSentence(targetSentence);
+  return {
+    targetSentence,
+    tokens: scrambleUnjumbleTokens(words, rand),
+    placedTokenIds: [],
+    lockedSlotIndices: [],
+    hintsUsed: 0,
+    attempts: 0,
+    lastError: false,
+    hintAllowed,
+    autoCheck,
+  };
+}
+
+export function getUnjumbleState(state: MatchState): UnjumbleState | null {
+  return state.unjumbleState ?? null;
+}
+
+function evaluateUnjumbleSubmission(state: MatchState): MatchState {
+  const unj = state.unjumbleState;
+  const question = getCurrentQuestion(state);
+  if (
+    state.dynamic !== "unjumble" ||
+    state.phase !== "QUESTION_ACTIVE" ||
+    !unj ||
+    !question
+  ) {
+    return state;
+  }
+
+  const targetWords = tokenizeUnjumbleSentence(unj.targetSentence);
+  if (unj.placedTokenIds.length < targetWords.length) {
+    return state;
+  }
+
+  const tokenById = new Map(unj.tokens.map((t) => [t.tokenId, t]));
+  const isMatch =
+    unj.placedTokenIds.length === targetWords.length &&
+    targetWords.every(
+      (word, idx) =>
+        (tokenById.get(unj.placedTokenIds[idx] ?? "")?.text.toUpperCase() ??
+          "") === word,
+    );
+
+  if (isMatch) {
+    const speedBonus =
+      question.timeLimitSeconds > 0
+        ? Math.round((state.timeLeftSeconds / question.timeLimitSeconds) * 250)
+        : 0;
+    const hintPenalty = unj.hintsUsed * 100;
+    const earned = Math.max(100, question.points + speedBonus - hintPenalty);
+
+    const updatedTeams = state.teams.map((team) =>
+      team.id === state.activeTeamId
+        ? {
+            ...team,
+            score: team.score + earned,
+            correctCount: team.correctCount + 1,
+            streak: team.streak + 1,
+          }
+        : team,
+    );
+
+    const record: QuestionOutcomeRecord = {
+      questionId: question.id,
+      prompt: question.prompt,
+      correctOptionId: question.correctOptionId,
+      ...(question.explanation ? { explanation: question.explanation } : {}),
+      ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
+      totalAnswers: unj.attempts + 1,
+      correctAnswers: 1,
+    };
+
+    return {
+      ...state,
+      phase: "REVEAL_ANSWER",
+      paused: false,
+      teams: updatedTeams,
+      unjumbleState: {
+        ...unj,
+        lastError: false,
+      },
+      questionRecords: [...state.questionRecords, record],
+    };
+  }
+
+  return {
+    ...state,
+    unjumbleState: {
+      ...unj,
+      attempts: unj.attempts + 1,
+      lastError: true,
+    },
+  };
+}
+
 export function createInitialMatchState(session: PublicGameSession): MatchState {
   const teams = buildTeamList(4);
   const questions: EditableDeckQuestion[] = session.gameDeck.questions.map((q) => ({
@@ -432,6 +1271,20 @@ export function createInitialMatchState(session: PublicGameSession): MatchState 
     gameshow: createDefaultGameshowState(3),
     openBoxBoard: null,
     openBoxBonusEnabled: true,
+    anagramState: null,
+    anagramHintAllowed: true,
+    speakingState: null,
+    speakingShuffleEnabled: true,
+    speakingTimerSeconds: null,
+    unjumbleState: null,
+    unjumbleHintAllowed: true,
+    unjumbleAutoCheck: true,
+    flashCardsState: null,
+    flashCardsShuffleEnabled: true,
+    flashCardsInvertSides: false,
+    wheelState: null,
+    wheelRemoveAfterSpin: true,
+    wheelMaxSpins: null,
   };
 }
 
@@ -478,6 +1331,20 @@ export function resetMatchStateToLobby(state: MatchState): MatchState {
     gameshow: createDefaultGameshowState(getGameshowState(state).bonusInterval),
     openBoxBoard: null,
     openBoxBonusEnabled: state.openBoxBonusEnabled ?? true,
+    anagramState: null,
+    anagramHintAllowed: state.anagramHintAllowed ?? true,
+    speakingState: null,
+    speakingShuffleEnabled: state.speakingShuffleEnabled ?? true,
+    speakingTimerSeconds: state.speakingTimerSeconds ?? null,
+    unjumbleState: null,
+    unjumbleHintAllowed: state.unjumbleHintAllowed ?? true,
+    unjumbleAutoCheck: state.unjumbleAutoCheck ?? true,
+    flashCardsState: null,
+    flashCardsShuffleEnabled: state.flashCardsShuffleEnabled ?? true,
+    flashCardsInvertSides: state.flashCardsInvertSides ?? false,
+    wheelState: null,
+    wheelRemoveAfterSpin: state.wheelRemoveAfterSpin ?? true,
+    wheelMaxSpins: state.wheelMaxSpins ?? null,
   };
 }
 
@@ -524,6 +1391,25 @@ export function getCurrentQuestion(
   state: MatchState,
 ): EditableDeckQuestion | undefined {
   const active = getActiveQuestions(state.questions);
+  if (state.dynamic === "speaking_cards" && state.speakingState) {
+    const cardId =
+      state.speakingState.deckOrder[state.speakingState.currentIndex];
+    if (cardId) {
+      return active.find((q) => q.id === cardId) ?? active[0];
+    }
+  }
+  if (state.dynamic === "flash_cards" && state.flashCardsState) {
+    const headId = state.flashCardsState.queueQuestionIds[0];
+    if (headId) {
+      return active.find((q) => q.id === headId) ?? active[0];
+    }
+  }
+  if (state.dynamic === "spin_the_wheel" && state.wheelState?.selectedQuestionId) {
+    return (
+      active.find((q) => q.id === state.wheelState!.selectedQuestionId) ??
+      active[0]
+    );
+  }
   return active[state.currentQuestionIndex];
 }
 
@@ -541,7 +1427,11 @@ function getCompetingTeams(state: MatchState): TeamState[] {
   if (state.dynamic === "collective_challenge") {
     return state.teams.slice(0, 1);
   }
-  if (state.turnMode === "turn_based" || state.dynamic === "open_the_box") {
+  if (
+    state.turnMode === "turn_based" ||
+    state.dynamic === "open_the_box" ||
+    state.dynamic === "spin_the_wheel"
+  ) {
     const activeMatch = state.teams.find((t) => t.id === state.activeTeamId);
     if (activeMatch) {
       return [activeMatch];
@@ -561,6 +1451,54 @@ function revealCurrentQuestion(state: MatchState): MatchState {
   const question = getCurrentQuestion(state);
   if (!question) {
     return { ...state, phase: "FINISHED" };
+  }
+
+  if (state.dynamic === "unjumble") {
+    const unj = state.unjumbleState;
+    const record: QuestionOutcomeRecord = {
+      questionId: question.id,
+      prompt: question.prompt,
+      correctOptionId: question.correctOptionId,
+      ...(question.explanation ? { explanation: question.explanation } : {}),
+      ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
+      totalAnswers: unj?.attempts ?? 0,
+      correctAnswers: 0,
+    };
+
+    return {
+      ...state,
+      phase: "REVEAL_ANSWER",
+      paused: false,
+      teams: state.teams.map((team) =>
+        team.id === state.activeTeamId ? { ...team, streak: 0 } : team,
+      ),
+      unjumbleState: unj ? { ...unj, lastError: false } : null,
+      questionRecords: [...state.questionRecords, record],
+    };
+  }
+
+  if (state.dynamic === "anagram") {
+    const anag = state.anagramState;
+    const record: QuestionOutcomeRecord = {
+      questionId: question.id,
+      prompt: question.prompt,
+      correctOptionId: question.correctOptionId,
+      ...(question.explanation ? { explanation: question.explanation } : {}),
+      ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
+      totalAnswers: anag?.attempts ?? 0,
+      correctAnswers: 0,
+    };
+
+    return {
+      ...state,
+      phase: "REVEAL_ANSWER",
+      paused: false,
+      teams: state.teams.map((team) =>
+        team.id === state.activeTeamId ? { ...team, streak: 0 } : team,
+      ),
+      anagramState: anag ? { ...anag, lastAttemptWrong: false } : null,
+      questionRecords: [...state.questionRecords, record],
+    };
   }
 
   if (state.dynamic === "tug_of_war") {
@@ -679,13 +1617,30 @@ function revealCurrentQuestion(state: MatchState): MatchState {
     correctAnswers,
   };
 
+  const existingRecordIdx =
+    state.dynamic === "spin_the_wheel"
+      ? state.questionRecords.findIndex((rec) => rec.questionId === question.id)
+      : -1;
+  const nextQuestionRecords =
+    existingRecordIdx >= 0
+      ? state.questionRecords.map((rec, idx) =>
+          idx === existingRecordIdx
+            ? {
+                ...rec,
+                totalAnswers: rec.totalAnswers + totalAnswers,
+                correctAnswers: rec.correctAnswers + correctAnswers,
+              }
+            : rec,
+        )
+      : [...state.questionRecords, record];
+
   return {
     ...state,
     phase: "REVEAL_ANSWER",
     paused: false,
     teams: updatedTeams,
     gameshow: nextGameshow,
-    questionRecords: [...state.questionRecords, record],
+    questionRecords: nextQuestionRecords,
   };
 }
 
@@ -822,7 +1777,36 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
                     state.teams,
                     1,
                   )
-                : buildTeamList(Math.max(2, state.teams.length), state.teams);
+                : action.dynamic === "anagram"
+                  ? buildTeamList(
+                      Math.max(1, state.teams.length),
+                      state.teams,
+                      1,
+                    )
+                  : action.dynamic === "speaking_cards"
+                    ? buildTeamList(
+                        Math.max(1, state.teams.length),
+                        state.teams,
+                        1,
+                      )
+                    : action.dynamic === "unjumble"
+                      ? buildTeamList(
+                          Math.max(1, state.teams.length),
+                          state.teams,
+                          1,
+                        )
+                      : action.dynamic === "flash_cards"
+                        ? buildTeamList(1, state.teams, 1)
+                        : action.dynamic === "spin_the_wheel"
+                          ? buildTeamList(
+                              Math.max(1, state.teams.length),
+                              state.teams,
+                              1,
+                            )
+                          : buildTeamList(
+                              Math.max(2, state.teams.length),
+                              state.teams,
+                            );
       return {
         ...state,
         dynamic: action.dynamic,
@@ -830,7 +1814,8 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         activeTeamId: nextTeams[0]!.id,
         selections: {},
         turnMode:
-          action.dynamic === "open_the_box"
+          action.dynamic === "open_the_box" ||
+          action.dynamic === "spin_the_wheel"
             ? "turn_based"
             : state.turnMode,
         memoryPairs:
@@ -840,6 +1825,11 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         gameshow: createDefaultGameshowState(
           getGameshowState(state).bonusInterval,
         ),
+        anagramState: null,
+        speakingState: null,
+        unjumbleState: null,
+        flashCardsState: null,
+        wheelState: null,
         tugOfWar: {
           position: 0,
           targetPulls:
@@ -889,12 +1879,18 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
           activeTeamId: gsTeams[0]!.id,
         };
       }
-      if (state.dynamic === "open_the_box") {
-        const obTeams = buildTeamList(action.count, state.teams, 1);
+      if (
+        state.dynamic === "open_the_box" ||
+        state.dynamic === "anagram" ||
+        state.dynamic === "speaking_cards" ||
+        state.dynamic === "unjumble" ||
+        state.dynamic === "spin_the_wheel"
+      ) {
+        const customTeams = buildTeamList(action.count, state.teams, 1);
         return {
           ...state,
-          teams: obTeams,
-          activeTeamId: obTeams[0]!.id,
+          teams: customTeams,
+          activeTeamId: customTeams[0]!.id,
         };
       }
       const nextTeams = buildTeamList(action.count, state.teams);
@@ -1061,6 +2057,46 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
               state.openBoxBonusEnabled ?? true,
             )
           : null;
+      const anagramState =
+        state.dynamic === "anagram"
+          ? buildAnagramState(active[0]!, state.anagramHintAllowed ?? true)
+          : null;
+      const unjumbleState =
+        state.dynamic === "unjumble"
+          ? buildUnjumbleState(
+              active[0]!,
+              state.unjumbleHintAllowed ?? true,
+              state.unjumbleAutoCheck ?? true,
+            )
+          : null;
+      const flashCardsState =
+        state.dynamic === "flash_cards"
+          ? buildFlashCardsState(
+              state.questions,
+              state.flashCardsShuffleEnabled ?? true,
+              state.flashCardsInvertSides ?? false,
+            )
+          : null;
+      const wheelState =
+        state.dynamic === "spin_the_wheel"
+          ? buildWheelState(
+              state.questions,
+              state.wheelRemoveAfterSpin ?? true,
+              state.wheelMaxSpins ?? null,
+            )
+          : null;
+      const speakingState =
+        state.dynamic === "speaking_cards"
+          ? buildSpeakingState(
+              state.questions,
+              state.speakingShuffleEnabled ?? true,
+              state.speakingTimerSeconds ?? null,
+            )
+          : null;
+      const firstSpeakingQuestion =
+        speakingState && speakingState.deckOrder[0]
+          ? active.find((q) => q.id === speakingState.deckOrder[0])
+          : undefined;
 
       return {
         ...state,
@@ -1071,7 +2107,12 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         selections: {},
         eliminatedOptionIds: [],
         doublePointsTeamIds: [],
-        timeLeftSeconds: active[0]!.timeLimitSeconds,
+        timeLeftSeconds:
+          state.dynamic === "speaking_cards" && speakingState
+            ? speakingState.useTimer
+              ? speakingState.timerSeconds
+              : (firstSpeakingQuestion?.timeLimitSeconds ?? 30)
+            : active[0]!.timeLimitSeconds,
         paused: false,
         startedAtMs: action.nowMs ?? Date.now(),
         questionRecords: [],
@@ -1087,6 +2128,11 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
           getGameshowState(state).bonusInterval,
         ),
         openBoxBoard,
+        anagramState,
+        speakingState,
+        unjumbleState,
+        flashCardsState,
+        wheelState,
       };
     }
 
@@ -1288,12 +2334,40 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     }
 
     case "TICK_TIMER": {
+      if (state.dynamic === "speaking_cards") {
+        const sp = state.speakingState;
+        if (
+          state.phase !== "QUESTION_ACTIVE" ||
+          state.paused ||
+          !sp ||
+          !sp.useTimer ||
+          sp.timerExpired
+        ) {
+          return state;
+        }
+        if (state.timeLeftSeconds <= 1) {
+          return {
+            ...state,
+            timeLeftSeconds: 0,
+            speakingState: {
+              ...sp,
+              timerExpired: true,
+            },
+          };
+        }
+        return { ...state, timeLeftSeconds: state.timeLeftSeconds - 1 };
+      }
+
       if (
         state.phase !== "QUESTION_ACTIVE" ||
         state.paused ||
         state.dynamic === "memory_game" ||
+        state.dynamic === "flash_cards" ||
         (state.dynamic === "open_the_box" &&
-          getOpenBoxBoard(state)?.activeBoxNumber == null)
+          getOpenBoxBoard(state)?.activeBoxNumber == null) ||
+        (state.dynamic === "spin_the_wheel" &&
+          (getWheelState(state)?.selectedQuestionId == null ||
+            Boolean(getWheelState(state)?.spinning)))
       ) {
         return state;
       }
@@ -1304,7 +2378,11 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     }
 
     case "REVEAL_ANSWER": {
-      if (state.dynamic === "memory_game") {
+      if (
+        state.dynamic === "memory_game" ||
+        state.dynamic === "speaking_cards" ||
+        state.dynamic === "flash_cards"
+      ) {
         return state;
       }
       return revealCurrentQuestion(state);
@@ -1313,6 +2391,62 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     case "ADVANCE_STEP": {
       const activeQuestions = getActiveQuestions(state.questions);
       if (state.phase === "REVEAL_ANSWER") {
+        if (state.dynamic === "spin_the_wheel") {
+          const wheel = getWheelState(state);
+          if (!wheel) {
+            return { ...state, phase: "FINISHED" };
+          }
+          const nextSpins = wheel.spinsCompleted + 1;
+          const nextRemaining = wheel.removeAfterSpin
+            ? wheel.remainingQuestionIds.filter(
+                (id) => id !== wheel.selectedQuestionId,
+              )
+            : wheel.remainingQuestionIds;
+          const targetSpins = wheel.removeAfterSpin
+            ? null
+            : (wheel.maxSpins ?? wheel.initialQuestionIds.length);
+          const done =
+            nextRemaining.length === 0 ||
+            (targetSpins !== null && nextSpins >= targetSpins);
+
+          if (done) {
+            return {
+              ...state,
+              phase: "FINISHED",
+              paused: false,
+              wheelState: {
+                ...wheel,
+                remainingQuestionIds: nextRemaining,
+                selectedQuestionId: null,
+                spinning: false,
+                spinsCompleted: nextSpins,
+              },
+            };
+          }
+
+          const nextTeamIndex =
+            (wheel.currentTeamIndex + 1) % Math.max(1, state.teams.length);
+          const nextTeam = state.teams[nextTeamIndex] ?? state.teams[0];
+          return {
+            ...state,
+            phase: "QUESTION_ACTIVE",
+            currentQuestionIndex: 0,
+            activeTeamId: nextTeam?.id ?? state.activeTeamId,
+            selections: {},
+            eliminatedOptionIds: [],
+            doublePointsTeamIds: [],
+            timeLeftSeconds: activeQuestions[0]?.timeLimitSeconds ?? 30,
+            paused: false,
+            wheelState: {
+              ...wheel,
+              remainingQuestionIds: nextRemaining,
+              selectedQuestionId: null,
+              spinning: false,
+              currentTeamIndex: nextTeamIndex,
+              spinsCompleted: nextSpins,
+            },
+          };
+        }
         if (state.dynamic === "open_the_box") {
           const board = getOpenBoxBoard(state);
           if (!board) {
@@ -1441,6 +2575,42 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
             };
           }
         }
+        if (
+          (state.dynamic === "anagram" || state.dynamic === "unjumble") &&
+          state.teams.length === 1
+        ) {
+          const nextIndex = state.currentQuestionIndex + 1;
+          const nextQuestion = activeQuestions[nextIndex];
+          if (!nextQuestion) {
+            return { ...state, phase: "FINISHED" };
+          }
+          return {
+            ...state,
+            phase: "QUESTION_ACTIVE",
+            currentQuestionIndex: nextIndex,
+            activeTeamId: state.teams[0]!.id,
+            selections: {},
+            eliminatedOptionIds: [],
+            doublePointsTeamIds: [],
+            timeLeftSeconds: nextQuestion.timeLimitSeconds,
+            paused: false,
+            anagramState:
+              state.dynamic === "anagram"
+                ? buildAnagramState(
+                    nextQuestion,
+                    state.anagramHintAllowed ?? true,
+                  )
+                : state.anagramState,
+            unjumbleState:
+              state.dynamic === "unjumble"
+                ? buildUnjumbleState(
+                    nextQuestion,
+                    state.unjumbleHintAllowed ?? true,
+                    state.unjumbleAutoCheck ?? true,
+                  )
+                : state.unjumbleState,
+          };
+        }
         return {
           ...state,
           phase: "SCOREBOARD",
@@ -1462,7 +2632,9 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
           return { ...state, phase: "FINISHED" };
         }
         const nextTurnTeam =
-          state.turnMode === "turn_based"
+          state.turnMode === "turn_based" ||
+          state.dynamic === "anagram" ||
+          state.dynamic === "unjumble"
             ? state.teams[nextIndex % state.teams.length]
             : state.teams[0];
 
@@ -1476,6 +2648,21 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
           doublePointsTeamIds: [],
           timeLeftSeconds: nextQuestion.timeLimitSeconds,
           paused: false,
+          anagramState:
+            state.dynamic === "anagram"
+              ? buildAnagramState(
+                  nextQuestion,
+                  state.anagramHintAllowed ?? true,
+                )
+              : state.anagramState,
+          unjumbleState:
+            state.dynamic === "unjumble"
+              ? buildUnjumbleState(
+                  nextQuestion,
+                  state.unjumbleHintAllowed ?? true,
+                  state.unjumbleAutoCheck ?? true,
+                )
+              : state.unjumbleState,
           gameshow:
             state.dynamic === "gameshow_quiz"
               ? {
@@ -1490,6 +2677,29 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       }
 
       return state;
+    }
+
+    case "FINISH_GAME": {
+      if (state.phase === "LOBBY" || state.phase === "FINISHED") {
+        return state;
+      }
+      if (
+        state.phase === "QUESTION_ACTIVE" &&
+        state.dynamic !== "memory_game" &&
+        Object.keys(state.selections).length > 0
+      ) {
+        const revealed = revealCurrentQuestion(state);
+        return {
+          ...revealed,
+          phase: "FINISHED",
+          paused: false,
+        };
+      }
+      return {
+        ...state,
+        phase: "FINISHED",
+        paused: false,
+      };
     }
 
     case "SET_OPEN_BOX_BONUS": {
@@ -1730,6 +2940,650 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       };
     }
 
+    case "SET_ANAGRAM_HINT_ALLOWED": {
+      if (state.phase !== "LOBBY") return state;
+      return { ...state, anagramHintAllowed: action.allowed };
+    }
+
+    case "ANAGRAM_PICK_TILE": {
+      const anag = state.anagramState;
+      if (
+        state.dynamic !== "anagram" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !anag
+      ) {
+        return state;
+      }
+      const targetChars = extractAnagramChars(anag.targetText);
+      if (anag.placedTileIds.length >= targetChars.length) {
+        return state;
+      }
+      const tile = anag.tiles.find((t) => t.tileId === action.tileId);
+      if (!tile || tile.used) {
+        return state;
+      }
+
+      const nextPlaced = [...anag.placedTileIds, tile.tileId];
+      const nextTiles = anag.tiles.map((t) =>
+        t.tileId === tile.tileId ? { ...t, used: true } : t,
+      );
+      const nextState: MatchState = {
+        ...state,
+        anagramState: {
+          ...anag,
+          tiles: nextTiles,
+          placedTileIds: nextPlaced,
+          lastAttemptWrong: false,
+        },
+      };
+
+      if (nextPlaced.length >= targetChars.length) {
+        return evaluateAnagramSubmission(nextState);
+      }
+      return nextState;
+    }
+
+    case "ANAGRAM_REMOVE_TILE": {
+      const anag = state.anagramState;
+      if (
+        state.dynamic !== "anagram" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !anag
+      ) {
+        return state;
+      }
+      if (
+        action.slotIndex < 0 ||
+        action.slotIndex >= anag.placedTileIds.length ||
+        anag.lockedSlotIndices.includes(action.slotIndex)
+      ) {
+        return state;
+      }
+      const removedTileId = anag.placedTileIds[action.slotIndex]!;
+      const nextPlaced = anag.placedTileIds.filter(
+        (_, idx) => idx !== action.slotIndex,
+      );
+      const nextLocked = anag.lockedSlotIndices.map((idx) =>
+        idx > action.slotIndex ? idx - 1 : idx,
+      );
+      return {
+        ...state,
+        anagramState: {
+          ...anag,
+          tiles: anag.tiles.map((t) =>
+            t.tileId === removedTileId ? { ...t, used: false } : t,
+          ),
+          placedTileIds: nextPlaced,
+          lockedSlotIndices: nextLocked,
+          lastAttemptWrong: false,
+        },
+      };
+    }
+
+    case "ANAGRAM_CLEAR": {
+      const anag = state.anagramState;
+      if (
+        state.dynamic !== "anagram" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !anag
+      ) {
+        return state;
+      }
+      const lockedSet = new Set(anag.lockedSlotIndices);
+      const keptTileIds: string[] = [];
+      const keptLocked: number[] = [];
+      for (let i = 0; i < anag.placedTileIds.length; i += 1) {
+        if (lockedSet.has(i) && keptTileIds.length === i) {
+          keptTileIds.push(anag.placedTileIds[i]!);
+          keptLocked.push(i);
+        }
+      }
+      const keptSet = new Set(keptTileIds);
+      return {
+        ...state,
+        anagramState: {
+          ...anag,
+          tiles: anag.tiles.map((t) => ({
+            ...t,
+            used: keptSet.has(t.tileId),
+          })),
+          placedTileIds: keptTileIds,
+          lockedSlotIndices: keptLocked,
+          lastAttemptWrong: false,
+        },
+      };
+    }
+
+    case "ANAGRAM_HINT": {
+      const anag = state.anagramState;
+      if (
+        state.dynamic !== "anagram" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !anag ||
+        !anag.hintAllowed
+      ) {
+        return state;
+      }
+      const targetChars = extractAnagramChars(anag.targetText);
+      const nextSlotIndex = anag.placedTileIds.length;
+      if (nextSlotIndex >= targetChars.length) {
+        return state;
+      }
+      const expectedChar = targetChars[nextSlotIndex]!;
+      const chosenTile = anag.tiles.find(
+        (t) => !t.used && t.char.toUpperCase() === expectedChar.toUpperCase(),
+      );
+      if (!chosenTile) {
+        const tileById = new Map(anag.tiles.map((t) => [t.tileId, t]));
+        const lockedSet = new Set(anag.lockedSlotIndices);
+        const reclaimSlotIdx = anag.placedTileIds.findIndex((id, idx) => {
+          if (lockedSet.has(idx)) return false;
+          const t = tileById.get(id);
+          return t?.char.toUpperCase() === expectedChar.toUpperCase();
+        });
+        if (reclaimSlotIdx < 0) {
+          return state;
+        }
+        const reclaimedId = anag.placedTileIds[reclaimSlotIdx]!;
+        const spliced = anag.placedTileIds.filter(
+          (_, idx) => idx !== reclaimSlotIdx,
+        );
+        const shiftedLocked = anag.lockedSlotIndices.map((idx) =>
+          idx > reclaimSlotIdx ? idx - 1 : idx,
+        );
+        const newSlotIdx = spliced.length;
+        const nextPlaced = [...spliced, reclaimedId];
+        const nextState: MatchState = {
+          ...state,
+          anagramState: {
+            ...anag,
+            placedTileIds: nextPlaced,
+            lockedSlotIndices: [...shiftedLocked, newSlotIdx],
+            hintsUsed: anag.hintsUsed + 1,
+            lastAttemptWrong: false,
+          },
+        };
+        if (nextPlaced.length >= targetChars.length) {
+          return evaluateAnagramSubmission(nextState);
+        }
+        return nextState;
+      }
+
+      const nextPlaced = [...anag.placedTileIds, chosenTile.tileId];
+      const nextState: MatchState = {
+        ...state,
+        anagramState: {
+          ...anag,
+          tiles: anag.tiles.map((t) =>
+            t.tileId === chosenTile.tileId ? { ...t, used: true } : t,
+          ),
+          placedTileIds: nextPlaced,
+          lockedSlotIndices: [...anag.lockedSlotIndices, nextSlotIndex],
+          hintsUsed: anag.hintsUsed + 1,
+          lastAttemptWrong: false,
+        },
+      };
+      if (nextPlaced.length >= targetChars.length) {
+        return evaluateAnagramSubmission(nextState);
+      }
+      return nextState;
+    }
+
+    case "ANAGRAM_CHECK":
+    case "ANAGRAM_SUBMIT": {
+      return evaluateAnagramSubmission(state);
+    }
+
+    case "SET_SPEAKING_OPTIONS": {
+      if (state.phase !== "LOBBY") return state;
+      return {
+        ...state,
+        speakingShuffleEnabled:
+          action.shuffleEnabled ?? state.speakingShuffleEnabled ?? true,
+        speakingTimerSeconds:
+          action.timerSeconds !== undefined
+            ? action.timerSeconds
+            : (state.speakingTimerSeconds ?? null),
+      };
+    }
+
+    case "SPEAKING_TOGGLE_HINT": {
+      const sp = state.speakingState;
+      if (
+        state.dynamic !== "speaking_cards" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !sp
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        speakingState: {
+          ...sp,
+          cardFlipped: !sp.cardFlipped,
+        },
+      };
+    }
+
+    case "SPEAKING_RETURN_CARD": {
+      const sp = state.speakingState;
+      if (
+        state.dynamic !== "speaking_cards" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !sp
+      ) {
+        return state;
+      }
+      const remainingCount = sp.deckOrder.length - sp.currentIndex;
+      if (remainingCount <= 1) {
+        return state;
+      }
+      const returnedId = sp.deckOrder[sp.currentIndex];
+      if (!returnedId) return state;
+
+      const before = sp.deckOrder.slice(0, sp.currentIndex);
+      const after = sp.deckOrder.slice(sp.currentIndex + 1);
+      const nextOrder = [...before, ...after, returnedId];
+      const nextReturned = sp.returnedQuestionIds.includes(returnedId)
+        ? sp.returnedQuestionIds
+        : [...sp.returnedQuestionIds, returnedId];
+      const nextTopQuestion = getActiveQuestions(state.questions).find(
+        (q) => q.id === nextOrder[sp.currentIndex],
+      );
+
+      return {
+        ...state,
+        paused: false,
+        timeLeftSeconds: sp.useTimer
+          ? sp.timerSeconds
+          : (nextTopQuestion?.timeLimitSeconds ?? state.timeLeftSeconds),
+        speakingState: {
+          ...sp,
+          deckOrder: nextOrder,
+          cardFlipped: false,
+          returnedQuestionIds: nextReturned,
+          timerExpired: false,
+        },
+      };
+    }
+
+    case "SPEAKING_SHUFFLE": {
+      const sp = state.speakingState;
+      if (
+        state.dynamic !== "speaking_cards" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !sp
+      ) {
+        return state;
+      }
+      const prefix = sp.deckOrder.slice(0, sp.currentIndex);
+      const remaining = sp.deckOrder.slice(sp.currentIndex);
+      if (remaining.length <= 1) {
+        return state;
+      }
+      const shuffledRemaining = shuffleArray(
+        remaining,
+        action.seedRandom ?? Math.random,
+      );
+      const nextOrder = [...prefix, ...shuffledRemaining];
+      const nextTopQuestion = getActiveQuestions(state.questions).find(
+        (q) => q.id === nextOrder[sp.currentIndex],
+      );
+
+      return {
+        ...state,
+        paused: false,
+        timeLeftSeconds: sp.useTimer
+          ? sp.timerSeconds
+          : (nextTopQuestion?.timeLimitSeconds ?? state.timeLeftSeconds),
+        speakingState: {
+          ...sp,
+          deckOrder: nextOrder,
+          cardFlipped: false,
+          timerExpired: false,
+        },
+      };
+    }
+
+    case "SPEAKING_DEAL_NEXT": {
+      return advanceSpeakingCard(
+        state,
+        state.teams.length > 1 ? "correct" : "done",
+      );
+    }
+
+    case "SPEAKING_MARK_RESULT": {
+      const defaultOutcome = state.teams.length > 1 ? "correct" : "done";
+      return advanceSpeakingCard(state, action.outcome ?? defaultOutcome);
+    }
+
+    case "SET_UNJUMBLE_OPTIONS": {
+      if (state.phase !== "LOBBY") return state;
+      return {
+        ...state,
+        unjumbleHintAllowed:
+          action.hintAllowed ?? state.unjumbleHintAllowed ?? true,
+        unjumbleAutoCheck:
+          action.autoCheck ?? state.unjumbleAutoCheck ?? true,
+      };
+    }
+
+    case "UNJUMBLE_PICK_TOKEN": {
+      const unj = state.unjumbleState;
+      if (
+        state.dynamic !== "unjumble" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !unj
+      ) {
+        return state;
+      }
+      const targetWords = tokenizeUnjumbleSentence(unj.targetSentence);
+      if (unj.placedTokenIds.length >= targetWords.length) {
+        return state;
+      }
+      const token = unj.tokens.find((t) => t.tokenId === action.tokenId);
+      if (!token || token.used) {
+        return state;
+      }
+
+      const nextPlaced = [...unj.placedTokenIds, token.tokenId];
+      const nextTokens = unj.tokens.map((t) =>
+        t.tokenId === token.tokenId ? { ...t, used: true } : t,
+      );
+      const nextState: MatchState = {
+        ...state,
+        unjumbleState: {
+          ...unj,
+          tokens: nextTokens,
+          placedTokenIds: nextPlaced,
+          lastError: false,
+        },
+      };
+      if (unj.autoCheck && nextPlaced.length >= targetWords.length) {
+        return evaluateUnjumbleSubmission(nextState);
+      }
+      return nextState;
+    }
+
+    case "UNJUMBLE_REMOVE_TOKEN": {
+      const unj = state.unjumbleState;
+      if (
+        state.dynamic !== "unjumble" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !unj
+      ) {
+        return state;
+      }
+      if (
+        action.slotIndex < 0 ||
+        action.slotIndex >= unj.placedTokenIds.length ||
+        unj.lockedSlotIndices.includes(action.slotIndex)
+      ) {
+        return state;
+      }
+      const removedId = unj.placedTokenIds[action.slotIndex]!;
+      const nextPlaced = unj.placedTokenIds.filter(
+        (_, idx) => idx !== action.slotIndex,
+      );
+      const nextLocked = unj.lockedSlotIndices.map((idx) =>
+        idx > action.slotIndex ? idx - 1 : idx,
+      );
+      return {
+        ...state,
+        unjumbleState: {
+          ...unj,
+          tokens: unj.tokens.map((t) =>
+            t.tokenId === removedId ? { ...t, used: false } : t,
+          ),
+          placedTokenIds: nextPlaced,
+          lockedSlotIndices: nextLocked,
+          lastError: false,
+        },
+      };
+    }
+
+    case "UNJUMBLE_CLEAR": {
+      const unj = state.unjumbleState;
+      if (
+        state.dynamic !== "unjumble" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !unj
+      ) {
+        return state;
+      }
+      const lockedSet = new Set(unj.lockedSlotIndices);
+      const keptIds: string[] = [];
+      const keptLocked: number[] = [];
+      for (let i = 0; i < unj.placedTokenIds.length; i += 1) {
+        if (lockedSet.has(i) && keptIds.length === i) {
+          keptIds.push(unj.placedTokenIds[i]!);
+          keptLocked.push(i);
+        }
+      }
+      const keptSet = new Set(keptIds);
+      return {
+        ...state,
+        unjumbleState: {
+          ...unj,
+          tokens: unj.tokens.map((t) => ({
+            ...t,
+            used: keptSet.has(t.tokenId),
+          })),
+          placedTokenIds: keptIds,
+          lockedSlotIndices: keptLocked,
+          lastError: false,
+        },
+      };
+    }
+
+    case "UNJUMBLE_HINT": {
+      const unj = state.unjumbleState;
+      if (
+        state.dynamic !== "unjumble" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !unj ||
+        !unj.hintAllowed
+      ) {
+        return state;
+      }
+      const targetWords = tokenizeUnjumbleSentence(unj.targetSentence);
+      const lockedSet = new Set(unj.lockedSlotIndices);
+      let hintSlotIdx = 0;
+      while (hintSlotIdx < targetWords.length && lockedSet.has(hintSlotIdx)) {
+        hintSlotIdx += 1;
+      }
+      if (hintSlotIdx >= targetWords.length) {
+        return state;
+      }
+
+      const expectedWord = targetWords[hintSlotIdx]!;
+      const tokenById = new Map(unj.tokens.map((t) => [t.tokenId, t]));
+      let chosenToken = unj.tokens.find(
+        (t) => !t.used && t.text.toUpperCase() === expectedWord,
+      );
+
+      let nextPlaced = unj.placedTokenIds.slice(0, hintSlotIdx);
+      const discardedUnlocked = unj.placedTokenIds.slice(hintSlotIdx);
+
+      if (!chosenToken) {
+        const stolenIdx = discardedUnlocked.findIndex(
+          (id) => tokenById.get(id)?.text.toUpperCase() === expectedWord,
+        );
+        if (stolenIdx >= 0) {
+          chosenToken = tokenById.get(discardedUnlocked[stolenIdx]!);
+        }
+      }
+      if (!chosenToken) {
+        return state;
+      }
+
+      nextPlaced = [...nextPlaced, chosenToken.tokenId];
+      const nextPlacedSet = new Set(nextPlaced);
+      const nextState: MatchState = {
+        ...state,
+        unjumbleState: {
+          ...unj,
+          tokens: unj.tokens.map((t) => ({
+            ...t,
+            used: nextPlacedSet.has(t.tokenId),
+          })),
+          placedTokenIds: nextPlaced,
+          lockedSlotIndices: [...unj.lockedSlotIndices, hintSlotIdx],
+          hintsUsed: unj.hintsUsed + 1,
+          lastError: false,
+        },
+      };
+
+      if (unj.autoCheck && nextPlaced.length >= targetWords.length) {
+        return evaluateUnjumbleSubmission(nextState);
+      }
+      return nextState;
+    }
+
+    case "UNJUMBLE_CHECK": {
+      return evaluateUnjumbleSubmission(state);
+    }
+
+    case "SET_FLASHCARDS_OPTIONS": {
+      if (state.phase !== "LOBBY") return state;
+      return {
+        ...state,
+        flashCardsShuffleEnabled:
+          action.shuffleEnabled ?? state.flashCardsShuffleEnabled ?? true,
+        flashCardsInvertSides:
+          action.invertSides ?? state.flashCardsInvertSides ?? false,
+      };
+    }
+
+    case "FLASHCARD_FLIP": {
+      const fc = state.flashCardsState;
+      if (
+        state.dynamic !== "flash_cards" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !fc
+      ) {
+        return state;
+      }
+      const nextFlipped = !fc.isFlipped;
+      return {
+        ...state,
+        flashCardsState: {
+          ...fc,
+          isFlipped: nextFlipped,
+          flippedOnceOnCurrent: fc.flippedOnceOnCurrent || nextFlipped,
+        },
+      };
+    }
+
+    case "FLASHCARD_MARK_KNOWN": {
+      return applyFlashcardDecision(state, "known");
+    }
+
+    case "FLASHCARD_MARK_REVIEW": {
+      return applyFlashcardDecision(state, "review");
+    }
+
+    case "FLASHCARD_UNDO": {
+      const fc = state.flashCardsState;
+      if (
+        state.dynamic !== "flash_cards" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !fc ||
+        fc.undoStack.length === 0
+      ) {
+        return state;
+      }
+      const prevSnapshot = fc.undoStack[fc.undoStack.length - 1]!;
+      return {
+        ...state,
+        questionRecords: prevSnapshot.questionRecords,
+        flashCardsState: {
+          ...fc,
+          queueQuestionIds: prevSnapshot.queueQuestionIds,
+          masteredQuestionIds: prevSnapshot.masteredQuestionIds,
+          reviewCounts: prevSnapshot.reviewCounts,
+          isFlipped: false,
+          flippedOnceOnCurrent: false,
+          undoStack: fc.undoStack.slice(0, -1),
+        },
+      };
+    }
+
+    case "SET_WHEEL_OPTIONS": {
+      if (state.phase !== "LOBBY") return state;
+      return {
+        ...state,
+        wheelRemoveAfterSpin:
+          action.removeAfterSpin ?? state.wheelRemoveAfterSpin ?? true,
+        wheelMaxSpins:
+          action.maxSpins !== undefined
+            ? action.maxSpins
+            : (state.wheelMaxSpins ?? null),
+      };
+    }
+
+    case "WHEEL_SPIN_START": {
+      const wheel = state.wheelState;
+      if (
+        state.dynamic !== "spin_the_wheel" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !wheel ||
+        wheel.spinning ||
+        wheel.selectedQuestionId !== null ||
+        wheel.remainingQuestionIds.length === 0
+      ) {
+        return state;
+      }
+      const rand = action.seedRandom ?? Math.random;
+      const total = wheel.remainingQuestionIds.length;
+      const sliceIndex = Math.floor(rand() * total) % total;
+      const pickedId = wheel.remainingQuestionIds[sliceIndex]!;
+      const targetDeg = computeWheelTargetRotation(
+        sliceIndex,
+        total,
+        wheel.rotationDeg,
+        5,
+      );
+      return {
+        ...state,
+        paused: false,
+        wheelState: {
+          ...wheel,
+          selectedQuestionId: pickedId,
+          spinning: true,
+          rotationDeg: targetDeg,
+        },
+      };
+    }
+
+    case "WHEEL_SPIN_COMPLETE": {
+      const wheel = state.wheelState;
+      if (
+        state.dynamic !== "spin_the_wheel" ||
+        state.phase !== "QUESTION_ACTIVE" ||
+        !wheel ||
+        !wheel.spinning ||
+        !wheel.selectedQuestionId
+      ) {
+        return state;
+      }
+      const question = getActiveQuestions(state.questions).find(
+        (q) => q.id === wheel.selectedQuestionId,
+      );
+      return {
+        ...state,
+        selections: {},
+        eliminatedOptionIds: [],
+        doublePointsTeamIds: [],
+        timeLeftSeconds: question?.timeLimitSeconds ?? 30,
+        paused: false,
+        wheelState: {
+          ...wheel,
+          spinning: false,
+        },
+      };
+    }
+
     default:
       return state;
   }
@@ -1885,6 +3739,7 @@ export function buildGameSessionSummary(
   const activeQuestions = getActiveQuestions(state.questions);
   const isMemory = state.dynamic === "memory_game";
   const isOpenBox = state.dynamic === "open_the_box";
+  const isWheel = state.dynamic === "spin_the_wheel";
   const boardPairIds =
     isMemory && state.memoryBoard
       ? new Set(state.memoryBoard.cards.map((card) => card.pairId))
@@ -1893,11 +3748,18 @@ export function buildGameSessionSummary(
     isOpenBox && state.openBoxBoard
       ? new Set(state.openBoxBoard.boxes.map((box) => box.questionId))
       : null;
-  const statsQuestions = boardPairIds && boardPairIds.size > 0
-    ? activeQuestions.filter((q) => boardPairIds.has(q.id))
-    : openBoxQuestionIds && openBoxQuestionIds.size > 0
-      ? activeQuestions.filter((q) => openBoxQuestionIds.has(q.id))
-      : activeQuestions;
+  const wheelQuestionIds =
+    isWheel && state.wheelState
+      ? new Set(state.wheelState.initialQuestionIds)
+      : null;
+  const statsQuestions =
+    boardPairIds && boardPairIds.size > 0
+      ? activeQuestions.filter((q) => boardPairIds.has(q.id))
+      : openBoxQuestionIds && openBoxQuestionIds.size > 0
+        ? activeQuestions.filter((q) => openBoxQuestionIds.has(q.id))
+        : wheelQuestionIds && wheelQuestionIds.size > 0
+          ? activeQuestions.filter((q) => wheelQuestionIds.has(q.id))
+          : activeQuestions;
   const recordsById = new Map(
     state.questionRecords.map((rec) => [rec.questionId, rec]),
   );
@@ -1935,6 +3797,9 @@ export function buildGameSessionSummary(
       : 0;
 
   const isCollective = state.dynamic === "collective_challenge";
+  const isSpeakingSingleTeam =
+    state.dynamic === "speaking_cards" && state.teams.length <= 1;
+  const isFlashCards = state.dynamic === "flash_cards";
   const isTugOfWar = state.dynamic === "tug_of_war";
   const tug = getTugOfWarState(state);
 
@@ -1994,10 +3859,15 @@ export function buildGameSessionSummary(
     bnccCodes: state.bnccCodes,
     mode: state.mode,
     dynamic: state.dynamic,
-    totalParticipants: isCollective ? 1 : state.teams.length,
+    totalParticipants:
+      isCollective || isSpeakingSingleTeam || isFlashCards
+        ? 1
+        : state.teams.length,
     overallAccuracy,
     questionStats,
-    ...(isCollective ? {} : { teamRankings }),
+    ...(isCollective || isSpeakingSingleTeam || isFlashCards
+      ? {}
+      : { teamRankings }),
     ...(isTugOfWar
       ? {
           tugOfWar: {
@@ -2027,6 +3897,12 @@ export type ArenaKeyboardCommand =
   | { kind: "ADVANCE_STEP" }
   | { kind: "TOGGLE_MUTE" }
   | { kind: "TOGGLE_FULLSCREEN" }
+  | { kind: "SPEAKING_TOGGLE_HINT" }
+  | { kind: "SPEAKING_NEXT_CARD" }
+  | { kind: "FLASHCARD_FLIP" }
+  | { kind: "FLASHCARD_MARK_KNOWN" }
+  | { kind: "FLASHCARD_MARK_REVIEW" }
+  | { kind: "WHEEL_SPIN_START" }
   | null;
 
 const KEY_TO_OPTION: Record<string, OptionId> = {
@@ -2051,6 +3927,10 @@ export function mapArenaKeyToCommand(
   key: string,
   state: MatchState,
 ): ArenaKeyboardCommand {
+  if (state.dynamic === "anagram" && state.phase === "QUESTION_ACTIVE") {
+    return null;
+  }
+
   const normalized = key.toLowerCase();
   if (normalized === "m") {
     return { kind: "TOGGLE_MUTE" };
@@ -2060,6 +3940,36 @@ export function mapArenaKeyToCommand(
   }
 
   if (state.dynamic === "memory_game") {
+    return null;
+  }
+
+  if (state.dynamic === "flash_cards") {
+    if (state.phase === "QUESTION_ACTIVE") {
+      if (key === " ") {
+        return { kind: "FLASHCARD_FLIP" };
+      }
+      if (key === "1" || key === "ArrowRight") {
+        return { kind: "FLASHCARD_MARK_KNOWN" };
+      }
+      if (key === "2" || key === "ArrowLeft") {
+        return { kind: "FLASHCARD_MARK_REVIEW" };
+      }
+    }
+    return null;
+  }
+
+  if (state.dynamic === "speaking_cards") {
+    if (state.phase === "QUESTION_ACTIVE") {
+      if (key === "Enter") {
+        return { kind: "SPEAKING_TOGGLE_HINT" };
+      }
+      if (key === " " || key === "ArrowRight") {
+        return { kind: "SPEAKING_NEXT_CARD" };
+      }
+      if (normalized === "p" && state.speakingState?.useTimer) {
+        return { kind: "TOGGLE_PAUSE" };
+      }
+    }
     return null;
   }
 
@@ -2073,6 +3983,23 @@ export function mapArenaKeyToCommand(
         board?.boxes.some((box) => box.boxNumber === Number(key) && !box.opened)
       ) {
         return { kind: "OPEN_BOX", boxNumber: Number(key) };
+      }
+      return null;
+    }
+  }
+
+  if (state.dynamic === "spin_the_wheel") {
+    const wheel = getWheelState(state);
+    const awaitingSpin = !wheel || wheel.selectedQuestionId === null || wheel.spinning;
+    if (awaitingSpin) {
+      if (
+        state.phase === "QUESTION_ACTIVE" &&
+        wheel &&
+        !wheel.spinning &&
+        wheel.selectedQuestionId === null &&
+        key === " "
+      ) {
+        return { kind: "WHEEL_SPIN_START" };
       }
       return null;
     }

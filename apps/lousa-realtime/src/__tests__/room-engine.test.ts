@@ -571,4 +571,117 @@ describe("RoomEngine (PartyKit authoritative realtime)", () => {
       "D",
     ]);
   });
+
+  it("CA03/CA04/CA05/CA06: STUDENT_LEAVE keeps game running for remaining players, auto-finishes if all leave, and HOST_END_GAME closes room with partial summary", () => {
+    const { engine, getLastMessage } = createHarness();
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_exit",
+        gameDeck: makeDeck(3),
+      }),
+    );
+
+    engine.handleRawMessage("conn_a", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const tokenA = (getLastMessage("conn_a") as { playerToken: string })
+      .playerToken;
+    engine.handleRawMessage("conn_b", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const tokenB = (getLastMessage("conn_b") as { playerToken: string })
+      .playerToken;
+    engine.handleRawMessage("conn_c", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const tokenC = (getLastMessage("conn_c") as { playerToken: string })
+      .playerToken;
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_START_GAME", hostToken: "host_secret" }),
+    );
+
+    // Student A and B answer Q1 before A leaves
+    engine.handleRawMessage(
+      "conn_a",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: tokenA,
+        questionId: "q1",
+        optionId: "A",
+      }),
+    );
+    engine.handleRawMessage(
+      "conn_b",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: tokenB,
+        questionId: "q1",
+        optionId: "A",
+      }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_REVEAL_ANSWER", hostToken: "host_secret" }),
+    );
+
+    // Student A voluntarily leaves -> removed from active players list, B and C continue
+    engine.handleRawMessage(
+      "conn_a",
+      JSON.stringify({ type: "STUDENT_LEAVE", playerToken: tokenA }),
+    );
+    const hostAfterALeaves = getLastMessage("host_1") as {
+      phase: string;
+      players: Array<{ playerId: string }>;
+    };
+    expect(hostAfterALeaves.phase).toBe("REVEAL_ANSWER");
+    expect(hostAfterALeaves.players).toHaveLength(2);
+
+    // Host ends match early while B and C are still playing
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_END_GAME", hostToken: "host_secret" }),
+    );
+    const hostFinished = getLastMessage("host_1") as {
+      phase: string;
+      summary?: { totalParticipants: number; questionStats: unknown[] };
+    };
+    expect(hostFinished.phase).toBe("FINISHED");
+    expect(hostFinished.summary?.totalParticipants).toBe(3);
+    expect(hostFinished.summary?.questionStats).toHaveLength(3);
+    expect((getLastMessage("conn_b") as { type: string }).type).toBe(
+      "GAME_FINISHED",
+    );
+    expect((getLastMessage("conn_c") as { type: string }).type).toBe(
+      "GAME_FINISHED",
+    );
+
+    // Second scenario: all remaining students leave -> room auto-finishes
+    const { engine: engine2, getLastMessage: getLast2 } = createHarness();
+    engine2.handleRawMessage(
+      "host_2",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_all_leave",
+        gameDeck: makeDeck(2),
+      }),
+    );
+    engine2.handleRawMessage("conn_1", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const t1 = (getLast2("conn_1") as { playerToken: string }).playerToken;
+    engine2.handleRawMessage(
+      "host_2",
+      JSON.stringify({ type: "HOST_START_GAME", hostToken: "host_secret" }),
+    );
+    engine2.handleRawMessage(
+      "conn_1",
+      JSON.stringify({ type: "STUDENT_LEAVE", playerToken: t1 }),
+    );
+    const sync2 = getLast2("host_2") as {
+      phase: string;
+      players: unknown[];
+    };
+    expect(sync2.phase).toBe("FINISHED");
+    expect(sync2.players).toHaveLength(0);
+    void tokenC;
+  });
 });

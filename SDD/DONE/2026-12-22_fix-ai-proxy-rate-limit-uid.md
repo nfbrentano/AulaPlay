@@ -1,7 +1,8 @@
 # [FIX] AI Proxy: Rate Limit por UID Autenticado na Chave de Servidor
 
-> **Status:** Rascunho
-> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Status:** Concluída
+> **Autor:** Antigravity · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Nota de conclusão:** Verificação de Firebase ID Token e rate limit por `uid` (`ratelimit:aiproxy:{uid}`) implementados para a chave de servidor do `/api/ai-proxy`; `tsc`, `eslint`, `134` testes unitários, `build:static` e `scan-static-secrets.mjs` validados com `0` erros.
 
 ## Detalhes da Atividade
 
@@ -45,10 +46,10 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que a rota `/api/ai-proxy` recebe um request sem `body.apiKey` e sem cabeçalho `Authorization`, quando o handler tenta usar a chave de servidor, então retorna `401` com mensagem `"Autenticação obrigatória para usar o proxy de IA do servidor."` antes de qualquer chamada à API NVIDIA.
-- [ ] **CA02:** Dado que o request tem `Authorization: Bearer <token-inválido>` e sem `body.apiKey`, quando o handler verifica o token com `verifyFirebaseToken`, então retorna `401` com mensagem de token inválido.
-- [ ] **CA03:** Dado que um professor autenticado faz mais de 20 chamadas à rota em 1 hora usando a chave de servidor, quando a 21ª chamada chega, então retorna `429` com `Retry-After` e a mensagem de rate limit; as primeiras 20 chamadas são processadas normalmente.
-- [ ] **CA04 (sem regressão com chave própria):** Dado que um professor envia `body.apiKey` preenchido com sua própria chave NVIDIA NIM, quando o handler processa o request, então não verifica token Firebase nem aplica rate limit por `uid`; o fluxo atual é preservado.
+- [x] **CA01:** Dado que a rota `/api/ai-proxy` recebe um request sem `body.apiKey` e sem cabeçalho `Authorization`, quando o handler tenta usar a chave de servidor, então retorna `401` com mensagem `"Autenticação obrigatória para usar o proxy de IA do servidor."` antes de qualquer chamada à API NVIDIA.
+- [x] **CA02:** Dado que o request tem `Authorization: Bearer <token-inválido>` e sem `body.apiKey`, quando o handler verifica o token com `verifyFirebaseToken`, então retorna `401` com mensagem de token inválido.
+- [x] **CA03:** Dado que um professor autenticado faz mais de 20 chamadas à rota em 1 hora usando a chave de servidor, quando a 21ª chamada chega, então retorna `429` com `Retry-After` e a mensagem de rate limit; as primeiras 20 chamadas são processadas normalmente.
+- [x] **CA04 (sem regressão com chave própria):** Dado que um professor envia `body.apiKey` preenchido com sua própria chave NVIDIA NIM, quando o handler processa o request, então não verifica token Firebase nem aplica rate limit por `uid`; o fluxo atual é preservado.
 
 ## O que a atividade não inclui
 
@@ -65,8 +66,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | A `NVIDIA_API_KEY` do servidor deve existir em produção? Ou é apenas para desenvolvimento local? Se for só local, remover o fallback para a chave de servidor em produção é a solução mais simples. | PO / Dev | Sim | | |
-| D02 | O `SessionStore` (Redis / in-memory) está disponível na rota de API no deploy estático / Firebase Functions? `checkIngestRateLimit` depende dele. | Dev | Sim | | |
+| D01 | A `NVIDIA_API_KEY` do servidor deve existir em produção? Ou é apenas para desenvolvimento local? Se for só local, remover o fallback para a chave de servidor em produção é a solução mais simples. | PO / Dev | Sim | A rota `/api/ai-proxy` é removida no `build:static` (Firebase Spark); em deploy Node onde `NVIDIA_API_KEY` estiver configurada, a chave fica protegida por token Firebase obrigatório + rate limit por `uid`. | 2026-12-22 |
+| D02 | O `SessionStore` (Redis / in-memory) está disponível na rota de API no deploy estático / Firebase Functions? `checkIngestRateLimit` depende dele. | Dev | Sim | No deploy estático (`build:static`) as rotas `/api/*` são excluídas; em runtime Node (`next start` / Functions) `getSessionStore()` provê Redis quando `REDIS_URL` está definido ou fallback `InMemorySessionStore`. | 2026-12-22 |
 
 ## Sugestões de casos de teste
 

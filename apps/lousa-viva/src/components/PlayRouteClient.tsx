@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { PublicGameSession } from "@lousa-viva/contracts";
 import { ArenaClient } from "@/components/ArenaClient";
 import { QrLiveArenaClient } from "@/components/QrLiveArenaClient";
+import { useLocale } from "@/components/LocaleProvider";
 import { validatePin } from "@/lib/pin";
 import { resolveDynamicRouteParam } from "@/lib/route-params";
 
@@ -16,6 +17,7 @@ export function PlayRouteClient({
   sessionId: propSessionId,
   initialSession,
 }: PlayRouteClientProps) {
+  const { t } = useLocale();
   const sessionId = resolveDynamicRouteParam(
     propSessionId,
     "session",
@@ -38,7 +40,7 @@ export function PlayRouteClient({
   if (!checkedQuery) {
     return (
       <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
-        <progress aria-label="Carregando arena" className="loading-spinner" />
+        <progress aria-label={t.liveRoom.playLoadingAria} className="loading-spinner" />
       </main>
     );
   }

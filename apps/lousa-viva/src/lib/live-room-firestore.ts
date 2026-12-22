@@ -15,10 +15,16 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import QRCode from "qrcode";
 import {
   GameSessionSummarySchema,
+  type CryptoHackConfig,
+  type CryptoHackEvent,
+  type CryptoHackEventType,
+  type CryptoHackPlayerFeedback,
+  type CryptoHackTerminalRewardType,
   type GameQuestion,
   type GameSessionPlayerRanking,
   type GameSessionSummary,
@@ -28,6 +34,10 @@ import {
   type OptionId,
   type RealtimeRoomPhase,
 } from "@lousa-viva/contracts";
+import {
+  DEFAULT_CRYPTO_HACK_CONFIG,
+  stripCycleQuestionSuffix,
+} from "./crypto-hack";
 import { getFirebaseDb, isFirebaseClientConfigured } from "./firebase-client";
 import { buildPlayerRankings } from "./pedagogical-report";
 import { validatePin } from "./pin";
@@ -36,6 +46,9 @@ import { findAvailableRoomPin } from "./realtime-client";
 export const LIVE_ROOM_TTL_MS = 4 * 60 * 60 * 1000;
 const HOST_DECK_STORAGE_PREFIX = "lousa:live-host:";
 const STUDENT_PLAYER_STORAGE_PREFIX = "lousa:live-player:";
+
+export type LiveRoomDynamic = "classic" | "speed_quiz" | "crypto_hack";
+export type LiveRoomLocale = "pt-BR" | "en-US";
 
 export interface LiveRoomHostQuestion extends GameQuestion {
   gameTitle?: string;
@@ -50,6 +63,9 @@ export interface LiveRoomHostPayload {
   subject?: string;
   grade?: string;
   bnccCodes: string[];
+  dynamic?: LiveRoomDynamic;
+  cryptoConfig?: CryptoHackConfig;
+  locale?: LiveRoomLocale;
   pacingMode: LiveRoomPacingMode;
   allowCustomName: boolean;
   totalGames: number;
@@ -62,6 +78,9 @@ export interface LiveRoomDoc {
   ownerUid: string;
   sessionId: string;
   title: string;
+  dynamic: LiveRoomDynamic;
+  cryptoConfig: CryptoHackConfig | null;
+  locale: LiveRoomLocale | null;
   pacingMode: LiveRoomPacingMode;
   allowCustomName: boolean;
   phase: RealtimeRoomPhase;
@@ -88,8 +107,26 @@ export interface LiveRoomPlayerDoc {
   streak: number;
   totalResponseMs: number;
   kicked: boolean;
+  left?: boolean;
+  leftAtMs?: number | null;
   lastFeedback: LiveRoomPlayerFeedback | null;
+  passwordOptions?: string[];
+  shieldActive?: boolean;
+  hackFeedback?: CryptoHackPlayerFeedback | null;
   joinedAtMs: number;
+}
+
+export interface CryptoHackRequestDoc {
+  requestId: string;
+  attackerId: string;
+  attackerNickname: string;
+  kind: "terminal_reward" | "hack_attempt";
+  terminalIndex: number;
+  rewardType?: CryptoHackTerminalRewardType;
+  deltaPoints?: number | null;
+  targetId?: string | null;
+  guessedPassword?: string | null;
+  createdAtMs: number;
 }
 
 export interface LiveRoomAnswerDoc {
@@ -159,18 +196,56 @@ export function toLiveRoomCurrentQuestion(
   };
 }
 
+export function computeQuestionRemainingTimer(params: {
+  startedAtMs?: number;
+  deadlineMs?: number;
+  timeLimitSeconds: number;
+  nowMs?: number;
+}): {
+  remainingMs: number;
+  remainingSeconds: number;
+  progressPercent: number;
+  expired: boolean;
+} {
+  const totalMs = Math.max(1000, params.timeLimitSeconds * 1000);
+  const now = params.nowMs ?? Date.now();
+  const effectiveDeadline =
+    typeof params.deadlineMs === "number" && params.deadlineMs > 0
+      ? params.deadlineMs
+      : typeof params.startedAtMs === "number" && params.startedAtMs > 0
+        ? params.startedAtMs + totalMs
+        : now + totalMs;
+  const remainingMs = Math.max(0, effectiveDeadline - now);
+  const remainingSeconds = Math.ceil(remainingMs / 1000);
+  const progressPercent = Math.min(
+    100,
+    Math.max(0, (remainingMs / totalMs) * 100),
+  );
+  return {
+    remainingMs,
+    remainingSeconds,
+    progressPercent,
+    expired: remainingMs <= 0,
+  };
+}
+
 export function computeLiveAnswerScore(params: {
   isCorrect: boolean;
   basePoints: number;
   responseMs: number;
   timeLimitSeconds: number;
   nextStreak: number;
+  dynamic?: LiveRoomDynamic;
 }): number {
   if (!params.isCorrect) {
     return 0;
   }
   const limitMs = Math.max(1000, params.timeLimitSeconds * 1000);
   const clampedMs = Math.max(0, Math.min(limitMs, params.responseMs));
+  if (params.dynamic === "speed_quiz") {
+    const speedFactor = Math.max(0.5, 1 - clampedMs / limitMs);
+    return Math.round(params.basePoints * speedFactor);
+  }
   const speedRatio = 1 - clampedMs / limitMs;
   const speedBonus = Math.round(speedRatio * 300);
   const streakBonus = Math.min(Math.max(0, params.nextStreak - 1), 4) * 100;
@@ -199,9 +274,10 @@ export function buildLiveRoomSummary(params: {
 
   const answersByQuestion = new Map<string, LiveRoomAnswerDoc[]>();
   for (const ans of params.answers) {
-    const list = answersByQuestion.get(ans.questionId) ?? [];
+    const canonicalQuestionId = stripCycleQuestionSuffix(ans.questionId);
+    const list = answersByQuestion.get(canonicalQuestionId) ?? [];
     list.push(ans);
-    answersByQuestion.set(ans.questionId, list);
+    answersByQuestion.set(canonicalQuestionId, list);
   }
 
   const questionStats = params.host.questions.map((q) => {
@@ -254,7 +330,7 @@ export function buildLiveRoomSummary(params: {
     ...(params.host.grade ? { grade: params.host.grade } : {}),
     bnccCodes: params.host.bnccCodes,
     mode: "qr_live",
-    dynamic: "classic",
+    dynamic: params.host.dynamic ?? "classic",
     totalParticipants: activePlayers.length,
     overallAccuracy,
     questionStats,
@@ -317,6 +393,15 @@ export function getOrCreateStudentPlayerId(pin: string): string {
   }
 }
 
+export function clearStudentPlayerSession(pin: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(`${STUDENT_PLAYER_STORAGE_PREFIX}${pin}`);
+  } catch {
+    // Ignore storage removal errors
+  }
+}
+
 function parseJsonSafe<T>(raw: unknown, fallback: T): T {
   if (typeof raw !== "string" || !raw) return fallback;
   try {
@@ -333,6 +418,17 @@ function mapTimestampMs(value: unknown, fallback = Date.now()): number {
   return fallback;
 }
 
+function parseLiveRoomDynamic(value: unknown): LiveRoomDynamic {
+  if (value === "speed_quiz") return "speed_quiz";
+  if (value === "crypto_hack") return "crypto_hack";
+  return "classic";
+}
+
+function parseLiveRoomLocale(value: unknown): LiveRoomLocale | null {
+  if (value === "pt-BR" || value === "en-US") return value;
+  return null;
+}
+
 function parseLiveRoomDoc(
   pin: string,
   data: Record<string, unknown>,
@@ -340,11 +436,18 @@ function parseLiveRoomDoc(
   if (typeof data.ownerUid !== "string" || typeof data.title !== "string") {
     return null;
   }
+  const dynamic = parseLiveRoomDynamic(data.dynamic);
   return {
     pin: typeof data.pin === "string" ? data.pin : pin,
     ownerUid: data.ownerUid,
     sessionId: typeof data.sessionId === "string" ? data.sessionId : "",
     title: data.title,
+    dynamic,
+    cryptoConfig: parseJsonSafe<CryptoHackConfig | null>(
+      data.cryptoConfigJson,
+      dynamic === "crypto_hack" ? { ...DEFAULT_CRYPTO_HACK_CONFIG } : null,
+    ),
+    locale: parseLiveRoomLocale(data.locale),
     pacingMode:
       data.pacingMode === "self_paced" ? "self_paced" : "live_sync",
     allowCustomName: Boolean(data.allowCustomName),
@@ -440,6 +543,9 @@ export async function createLiveRoom(params: {
   subject?: string;
   grade?: string;
   bnccCodes: string[];
+  dynamic?: LiveRoomDynamic;
+  cryptoConfig?: CryptoHackConfig;
+  locale?: LiveRoomLocale;
   pacingMode: LiveRoomPacingMode;
   allowCustomName: boolean;
   questions: readonly LiveRoomHostQuestion[];
@@ -464,11 +570,29 @@ export async function createLiveRoom(params: {
   }
 
   const cleanOrigin = params.origin.replace(/\/+$/, "");
-  const joinUrl = `${cleanOrigin}/j/${pin}`;
+  const joinUrl = params.locale
+    ? `${cleanOrigin}/j/${pin}?lang=${encodeURIComponent(params.locale)}`
+    : `${cleanOrigin}/j/${pin}`;
   const qrSvg = await generateLiveRoomQrSvg(joinUrl);
   const publicQuestions = toLiveRoomPublicQuestions(params.questions);
   const activeGameTitle =
     params.questions[0]?.gameTitle?.trim() || params.title.trim();
+  const roomDynamic: LiveRoomDynamic =
+    params.dynamic === "speed_quiz"
+      ? "speed_quiz"
+      : params.dynamic === "crypto_hack"
+        ? "crypto_hack"
+        : "classic";
+  const effectivePacingMode: LiveRoomPacingMode =
+    roomDynamic === "speed_quiz"
+      ? "live_sync"
+      : roomDynamic === "crypto_hack"
+        ? "self_paced"
+        : params.pacingMode;
+  const effectiveCryptoConfig: CryptoHackConfig | undefined =
+    roomDynamic === "crypto_hack"
+      ? (params.cryptoConfig ?? { ...DEFAULT_CRYPTO_HACK_CONFIG })
+      : undefined;
 
   const db = getFirebaseDb();
   const roomRef = doc(db, "liveRooms", pin);
@@ -479,7 +603,12 @@ export async function createLiveRoom(params: {
     ownerUid: params.ownerUid,
     sessionId: params.sessionId.trim().slice(0, 80),
     title: params.title.trim().slice(0, 180) || "AulaPlay",
-    pacingMode: params.pacingMode,
+    dynamic: roomDynamic,
+    ...(effectiveCryptoConfig
+      ? { cryptoConfigJson: JSON.stringify(effectiveCryptoConfig) }
+      : {}),
+    ...(params.locale ? { locale: params.locale } : {}),
+    pacingMode: effectivePacingMode,
     allowCustomName: params.allowCustomName,
     phase: "LOBBY",
     currentQuestionIndex: 0,
@@ -506,7 +635,10 @@ export async function createLiveRoom(params: {
     ...(params.subject ? { subject: params.subject } : {}),
     ...(params.grade ? { grade: params.grade } : {}),
     bnccCodes: params.bnccCodes,
-    pacingMode: params.pacingMode,
+    dynamic: roomDynamic,
+    ...(effectiveCryptoConfig ? { cryptoConfig: effectiveCryptoConfig } : {}),
+    ...(params.locale ? { locale: params.locale } : {}),
+    pacingMode: effectivePacingMode,
     allowCustomName: params.allowCustomName,
     totalGames: params.totalGames,
     questions: [...params.questions],
@@ -529,6 +661,7 @@ export async function updateLiveRoomHostState(
     currentQuestionIndex?: number;
     activeGameTitle?: string;
     currentQuestion?: LiveRoomPublicQuestion | null;
+    cryptoConfig?: CryptoHackConfig | null;
     distribution?: Record<OptionId, number>;
     answeredCount?: number;
     playerCount?: number;
@@ -554,6 +687,11 @@ export async function updateLiveRoomHostState(
   if (patch.currentQuestion !== undefined) {
     payload.currentQuestionJson = patch.currentQuestion
       ? JSON.stringify(patch.currentQuestion)
+      : null;
+  }
+  if (patch.cryptoConfig !== undefined) {
+    payload.cryptoConfigJson = patch.cryptoConfig
+      ? JSON.stringify(patch.cryptoConfig)
       : null;
   }
   if (patch.distribution !== undefined) {
@@ -643,8 +781,19 @@ export function subscribeToLiveRoomPlayers(
           totalResponseMs:
             typeof d.totalResponseMs === "number" ? d.totalResponseMs : 0,
           kicked: Boolean(d.kicked),
+          left: Boolean(d.left),
+          leftAtMs:
+            d.leftAt && typeof (d.leftAt as Timestamp).toMillis === "function"
+              ? (d.leftAt as Timestamp).toMillis()
+              : null,
           lastFeedback: parseJsonSafe<LiveRoomPlayerFeedback | null>(
             d.lastFeedbackJson,
+            null,
+          ),
+          passwordOptions: parseJsonSafe<string[]>(d.passwordOptionsJson, []),
+          shieldActive: Boolean(d.shieldActive),
+          hackFeedback: parseJsonSafe<CryptoHackPlayerFeedback | null>(
+            d.hackFeedbackJson,
             null,
           ),
           joinedAtMs: mapTimestampMs(d.joinedAt),
@@ -722,8 +871,19 @@ export function subscribeToSinglePlayer(
         totalResponseMs:
           typeof d.totalResponseMs === "number" ? d.totalResponseMs : 0,
         kicked: Boolean(d.kicked),
+        left: Boolean(d.left),
+        leftAtMs:
+          d.leftAt && typeof (d.leftAt as Timestamp).toMillis === "function"
+            ? (d.leftAt as Timestamp).toMillis()
+            : null,
         lastFeedback: parseJsonSafe<LiveRoomPlayerFeedback | null>(
           d.lastFeedbackJson,
+          null,
+        ),
+        passwordOptions: parseJsonSafe<string[]>(d.passwordOptionsJson, []),
+        shieldActive: Boolean(d.shieldActive),
+        hackFeedback: parseJsonSafe<CryptoHackPlayerFeedback | null>(
+          d.hackFeedbackJson,
           null,
         ),
         joinedAtMs: mapTimestampMs(d.joinedAt),
@@ -739,6 +899,8 @@ export async function joinLiveRoomAsStudent(params: {
   pin: string;
   playerId: string;
   nickname: string;
+  passwordOptions?: string[];
+  secretPassword?: string;
 }): Promise<void> {
   if (!isFirebaseClientConfigured()) {
     throw new Error("Firebase não configurado.");
@@ -746,21 +908,53 @@ export async function joinLiveRoomAsStudent(params: {
   const db = getFirebaseDb();
   const playerRef = doc(db, "liveRooms", params.pin, "players", params.playerId);
   const existing = await getDoc(playerRef);
-  if (existing.exists()) {
-    return;
+  if (!existing.exists()) {
+    await setDoc(playerRef, {
+      playerId: params.playerId,
+      nickname: params.nickname.trim().slice(0, 24),
+      score: 0,
+      correctCount: 0,
+      answeredCount: 0,
+      streak: 0,
+      totalResponseMs: 0,
+      kicked: false,
+      left: false,
+      lastFeedbackJson: null,
+      ...(params.passwordOptions && params.passwordOptions.length > 0
+        ? { passwordOptionsJson: JSON.stringify(params.passwordOptions.slice(0, 4)) }
+        : {}),
+      shieldActive: false,
+      hackFeedbackJson: null,
+      joinedAt: serverTimestamp(),
+      lastActiveAt: serverTimestamp(),
+    });
   }
 
-  await setDoc(playerRef, {
-    playerId: params.playerId,
-    nickname: params.nickname.trim().slice(0, 24),
-    score: 0,
-    correctCount: 0,
-    answeredCount: 0,
-    streak: 0,
-    totalResponseMs: 0,
-    kicked: false,
-    lastFeedbackJson: null,
-    joinedAt: serverTimestamp(),
+  if (params.secretPassword && params.secretPassword.trim()) {
+    const secretRef = doc(db, "liveRooms", params.pin, "secrets", params.playerId);
+    try {
+      await setDoc(secretRef, {
+        playerId: params.playerId,
+        password: params.secretPassword.trim().slice(0, 64),
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // Ignore if secret was already written for this player
+    }
+  }
+}
+
+export async function leaveLiveRoomAsStudent(params: {
+  pin: string;
+  playerId: string;
+}): Promise<void> {
+  if (!isFirebaseClientConfigured()) {
+    throw new Error("Firebase não configurado.");
+  }
+  const db = getFirebaseDb();
+  await updateDoc(doc(db, "liveRooms", params.pin, "players", params.playerId), {
+    left: true,
+    leftAt: serverTimestamp(),
     lastActiveAt: serverTimestamp(),
   });
 }
@@ -806,11 +1000,13 @@ export async function updateLiveRoomPlayerScore(params: {
   streak: number;
   totalResponseMs: number;
   lastFeedback: LiveRoomPlayerFeedback | null;
+  shieldActive?: boolean;
+  hackFeedback?: CryptoHackPlayerFeedback | null;
+  skipScoreUpdate?: boolean;
 }): Promise<void> {
   if (!isFirebaseClientConfigured()) return;
   const db = getFirebaseDb();
-  await updateDoc(doc(db, "liveRooms", params.pin, "players", params.playerId), {
-    score: Math.max(0, Math.round(params.score)),
+  const payload: Record<string, unknown> = {
     correctCount: Math.max(0, Math.round(params.correctCount)),
     answeredCount: Math.max(0, Math.round(params.answeredCount)),
     streak: Math.max(0, Math.round(params.streak)),
@@ -819,7 +1015,22 @@ export async function updateLiveRoomPlayerScore(params: {
       ? JSON.stringify(params.lastFeedback)
       : null,
     lastActiveAt: serverTimestamp(),
-  });
+  };
+  if (!params.skipScoreUpdate) {
+    payload.score = Math.max(0, Math.round(params.score));
+  }
+  if (params.shieldActive !== undefined) {
+    payload.shieldActive = params.shieldActive;
+  }
+  if (params.hackFeedback !== undefined) {
+    payload.hackFeedbackJson = params.hackFeedback
+      ? JSON.stringify(params.hackFeedback)
+      : null;
+  }
+  await updateDoc(
+    doc(db, "liveRooms", params.pin, "players", params.playerId),
+    payload,
+  );
 }
 
 export async function kickLiveRoomPlayer(
@@ -832,4 +1043,281 @@ export async function kickLiveRoomPlayer(
     kicked: true,
     lastActiveAt: serverTimestamp(),
   });
+}
+
+export async function lookupLiveRoomTargetPlayerOptions(params: {
+  pin: string;
+  targetPlayerId: string;
+}): Promise<{
+  playerId: string;
+  nickname: string;
+  score: number;
+  shieldActive: boolean;
+  passwordOptions: string[];
+} | null> {
+  if (!isFirebaseClientConfigured()) return null;
+  const db = getFirebaseDb();
+  const snap = await getDoc(
+    doc(db, "liveRooms", params.pin, "players", params.targetPlayerId),
+  );
+  if (!snap.exists()) return null;
+  const d = snap.data() as Record<string, unknown>;
+  if (d.kicked || d.left) return null;
+  return {
+    playerId: typeof d.playerId === "string" ? d.playerId : snap.id,
+    nickname: typeof d.nickname === "string" ? d.nickname : "Participante",
+    score: typeof d.score === "number" ? d.score : 0,
+    shieldActive: Boolean(d.shieldActive),
+    passwordOptions: parseJsonSafe<string[]>(d.passwordOptionsJson, []),
+  };
+}
+
+export async function submitCryptoHackRequest(params: {
+  pin: string;
+  requestId: string;
+  attackerId: string;
+  attackerNickname: string;
+  kind: "terminal_reward" | "hack_attempt";
+  terminalIndex: number;
+  rewardType?: CryptoHackTerminalRewardType;
+  deltaPoints?: number | null;
+  targetId?: string | null;
+  guessedPassword?: string | null;
+}): Promise<void> {
+  if (!isFirebaseClientConfigured()) {
+    throw new Error("Firebase não configurado.");
+  }
+  const db = getFirebaseDb();
+  const requestId = params.requestId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
+  await setDoc(doc(db, "liveRooms", params.pin, "hackRequests", requestId), {
+    requestId,
+    attackerId: params.attackerId,
+    attackerNickname: params.attackerNickname.trim().slice(0, 40) || "Aluno",
+    kind: params.kind,
+    terminalIndex: Math.max(0, Math.min(2, Math.round(params.terminalIndex))),
+    rewardType: params.rewardType ?? null,
+    deltaPoints:
+      typeof params.deltaPoints === "number"
+        ? Math.max(0, Math.round(params.deltaPoints))
+        : null,
+    targetId: params.targetId ?? null,
+    guessedPassword: params.guessedPassword
+      ? params.guessedPassword.trim().slice(0, 64)
+      : null,
+    createdAt: serverTimestamp(),
+  });
+}
+
+export function subscribeToCryptoHackRequests(
+  pin: string,
+  onData: (requests: CryptoHackRequestDoc[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  if (!isFirebaseClientConfigured()) {
+    onData([]);
+    return () => {};
+  }
+  const db = getFirebaseDb();
+  const q = query(collection(db, "liveRooms", pin, "hackRequests"), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const requests: CryptoHackRequestDoc[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data() as Record<string, unknown>;
+        return {
+          requestId: typeof d.requestId === "string" ? d.requestId : docSnap.id,
+          attackerId: typeof d.attackerId === "string" ? d.attackerId : "",
+          attackerNickname:
+            typeof d.attackerNickname === "string"
+              ? d.attackerNickname
+              : "Participante",
+          kind:
+            d.kind === "hack_attempt" ? "hack_attempt" : "terminal_reward",
+          terminalIndex:
+            typeof d.terminalIndex === "number" ? d.terminalIndex : 0,
+          rewardType:
+            typeof d.rewardType === "string"
+              ? (d.rewardType as CryptoHackTerminalRewardType)
+              : undefined,
+          deltaPoints:
+            typeof d.deltaPoints === "number" ? d.deltaPoints : null,
+          targetId: typeof d.targetId === "string" ? d.targetId : null,
+          guessedPassword:
+            typeof d.guessedPassword === "string" ? d.guessedPassword : null,
+          createdAtMs: mapTimestampMs(d.createdAt),
+        };
+      });
+      requests.sort((a, b) => a.createdAtMs - b.createdAtMs);
+      onData(requests);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export function subscribeToCryptoSecrets(
+  pin: string,
+  onData: (secretsByPlayerId: Map<string, string>) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  if (!isFirebaseClientConfigured()) {
+    onData(new Map());
+    return () => {};
+  }
+  const db = getFirebaseDb();
+  const q = query(collection(db, "liveRooms", pin, "secrets"), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const map = new Map<string, string>();
+      for (const docSnap of snap.docs) {
+        const d = docSnap.data() as Record<string, unknown>;
+        if (typeof d.password === "string" && d.password.trim()) {
+          map.set(docSnap.id, d.password.trim());
+        }
+      }
+      onData(map);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export function subscribeToCryptoEvents(
+  pin: string,
+  onData: (events: CryptoHackEvent[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  if (!isFirebaseClientConfigured()) {
+    onData([]);
+    return () => {};
+  }
+  const db = getFirebaseDb();
+  const q = query(
+    collection(db, "liveRooms", pin, "events"),
+    orderBy("createdAt", "desc"),
+    limit(20),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const events: CryptoHackEvent[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data() as Record<string, unknown>;
+        return {
+          eventId: typeof d.eventId === "string" ? d.eventId : docSnap.id,
+          type: (typeof d.type === "string"
+            ? d.type
+            : "terminal_win") as CryptoHackEventType,
+          actorId: typeof d.actorId === "string" ? d.actorId : "",
+          actorNickname:
+            typeof d.actorNickname === "string"
+              ? d.actorNickname
+              : "Participante",
+          targetId: typeof d.targetId === "string" ? d.targetId : null,
+          targetNickname:
+            typeof d.targetNickname === "string" ? d.targetNickname : null,
+          amount: typeof d.amount === "number" ? d.amount : 0,
+          blocked: Boolean(d.blocked),
+          message: typeof d.message === "string" ? d.message : "",
+          createdAtMs: mapTimestampMs(d.createdAt),
+        };
+      });
+      onData(events);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export async function commitCryptoResolutionBatch(params: {
+  pin: string;
+  requestId: string;
+  attackerUpdate: {
+    playerId: string;
+    score: number;
+    shieldActive?: boolean;
+    hackFeedback: CryptoHackPlayerFeedback;
+  };
+  targetUpdate?: {
+    playerId: string;
+    score: number;
+    shieldActive: boolean;
+    hackFeedback?: CryptoHackPlayerFeedback | null;
+  };
+  event?: {
+    eventId: string;
+    type: CryptoHackEventType;
+    actorId: string;
+    actorNickname: string;
+    targetId?: string | null;
+    targetNickname?: string | null;
+    amount: number;
+    blocked: boolean;
+    message: string;
+  };
+}): Promise<void> {
+  if (!isFirebaseClientConfigured()) return;
+  const db = getFirebaseDb();
+  const batch = writeBatch(db);
+
+  const attackerRef = doc(
+    db,
+    "liveRooms",
+    params.pin,
+    "players",
+    params.attackerUpdate.playerId,
+  );
+  const attackerPatch: Record<string, unknown> = {
+    score: Math.max(0, Math.round(params.attackerUpdate.score)),
+    hackFeedbackJson: JSON.stringify(params.attackerUpdate.hackFeedback),
+    lastActiveAt: serverTimestamp(),
+  };
+  if (params.attackerUpdate.shieldActive !== undefined) {
+    attackerPatch.shieldActive = params.attackerUpdate.shieldActive;
+  }
+  batch.update(attackerRef, attackerPatch);
+
+  if (params.targetUpdate) {
+    const targetRef = doc(
+      db,
+      "liveRooms",
+      params.pin,
+      "players",
+      params.targetUpdate.playerId,
+    );
+    const targetPatch: Record<string, unknown> = {
+      score: Math.max(0, Math.round(params.targetUpdate.score)),
+      shieldActive: params.targetUpdate.shieldActive,
+      lastActiveAt: serverTimestamp(),
+    };
+    if (params.targetUpdate.hackFeedback !== undefined) {
+      targetPatch.hackFeedbackJson = params.targetUpdate.hackFeedback
+        ? JSON.stringify(params.targetUpdate.hackFeedback)
+        : null;
+    }
+    batch.update(targetRef, targetPatch);
+  }
+
+  if (params.event) {
+    const eventId = params.event.eventId
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 80);
+    batch.set(doc(db, "liveRooms", params.pin, "events", eventId), {
+      eventId,
+      type: params.event.type,
+      actorId: params.event.actorId,
+      actorNickname: params.event.actorNickname.slice(0, 40),
+      targetId: params.event.targetId ?? null,
+      targetNickname: params.event.targetNickname
+        ? params.event.targetNickname.slice(0, 40)
+        : null,
+      amount: Math.max(0, Math.round(params.event.amount)),
+      blocked: params.event.blocked,
+      message: params.event.message.slice(0, 240),
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  batch.delete(
+    doc(db, "liveRooms", params.pin, "hackRequests", params.requestId),
+  );
+
+  await batch.commit();
 }

@@ -90,6 +90,10 @@ export const RealtimeHostToServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("HOST_NEXT_STEP"),
     hostToken: z.string().trim().min(1),
   }),
+  z.object({
+    type: z.literal("HOST_END_GAME"),
+    hostToken: z.string().trim().min(1),
+  }),
 ]);
 export type RealtimeHostToServerMessage = z.infer<
   typeof RealtimeHostToServerMessageSchema
@@ -108,6 +112,10 @@ export const RealtimeStudentToServerMessageSchema = z.discriminatedUnion(
       playerToken: z.string().trim().min(1),
       questionId: z.string().trim().min(1),
       optionId: OptionIdSchema,
+    }),
+    z.object({
+      type: z.literal("STUDENT_LEAVE"),
+      playerToken: z.string().trim().min(1),
     }),
   ],
 );
@@ -254,4 +262,75 @@ export const LiveRoomPlayerFeedbackSchema = z.object({
 });
 export type LiveRoomPlayerFeedback = z.infer<
   typeof LiveRoomPlayerFeedbackSchema
+>;
+
+export const CryptoHackEndConditionSchema = z.enum(["time", "target_crypto"]);
+export type CryptoHackEndCondition = z.infer<
+  typeof CryptoHackEndConditionSchema
+>;
+
+export const CryptoHackConfigSchema = z.object({
+  endCondition: CryptoHackEndConditionSchema,
+  durationSeconds: z.number().int().min(60).max(1800).default(300),
+  targetCrypto: z.number().int().min(100).max(100000).default(1000),
+  hacksEnabled: z.boolean().default(true),
+  endsAtMs: z.number().int().nonnegative().optional(),
+  pausedRemainingMs: z.number().int().nonnegative().optional(),
+});
+export type CryptoHackConfig = z.infer<typeof CryptoHackConfigSchema>;
+
+export const CryptoHackTerminalRewardTypeSchema = z.enum([
+  "flat_25",
+  "plus_50_pct",
+  "double",
+  "shield",
+  "mini_bonus",
+  "hack",
+]);
+export type CryptoHackTerminalRewardType = z.infer<
+  typeof CryptoHackTerminalRewardTypeSchema
+>;
+
+export const CryptoHackEventTypeSchema = z.enum([
+  "hack_success",
+  "hack_blocked",
+  "hack_failed",
+  "terminal_win",
+  "shield_gained",
+  "game_finished",
+]);
+export type CryptoHackEventType = z.infer<typeof CryptoHackEventTypeSchema>;
+
+export const CryptoHackEventSchema = z.object({
+  eventId: z.string().trim().min(1).max(80),
+  type: CryptoHackEventTypeSchema,
+  actorId: z.string().trim().min(1).max(64),
+  actorNickname: z.string().trim().min(1).max(40),
+  targetId: z.string().trim().min(1).max(64).nullable().optional(),
+  targetNickname: z.string().trim().min(1).max(40).nullable().optional(),
+  amount: z.number().int().min(0).default(0),
+  blocked: z.boolean().default(false),
+  message: z.string().trim().min(1).max(240),
+  createdAtMs: z.number().int().nonnegative(),
+});
+export type CryptoHackEvent = z.infer<typeof CryptoHackEventSchema>;
+
+export const CryptoHackPlayerFeedbackSchema = z.object({
+  requestId: z.string().trim().min(1),
+  kind: z.enum(["terminal_reward", "hack_attempt", "hack_victim"]),
+  outcome: z.enum([
+    "credited",
+    "shield_activated",
+    "hack_success",
+    "hack_blocked",
+    "hack_wrong_password",
+    "stolen",
+    "shield_defended",
+  ]),
+  deltaCrypto: z.number().int(),
+  peerNickname: z.string().trim().min(1).max(40).nullable().optional(),
+  updatedAtMs: z.number().int().nonnegative(),
+});
+export type CryptoHackPlayerFeedback = z.infer<
+  typeof CryptoHackPlayerFeedbackSchema
 >;

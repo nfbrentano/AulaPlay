@@ -10,7 +10,10 @@ import type {
   PublicGameSession,
 } from "@lousa-viva/contracts/schemas";
 import { useAuth } from "@/components/AuthProvider";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { formatMessage } from "@/lib/i18n";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
@@ -69,6 +72,7 @@ export function ResultsClient({
   );
   const router = useRouter();
   const { user, loading: authLoading, isConfigured } = useAuth();
+  const { locale, t, formatNumber } = useLocale();
   const [summary, setSummary] = useState<GameSessionSummary | null>(
     initialSummary,
   );
@@ -173,7 +177,7 @@ export function ResultsClient({
 
   function handleDownloadCsv() {
     if (!summary) return;
-    const csvContent = buildSummaryCsv(summary);
+    const csvContent = buildSummaryCsv(summary, locale);
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -246,7 +250,7 @@ export function ResultsClient({
 
   async function handleCreateReinforcementQuiz(useAi: boolean) {
     if (!summary) return;
-    const currentAnalysis = analyzeThermometer(summary);
+    const currentAnalysis = analyzeThermometer(summary, locale);
     if (currentAnalysis.allAttentionQuestions.length === 0) {
       return;
     }
@@ -261,9 +265,7 @@ export function ResultsClient({
           ? await getActiveAiKeyForTeacher(user.uid)
           : null;
         if (!aiKey) {
-          setReinforcementError(
-            "Nenhuma chave de IA ativa encontrada para sua conta. Peça ao admin em /admin ou use 'Criar Quiz de Reforço'.",
-          );
+          setReinforcementError(t.results.missingAiKeyError);
           return;
         }
         aiQuestions = await generateReinforcementQuestionsWithKeyClient(
@@ -343,7 +345,7 @@ export function ResultsClient({
       };
       if (!res.ok || !data.sessionId) {
         setReinforcementError(
-          data.message ?? "Não foi possível criar o quiz de reforço.",
+          data.message ?? t.results.reinforcementApiError,
         );
         return;
       }
@@ -359,9 +361,7 @@ export function ResultsClient({
       router.push(`/lobby/${data.sessionId}`);
     } catch (err) {
       setReinforcementError(
-        err instanceof Error
-          ? err.message
-          : "Falha ao gerar o quiz de reforço.",
+        err instanceof Error ? err.message : t.results.reinforcementGenericError,
       );
     } finally {
       setReinforcementBusy(null);
@@ -371,7 +371,7 @@ export function ResultsClient({
   if (!hydrated) {
     return (
       <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
-        <progress aria-label="Carregando resultados" className="loading-spinner" />
+        <progress aria-label={t.results.loadingAria} className="loading-spinner" />
       </main>
     );
   }
@@ -381,28 +381,36 @@ export function ResultsClient({
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            Resumo da partida não encontrado
+            {t.results.notFoundTitle}
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            Inicie uma nova aula pela página inicial para gerar um relatório.
+            {t.results.notFoundHint}
           </p>
           <Link
             href="/"
             className="touch-target mt-5 inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
           >
-            Abrir Nova Aula
+            {t.results.openNewLesson}
           </Link>
         </div>
       </main>
     );
   }
 
-  const analysis = analyzeThermometer(summary);
+  const analysis = analyzeThermometer(summary, locale);
   const isCollective = summary.dynamic === "collective_challenge";
   const isTugOfWar = summary.dynamic === "tug_of_war";
   const isMemoryGame = summary.dynamic === "memory_game";
   const isGameshow = summary.dynamic === "gameshow_quiz";
   const isOpenTheBox = summary.dynamic === "open_the_box";
+  const isAnagram = summary.dynamic === "anagram";
+  const isSpeakingCards = summary.dynamic === "speaking_cards";
+  const isUnjumble = summary.dynamic === "unjumble";
+  const isFlashCards = summary.dynamic === "flash_cards";
+  const isWheel = summary.dynamic === "spin_the_wheel";
+  const isCryptoHack = summary.dynamic === "crypto_hack";
+  const isSpeakingTurmaMode =
+    isSpeakingCards && !(summary.teamRankings && summary.teamRankings.length > 1);
   const isQrLive = summary.mode === "qr_live";
   const playerRankings = summary.playerRankings ?? [];
   const filteredPlayerRankings = rankingQuery.trim()
@@ -415,6 +423,15 @@ export function ResultsClient({
     (sum, stat) => sum + (stat.correctAnswers > 0 ? 1 : 0),
     0,
   );
+  const speakingPracticedCount = summary.questionStats.filter(
+    (stat) => stat.totalAnswers > 0,
+  ).length;
+  const flashMasteredCount = summary.questionStats.filter(
+    (stat) => stat.correctAnswers > 0,
+  ).length;
+  const flashExtraReviewCount = summary.questionStats.filter(
+    (stat) => stat.totalAnswers > stat.correctAnswers,
+  ).length;
   const collectiveGoalReached = analysis.overallAccuracy >= 80;
 
   return (
@@ -426,18 +443,32 @@ export function ResultsClient({
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
                 {isCollective
-                  ? "Resultado Coletivo & Termômetro Pedagógico"
+                  ? t.results.headerCollective
                   : isQrLive
-                    ? "Ranking dos Alunos & Termômetro Pedagógico"
+                    ? summary.dynamic === "speed_quiz"
+                      ? t.results.headerQrSpeed
+                      : isCryptoHack
+                        ? t.results.headerQrCrypto
+                        : t.results.headerQrClassic
                     : isTugOfWar
-                      ? "Resultado Cabo de Guerra & Termômetro Pedagógico"
+                      ? t.results.headerTugOfWar
                       : isMemoryGame
-                        ? "Resultado Jogo da Memória & Termômetro Pedagógico"
+                        ? t.results.headerMemory
                         : isGameshow
-                          ? "Resultado Gameshow Quiz & Termômetro Pedagógico"
+                          ? t.results.headerGameshow
                           : isOpenTheBox
-                            ? "Resultado Abrir a Caixa & Termômetro Pedagógico"
-                            : "Pódio & Termômetro Pedagógico"}
+                            ? t.results.headerOpenBox
+                            : isAnagram
+                              ? t.results.headerAnagram
+                              : isSpeakingCards
+                                ? t.results.headerSpeaking
+                                : isUnjumble
+                                  ? t.results.headerUnjumble
+                                  : isFlashCards
+                                    ? t.results.headerFlashCards
+                                    : isWheel
+                                      ? t.results.headerSpinWheel
+                                      : t.results.headerTeams}
               </span>
               {summary.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -462,15 +493,18 @@ export function ResultsClient({
               {summary.lessonTitle}
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Taxa geral de acerto:{" "}
+              {t.results.overallAccuracyLine}{" "}
               <strong className="text-slate-900 dark:text-slate-100">
                 {analysis.overallAccuracy}%
               </strong>{" "}
-              · {summary.questionStats.length} questões analisadas
+              {formatMessage(t.results.questionsAnalyzed, {
+                count: summary.questionStats.length,
+              })}
             </p>
           </div>
 
           <div className="no-print flex flex-wrap items-center gap-2.5">
+            <LanguageToggle />
             <ThemeToggle />
             {analysis.allAttentionQuestions.length > 0 && (
               <button
@@ -478,8 +512,9 @@ export function ResultsClient({
                 onClick={() => setReviewOpen(true)}
                 className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-400"
               >
-                Revisar Questões com Mais Erro (
-                {analysis.allAttentionQuestions.length})
+                {formatMessage(t.results.reviewMissedBtn, {
+                  count: analysis.allAttentionQuestions.length,
+                })}
               </button>
             )}
             <button
@@ -487,35 +522,35 @@ export function ResultsClient({
               onClick={() => void handlePlayAgain()}
               className="rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
             >
-              Jogar Novamente
+              {t.results.playAgain}
             </button>
             <button
               type="button"
               onClick={handleDownloadCsv}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              Baixar CSV
+              {t.results.downloadCsv}
             </button>
             <button
               type="button"
               onClick={handlePrintPdf}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              Imprimir / Salvar PDF
+              {t.results.printPdf}
             </button>
             {safeReturnUrl && (
               <a
                 href={safeReturnUrl}
                 className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                Voltar para a Aula
+                {t.results.backToLesson}
               </a>
             )}
             <Link
               href="/"
               className="touch-target justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
             >
-              Abrir Nova Aula
+              {t.results.openNewLesson}
             </Link>
           </div>
         </header>
@@ -527,7 +562,7 @@ export function ResultsClient({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                    Desempenho Coletivo da Turma
+                    {t.results.collectiveHeading}
                   </h2>
                   <span
                     className={`rounded-full px-3 py-1 text-xs font-extrabold ${
@@ -537,8 +572,8 @@ export function ResultsClient({
                     }`}
                   >
                     {collectiveGoalReached
-                      ? "Meta Cooperativa de 80% Atingida!"
-                      : "Meta Cooperativa: 80%"}
+                      ? t.results.collectiveGoalReached
+                      : t.results.collectiveGoalTarget}
                   </span>
                 </div>
 
@@ -555,13 +590,14 @@ export function ResultsClient({
                         {analysis.overallAccuracy}%
                       </p>
                       <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">
-                        {collectiveQuestionsCorrect} de{" "}
-                        {summary.questionStats.length} questões acertadas em
-                        consenso pela turma
+                        {formatMessage(t.results.collectiveSummaryLine, {
+                          correct: collectiveQuestionsCorrect,
+                          total: summary.questionStats.length,
+                        })}
                       </p>
                     </div>
                     <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                      Modo Turma Toda (sem divisão em equipes)
+                      {t.results.collectiveModeNote}
                     </p>
                   </div>
 
@@ -569,7 +605,7 @@ export function ResultsClient({
                     className="collective-progress mt-4"
                     max={100}
                     value={analysis.overallAccuracy}
-                    aria-label="Taxa geral de acertos da turma em relação à meta cooperativa de 80%"
+                    aria-label={t.results.collectiveProgressAria}
                     style={
                       {
                         "--progress-bar-fill": collectiveGoalReached
@@ -580,16 +616,61 @@ export function ResultsClient({
                   />
                 </div>
               </>
+            ) : isSpeakingTurmaMode ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                    {t.results.speakingHeading}
+                  </h2>
+                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-950 dark:bg-emerald-950 dark:text-emerald-200">
+                    {t.results.speakingBadge}
+                  </span>
+                </div>
+                <div className="mt-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-5 dark:border-emerald-800 dark:bg-emerald-950/30">
+                  <p className="font-mono text-4xl font-black text-slate-900 dark:text-slate-100">
+                    {speakingPracticedCount}/{summary.questionStats.length}
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+                    {t.results.speakingCountLabel}
+                  </p>
+                </div>
+              </>
+            ) : isFlashCards ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                    {t.results.flashCardsHeading}
+                  </h2>
+                  <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-extrabold text-indigo-950 dark:bg-indigo-950 dark:text-indigo-200">
+                    {t.results.flashCardsBadge}
+                  </span>
+                </div>
+                <div className="mt-4 rounded-2xl border-2 border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-800 dark:bg-indigo-950/30">
+                  <p className="font-mono text-4xl font-black text-slate-900 dark:text-slate-100">
+                    {flashMasteredCount}/{summary.questionStats.length}
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+                    {formatMessage(t.results.flashCardsStats, {
+                      extra: flashExtraReviewCount,
+                      extraWord:
+                        flashExtraReviewCount === 1
+                          ? t.results.flashExtraSingular
+                          : t.results.flashExtraPlural,
+                    })}
+                  </p>
+                </div>
+              </>
             ) : isQrLive ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                      Ranking Final dos Dispositivos ({playerRankings.length})
+                      {formatMessage(t.results.qrRankingHeading, {
+                        count: playerRankings.length,
+                      })}
                     </h2>
                     <p className="text-xs text-slate-600 dark:text-slate-400">
-                      Classificação ordenada por pontuação, acertos e menor tempo
-                      médio de resposta.
+                      {t.results.qrRankingHint}
                     </p>
                   </div>
                   {playerRankings.length > 5 && (
@@ -597,8 +678,8 @@ export function ResultsClient({
                       type="search"
                       value={rankingQuery}
                       onChange={(e) => setRankingQuery(e.target.value)}
-                      placeholder="Buscar apelido..."
-                      aria-label="Buscar participante no ranking"
+                      placeholder={t.results.searchNicknamePlaceholder}
+                      aria-label={t.results.searchNicknameAria}
                       className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   )}
@@ -616,16 +697,22 @@ export function ResultsClient({
                           }`}
                         >
                           <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
-                            {player.rank}º Lugar
+                            {formatMessage(t.results.placeRank, {
+                              rank: player.rank,
+                            })}
                           </span>
                           <p className="mt-2 truncate text-lg font-extrabold text-slate-900 dark:text-slate-100">
                             {player.nickname}
                           </p>
                           <p className="mt-1 font-mono text-2xl font-black text-indigo-700 dark:text-indigo-300">
-                            {player.score} pts
+                            {formatNumber(player.score)}{" "}
+                            {isCryptoHack ? t.common.crypto : t.common.pts}
                           </p>
                           <p className="text-xs text-slate-600 dark:text-slate-400">
-                            {player.correctCount}/{player.answeredCount} acertos
+                            {formatMessage(t.results.hitsOutOf, {
+                              correct: player.correctCount,
+                              total: player.answeredCount,
+                            })}
                             {player.avgResponseMs !== undefined &&
                             player.answeredCount > 0
                               ? ` · ${(player.avgResponseMs / 1000).toFixed(1)}s`
@@ -639,11 +726,21 @@ export function ResultsClient({
                       <table className="w-full text-left text-xs sm:text-sm">
                         <thead className="sticky top-0 bg-slate-100 text-xs font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                           <tr>
-                            <th className="px-3.5 py-2.5">Pos.</th>
-                            <th className="px-3.5 py-2.5">Participante</th>
-                            <th className="px-3.5 py-2.5">Acertos</th>
-                            <th className="px-3.5 py-2.5">Tempo Médio</th>
-                            <th className="px-3.5 py-2.5 text-right">Pontos</th>
+                            <th className="px-3.5 py-2.5">
+                              {t.results.colPos}
+                            </th>
+                            <th className="px-3.5 py-2.5">
+                              {t.results.colParticipant}
+                            </th>
+                            <th className="px-3.5 py-2.5">
+                              {t.results.colHits}
+                            </th>
+                            <th className="px-3.5 py-2.5">
+                              {t.results.colAvgTime}
+                            </th>
+                            <th className="px-3.5 py-2.5 text-right">
+                              {isCryptoHack ? t.common.crypto : t.common.points}
+                            </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -668,7 +765,7 @@ export function ResultsClient({
                                   : "—"}
                               </td>
                               <td className="px-3.5 py-2.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300">
-                                {player.score}
+                                {formatNumber(player.score)}
                               </td>
                             </tr>
                           ))}
@@ -678,7 +775,7 @@ export function ResultsClient({
                   </>
                 ) : (
                   <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
-                    Nenhum participante enviou respostas nesta sala.
+                    {t.results.noQrParticipants}
                   </p>
                 )}
               </>
@@ -686,20 +783,29 @@ export function ResultsClient({
               <>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                   {isTugOfWar
-                    ? "Campeão do Cabo de Guerra"
+                    ? t.results.podiumTugTitle
                     : isMemoryGame
-                      ? "Placar do Jogo da Memória"
+                      ? t.results.podiumMemoryTitle
                       : isGameshow
-                        ? "Pódio do Gameshow Quiz"
+                        ? t.results.podiumGameshowTitle
                         : isOpenTheBox
-                          ? "Placar do Abrir a Caixa"
-                          : "Pódio da Turma"}
+                          ? t.results.podiumOpenBoxTitle
+                          : isAnagram
+                            ? t.results.podiumAnagramTitle
+                            : isSpeakingCards
+                              ? t.results.podiumSpeakingTitle
+                              : isUnjumble
+                                ? t.results.podiumUnjumbleTitle
+                                : isWheel
+                                  ? t.results.podiumSpinWheelTitle
+                                  : t.results.podiumTeamsTitle}
                 </h2>
                 {isGameshow && summary.gameshow && (
                   <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                    ★ Rodadas Bônus: {summary.gameshow.bonusRoundsCompleted}{" "}
-                    disputada(s) · +{summary.gameshow.bonusPointsAwarded} pts
-                    extras distribuídos nas Cartas da Sorte!
+                    {formatMessage(t.results.gameshowBonusLine, {
+                      rounds: summary.gameshow.bonusRoundsCompleted,
+                      points: summary.gameshow.bonusPointsAwarded,
+                    })}
                   </div>
                 )}
                 {isTugOfWar && tugSummary && (
@@ -711,10 +817,24 @@ export function ResultsClient({
                     }`}
                   >
                     {tugSummary.position === 0
-                      ? `Empate na Linha Central! As duas equipes terminaram equilibradas (meta: ${tugSummary.targetPulls} puxadas).`
+                      ? formatMessage(t.results.tugDrawLine, {
+                          target: tugSummary.targetPulls,
+                        })
                       : Math.abs(tugSummary.position) >= tugSummary.targetPulls
-                        ? `Vitória por Nocaute! ${analysis.podium[0]?.teamName ?? "Equipe vencedora"} puxou a corda até cruzar a meta (${Math.abs(tugSummary.position)}/${tugSummary.targetPulls} puxadas).`
-                        : `Vitória por Vantagem na Corda! ${analysis.podium[0]?.teamName ?? "Equipe vencedora"} terminou com +${Math.abs(tugSummary.position)} de vantagem (meta: ${tugSummary.targetPulls}).`}
+                        ? formatMessage(t.results.tugKnockoutLine, {
+                            winner:
+                              analysis.podium[0]?.teamName ??
+                              t.results.winnerTeamFallback,
+                            pos: Math.abs(tugSummary.position),
+                            target: tugSummary.targetPulls,
+                          })
+                        : formatMessage(t.results.tugAdvantageLine, {
+                            winner:
+                              analysis.podium[0]?.teamName ??
+                              t.results.winnerTeamFallback,
+                            pos: Math.abs(tugSummary.position),
+                            target: tugSummary.targetPulls,
+                          })}
                   </div>
                 )}
                 {analysis.podium.length > 0 ? (
@@ -735,133 +855,33 @@ export function ResultsClient({
                       >
                         <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
                           {isTugOfWar && tugSummary?.position === 0
-                            ? "Empate"
-                            : `${team.rank}º Lugar`}
+                            ? t.results.tieBadge
+                            : formatMessage(t.results.placeRank, {
+                                rank: team.rank,
+                              })}
                         </span>
                         <p className="mt-2 text-lg font-extrabold text-slate-900 dark:text-slate-100">
                           {team.teamName}
                         </p>
                         <p className="mt-1 font-mono text-2xl font-black text-indigo-700 dark:text-indigo-300">
-                          {team.score} pts
+                          {formatNumber(team.score)} {t.common.pts}
                         </p>
                         <p className="text-xs text-slate-600 dark:text-slate-400">
                           {team.correctCount}{" "}
                           {isMemoryGame
                             ? team.correctCount === 1
-                              ? "par encontrado"
-                              : "pares encontrados"
+                              ? t.results.pairFound
+                              : t.results.pairsFound
                             : team.correctCount === 1
-                              ? "acerto"
-                              : "acertos"}
+                              ? t.results.hitSingular
+                              : t.results.hitPlural}
                         </p>
                       </div>
                     ))}
                   </div>
-                ) : isQrLive ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                      Ranking Final dos Dispositivos ({playerRankings.length})
-                    </h2>
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                      Classificação ordenada por pontuação, acertos e menor tempo
-                      médio de resposta.
-                    </p>
-                  </div>
-                  {playerRankings.length > 5 && (
-                    <input
-                      type="search"
-                      value={rankingQuery}
-                      onChange={(e) => setRankingQuery(e.target.value)}
-                      placeholder="Buscar apelido..."
-                      aria-label="Buscar participante no ranking"
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    />
-                  )}
-                </div>
-
-                {playerRankings.length > 0 ? (
-                  <>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                      {playerRankings.slice(0, 3).map((player) => (
-                        <div
-                          key={player.playerId}
-                          className={`arena-motion rounded-2xl border-2 p-4 transition ${
-                            RANK_STYLES[player.rank] ??
-                            "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60"
-                          }`}
-                        >
-                          <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
-                            {player.rank}º Lugar
-                          </span>
-                          <p className="mt-2 truncate text-lg font-extrabold text-slate-900 dark:text-slate-100">
-                            {player.nickname}
-                          </p>
-                          <p className="mt-1 font-mono text-2xl font-black text-indigo-700 dark:text-indigo-300">
-                            {player.score} pts
-                          </p>
-                          <p className="text-xs text-slate-600 dark:text-slate-400">
-                            {player.correctCount}/{player.answeredCount} acertos
-                            {player.avgResponseMs !== undefined &&
-                            player.answeredCount > 0
-                              ? ` · ${(player.avgResponseMs / 1000).toFixed(1)}s`
-                              : ""}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="mt-4 max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                      <table className="w-full text-left text-xs sm:text-sm">
-                        <thead className="sticky top-0 bg-slate-100 text-xs font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                          <tr>
-                            <th className="px-3.5 py-2.5">Pos.</th>
-                            <th className="px-3.5 py-2.5">Participante</th>
-                            <th className="px-3.5 py-2.5">Acertos</th>
-                            <th className="px-3.5 py-2.5">Tempo Médio</th>
-                            <th className="px-3.5 py-2.5 text-right">Pontos</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                          {filteredPlayerRankings.map((player) => (
-                            <tr
-                              key={player.playerId}
-                              className="bg-white dark:bg-slate-900"
-                            >
-                              <td className="px-3.5 py-2.5 font-mono font-black">
-                                #{player.rank}
-                              </td>
-                              <td className="px-3.5 py-2.5 font-bold">
-                                {player.nickname}
-                              </td>
-                              <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">
-                                {player.correctCount}/{player.answeredCount}
-                              </td>
-                              <td className="px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-400">
-                                {player.answeredCount > 0 &&
-                                player.avgResponseMs !== undefined
-                                  ? `${(player.avgResponseMs / 1000).toFixed(1)}s`
-                                  : "—"}
-                              </td>
-                              <td className="px-3.5 py-2.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300">
-                                {player.score}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </>
                 ) : (
-                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
-                    Nenhum participante enviou respostas nesta sala.
-                  </p>
-                )}
-              </>
-            ) : (
                   <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
-                    Participação concluída!
+                    {t.results.participationDone}
                   </p>
                 )}
               </>
@@ -883,7 +903,7 @@ export function ResultsClient({
           {/* Card Pontos de Atenção */}
           <div className="print-card rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              Pontos de Atenção
+              {t.results.attentionHeading}
             </h2>
 
             {analysis.isAllMastered ? (
@@ -892,112 +912,9 @@ export function ResultsClient({
                   {analysis.statusMessage}
                 </p>
                 <p className="mt-1 text-xs">
-                  Todas as questões alcançaram pelo menos 70% de acerto nesta
-                  aula.
+                  {t.results.attentionAllMasteredSub}
                 </p>
               </div>
-            ) : isQrLive ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                      Ranking Final dos Dispositivos ({playerRankings.length})
-                    </h2>
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                      Classificação ordenada por pontuação, acertos e menor tempo
-                      médio de resposta.
-                    </p>
-                  </div>
-                  {playerRankings.length > 5 && (
-                    <input
-                      type="search"
-                      value={rankingQuery}
-                      onChange={(e) => setRankingQuery(e.target.value)}
-                      placeholder="Buscar apelido..."
-                      aria-label="Buscar participante no ranking"
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    />
-                  )}
-                </div>
-
-                {playerRankings.length > 0 ? (
-                  <>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                      {playerRankings.slice(0, 3).map((player) => (
-                        <div
-                          key={player.playerId}
-                          className={`arena-motion rounded-2xl border-2 p-4 transition ${
-                            RANK_STYLES[player.rank] ??
-                            "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60"
-                          }`}
-                        >
-                          <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
-                            {player.rank}º Lugar
-                          </span>
-                          <p className="mt-2 truncate text-lg font-extrabold text-slate-900 dark:text-slate-100">
-                            {player.nickname}
-                          </p>
-                          <p className="mt-1 font-mono text-2xl font-black text-indigo-700 dark:text-indigo-300">
-                            {player.score} pts
-                          </p>
-                          <p className="text-xs text-slate-600 dark:text-slate-400">
-                            {player.correctCount}/{player.answeredCount} acertos
-                            {player.avgResponseMs !== undefined &&
-                            player.answeredCount > 0
-                              ? ` · ${(player.avgResponseMs / 1000).toFixed(1)}s`
-                              : ""}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="mt-4 max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                      <table className="w-full text-left text-xs sm:text-sm">
-                        <thead className="sticky top-0 bg-slate-100 text-xs font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                          <tr>
-                            <th className="px-3.5 py-2.5">Pos.</th>
-                            <th className="px-3.5 py-2.5">Participante</th>
-                            <th className="px-3.5 py-2.5">Acertos</th>
-                            <th className="px-3.5 py-2.5">Tempo Médio</th>
-                            <th className="px-3.5 py-2.5 text-right">Pontos</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                          {filteredPlayerRankings.map((player) => (
-                            <tr
-                              key={player.playerId}
-                              className="bg-white dark:bg-slate-900"
-                            >
-                              <td className="px-3.5 py-2.5 font-mono font-black">
-                                #{player.rank}
-                              </td>
-                              <td className="px-3.5 py-2.5 font-bold">
-                                {player.nickname}
-                              </td>
-                              <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">
-                                {player.correctCount}/{player.answeredCount}
-                              </td>
-                              <td className="px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-400">
-                                {player.answeredCount > 0 &&
-                                player.avgResponseMs !== undefined
-                                  ? `${(player.avgResponseMs / 1000).toFixed(1)}s`
-                                  : "—"}
-                              </td>
-                              <td className="px-3.5 py-2.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300">
-                                {player.score}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </>
-                ) : (
-                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
-                    Nenhum participante enviou respostas nesta sala.
-                  </p>
-                )}
-              </>
             ) : (
               <div className="mt-4 space-y-3">
                 {analysis.attentionPoints.map((item) => (
@@ -1007,7 +924,9 @@ export function ResultsClient({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="rounded bg-amber-200 px-2 py-0.5 text-xs font-extrabold text-amber-950 dark:bg-amber-900 dark:text-amber-100">
-                        {item.accuracyPercent}% de acerto
+                        {formatMessage(t.results.attentionPercentHit, {
+                          percent: item.accuracyPercent,
+                        })}
                       </span>
                       {item.bnccCode && (
                         <span className="text-xs font-bold text-indigo-800 dark:text-indigo-300">
@@ -1019,9 +938,12 @@ export function ResultsClient({
                       {item.prompt}
                     </p>
                     <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
-                      <strong>Gabarito {item.correctOptionId}:</strong>{" "}
-                      {item.explanation ??
-                        "Recomenda-se retomar este conceito em sala."}
+                      <strong>
+                        {formatMessage(t.results.attentionAnswerPrefix, {
+                          option: item.correctOptionId,
+                        })}
+                      </strong>{" "}
+                      {item.explanation ?? t.results.attentionFallbackHint}
                     </p>
                   </article>
                 ))}
@@ -1035,8 +957,10 @@ export function ResultsClient({
                       className="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50"
                     >
                       {reinforcementBusy === "direct"
-                        ? "Criando reforço..."
-                        : `Criar Quiz de Reforço (${analysis.allAttentionQuestions.length})`}
+                        ? t.results.creatingReinforcement
+                        : formatMessage(t.results.createReinforcementBtn, {
+                            count: analysis.allAttentionQuestions.length,
+                          })}
                     </button>
                     <button
                       type="button"
@@ -1045,8 +969,8 @@ export function ResultsClient({
                       className="rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
                     >
                       {reinforcementBusy === "ai"
-                        ? "Gerando variações com IA..."
-                        : "Gerar Variações de Reforço com IA"}
+                        ? t.results.generatingAiVariations
+                        : t.results.generateAiVariationsBtn}
                     </button>
                   </div>
                   {reinforcementError && (
@@ -1076,24 +1000,24 @@ export function ResultsClient({
                 id="thermometer-table-caption"
                 className="mb-3 text-left text-lg font-bold text-slate-900 dark:text-slate-100"
               >
-                Termômetro Pedagógico por Questão
+                {t.results.thermometerCaption}
               </caption>
               <thead className="bg-slate-100 text-xs font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 <tr>
                   <th scope="col" className="px-4 py-3 text-left">
-                    Questão
+                    {t.results.colQuestion}
                   </th>
                   <th scope="col" className="px-4 py-3 text-left">
-                    BNCC
+                    {t.results.colBncc}
                   </th>
                   <th scope="col" className="px-4 py-3 text-left">
-                    Gabarito
+                    {t.results.colAnswerKey}
                   </th>
                   <th scope="col" className="px-4 py-3 text-left">
-                    Acertos
+                    {t.results.colHits}
                   </th>
                   <th scope="col" className="px-4 py-3 text-left">
-                    Taxa de Acerto
+                    {t.results.colAccuracyRate}
                   </th>
                 </tr>
               </thead>

@@ -37,6 +37,7 @@ interface StoredPlayer {
   score: number;
   streak: number;
   correctCount: number;
+  left?: boolean;
 }
 
 interface SubmittedAnswer {
@@ -344,6 +345,13 @@ export class RoomEngine {
         }
         break;
       }
+
+      case "HOST_END_GAME": {
+        if (this.phase !== "FINISHED") {
+          this.finishGame();
+        }
+        break;
+      }
     }
   }
 
@@ -470,6 +478,37 @@ export class RoomEngine {
         optionId: message.optionId,
       });
       this.sendHostSync();
+      return;
+    }
+
+    if (message.type === "STUDENT_LEAVE") {
+      const playerId = this.playerIdByToken.get(message.playerToken);
+      if (!playerId) return;
+      const player = this.playersById.get(playerId);
+      if (!player) return;
+
+      player.left = true;
+      if (player.connectionId) {
+        this.playerIdByConnection.delete(player.connectionId);
+        this.transport.close(player.connectionId, 1000, "Student left");
+        player.connectionId = null;
+      }
+      this.playerIdByToken.delete(player.playerToken);
+      this.currentAnswers.delete(player.playerId);
+
+      const remainingActive = [...this.playersById.values()].filter(
+        (p) => !p.left,
+      );
+      if (
+        this.phase !== "LOBBY" &&
+        this.phase !== "FINISHED" &&
+        remainingActive.length === 0
+      ) {
+        this.finishGame();
+        return;
+      }
+
+      this.sendHostSync();
     }
   }
 
@@ -502,9 +541,8 @@ export class RoomEngine {
     };
     const serialized = JSON.stringify(msg);
     for (const player of this.playersById.values()) {
-      if (player.connectionId) {
-        this.transport.send(player.connectionId, serialized);
-      }
+      if (player.left || !player.connectionId) continue;
+      this.transport.send(player.connectionId, serialized);
     }
     this.sendHostSync();
   }
@@ -546,7 +584,7 @@ export class RoomEngine {
         player.streak = 0;
       }
 
-      if (player.connectionId) {
+      if (player.connectionId && !player.left) {
         this.sendToStudentConnection(player.connectionId, {
           type: "ANSWER_REVEALED",
           questionId: question.id,
@@ -652,7 +690,7 @@ export class RoomEngine {
 
     const rankById = new Map(sorted.map((e) => [e.playerId, e.rank]));
     for (const player of this.playersById.values()) {
-      if (player.connectionId) {
+      if (player.connectionId && !player.left) {
         this.sendToStudentConnection(player.connectionId, {
           type: "GAME_FINISHED",
           rank: rankById.get(player.playerId) ?? 1,
@@ -731,15 +769,15 @@ export class RoomEngine {
   private sendHostSync(): void {
     if (!this.hostConnectionId) return;
 
-    const players: RealtimePlayerView[] = [...this.playersById.values()].map(
-      (p) => ({
+    const players: RealtimePlayerView[] = [...this.playersById.values()]
+      .filter((p) => !p.left)
+      .map((p) => ({
         playerId: p.playerId,
         nickname: p.nickname,
         score: p.score,
         streak: p.streak,
         connected: p.connectionId !== null,
-      }),
-    );
+      }));
 
     const distribution: Record<OptionId, number> = { A: 0, B: 0, C: 0, D: 0 };
     for (const ans of this.currentAnswers.values()) {

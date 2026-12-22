@@ -10,6 +10,8 @@ import {
   type GameAction,
 } from "@/lib/game-engine";
 import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatMessage } from "@/lib/i18n";
 
 interface QuestionReviewDrawerProps {
   open: boolean;
@@ -30,6 +32,7 @@ export function QuestionReviewDrawer({
   onSaveDeck,
   onRegenerateQuestion,
 }: QuestionReviewDrawerProps) {
+  const { t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [guardWarning, setGuardWarning] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -57,9 +60,7 @@ export function QuestionReviewDrawer({
 
   function handleToggleQuestion(questionId: string) {
     if (!canDisableQuestion(questions, questionId)) {
-      setGuardWarning(
-        "Pelo menos 1 questão precisa permanecer ativa para iniciar o jogo.",
-      );
+      setGuardWarning(t.drawer.minActiveDisableErr);
       return;
     }
     setGuardWarning(null);
@@ -68,9 +69,7 @@ export function QuestionReviewDrawer({
 
   function handleDeleteQuestion(questionId: string) {
     if (!canDeleteQuestion(questions, questionId)) {
-      setGuardWarning(
-        "O baralho precisa de no mínimo 1 questão ativa. Adicione outra questão antes de excluir esta.",
-      );
+      setGuardWarning(t.drawer.minActiveDeleteErr);
       return;
     }
     setGuardWarning(null);
@@ -85,9 +84,7 @@ export function QuestionReviewDrawer({
       await onSaveDeck(asCopy);
       setSaveFeedback({
         kind: "ok",
-        text: asCopy
-          ? "Cópia salva em 'Meus baralhos recentes'."
-          : "Alterações salvas definitivamente no seu baralho.",
+        text: asCopy ? t.drawer.savedCopyOk : t.drawer.savedChangesOk,
       });
     } catch (err) {
       setSaveFeedback({
@@ -95,7 +92,7 @@ export function QuestionReviewDrawer({
         text:
           err instanceof Error
             ? err.message
-            : "Não foi possível salvar o baralho agora.",
+            : t.drawer.saveErrorFallback,
       });
     } finally {
       setSaving(false);
@@ -110,7 +107,7 @@ export function QuestionReviewDrawer({
       await onRegenerateQuestion(question);
       setSaveFeedback({
         kind: "ok",
-        text: "Questão regenerada com IA! Revise o texto antes de salvar.",
+        text: t.drawer.regeneratedOk,
       });
     } catch (err) {
       setSaveFeedback({
@@ -118,7 +115,7 @@ export function QuestionReviewDrawer({
         text:
           err instanceof Error
             ? err.message
-            : "Não foi possível regenerar a questão com IA.",
+            : t.drawer.regenerateErrorFallback,
       });
     } finally {
       setRegeneratingId(null);
@@ -136,11 +133,13 @@ export function QuestionReviewDrawer({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 id="review-drawer-title" className="truncate text-base sm:text-xl font-bold">
-              Editor do Baralho ({activeCount}/{questions.length} ativas)
+              {formatMessage(t.drawer.title, {
+                active: activeCount,
+                total: questions.length,
+              })}
             </h1>
             <p className="hidden sm:block text-xs text-slate-600 dark:text-slate-400">
-              Adicione, duplique, edite explicação/BNCC e salve definitivamente em
-              sua conta.
+              {t.drawer.subtitle}
             </p>
           </div>
           <button
@@ -151,10 +150,10 @@ export function QuestionReviewDrawer({
               }
               onClose();
             }}
-            aria-label="Fechar revisão de perguntas"
+            aria-label={t.drawer.closeAria}
             className="shrink-0 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
           >
-            Concluir
+            {t.common.done}
           </button>
         </div>
 
@@ -167,14 +166,14 @@ export function QuestionReviewDrawer({
             }}
             className="rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
           >
-            + Nova Questão
+            {t.drawer.addQuestionBtn}
           </button>
           <button
             type="button"
             onClick={() => dispatch({ type: "SHUFFLE_QUESTIONS" })}
             className="rounded-lg border border-slate-300 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
-            Embaralhar
+            {t.drawer.shuffleBtn}
           </button>
         </div>
       </div>
@@ -218,10 +217,10 @@ export function QuestionReviewDrawer({
                 </span>
                 {question.confidence === "needs_review" && (
                   <span
-                    title="Gerada ou completada com apoio de IA — confira rapidamente"
+                    title={t.drawer.aiBadgeTitle}
                     className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200"
                   >
-                    IA
+                    {t.drawer.aiBadge}
                   </span>
                 )}
                 {question.bnccCode && (
@@ -233,7 +232,7 @@ export function QuestionReviewDrawer({
 
               <div className="flex flex-wrap items-center gap-2">
                 <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Tempo:
+                  {t.drawer.timeLabel}
                   <select
                     value={question.timeLimitSeconds}
                     onChange={(e) =>
@@ -265,8 +264,8 @@ export function QuestionReviewDrawer({
                     className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
                   >
                     {regeneratingId === question.id
-                      ? "Gerando..."
-                      : "Regenerar com IA"}
+                      ? t.drawer.regeneratingBtn
+                      : t.drawer.regenerateBtn}
                   </button>
                 )}
 
@@ -281,7 +280,7 @@ export function QuestionReviewDrawer({
                   }}
                   className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 >
-                  Duplicar
+                  {t.drawer.duplicateBtn}
                 </button>
 
                 <button
@@ -293,22 +292,24 @@ export function QuestionReviewDrawer({
                       : "bg-slate-200 text-slate-800 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
                   }`}
                 >
-                  {question.enabled ? "Ativa" : "Desativada"}
+                  {question.enabled ? t.drawer.activeBtn : t.drawer.inactiveBtn}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleDeleteQuestion(question.id)}
-                  aria-label={`Excluir questão ${idx + 1}`}
+                  aria-label={formatMessage(t.drawer.deleteAria, {
+                    index: idx + 1,
+                  })}
                   className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
                 >
-                  Excluir
+                  {t.drawer.deleteBtn}
                 </button>
               </div>
             </div>
 
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Enunciado
+              {t.drawer.promptLabel}
               <textarea
                 rows={2}
                 value={question.prompt}
@@ -330,7 +331,9 @@ export function QuestionReviewDrawer({
                     type="radio"
                     name={`correct-${question.id}`}
                     checked={question.correctOptionId === option.id}
-                    aria-label={`Marcar alternativa ${option.id} como correta`}
+                    aria-label={formatMessage(t.drawer.markCorrectAria, {
+                      option: option.id,
+                    })}
                     onChange={() =>
                       dispatch({
                         type: "UPDATE_QUESTION",
@@ -367,11 +370,11 @@ export function QuestionReviewDrawer({
 
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <label className="block text-xs font-semibold text-slate-700 sm:col-span-2 dark:text-slate-300">
-                Explicação / Gabarito comentado
+                {t.drawer.explanationLabel}
                 <input
                   type="text"
                   value={question.explanation ?? ""}
-                  placeholder="Opcional: exibido ao revelar o gabarito"
+                  placeholder={t.drawer.explanationPlaceholder}
                   onChange={(e) =>
                     dispatch({
                       type: "UPDATE_QUESTION",
@@ -384,11 +387,11 @@ export function QuestionReviewDrawer({
               </label>
 
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Código BNCC
+                {t.drawer.bnccLabel}
                 <input
                   type="text"
                   value={question.bnccCode ?? ""}
-                  placeholder="Ex.: EF07CI02"
+                  placeholder={t.drawer.bnccPlaceholder}
                   maxLength={32}
                   onChange={(e) =>
                     dispatch({
@@ -409,8 +412,8 @@ export function QuestionReviewDrawer({
         <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-2.5 sm:px-6 pb-[max(0.625rem,env(safe-area-inset-bottom))] dark:border-slate-800 dark:bg-slate-950">
           <span className="hidden sm:inline text-xs text-slate-600 dark:text-slate-400">
             {canSaveDeck
-              ? "Salve as edições no Firestore para reutilizar em próximas aulas."
-              : "Faça login para salvar alterações no seu acervo."}
+              ? t.drawer.savePromptAuthed
+              : t.drawer.savePromptUnauthed}
           </span>
           <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
             <button
@@ -419,7 +422,7 @@ export function QuestionReviewDrawer({
               onClick={() => void handleSaveClick(false)}
               className="flex-1 sm:flex-initial rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
             >
-              {saving ? "Salvando..." : "Salvar alterações no meu baralho"}
+              {saving ? t.drawer.savingBtn : t.drawer.saveChangesBtn}
             </button>
             <button
               type="button"
@@ -427,7 +430,7 @@ export function QuestionReviewDrawer({
               onClick={() => void handleSaveClick(true)}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              Salvar como cópia
+              {t.drawer.saveCopyBtn}
             </button>
           </div>
         </div>

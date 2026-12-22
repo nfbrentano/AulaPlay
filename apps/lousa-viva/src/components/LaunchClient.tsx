@@ -5,6 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CanonicalLessonSource, GameDeck } from "@lousa-viva/contracts";
 import { useAuth } from "@/components/AuthProvider";
+import { useLocale } from "@/components/LocaleProvider";
+import {
+  formatMessage,
+  getMessages,
+  resolveInitialAppLocale,
+} from "@/lib/i18n";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
@@ -120,9 +126,14 @@ export function LaunchClient({
 }: LaunchClientProps) {
   const router = useRouter();
   const { user, loading: authLoading, isConfigured } = useAuth();
-  const [statusMessage, setStatusMessage] = useState(
-    "Conectando com os slides da aula...",
+  const { t, mounted } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const resolveT = useCallback(
+    () => (mounted ? tRef.current : getMessages(resolveInitialAppLocale())),
+    [mounted],
   );
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [extensionHandoff, setExtensionHandoff] =
     useState<ExtensionHandoffPayload | null>(null);
@@ -231,7 +242,7 @@ export function LaunchClient({
         setErrorMessage(
           fragmentResult.present
             ? fragmentResult.error
-            : "Nenhum conteúdo de slide foi encontrado no link de abertura. Tente novamente pela extensão/favorito ou importe manualmente.",
+            : resolveT().launch.noSlideContentErr,
         );
         return;
       }
@@ -251,12 +262,12 @@ export function LaunchClient({
       }
 
       if (shouldUseClientSideIngest() && isConfigured && authLoading) {
-        setStatusMessage("Validando sua sessão de professor...");
+        setStatusMessage(resolveT().launch.validatingSession);
         return;
       }
 
       let cancelled = false;
-      setStatusMessage("Slides recebidos! Extraindo perguntas e abrindo o Lobby...");
+      setStatusMessage(resolveT().launch.slidesReceivedOpening);
 
       void (async () => {
         try {
@@ -299,7 +310,7 @@ export function LaunchClient({
 
           if (!response.ok || !data.sessionId) {
             setErrorMessage(
-              data.message ?? "Não foi possível processar os slides recebidos.",
+              data.message ?? resolveT().launch.processErrorFallback,
             );
             return;
           }
@@ -319,7 +330,7 @@ export function LaunchClient({
             setErrorMessage(
               err instanceof Error && shouldUseClientSideIngest()
                 ? err.message
-                : "Erro ao enviar os slides recebidos para o servidor.",
+                : resolveT().launch.sendSlidesErr,
             );
           }
         }
@@ -332,12 +343,10 @@ export function LaunchClient({
 
     if (mode === "invalid") {
       cleanCurrentLocationUrl();
-      setErrorMessage(
-        "Parâmetros de abertura inválidos ou ausentes. Importe a aula manualmente pela página inicial.",
-      );
+      setErrorMessage(resolveT().launch.invalidParamsErr);
     }
     return undefined;
-  }, [allowedStacyOrigins, authLoading, isConfigured, mode, nonce, openerOriginParam, persistAndRedirectClient, queryResolved.ready, router, safeReturnUrl, user?.uid]);
+  }, [allowedStacyOrigins, authLoading, isConfigured, mode, nonce, openerOriginParam, persistAndRedirectClient, queryResolved.ready, resolveT, router, safeReturnUrl, user?.uid]);
 
   useEffect(() => {
     if (mode !== "deeplink" || !lessonId) {
@@ -351,14 +360,12 @@ export function LaunchClient({
     cleanCurrentLocationUrl();
 
     if (!token) {
-      setErrorMessage(
-        "Token de acesso da E-Stacy ausente ou expirado. Volte para a aula ou importe manualmente.",
-      );
+      setErrorMessage(resolveT().launch.missingTokenErr);
       return;
     }
 
     let cancelled = false;
-    setStatusMessage("Carregando slides da aula e gerando perguntas...");
+    setStatusMessage(resolveT().launch.loadingStacySlides);
 
     void (async () => {
       try {
@@ -380,7 +387,7 @@ export function LaunchClient({
 
         if (!response.ok || !data.sessionId) {
           setErrorMessage(
-            data.message ?? "Não foi possível carregar a aula da E-Stacy.",
+            data.message ?? resolveT().launch.stacyFetchErr,
           );
           return;
         }
@@ -397,9 +404,7 @@ export function LaunchClient({
         router.replace(`/lobby/${data.sessionId}`);
       } catch {
         if (!cancelled) {
-          setErrorMessage(
-            "Falha de comunicação ao consultar a aula na E-Stacy.",
-          );
+          setErrorMessage(resolveT().launch.stacyCommErr);
         }
       }
     })();
@@ -407,7 +412,7 @@ export function LaunchClient({
     return () => {
       cancelled = true;
     };
-  }, [lessonId, mode, router, safeReturnUrl]);
+  }, [lessonId, mode, resolveT, router, safeReturnUrl]);
 
   useEffect(() => {
     if (mode !== "postmessage" || !nonce) {
@@ -437,16 +442,17 @@ export function LaunchClient({
     })();
 
     if (candidateOrigins.length === 0) {
+      const localMsgs = resolveT();
       setErrorMessage(
-        `Origem não autorizada para integração (${openerOriginParam ?? "desconhecida"}).`,
+        formatMessage(localMsgs.launch.unauthorizedOriginErr, {
+          origin: openerOriginParam ?? localMsgs.launch.unknownOrigin,
+        }),
       );
       return;
     }
 
     if (!window.opener) {
-      setErrorMessage(
-        "Não foi possível comunicar com a aba de origem (window.opener bloqueado por política COOP do navegador). Use a Extensão Chrome de Piloto na página inicial ou importe o arquivo manualmente.",
-      );
+      setErrorMessage(resolveT().launch.openerBlockedErr);
       return;
     }
 
@@ -492,7 +498,7 @@ export function LaunchClient({
         // Ignore if opener was closed
       }
 
-      setStatusMessage("Slides recebidos! Extraindo perguntas...");
+      setStatusMessage(resolveT().launch.slidesReceivedExtracting);
 
       try {
         const rawSource = (check.payload as { source?: CanonicalLessonSource } | null)?.source;
@@ -523,7 +529,7 @@ export function LaunchClient({
         };
         if (!response.ok || !data.sessionId) {
           setErrorMessage(
-            data.message ?? "Não foi possível processar os slides recebidos.",
+            data.message ?? resolveT().launch.processErrorFallback,
           );
           return;
         }
@@ -539,7 +545,7 @@ export function LaunchClient({
 
         router.replace(`/lobby/${data.sessionId}`);
       } catch {
-        setErrorMessage("Erro ao enviar os slides recebidos para o servidor.");
+        setErrorMessage(resolveT().launch.sendSlidesErr);
       }
     };
 
@@ -550,9 +556,7 @@ export function LaunchClient({
       if (finished) return;
       finished = true;
       clearInterval(readyInterval);
-      setErrorMessage(
-        "Tempo esgotado aguardando os slides da aba de origem (10s). Você pode voltar ou importar manualmente.",
-      );
+      setErrorMessage(resolveT().launch.postMessageTimeoutErr);
     }, 10_000);
 
     return () => {
@@ -560,7 +564,7 @@ export function LaunchClient({
       clearInterval(readyInterval);
       clearTimeout(timeoutTimer);
     };
-  }, [allowedStacyOrigins, mode, nonce, openerOriginParam, persistAndRedirectClient, router, safeReturnUrl, user?.uid]);
+  }, [allowedStacyOrigins, mode, nonce, openerOriginParam, persistAndRedirectClient, resolveT, router, safeReturnUrl, user?.uid]);
 
   useEffect(() => {
     if (!queryResolved.ready || mode !== "extension" || !nonce) {
@@ -571,7 +575,7 @@ export function LaunchClient({
     const chunksByIndex = new Map<number, string>();
     let expectedTotalChunks: number | null = null;
 
-    setStatusMessage("Recebendo captura da Extensão Chrome...");
+    setStatusMessage(resolveT().launch.extReceiving);
 
     const acceptHandoff = (rawHandoff: unknown) => {
       if (settled || !rawHandoff || typeof rawHandoff !== "object") return;
@@ -647,9 +651,7 @@ export function LaunchClient({
           } catch {
             settled = true;
             clearTimeout(timeoutTimer);
-            setErrorMessage(
-              "Não foi possível decodificar os dados enviados pela extensão Chrome.",
-            );
+            setErrorMessage(resolveT().launch.extDecodeErr);
           }
         }
       }
@@ -668,23 +670,21 @@ export function LaunchClient({
     const timeoutTimer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      setErrorMessage(
-        "Tempo esgotado aguardando a captura da Extensão Chrome. Tente clicar na extensão novamente ou importe o arquivo manualmente.",
-      );
+      setErrorMessage(resolveT().launch.extTimeoutErr);
     }, 15_000);
 
     return () => {
       window.removeEventListener("message", onExtensionMessage);
       clearTimeout(timeoutTimer);
     };
-  }, [mode, nonce, queryResolved.ready]);
+  }, [mode, nonce, queryResolved.ready, resolveT]);
 
   useEffect(() => {
     if (!extensionHandoff || extensionProcessedRef.current) {
       return;
     }
     if (shouldUseClientSideIngest() && isConfigured && authLoading) {
-      setStatusMessage("Validando sua sessão de professor...");
+      setStatusMessage(resolveT().launch.validatingSession);
       return;
     }
 
@@ -697,7 +697,7 @@ export function LaunchClient({
       allowedStacyOrigins,
     );
 
-    setStatusMessage("Processando slides da extensão e montando o Lobby...");
+    setStatusMessage(resolveT().launch.extProcessingSlides);
 
     void (async () => {
       try {
@@ -712,7 +712,7 @@ export function LaunchClient({
               setErrorMessage(STATIC_VISION_GUIDANCE_MESSAGE);
               return;
             }
-            setStatusMessage("Analisando slides e montando o Lobby...");
+            setStatusMessage(resolveT().launch.extAnalyzingVision);
             const result = await ingestSlideImagesWithKeyClient(
               extensionHandoff.images,
               {
@@ -820,8 +820,7 @@ export function LaunchClient({
         if (cancelled) return;
         if (!response.ok || !data.sessionId) {
           setErrorMessage(
-            data.message ??
-              "Não foi possível processar os slides enviados pela extensão.",
+            data.message ?? resolveT().launch.extProcessSlidesErr,
           );
           return;
         }
@@ -844,7 +843,7 @@ export function LaunchClient({
           setErrorMessage(
             err instanceof Error
               ? err.message
-              : "Falha ao processar a captura recebida pela extensão Chrome.",
+              : resolveT().launch.extCaptureErr,
           );
         }
       }
@@ -860,6 +859,7 @@ export function LaunchClient({
     isConfigured,
     persistAndRedirectClient,
     queryTargetCount,
+    resolveT,
     router,
     user?.uid,
   ]);
@@ -873,13 +873,15 @@ export function LaunchClient({
       {!errorMessage ? (
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <progress
-            aria-label="Conectando aula com AulaPlay"
+            aria-label={t.launch.connectingAria}
             className="loading-spinner mx-auto"
           />
           <h1 className="mt-4 text-xl font-bold text-slate-900 dark:text-slate-100">
-            Abrindo AulaPlay
+            {t.launch.openingHeading}
           </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{statusMessage}</p>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            {statusMessage ?? t.launch.connectingSlides}
+          </p>
         </div>
       ) : (
         <div
@@ -887,7 +889,7 @@ export function LaunchClient({
           className="w-full rounded-2xl border border-red-200 bg-white p-6 sm:p-8 shadow-sm dark:border-red-900 dark:bg-slate-900"
         >
           <h1 className="text-xl font-bold text-red-800 dark:text-red-300">
-            Não foi possível abrir a aula
+            {t.launch.errorHeading}
           </h1>
           <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{errorMessage}</p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -896,14 +898,14 @@ export function LaunchClient({
                 href={effectiveSafeReturnUrl}
                 className="touch-target justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                Voltar para a Aula
+                {t.launch.backToLessonBtn}
               </a>
             )}
             <Link
               href="/"
               className="touch-target justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
             >
-              Importar manualmente
+              {t.launch.importManuallyBtn}
             </Link>
           </div>
         </div>

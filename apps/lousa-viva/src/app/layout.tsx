@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "@/components/AuthProvider";
+import { LocaleProvider } from "@/components/LocaleProvider";
 import { ServiceWorkerCleanup } from "@/components/ServiceWorkerCleanup";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { THEME_PRE_HYDRATION_SCRIPT } from "@/lib/theme-storage";
@@ -69,9 +70,11 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: THEME_PRE_HYDRATION_SCRIPT }}
         />
         <ServiceWorkerCleanup />
-        <ThemeProvider>
-          <AuthProvider>{children}</AuthProvider>
-        </ThemeProvider>
+        <LocaleProvider>
+          <ThemeProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </ThemeProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

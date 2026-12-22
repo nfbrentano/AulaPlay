@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PublicGameSession } from "@lousa-viva/contracts/schemas";
 import { useAuth } from "@/components/AuthProvider";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { formatMessage, type MessagesDictionary } from "@/lib/i18n";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
@@ -20,16 +23,26 @@ import {
   type FactBankSummary,
 } from "@/lib/fact-store-idb";
 import {
+  ANAGRAM_MAX_RECOMMENDED_CHARS,
   createInitialMatchState,
+  extractAnagramChars,
   gameReducer,
   GAMESHOW_BONUS_INTERVAL_OPTIONS,
   getActiveQuestions,
   getGameshowState,
   getTugOfWarState,
   MEMORY_GAME_PAIR_OPTIONS,
+  resetMatchStateToLobby,
+  resolveAnagramTargetText,
+  resolveUnjumbleTargetSentence,
+  SPEAKING_TIMER_OPTIONS,
+  tokenizeUnjumbleSentence,
   TUG_OF_WAR_TARGET_OPTIONS,
+  WHEEL_MAX_SLICES,
+  WHEEL_SPIN_COUNT_OPTIONS,
   type AnswerTurnMode,
   type EditableDeckQuestion,
+  type GameAction,
   type GameDynamic,
   type MatchState,
 } from "@/lib/game-engine";
@@ -48,49 +61,106 @@ interface LobbyClientProps {
   safeReturnUrl?: string;
 }
 
-const DYNAMIC_CARDS: ReadonlyArray<{
+function getDynamicCards(
+  t: MessagesDictionary,
+): ReadonlyArray<{
   id: GameDynamic;
   title: string;
   subtitle: string;
-}> = [
-  {
-    id: "team_battle",
-    title: "Batalha de Equipes",
-    subtitle: "Padrão · Curingas 50/50 e 2x Pontos de uso único por equipe.",
-  },
-  {
-    id: "classic",
-    title: "Clássico / Relâmpago",
-    subtitle: "Bônus de velocidade e sequência (streak) por acertos seguidos.",
-  },
-  {
-    id: "collective_challenge",
-    title: "Desafio Coletivo",
-    subtitle: "Modo cooperativo: toda a turma junta rumo à meta de 80% de acertos.",
-  },
-  {
-    id: "tug_of_war",
-    title: "Cabo de Guerra",
-    subtitle: "Duelo lado a lado: quem acertar primeiro puxa a corda para o seu campo.",
-  },
-  {
-    id: "memory_game",
-    title: "Jogo da Memória",
-    subtitle: "Vire dois cards por rodada: associe perguntas às respostas corretas.",
-  },
-  {
-    id: "gameshow_quiz",
-    title: "Gameshow Quiz",
-    subtitle:
-      "Programa de auditório com ajudas (50/50, 2x, +15s) e Rodadas Bônus.",
-  },
-  {
-    id: "open_the_box",
-    title: "Abrir a Caixa",
-    subtitle:
-      "A turma escolhe o número da caixa e responde à pergunta revelada.",
-  },
-];
+}> {
+  return [
+    {
+      id: "team_battle",
+      title: t.lobby.dynTeamBattleTitle,
+      subtitle: t.lobby.dynTeamBattleSub,
+    },
+    {
+      id: "classic",
+      title: t.lobby.dynClassicTitle,
+      subtitle: t.lobby.dynClassicSub,
+    },
+    {
+      id: "collective_challenge",
+      title: t.lobby.dynCollectiveTitle,
+      subtitle: t.lobby.dynCollectiveSub,
+    },
+    {
+      id: "tug_of_war",
+      title: t.lobby.dynTugTitle,
+      subtitle: t.lobby.dynTugSub,
+    },
+    {
+      id: "memory_game",
+      title: t.lobby.dynMemoryTitle,
+      subtitle: t.lobby.dynMemorySub,
+    },
+    {
+      id: "gameshow_quiz",
+      title: t.lobby.dynGameshowTitle,
+      subtitle: t.lobby.dynGameshowSub,
+    },
+    {
+      id: "open_the_box",
+      title: t.lobby.dynOpenBoxTitle,
+      subtitle: t.lobby.dynOpenBoxSub,
+    },
+    {
+      id: "anagram",
+      title: t.lobby.dynAnagramTitle,
+      subtitle: t.lobby.dynAnagramSub,
+    },
+    {
+      id: "speaking_cards",
+      title: t.lobby.dynSpeakingTitle,
+      subtitle: t.lobby.dynSpeakingSub,
+    },
+    {
+      id: "unjumble",
+      title: t.lobby.dynUnjumbleTitle,
+      subtitle: t.lobby.dynUnjumbleSub,
+    },
+    {
+      id: "flash_cards",
+      title: t.lobby.dynFlashCardsTitle,
+      subtitle: t.lobby.dynFlashCardsSub,
+    },
+    {
+      id: "spin_the_wheel",
+      title: t.lobby.dynSpinWheelTitle,
+      subtitle: t.lobby.dynSpinWheelSub,
+    },
+  ];
+}
+
+function getDynamicHeaderBadge(
+  dynamic: GameDynamic,
+  t: MessagesDictionary,
+): string {
+  switch (dynamic) {
+    case "collective_challenge":
+      return t.lobby.badgeCollective;
+    case "tug_of_war":
+      return t.lobby.badgeTug;
+    case "memory_game":
+      return t.lobby.badgeMemory;
+    case "gameshow_quiz":
+      return t.lobby.badgeGameshow;
+    case "open_the_box":
+      return t.lobby.badgeOpenBox;
+    case "anagram":
+      return t.lobby.badgeAnagram;
+    case "speaking_cards":
+      return t.lobby.badgeSpeaking;
+    case "unjumble":
+      return t.lobby.badgeUnjumble;
+    case "flash_cards":
+      return t.lobby.badgeFlashCards;
+    case "spin_the_wheel":
+      return t.lobby.badgeSpinWheel;
+    default:
+      return t.lobby.badgeTeams;
+  }
+}
 
 function initState(
   initialSession: PublicGameSession | null,
@@ -99,6 +169,37 @@ function initState(
     return createInitialMatchState(initialSession);
   }
   return null;
+}
+
+function shouldResetMatchForLobbyAction(
+  prev: MatchState,
+  action: GameAction,
+): boolean {
+  if (prev.phase === "LOBBY") return false;
+  switch (action.type) {
+    case "SET_DYNAMIC":
+      return action.dynamic !== prev.dynamic;
+    case "SET_TURN_MODE":
+    case "SET_TEAM_COUNT":
+    case "SET_TUG_OF_WAR_TARGET":
+    case "SET_MEMORY_PAIRS":
+    case "SET_GAMESHOW_BONUS_INTERVAL":
+    case "SET_OPEN_BOX_BONUS":
+    case "SET_ANAGRAM_HINT_ALLOWED":
+    case "SET_SPEAKING_OPTIONS":
+    case "SET_UNJUMBLE_OPTIONS":
+    case "SET_FLASHCARDS_OPTIONS":
+    case "SET_WHEEL_OPTIONS":
+    case "ADD_QUESTION":
+    case "UPDATE_QUESTION":
+    case "DUPLICATE_QUESTION":
+    case "DELETE_QUESTION":
+    case "TOGGLE_QUESTION_ENABLED":
+    case "SHUFFLE_QUESTIONS":
+      return true;
+    default:
+      return false;
+  }
 }
 
 export function LobbyClient({
@@ -113,6 +214,7 @@ export function LobbyClient({
   );
   const router = useRouter();
   const { user } = useAuth();
+  const { t } = useLocale();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [ingestWarning, setIngestWarning] = useState<string | null>(null);
@@ -123,14 +225,11 @@ export function LobbyClient({
   const [factBankSummary, setFactBankSummary] =
     useState<FactBankSummary | null>(null);
 
-  const [state, dispatch] = useReducer(
-    (prev: MatchState | null, action: Parameters<typeof gameReducer>[1]) =>
-      prev ? gameReducer(prev, action) : prev,
-    null,
-    () => initState(initialSession),
+  const [current, setCurrent] = useState<MatchState | null>(() =>
+    initState(initialSession),
   );
-
-  const [hydratedState, setHydratedState] = useState<MatchState | null>(state);
+  const initialSessionRef = useRef(initialSession);
+  initialSessionRef.current = initialSession;
 
   useEffect(() => {
     const warning = consumeClientIngestWarning(sessionId);
@@ -140,15 +239,16 @@ export function LobbyClient({
   }, [sessionId]);
 
   useEffect(() => {
-    if (state) {
-      setHydratedState(state);
-      saveMatchState(state);
+    const stored = loadMatchState(sessionId);
+    if (stored) {
+      setCurrent(stored);
       return;
     }
 
-    const stored = loadMatchState(sessionId);
-    if (stored) {
-      setHydratedState(stored);
+    if (initialSessionRef.current) {
+      const created = createInitialMatchState(initialSessionRef.current);
+      setCurrent(created);
+      saveMatchState(created);
       return;
     }
 
@@ -160,7 +260,7 @@ export function LobbyClient({
             const saved = await loadTeacherSession(user.uid, sessionId);
             if (!cancelled && saved?.session) {
               const created = createInitialMatchState(saved.session);
-              setHydratedState(created);
+              setCurrent(created);
               saveMatchState(created);
               return;
             }
@@ -177,7 +277,7 @@ export function LobbyClient({
         const sessionData = (await res.json()) as PublicGameSession;
         if (!cancelled) {
           const created = createInitialMatchState(sessionData);
-          setHydratedState(created);
+          setCurrent(created);
           saveMatchState(created);
         }
       } catch {
@@ -188,9 +288,7 @@ export function LobbyClient({
     return () => {
       cancelled = true;
     };
-  }, [sessionId, state, user?.uid]);
-
-  const current = state ?? hydratedState;
+  }, [sessionId, user?.uid]);
 
   useEffect(() => {
     const deckId = current?.deckId;
@@ -216,13 +314,22 @@ export function LobbyClient({
   }, [current?.deckId]);
 
   function safeDispatch(action: Parameters<typeof gameReducer>[1]) {
-    if (state) {
-      dispatch(action);
-    } else if (hydratedState) {
-      const next = gameReducer(hydratedState, action);
-      setHydratedState(next);
+    setCurrent((prev) => {
+      if (!prev) return prev;
+      const base =
+        prev.phase !== "LOBBY" && shouldResetMatchForLobbyAction(prev, action)
+          ? resetMatchStateToLobby(prev)
+          : prev;
+      const next = gameReducer(base, action);
       saveMatchState(next);
-    }
+      return next;
+    });
+  }
+
+  function handleContinueGame() {
+    if (!current) return;
+    saveMatchState(current);
+    router.push(`/play/${sessionId}`);
   }
 
   function handleStartGame() {
@@ -237,7 +344,7 @@ export function LobbyClient({
 
   async function handleSaveDeckToAccount(asCopy: boolean) {
     if (!current || !user?.uid) {
-      throw new Error("Faça login como professor para salvar o baralho.");
+      throw new Error(t.lobby.saveLoginRequired);
     }
     const deck = buildGameDeckFromMatchState(current, { asCopy });
     await saveTeacherDeck(user.uid, deck, current.source);
@@ -248,7 +355,7 @@ export function LobbyClient({
       lessonTitle: deck.title,
       bnccCodes: deck.metadata.bnccCodes,
     };
-    setHydratedState(updatedState);
+    setCurrent(updatedState);
     saveMatchState(updatedState);
   }
 
@@ -302,7 +409,7 @@ export function LobbyClient({
       setExportError(
         err instanceof Error
           ? err.message
-          : "Não foi possível exportar o baralho agora.",
+          : t.lobby.exportErrorFallback,
       );
     } finally {
       setExportingFormat(null);
@@ -314,17 +421,16 @@ export function LobbyClient({
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            Sessão não encontrada ou expirada
+            {t.lobby.notFoundTitle}
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            Volte para a tela inicial para escolher uma aula demo ou importar um
-            novo material.
+            {t.lobby.notFoundHint}
           </p>
           <Link
             href="/"
             className="touch-target mt-6 inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
           >
-            Voltar ao início
+            {t.lobby.backHomeBtn}
           </Link>
         </div>
       </main>
@@ -334,12 +440,15 @@ export function LobbyClient({
   if (!current) {
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg items-center justify-center">
-        <progress aria-label="Carregando lobby" className="loading-spinner" />
+        <progress aria-label={t.lobby.loadingAria} className="loading-spinner" />
       </main>
     );
   }
 
   const activeQuestions = getActiveQuestions(current.questions);
+  const dynamicCards = getDynamicCards(t);
+  const hasInProgressMatch =
+    current.phase !== "LOBBY" && current.phase !== "FINISHED";
 
   return (
     <main className="flex min-h-dvh flex-col bg-slate-50 dark:bg-slate-950">
@@ -349,17 +458,7 @@ export function LobbyClient({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-emerald-700 px-3.5 py-1 text-xs font-semibold text-white">
-                {current.dynamic === "collective_challenge"
-                  ? "Turma na Lousa (Zero-Celular)"
-                  : current.dynamic === "tug_of_war"
-                    ? "Cabo de Guerra na Lousa (Zero-Celular)"
-                    : current.dynamic === "memory_game"
-                      ? "Jogo da Memória na Lousa (Zero-Celular)"
-                      : current.dynamic === "gameshow_quiz"
-                        ? "Gameshow Quiz na Lousa (Zero-Celular)"
-                        : current.dynamic === "open_the_box"
-                          ? "Abrir a Caixa na Lousa (Zero-Celular)"
-                          : "Equipes na Lousa (Zero-Celular)"}
+                {getDynamicHeaderBadge(current.dynamic, t)}
               </span>
               {current.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -381,10 +480,14 @@ export function LobbyClient({
               ))}
               {factBankSummary && (
                 <span
-                  title={`Banco vetorial de fatos ativo (${factBankSummary.embeddingModel})`}
+                  title={formatMessage(t.lobby.vectorBankTitle, {
+                    model: factBankSummary.embeddingModel,
+                  })}
                   className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-200"
                 >
-                  Banco Vetorial: {factBankSummary.totalFacts} fatos
+                  {formatMessage(t.lobby.vectorBankBadge, {
+                    count: factBankSummary.totalFacts,
+                  })}
                 </span>
               )}
             </div>
@@ -392,55 +495,119 @@ export function LobbyClient({
               {current.lessonTitle}
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              {activeQuestions.length} questões prontas · 1 clique para projetar
-              na lousa (100% offline-first após carregar).
+              {formatMessage(t.lobby.questionsReadyLine, {
+                count: activeQuestions.length,
+              })}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            {safeReturnUrl && (
+            {safeReturnUrl ? (
               <a
                 href={safeReturnUrl}
-                className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="min-h-[44px] touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                Voltar para a Aula
+                {t.lobby.backToLesson}
               </a>
+            ) : (
+              <Link
+                href="/"
+                className="min-h-[44px] touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                {t.lobby.headerBackHomeBtn}
+              </Link>
             )}
+            <LanguageToggle />
             <ThemeToggle />
             <button
               type="button"
               disabled={activeQuestions.length === 0 || exportingFormat !== null}
               aria-busy={exportingFormat === "pptx"}
               onClick={() => void handleExportDeck("pptx")}
-              className="touch-target rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="touch-target rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              {exportingFormat === "pptx" ? "Gerando PPTX…" : "⬇ Exportar PPTX"}
+              {exportingFormat === "pptx"
+                ? t.lobby.exportingPptx
+                : t.lobby.exportPptx}
             </button>
             <button
               type="button"
               disabled={activeQuestions.length === 0 || exportingFormat !== null}
               aria-busy={exportingFormat === "pdf"}
               onClick={() => void handleExportDeck("pdf")}
-              className="touch-target rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="touch-target rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              {exportingFormat === "pdf" ? "Gerando PDF…" : "⬇ Exportar PDF"}
+              {exportingFormat === "pdf"
+                ? t.lobby.exportingPdf
+                : t.lobby.exportPdf}
             </button>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
+              className="min-h-[44px] rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
             >
-              Revisar Perguntas ({activeQuestions.length})
+              {formatMessage(t.lobby.reviewQuestionsBtn, {
+                count: activeQuestions.length,
+              })}
             </button>
-            <button
-              type="button"
-              onClick={handleStartGame}
-              className="hidden lg:inline-flex items-center justify-center rounded-xl bg-indigo-600 px-6 py-3 text-base font-bold text-white shadow-sm hover:bg-indigo-500"
-            >
-              Iniciar Jogo →
-            </button>
+            {hasInProgressMatch ? (
+              <div className="hidden lg:inline-flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleStartGame}
+                  className="min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                >
+                  {t.lobby.newMatchBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleContinueGame}
+                  className="min-h-[44px] inline-flex items-center justify-center rounded-xl bg-emerald-600 px-6 py-2.5 text-base font-bold text-white shadow-sm hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                >
+                  {t.lobby.continueGameBtn}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleStartGame}
+                className="hidden lg:inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-6 py-3 text-base font-bold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              >
+                {t.lobby.startGameBtn}
+              </button>
+            )}
           </div>
         </header>
+
+        {hasInProgressMatch && (
+          <div
+            role="status"
+            className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-300 bg-emerald-50/90 px-4 py-3.5 text-emerald-950 shadow-sm dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-100"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-extrabold">{t.lobby.resumeBannerTitle}</p>
+              <p className="mt-0.5 text-xs sm:text-sm font-medium opacity-90">
+                {t.lobby.resumeBannerDesc}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleStartGame}
+                className="min-h-[44px] rounded-xl border border-emerald-400 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-emerald-950 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200 dark:hover:bg-slate-800"
+              >
+                {t.lobby.newMatchBtn}
+              </button>
+              <button
+                type="button"
+                onClick={handleContinueGame}
+                className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2 text-xs sm:text-sm font-bold text-white shadow-xs hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+              >
+                {t.lobby.continueGameBtn}
+              </button>
+            </div>
+          </div>
+        )}
 
         {exportError && (
           <div
@@ -451,10 +618,10 @@ export function LobbyClient({
             <button
               type="button"
               onClick={() => setExportError(null)}
-              aria-label="Fechar erro de exportação"
+              aria-label={t.lobby.closeExportErrAria}
               className="rounded-lg px-2 py-1 text-xs font-semibold text-red-900 hover:bg-red-100 dark:text-red-200 dark:hover:bg-red-900/60"
             >
-              Fechar
+              {t.common.close}
             </button>
           </div>
         )}
@@ -465,16 +632,16 @@ export function LobbyClient({
             className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
           >
             <div>
-              <p className="font-bold">Aviso sobre a geração das perguntas</p>
+              <p className="font-bold">{t.lobby.ingestWarningTitle}</p>
               <p className="mt-0.5 text-amber-900 dark:text-amber-200">{ingestWarning}</p>
             </div>
             <button
               type="button"
               onClick={() => setIngestWarning(null)}
-              aria-label="Dispensar aviso"
+              aria-label={t.lobby.dismissWarningAria}
               className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/60"
             >
-              Fechar
+              {t.common.close}
             </button>
           </div>
         )}
@@ -483,15 +650,16 @@ export function LobbyClient({
           {/* Dinâmicas de Jogo */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              Dinâmica do Jogo
+              {t.lobby.dynamicSectionTitle}
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Reaproveita o mesmo baralho de {activeQuestions.length} perguntas
-              em diferentes formatos de sala.
+              {formatMessage(t.lobby.dynamicSectionSub, {
+                count: activeQuestions.length,
+              })}
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {DYNAMIC_CARDS.map((card) => {
+              {dynamicCards.map((card) => {
                 const selected = current.dynamic === card.id;
                 return (
                   <button
@@ -522,7 +690,7 @@ export function LobbyClient({
               <div className="mt-5 flex flex-col gap-2.5 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                    Meta de puxadas para vencer:
+                    {t.lobby.tugTargetLabel}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {TUG_OF_WAR_TARGET_OPTIONS.map((target) => {
@@ -545,7 +713,7 @@ export function LobbyClient({
                               : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                           }`}
                         >
-                          {target} puxadas
+                          {formatMessage(t.lobby.tugPullsOption, { target })}
                         </button>
                       );
                     })}
@@ -553,11 +721,13 @@ export function LobbyClient({
                       getTugOfWarState(current).targetPulls as 3 | 5 | 8,
                     ) && (
                       <span className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white">
-                        {getTugOfWarState(current).targetPulls}{" "}
-                        {getTugOfWarState(current).targetPulls === 1
-                          ? "puxada"
-                          : "puxadas"}{" "}
-                        (automático)
+                        {formatMessage(
+                          getTugOfWarState(current).targetPulls === 1
+                            ? t.lobby.tugPullSingular
+                            : t.lobby.tugPullsOption,
+                          { target: getTugOfWarState(current).targetPulls },
+                        )}{" "}
+                        {t.lobby.tugAutoTag}
                       </span>
                     )}
                   </div>
@@ -565,8 +735,10 @@ export function LobbyClient({
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   {activeQuestions.length <
                   getTugOfWarState(current).targetPulls
-                    ? `Baralho com ${activeQuestions.length} questão(ões): se terminar antes da meta, vence quem tiver puxado a corda para o seu lado.`
-                    : "A primeira equipe a acertar a pergunta puxa a corda 1 passo. Quem atingir a meta primeiro vence imediatamente!"}
+                    ? formatMessage(t.lobby.tugShortDeckHint, {
+                        count: activeQuestions.length,
+                      })
+                    : t.lobby.tugDefaultHint}
                 </p>
               </div>
             )}
@@ -575,7 +747,7 @@ export function LobbyClient({
               <div className="mt-5 flex flex-col gap-2.5 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                    Número de pares:
+                    {t.lobby.memoryPairsLabel}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {MEMORY_GAME_PAIR_OPTIONS.map((pairOpt) => {
@@ -599,7 +771,9 @@ export function LobbyClient({
                               : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                           }`}
                         >
-                          {pairOpt} pares
+                          {formatMessage(t.lobby.memoryPairsOption, {
+                            count: pairOpt,
+                          })}
                         </button>
                       );
                     })}
@@ -607,8 +781,10 @@ export function LobbyClient({
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   {activeQuestions.length < current.memoryPairs
-                    ? `Baralho com ${activeQuestions.length} questão(ões): serão usados ${activeQuestions.length} par(es).`
-                    : "Vire dois cards por rodada. Pares corretos ficam descobertos; pares errados voltam à face inicial."}
+                    ? formatMessage(t.lobby.memoryShortDeckHint, {
+                        count: activeQuestions.length,
+                      })
+                    : t.lobby.memoryDefaultHint}
                 </p>
               </div>
             )}
@@ -617,7 +793,7 @@ export function LobbyClient({
               <div className="mt-5 flex flex-col gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-800/70 dark:bg-amber-950/30">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                    Rodada Bônus (&ldquo;Cartas da Sorte&rdquo;):
+                    {t.lobby.gameshowBonusLabel}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {GAMESHOW_BONUS_INTERVAL_OPTIONS.map((intervalOpt) => {
@@ -640,7 +816,9 @@ export function LobbyClient({
                               : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                           }`}
                         >
-                          A cada {intervalOpt} questões
+                          {formatMessage(t.lobby.gameshowIntervalOption, {
+                            count: intervalOpt,
+                          })}
                         </button>
                       );
                     })}
@@ -649,8 +827,10 @@ export function LobbyClient({
                 <p className="text-xs text-slate-700 dark:text-slate-300">
                   {activeQuestions.length <=
                   getGameshowState(current).bonusInterval
-                    ? `Baralho com ${activeQuestions.length} questão(ões): a partida segue direto até o pódio final (rodada bônus dispara quando há questões restantes após o bloco).`
-                    : "Ao completar o bloco de questões, uma equipe escolhe 1 de 3 Cartas da Sorte (+300, +500 ou 2x na próxima) antes de prosseguir!"}
+                    ? formatMessage(t.lobby.gameshowShortDeckHint, {
+                        count: activeQuestions.length,
+                      })
+                    : t.lobby.gameshowDefaultHint}
                 </p>
               </div>
             )}
@@ -659,15 +839,15 @@ export function LobbyClient({
               <div className="mt-5 flex flex-col gap-2.5 rounded-xl border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-800/70 dark:bg-teal-950/30">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                    Caixas com bônus surpresa (+200 / 2x):
+                    {t.lobby.openBoxBonusLabel}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {[
-                      { enabled: true, label: "Incluir" },
-                      { enabled: false, label: "Desativar" },
+                      { enabled: true, label: t.lobby.includeBtn },
+                      { enabled: false, label: t.lobby.disableBtn },
                     ].map((opt) => (
                       <button
-                        key={opt.label}
+                        key={String(opt.enabled)}
                         type="button"
                         aria-pressed={
                           (current.openBoxBonusEnabled ?? true) === opt.enabled
@@ -691,11 +871,415 @@ export function LobbyClient({
                 </div>
                 <p className="text-xs text-slate-700 dark:text-slate-300">
                   {activeQuestions.length > 20
-                    ? `Baralho com ${activeQuestions.length} questões: serão sorteadas 20 caixas numeradas para a lousa.`
-                    : `A grade terá ${activeQuestions.length} caixa(s) numerada(s), embaralhadas, cada uma com uma pergunta.`}
+                    ? formatMessage(t.lobby.openBoxOver20Hint, {
+                        count: activeQuestions.length,
+                      })
+                    : formatMessage(t.lobby.openBoxUnder20Hint, {
+                        count: activeQuestions.length,
+                      })}
                   {(current.openBoxBonusEnabled ?? true) &&
-                    " Algumas caixas escondem +200 pontos ou 2x na resposta certa."}
+                    t.lobby.openBoxBonusSuffix}
                 </p>
+              </div>
+            )}
+
+            {current.dynamic === "anagram" && (
+              <div className="mt-5 flex flex-col gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-800/70 dark:bg-indigo-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    {t.lobby.anagramHintLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { allowed: true, label: t.lobby.allowHintBtn },
+                      { allowed: false, label: t.lobby.noHintBtn },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.allowed)}
+                        type="button"
+                        aria-pressed={
+                          (current.anagramHintAllowed ?? true) === opt.allowed
+                        }
+                        onClick={() =>
+                          safeDispatch({
+                            type: "SET_ANAGRAM_HINT_ALLOWED",
+                            allowed: opt.allowed,
+                          })
+                        }
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                          (current.anagramHintAllowed ?? true) === opt.allowed
+                            ? "bg-indigo-600 text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  {t.lobby.anagramHint}
+                </p>
+                {activeQuestions.some(
+                  (q) =>
+                    extractAnagramChars(resolveAnagramTargetText(q)).length >
+                    ANAGRAM_MAX_RECOMMENDED_CHARS,
+                ) && (
+                  <p
+                    role="status"
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
+                  >
+                    {formatMessage(t.lobby.anagramLongWarning, {
+                      count: activeQuestions.filter(
+                        (q) =>
+                          extractAnagramChars(resolveAnagramTargetText(q))
+                            .length > ANAGRAM_MAX_RECOMMENDED_CHARS,
+                      ).length,
+                      max: ANAGRAM_MAX_RECOMMENDED_CHARS,
+                    })}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {current.dynamic === "flash_cards" && (
+              <div className="mt-5 flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-800/70 dark:bg-indigo-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    {t.lobby.flashShuffleLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { shuffleEnabled: true, label: t.lobby.shuffleCardsBtn },
+                      { shuffleEnabled: false, label: t.lobby.deckOrderBtn },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.shuffleEnabled)}
+                        type="button"
+                        aria-pressed={
+                          (current.flashCardsShuffleEnabled ?? true) ===
+                          opt.shuffleEnabled
+                        }
+                        onClick={() =>
+                          safeDispatch({
+                            type: "SET_FLASHCARDS_OPTIONS",
+                            shuffleEnabled: opt.shuffleEnabled,
+                          })
+                        }
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                          (current.flashCardsShuffleEnabled ?? true) ===
+                          opt.shuffleEnabled
+                            ? "bg-indigo-600 text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    {t.lobby.flashInvertLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { invertSides: false, label: t.lobby.promptOnFrontBtn },
+                      { invertSides: true, label: t.lobby.answerOnFrontBtn },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.invertSides)}
+                        type="button"
+                        aria-pressed={
+                          (current.flashCardsInvertSides ?? false) ===
+                          opt.invertSides
+                        }
+                        onClick={() =>
+                          safeDispatch({
+                            type: "SET_FLASHCARDS_OPTIONS",
+                            invertSides: opt.invertSides,
+                          })
+                        }
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                          (current.flashCardsInvertSides ?? false) ===
+                          opt.invertSides
+                            ? "bg-indigo-600 text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  {t.lobby.flashCardsHint}
+                </p>
+              </div>
+            )}
+
+            {current.dynamic === "spin_the_wheel" && (
+              <div className="mt-5 flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-800/70 dark:bg-indigo-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    {t.lobby.wheelRemoveLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { remove: true, label: t.lobby.wheelRemoveBtn },
+                      { remove: false, label: t.lobby.wheelKeepBtn },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.remove)}
+                        type="button"
+                        aria-pressed={
+                          (current.wheelRemoveAfterSpin ?? true) === opt.remove
+                        }
+                        onClick={() =>
+                          safeDispatch({
+                            type: "SET_WHEEL_OPTIONS",
+                            removeAfterSpin: opt.remove,
+                          })
+                        }
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                          (current.wheelRemoveAfterSpin ?? true) === opt.remove
+                            ? "bg-indigo-600 text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {!(current.wheelRemoveAfterSpin ?? true) && (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      {t.lobby.wheelSpinsLabel}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {WHEEL_SPIN_COUNT_OPTIONS.map((spinOpt) => {
+                        const isActive =
+                          (current.wheelMaxSpins ?? null) === spinOpt;
+                        const deckCount = Math.min(
+                          activeQuestions.length,
+                          WHEEL_MAX_SLICES,
+                        );
+                        return (
+                          <button
+                            key={spinOpt === null ? "deck" : String(spinOpt)}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() =>
+                              safeDispatch({
+                                type: "SET_WHEEL_OPTIONS",
+                                maxSpins: spinOpt,
+                              })
+                            }
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                              isActive
+                                ? "bg-indigo-600 text-white"
+                                : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            }`}
+                          >
+                            {spinOpt === null
+                              ? formatMessage(t.lobby.wheelSpinsDeckOption, {
+                                  count: deckCount,
+                                })
+                              : formatMessage(t.lobby.wheelSpinsOption, {
+                                  count: spinOpt,
+                                })}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  {activeQuestions.length > WHEEL_MAX_SLICES
+                    ? formatMessage(t.lobby.wheelOverSlicesHint, {
+                        count: activeQuestions.length,
+                        max: WHEEL_MAX_SLICES,
+                      })
+                    : formatMessage(t.lobby.wheelNormalHint, {
+                        count: activeQuestions.length,
+                      })}
+                </p>
+              </div>
+            )}
+
+            {current.dynamic === "speaking_cards" && (
+              <div className="mt-5 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-800/70 dark:bg-emerald-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    {t.lobby.speakingShuffleLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { shuffle: true, label: t.lobby.speakingShuffleBtn },
+                      { shuffle: false, label: t.lobby.deckOrderBtn },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.shuffle)}
+                        type="button"
+                        aria-pressed={
+                          (current.speakingShuffleEnabled ?? true) ===
+                          opt.shuffle
+                        }
+                        onClick={() =>
+                          safeDispatch({
+                            type: "SET_SPEAKING_OPTIONS",
+                            shuffleEnabled: opt.shuffle,
+                          })
+                        }
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                          (current.speakingShuffleEnabled ?? true) ===
+                          opt.shuffle
+                            ? "bg-emerald-700 text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    {t.lobby.speakingTimerLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {SPEAKING_TIMER_OPTIONS.map((secOpt) => {
+                      const isActive =
+                        (current.speakingTimerSeconds ?? null) === secOpt;
+                      return (
+                        <button
+                          key={secOpt === null ? "none" : String(secOpt)}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() =>
+                            safeDispatch({
+                              type: "SET_SPEAKING_OPTIONS",
+                              timerSeconds: secOpt,
+                            })
+                          }
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                            isActive
+                              ? "bg-emerald-700 text-white"
+                              : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          }`}
+                        >
+                          {secOpt === null ? t.lobby.noTimerBtn : `${secOpt}s`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  {t.lobby.speakingModeHint}
+                </p>
+              </div>
+            )}
+
+            {current.dynamic === "unjumble" && (
+              <div className="mt-5 flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-800/70 dark:bg-indigo-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    {t.lobby.unjumbleAutoCheckLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { autoCheck: true, label: t.lobby.autoBtn },
+                      { autoCheck: false, label: t.lobby.manualVerifyBtn },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.autoCheck)}
+                        type="button"
+                        aria-pressed={
+                          (current.unjumbleAutoCheck ?? true) === opt.autoCheck
+                        }
+                        onClick={() =>
+                          safeDispatch({
+                            type: "SET_UNJUMBLE_OPTIONS",
+                            autoCheck: opt.autoCheck,
+                          })
+                        }
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                          (current.unjumbleAutoCheck ?? true) === opt.autoCheck
+                            ? "bg-indigo-600 text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    {t.lobby.unjumbleHintLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { hintAllowed: true, label: t.lobby.allowHintBtn },
+                      { hintAllowed: false, label: t.lobby.noHintBtn },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.hintAllowed)}
+                        type="button"
+                        aria-pressed={
+                          (current.unjumbleHintAllowed ?? true) ===
+                          opt.hintAllowed
+                        }
+                        onClick={() =>
+                          safeDispatch({
+                            type: "SET_UNJUMBLE_OPTIONS",
+                            hintAllowed: opt.hintAllowed,
+                          })
+                        }
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                          (current.unjumbleHintAllowed ?? true) ===
+                          opt.hintAllowed
+                            ? "bg-indigo-600 text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  {t.lobby.unjumbleDesc}
+                </p>
+
+                {activeQuestions.some(
+                  (q) =>
+                    tokenizeUnjumbleSentence(resolveUnjumbleTargetSentence(q))
+                      .length < 2,
+                ) && (
+                  <p
+                    role="status"
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
+                  >
+                    {formatMessage(t.lobby.unjumbleShortWarning, {
+                      count: activeQuestions.filter(
+                        (q) =>
+                          tokenizeUnjumbleSentence(
+                            resolveUnjumbleTargetSentence(q),
+                          ).length < 2,
+                      ).length,
+                    })}
+                  </p>
+                )}
               </div>
             )}
 
@@ -704,12 +1288,12 @@ export function LobbyClient({
                 current.teams.length > 1)) && (
               <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
                 <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  Registro de respostas na lousa:
+                  {t.lobby.turnModeLabel}
                 </span>
                 {(
                   [
-                    { id: "simultaneous", label: "Simultâneo (todas as equipes)" },
-                    { id: "turn_based", label: "Por turnos (uma equipe por vez)" },
+                    { id: "simultaneous", label: t.lobby.turnSimultaneous },
+                    { id: "turn_based", label: t.lobby.turnBased },
                   ] as Array<{ id: AnswerTurnMode; label: string }>
                 ).map((modeOpt) => (
                   <button
@@ -735,33 +1319,43 @@ export function LobbyClient({
             )}
           </section>
 
-          {/* Equipes (2 a 6) ou Modo Turma Toda */}
-          {current.dynamic === "collective_challenge" ? (
-            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 sm:p-6 shadow-sm dark:border-emerald-900 dark:bg-emerald-950/30">
+          {/* Equipes (2 a 6) ou Modo Turma Toda / Flash Cards */}
+          {current.dynamic === "flash_cards" ? (
+            <section className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 sm:p-6 shadow-sm dark:border-indigo-900 dark:bg-indigo-950/30">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  Modo Turma Toda
+                  {t.lobby.flashSidebarTitle}
                 </h2>
-                <span className="rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white">
-                  Sem Equipes · Meta 80%
+                <span className="rounded-full bg-indigo-700 px-3 py-1 text-xs font-bold text-white">
+                  {t.lobby.flashSidebarBadge}
                 </span>
               </div>
               <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-300">
-                Toda a sala joga unida, sem divisão por times nem placar
-                competitivo entre equipes.
+                {t.lobby.flashSidebarDesc}
+              </p>
+            </section>
+          ) : current.dynamic === "collective_challenge" ? (
+            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 sm:p-6 shadow-sm dark:border-emerald-900 dark:bg-emerald-950/30">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                  {t.lobby.collectiveSidebarTitle}
+                </h2>
+                <span className="rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white">
+                  {t.lobby.collectiveSidebarBadge}
+                </span>
+              </div>
+              <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-300">
+                {t.lobby.collectiveSidebarDesc}
               </p>
               <ul className="mt-4 space-y-2 text-xs font-medium text-slate-700 dark:text-slate-300">
                 <li className="rounded-lg border border-emerald-200 bg-white px-3 py-2 dark:border-emerald-900 dark:bg-slate-900">
-                  <strong>1 resposta por questão:</strong> a turma debate e
-                  escolhe em consenso a alternativa na lousa.
+                  {t.lobby.collectiveBullet1}
                 </li>
                 <li className="rounded-lg border border-emerald-200 bg-white px-3 py-2 dark:border-emerald-900 dark:bg-slate-900">
-                  <strong>Avanço direto:</strong> após revelar o gabarito, o
-                  jogo segue direto para a próxima questão sem placar de times.
+                  {t.lobby.collectiveBullet2}
                 </li>
                 <li className="rounded-lg border border-emerald-200 bg-white px-3 py-2 dark:border-emerald-900 dark:bg-slate-900">
-                  <strong>Objetivo coletivo:</strong> alcançar pelo menos{" "}
-                  <strong>80% de acertos</strong> no Termômetro Pedagógico.
+                  {t.lobby.collectiveBullet3}
                 </li>
               </ul>
             </section>
@@ -770,26 +1364,34 @@ export function LobbyClient({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                   {current.dynamic === "tug_of_war"
-                    ? "Equipes Duelistas (2)"
+                    ? t.lobby.teamsDuelingTitle
                     : current.dynamic === "memory_game"
                       ? current.teams.length === 1
-                        ? "Modo Turma Toda (1 grupo)"
-                        : "Equipes no Jogo da Memória (2)"
+                        ? t.lobby.teamsMemoryOne
+                        : t.lobby.teamsMemoryTwo
                       : (current.dynamic === "gameshow_quiz" ||
-                            current.dynamic === "open_the_box") &&
+                            current.dynamic === "open_the_box" ||
+                            current.dynamic === "anagram" ||
+                            current.dynamic === "speaking_cards" ||
+                            current.dynamic === "unjumble" ||
+                            current.dynamic === "spin_the_wheel") &&
                           current.teams.length === 1
-                        ? "Turma Inteira (1 grupo)"
-                        : `Equipes (${current.teams.length})`}
+                        ? current.dynamic === "speaking_cards"
+                          ? t.lobby.teamsSpeakingOne
+                          : t.lobby.teamsWholeClassOne
+                        : formatMessage(t.lobby.teamsCountTitle, {
+                            count: current.teams.length,
+                          })}
                 </h2>
                 {current.dynamic === "tug_of_war" ? (
                   <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
-                    Lado Esquerdo × Lado Direito
+                    {t.lobby.tugSidesBadge}
                   </span>
                 ) : current.dynamic === "memory_game" ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
-                      { count: 1, label: "Turma Toda" },
-                      { count: 2, label: "2 Equipes" },
+                      { count: 1, label: t.lobby.wholeClassBtn },
+                      { count: 2, label: t.lobby.twoTeamsBtn },
                     ].map((opt) => (
                       <button
                         key={opt.count}
@@ -814,7 +1416,11 @@ export function LobbyClient({
                 ) : (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {((current.dynamic === "gameshow_quiz" ||
-                      current.dynamic === "open_the_box")
+                      current.dynamic === "open_the_box" ||
+                      current.dynamic === "anagram" ||
+                      current.dynamic === "speaking_cards" ||
+                      current.dynamic === "unjumble" ||
+                      current.dynamic === "spin_the_wheel")
                       ? [1, 2, 3, 4, 5, 6]
                       : [2, 3, 4, 5, 6]
                     ).map((count) => (
@@ -823,8 +1429,8 @@ export function LobbyClient({
                         type="button"
                         aria-label={
                           count === 1
-                            ? "1 equipe (Turma inteira)"
-                            : `${count} equipes`
+                            ? t.lobby.oneTeamAria
+                            : formatMessage(t.lobby.nTeamsAria, { count })
                         }
                         aria-pressed={current.teams.length === count}
                         onClick={() =>
@@ -851,12 +1457,14 @@ export function LobbyClient({
                   >
                     {current.dynamic === "tug_of_war" && (
                       <span className="shrink-0 rounded bg-slate-200 px-2 py-0.5 text-[11px] font-bold uppercase text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                        {idx === 0 ? "Esq" : "Dir"}
+                        {idx === 0 ? t.lobby.leftSideTag : t.lobby.rightSideTag}
                       </span>
                     )}
                     <input
                       type="color"
-                      aria-label={`Cor da ${team.name}`}
+                      aria-label={formatMessage(t.lobby.teamColorAria, {
+                        name: team.name,
+                      })}
                       value={team.color}
                       onChange={(e) =>
                         safeDispatch({
@@ -870,7 +1478,9 @@ export function LobbyClient({
                     />
                     <input
                       type="text"
-                      aria-label={`Nome da ${team.name}`}
+                      aria-label={formatMessage(t.lobby.teamNameAria, {
+                        name: team.name,
+                      })}
                       value={team.name}
                       onChange={(e) =>
                         safeDispatch({
@@ -900,13 +1510,15 @@ export function LobbyClient({
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Prévia do Baralho ({activeQuestions.length} questões ativas)
+              {formatMessage(t.lobby.previewHeading, {
+                count: activeQuestions.length,
+              })}
             </h2>
             <Link
               href="/"
               className="touch-target px-2 text-xs font-semibold text-slate-600 underline hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
             >
-              Trocar aula
+              {t.lobby.changeLessonLink}
             </Link>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -920,7 +1532,7 @@ export function LobbyClient({
                   <div className="flex items-center gap-1.5">
                     {question.confidence === "needs_review" && (
                       <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                        IA
+                        {t.drawer.aiBadge}
                       </span>
                     )}
                     <span>{question.timeLimitSeconds}s</span>
@@ -937,21 +1549,42 @@ export function LobbyClient({
 
       {/* Barra inferior fixa mobile/tablet para o CTA primário */}
       <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
-        <div className="mx-auto flex max-w-6xl items-center gap-2.5">
+        <div className="mx-auto flex max-w-6xl items-center gap-2">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
+            className="min-h-[44px] rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
           >
-            Revisar ({activeQuestions.length})
+            {formatMessage(t.lobby.reviewCompactBtn, {
+              count: activeQuestions.length,
+            })}
           </button>
-          <button
-            type="button"
-            onClick={handleStartGame}
-            className="flex-1 rounded-xl bg-indigo-600 px-5 py-3 text-center text-base font-bold text-white shadow-sm hover:bg-indigo-500"
-          >
-            Iniciar Jogo →
-          </button>
+          {hasInProgressMatch ? (
+            <>
+              <button
+                type="button"
+                onClick={handleStartGame}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                {t.lobby.newMatchBtn}
+              </button>
+              <button
+                type="button"
+                onClick={handleContinueGame}
+                className="min-h-[44px] flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-center text-sm font-bold text-white shadow-sm hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+              >
+                {t.lobby.continueCompactBtn}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleStartGame}
+              className="min-h-[44px] flex-1 rounded-xl bg-indigo-600 px-5 py-3 text-center text-base font-bold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              {t.lobby.startGameBtn}
+            </button>
+          )}
         </div>
       </div>
 

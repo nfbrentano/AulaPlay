@@ -1,16 +1,31 @@
 import { describe, expect, it } from "vitest";
-import type { PublicGameSession } from "@lousa-viva/contracts";
+import {
+  GameSessionSummarySchema,
+  type PublicGameSession,
+} from "@lousa-viva/contracts";
 import {
   buildGameSessionSummary,
   canDeleteQuestion,
   canDisableQuestion,
+  computeWheelTargetRotation,
   createInitialMatchState,
+  extractAnagramChars,
+  extractAnagramWords,
   gameReducer,
   getActiveQuestions,
+  getAnagramState,
   getCollectiveSelectedOption,
   getCurrentQuestion,
+  getFlashCardsState,
+  getSpeakingState,
+  getUnjumbleState,
+  getWheelState,
   mapArenaKeyToCommand,
+  normalizeAnagramCharForKey,
   resetMatchStateToLobby,
+  scrambleAnagramTiles,
+  scrambleUnjumbleTokens,
+  tokenizeUnjumbleSentence,
   type MatchState,
 } from "@/lib/game-engine";
 import {
@@ -1401,5 +1416,806 @@ describe("Abrir a Caixa (open_the_box) FSM Engine", () => {
     expect(backToLobby.phase).toBe("LOBBY");
     expect(backToLobby.dynamic).toBe("open_the_box");
     expect(backToLobby.openBoxBoard).toBeNull();
+  });
+});
+
+describe("Encerrar Partida no Meio (FINISH_GAME)", () => {
+  it("CA05 & CA07: commits active selections if present, ignores LOBBY, and produces valid partial summary", () => {
+    const initial = createInitialMatchState(createMultiQuestionSession(4));
+    // Ignored in LOBBY
+    expect(gameReducer(initial, { type: "FINISH_GAME" })).toBe(initial);
+
+    let state = gameReducer(initial, { type: "START_GAME", nowMs: 1_000 });
+    // Answer Q1 and advance to Q2
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: "team_1",
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+
+    // On Q2, team_2 marks an option and teacher ends match early
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: "team_2",
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "FINISH_GAME" });
+
+    expect(state.phase).toBe("FINISHED");
+    expect(state.paused).toBe(false);
+    expect(state.teams.find((t) => t.id === "team_1")?.score).toBe(1000);
+    expect(state.teams.find((t) => t.id === "team_2")?.score).toBe(1000);
+
+    const summary = buildGameSessionSummary(state, new Date(61_000));
+    expect(summary.questionStats).toHaveLength(4);
+    expect(summary.questionStats[0]?.correctAnswers).toBe(1);
+    expect(summary.questionStats[1]?.correctAnswers).toBe(1);
+    expect(summary.questionStats[2]?.totalAnswers).toBe(0);
+  });
+});
+
+describe("Dinâmica Anagrama (anagram)", () => {
+  function createAnagramSession(): PublicGameSession {
+    const base = createMultiQuestionSession(3);
+    return {
+      ...base,
+      gameDeck: {
+        ...base.gameDeck,
+        questions: [
+          {
+            ...base.gameDeck.questions[0]!,
+            prompt: "Estrela central do Sistema Solar",
+            targetAnswer: "SOL",
+          },
+          {
+            ...base.gameDeck.questions[1]!,
+            prompt: "Fruta amarela rica em potássio",
+            targetAnswer: "BANANA",
+          },
+          {
+            ...base.gameDeck.questions[2]!,
+            prompt: "Capital paulista",
+            targetAnswer: "SÃO PAULO",
+          },
+        ],
+      },
+    };
+  }
+
+  it("CT01: scrambles repeated letters with unique tileIds and never returns original order when >=2 distinct chars exist", () => {
+    const tiles = scrambleAnagramTiles(extractAnagramChars("RUNNING"), () => 0.99);
+    expect(tiles).toHaveLength(7);
+    expect(new Set(tiles.map((t) => t.tileId)).size).toBe(7);
+    expect(tiles.map((t) => t.char).join("")).not.toBe("RUNNING");
+
+    const counts = tiles.reduce<Record<string, number>>((acc, t) => {
+      acc[t.char] = (acc[t.char] ?? 0) + 1;
+      return acc;
+    }, {});
+    expect(counts).toEqual({ R: 1, U: 1, N: 3, I: 1, G: 1 });
+
+    expect(extractAnagramWords("SÃO PAULO")).toEqual(["SÃO", "PAULO"]);
+    expect(extractAnagramChars("SÃO PAULO")).toHaveLength(8);
+    expect(normalizeAnagramCharForKey("Ã")).toBe("A");
+    expect(normalizeAnagramCharForKey("ç")).toBe("C");
+  });
+
+  it("CT02: supports picking, removing, clearing unlocked slots, and blocks Arena M/F/Space hotkeys during QUESTION_ACTIVE", () => {
+    let state = createInitialMatchState(createAnagramSession());
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "anagram" });
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 1 });
+    expect(state.teams).toHaveLength(1);
+
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(mapArenaKeyToCommand("m", state)).toBeNull();
+    expect(mapArenaKeyToCommand("f", state)).toBeNull();
+    expect(mapArenaKeyToCommand(" ", state)).toBeNull();
+    expect(mapArenaKeyToCommand("1", state)).toBeNull();
+
+    const anagram = getAnagramState(state)!;
+    expect(anagram.targetText).toBe("SOL");
+    expect(anagram.tiles).toHaveLength(3);
+
+    const tile0 = anagram.tiles[0]!;
+    const tile1 = anagram.tiles[1]!;
+    state = gameReducer(state, { type: "ANAGRAM_PICK_TILE", tileId: tile0.tileId });
+    state = gameReducer(state, { type: "ANAGRAM_PICK_TILE", tileId: tile1.tileId });
+
+    let updated = getAnagramState(state)!;
+    expect(updated.placedTileIds).toEqual([tile0.tileId, tile1.tileId]);
+    expect(updated.tiles.find((t) => t.tileId === tile0.tileId)?.used).toBe(true);
+
+    // Remove slot 0 only; slot 1 shifts into slot 0 and stays placed
+    state = gameReducer(state, { type: "ANAGRAM_REMOVE_TILE", slotIndex: 0 });
+    updated = getAnagramState(state)!;
+    expect(updated.placedTileIds).toEqual([tile1.tileId]);
+    expect(updated.tiles.find((t) => t.tileId === tile0.tileId)?.used).toBe(false);
+    expect(updated.tiles.find((t) => t.tileId === tile1.tileId)?.used).toBe(true);
+
+    // Clear resets remaining unlocked slots
+    state = gameReducer(state, { type: "ANAGRAM_CLEAR" });
+    updated = getAnagramState(state)!;
+    expect(updated.placedTileIds).toEqual([]);
+    expect(updated.tiles.every((t) => !t.used)).toBe(true);
+  });
+
+  it("CT03: wrong attempt keeps QUESTION_ACTIVE and unlocks tiles; Dica locks slot 0; completion awards points and reveals", () => {
+    let state = createInitialMatchState(createAnagramSession());
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "anagram" });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    const initialAnagram = getAnagramState(state)!;
+    const findUnusedByChar = (s: MatchState, ch: string) =>
+      getAnagramState(s)!.tiles.find((t) => !t.used && t.char === ch)!;
+
+    // Submit wrong order "LOS"
+    state = gameReducer(state, {
+      type: "ANAGRAM_PICK_TILE",
+      tileId: findUnusedByChar(state, "L").tileId,
+    });
+    state = gameReducer(state, {
+      type: "ANAGRAM_PICK_TILE",
+      tileId: findUnusedByChar(state, "O").tileId,
+    });
+    state = gameReducer(state, {
+      type: "ANAGRAM_PICK_TILE",
+      tileId: findUnusedByChar(state, "S").tileId,
+    });
+
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    let current = getAnagramState(state)!;
+    expect(current.attempts).toBe(1);
+    expect(current.lastAttemptWrong).toBe(true);
+    expect(current.placedTileIds).toEqual([]);
+    expect(state.teams[0]!.score).toBe(0);
+    expect(initialAnagram.tiles).toHaveLength(3);
+
+    // Use Dica -> locks slot 0 ("S")
+    state = gameReducer(state, { type: "ANAGRAM_HINT" });
+    current = getAnagramState(state)!;
+    expect(current.hintsUsed).toBe(1);
+    expect(current.lockedSlotIndices).toEqual([0]);
+    expect(current.tiles.find((t) => t.tileId === current.placedTileIds[0])?.char).toBe("S");
+
+    // Pick remaining "O" and "L" -> auto-evaluates & wins
+    state = gameReducer(state, {
+      type: "ANAGRAM_PICK_TILE",
+      tileId: findUnusedByChar(state, "O").tileId,
+    });
+    state = gameReducer(state, {
+      type: "ANAGRAM_PICK_TILE",
+      tileId: findUnusedByChar(state, "L").tileId,
+    });
+
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(getAnagramState(state)?.lastAttemptWrong).toBe(false);
+    // 1000 base + 250 full-time bonus - 100 hint penalty (1 hint) = 1150
+    expect(state.teams[0]!.score).toBe(1150);
+    expect(state.questionRecords[0]?.correctAnswers).toBe(1);
+
+    // Single team advances directly to Q2 ("BANANA") skipping SCOREBOARD
+    let singleTeamState = createInitialMatchState(createAnagramSession());
+    singleTeamState = gameReducer(singleTeamState, {
+      type: "SET_DYNAMIC",
+      dynamic: "anagram",
+    });
+    singleTeamState = gameReducer(singleTeamState, {
+      type: "SET_TEAM_COUNT",
+      count: 1,
+    });
+    singleTeamState = gameReducer(singleTeamState, {
+      type: "START_GAME",
+      nowMs: 1_000,
+    });
+    singleTeamState = gameReducer(singleTeamState, { type: "REVEAL_ANSWER" });
+    singleTeamState = gameReducer(singleTeamState, { type: "ADVANCE_STEP" });
+    expect(singleTeamState.phase).toBe("QUESTION_ACTIVE");
+    expect(singleTeamState.currentQuestionIndex).toBe(1);
+    expect(getAnagramState(singleTeamState)?.targetText).toBe("BANANA");
+  });
+
+  it("CT04: timeout reveals answer with 0 points, rotates teams, and builds valid GameSessionSummary", () => {
+    let state = createInitialMatchState(createAnagramSession());
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "anagram" });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    // Simulate timer reaching 0
+    state = { ...state, timeLeftSeconds: 1 };
+    state = gameReducer(state, { type: "TICK_TIMER" });
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(state.teams[0]!.score).toBe(0);
+    expect(state.questionRecords[0]?.correctAnswers).toBe(0);
+
+    // With 2 teams: REVEAL_ANSWER -> SCOREBOARD -> next question rotates activeTeamId to team_2
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("SCOREBOARD");
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(state.activeTeamId).toBe("team_2");
+    expect(state.currentQuestionIndex).toBe(1);
+
+    state = gameReducer(state, { type: "FINISH_GAME" });
+    expect(state.phase).toBe("FINISHED");
+
+    const summary = GameSessionSummarySchema.parse(
+      buildGameSessionSummary(state, new Date(61_000)),
+    );
+    expect(summary.dynamic).toBe("anagram");
+    expect(summary.questionStats).toHaveLength(3);
+  });
+});
+
+describe("Dinâmica Cartas de Fala (speaking_cards)", () => {
+  it("CT01: deals cards sequentially, toggles example hint, tracks spokenQuestionIds/dealtCount, and maps Enter/Space/ArrowRight", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(4));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "speaking_cards" });
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 2 });
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 1 });
+    state = gameReducer(state, {
+      type: "SET_SPEAKING_OPTIONS",
+      shuffleEnabled: false,
+      timerSeconds: null,
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(mapArenaKeyToCommand("Enter", state)).toEqual({
+      kind: "SPEAKING_TOGGLE_HINT",
+    });
+    expect(mapArenaKeyToCommand(" ", state)).toEqual({
+      kind: "SPEAKING_NEXT_CARD",
+    });
+    expect(mapArenaKeyToCommand("ArrowRight", state)).toEqual({
+      kind: "SPEAKING_NEXT_CARD",
+    });
+    expect(mapArenaKeyToCommand("1", state)).toBeNull();
+
+    let sp = getSpeakingState(state)!;
+    expect(sp.deckOrder).toEqual(["q1", "q2", "q3", "q4"]);
+    expect(sp.useTimer).toBe(false);
+    expect(sp.cardFlipped).toBe(false);
+    expect(getCurrentQuestion(state)?.id).toBe("q1");
+
+    state = gameReducer(state, { type: "SPEAKING_TOGGLE_HINT" });
+    expect(getSpeakingState(state)?.cardFlipped).toBe(true);
+    state = gameReducer(state, { type: "SPEAKING_TOGGLE_HINT" });
+    expect(getSpeakingState(state)?.cardFlipped).toBe(false);
+
+    // Untimed speaking_cards ignores TICK_TIMER
+    const afterTick = gameReducer(state, { type: "TICK_TIMER" });
+    expect(afterTick.timeLeftSeconds).toBe(state.timeLeftSeconds);
+
+    state = gameReducer(state, { type: "SPEAKING_MARK_RESULT", outcome: "done" });
+    sp = getSpeakingState(state)!;
+    expect(sp.dealtCount).toBe(1);
+    expect(sp.currentIndex).toBe(1);
+    expect(sp.spokenQuestionIds).toEqual(["q1"]);
+    expect(getCurrentQuestion(state)?.id).toBe("q2");
+
+    state = gameReducer(state, { type: "SPEAKING_MARK_RESULT", outcome: "done" });
+    state = gameReducer(state, { type: "SPEAKING_MARK_RESULT", outcome: "done" });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+
+    state = gameReducer(state, { type: "SPEAKING_MARK_RESULT", outcome: "done" });
+    expect(state.phase).toBe("FINISHED");
+    expect(getSpeakingState(state)?.spokenQuestionIds).toEqual([
+      "q1",
+      "q2",
+      "q3",
+      "q4",
+    ]);
+
+    // Single team mode omits competitive teamRankings
+    const turmaSummary = GameSessionSummarySchema.parse(
+      buildGameSessionSummary(state, new Date(61_000)),
+    );
+    expect(turmaSummary.dynamic).toBe("speaking_cards");
+    expect(turmaSummary.teamRankings).toBeUndefined();
+    expect(turmaSummary.totalParticipants).toBe(1);
+  });
+
+  it("CT02 & CT03: returns active card to end of deckOrder and shuffles only remaining cards", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(4));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "speaking_cards" });
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 2 });
+    state = gameReducer(state, {
+      type: "SET_SPEAKING_OPTIONS",
+      shuffleEnabled: false,
+      timerSeconds: null,
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    // Complete q1 first
+    state = gameReducer(state, { type: "SPEAKING_MARK_RESULT", outcome: "correct" });
+    expect(getSpeakingState(state)?.deckOrder).toEqual(["q1", "q2", "q3", "q4"]);
+    expect(getSpeakingState(state)?.currentIndex).toBe(1);
+
+    // CT02: With 3 cards left (q2, q3, q4), return q2 to bottom of deck
+    state = gameReducer(state, { type: "SPEAKING_RETURN_CARD" });
+    let sp = getSpeakingState(state)!;
+    expect(sp.currentIndex).toBe(1);
+    expect(sp.deckOrder).toEqual(["q1", "q3", "q4", "q2"]);
+    expect(sp.returnedQuestionIds).toEqual(["q2"]);
+    expect(getCurrentQuestion(state)?.id).toBe("q3");
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+
+    // CT03: Shuffle remaining cards -> q1 remains spoken at index 0, remaining 3 reorder
+    state = gameReducer(state, {
+      type: "SPEAKING_SHUFFLE",
+      seedRandom: () => 0.1,
+    });
+    sp = getSpeakingState(state)!;
+    expect(sp.deckOrder[0]).toBe("q1");
+    expect(sp.spokenQuestionIds).toEqual(["q1"]);
+    expect([...sp.deckOrder.slice(1)].sort()).toEqual(["q2", "q3", "q4"]);
+  });
+
+  it("CT04: handles optional timer expiry without auto-advance, scores Equipes mode, and keeps unshown cards at totalAnswers=0 on early FINISH_GAME", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(4));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "speaking_cards" });
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 2 });
+    state = gameReducer(state, {
+      type: "SET_SPEAKING_OPTIONS",
+      shuffleEnabled: false,
+      timerSeconds: 15,
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    expect(state.timeLeftSeconds).toBe(15);
+    expect(getSpeakingState(state)?.useTimer).toBe(true);
+
+    // Simulate timer hitting 0 -> warns without leaving QUESTION_ACTIVE
+    state = { ...state, timeLeftSeconds: 1 };
+    state = gameReducer(state, { type: "TICK_TIMER" });
+    expect(state.timeLeftSeconds).toBe(0);
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(getSpeakingState(state)?.timerExpired).toBe(true);
+
+    // Team 1 scores ("correct"); Team 2 passes ("pass")
+    state = gameReducer(state, {
+      type: "SPEAKING_MARK_RESULT",
+      outcome: "correct",
+    });
+    expect(state.teams[0]!.score).toBe(1000);
+    expect(state.activeTeamId).toBe("team_2");
+    expect(state.timeLeftSeconds).toBe(15);
+    expect(getSpeakingState(state)?.timerExpired).toBe(false);
+
+    state = gameReducer(state, {
+      type: "SPEAKING_MARK_RESULT",
+      outcome: "pass",
+    });
+    expect(state.teams[1]!.score).toBe(0);
+    expect(state.activeTeamId).toBe("team_1");
+
+    // End activity early after 2 of 4 cards
+    state = gameReducer(state, { type: "FINISH_GAME" });
+    expect(state.phase).toBe("FINISHED");
+
+    const summary = GameSessionSummarySchema.parse(
+      buildGameSessionSummary(state, new Date(61_000)),
+    );
+    expect(summary.dynamic).toBe("speaking_cards");
+    expect(summary.teamRankings).toHaveLength(2);
+    expect(summary.questionStats).toHaveLength(4);
+    expect(summary.questionStats[0]?.totalAnswers).toBe(1);
+    expect(summary.questionStats[0]?.correctAnswers).toBe(1);
+    expect(summary.questionStats[1]?.totalAnswers).toBe(1);
+    expect(summary.questionStats[1]?.correctAnswers).toBe(0);
+    expect(summary.questionStats[2]?.totalAnswers).toBe(0);
+    expect(summary.questionStats[3]?.totalAnswers).toBe(0);
+  });
+});
+
+describe("Dinâmica Desembaralhar Frases (unjumble)", () => {
+  function createUnjumbleSession(): PublicGameSession {
+    const base = createMultiQuestionSession(2);
+    return {
+      ...base,
+      gameDeck: {
+        ...base.gameDeck,
+        questions: [
+          {
+            ...base.gameDeck.questions[0]!,
+            prompt: "Forme a pergunta sobre assistir TV",
+            targetSentence: "Are you watching TV?",
+          },
+          {
+            ...base.gameDeck.questions[1]!,
+            prompt: "Forme a frase com palavras repetidas",
+            targetSentence: "Is he reading what he is writing?",
+          },
+        ],
+      },
+    };
+  }
+
+  it("CT01: tokenizes in UPPERCASE preserving duplicates with unique tokenIds and guarantees non-identity scramble", () => {
+    const words = tokenizeUnjumbleSentence("Is he reading what he is writing?");
+    expect(words).toEqual(["IS", "HE", "READING", "WHAT", "HE", "IS", "WRITING?"]);
+
+    const tokens = scrambleUnjumbleTokens(words, () => 0.99);
+    expect(tokens).toHaveLength(7);
+    expect(new Set(tokens.map((t) => t.tokenId)).size).toBe(7);
+    expect(tokens.map((t) => t.text)).not.toEqual(words);
+    expect(tokens.filter((t) => t.text === "IS")).toHaveLength(2);
+    expect(tokens.filter((t) => t.text === "HE")).toHaveLength(2);
+  });
+
+  it("CT02: supports picking, removing exact tokenId, and clearing unlocked tokens", () => {
+    let state = createInitialMatchState(createUnjumbleSession());
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "unjumble" });
+    state = gameReducer(state, {
+      type: "SET_UNJUMBLE_OPTIONS",
+      autoCheck: true,
+      hintAllowed: true,
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    const initial = getUnjumbleState(state)!;
+    const t0 = initial.tokens[0]!;
+    const t1 = initial.tokens[1]!;
+    const t2 = initial.tokens[2]!;
+
+    state = gameReducer(state, { type: "UNJUMBLE_PICK_TOKEN", tokenId: t0.tokenId });
+    state = gameReducer(state, { type: "UNJUMBLE_PICK_TOKEN", tokenId: t1.tokenId });
+    state = gameReducer(state, { type: "UNJUMBLE_PICK_TOKEN", tokenId: t2.tokenId });
+
+    let unj = getUnjumbleState(state)!;
+    expect(unj.placedTokenIds).toEqual([t0.tokenId, t1.tokenId, t2.tokenId]);
+
+    state = gameReducer(state, { type: "UNJUMBLE_REMOVE_TOKEN", slotIndex: 1 });
+    unj = getUnjumbleState(state)!;
+    expect(unj.placedTokenIds).toEqual([t0.tokenId, t2.tokenId]);
+    expect(unj.tokens.find((t) => t.tokenId === t1.tokenId)?.used).toBe(false);
+    expect(unj.tokens.find((t) => t.tokenId === t0.tokenId)?.used).toBe(true);
+
+    state = gameReducer(state, { type: "UNJUMBLE_CLEAR" });
+    unj = getUnjumbleState(state)!;
+    expect(unj.placedTokenIds).toEqual([]);
+    expect(unj.tokens.every((t) => !t.used)).toBe(true);
+  });
+
+  it("CT03 & CT04: wrong order keeps mounted tokens with lastError, Hint locks word, exact fix scores, timeout reveals 0pts, and summary validates", () => {
+    let state = createInitialMatchState(createUnjumbleSession());
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "unjumble" });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    const pickByText = (s: MatchState, word: string) =>
+      getUnjumbleState(s)!.tokens.find((t) => !t.used && t.text === word)!;
+
+    // Wrong order: "YOU ARE WATCHING TV?"
+    state = gameReducer(state, {
+      type: "UNJUMBLE_PICK_TOKEN",
+      tokenId: pickByText(state, "YOU").tokenId,
+    });
+    state = gameReducer(state, {
+      type: "UNJUMBLE_PICK_TOKEN",
+      tokenId: pickByText(state, "ARE").tokenId,
+    });
+    state = gameReducer(state, {
+      type: "UNJUMBLE_PICK_TOKEN",
+      tokenId: pickByText(state, "WATCHING").tokenId,
+    });
+    state = gameReducer(state, {
+      type: "UNJUMBLE_PICK_TOKEN",
+      tokenId: pickByText(state, "TV?").tokenId,
+    });
+
+    // Preserves mounted blocks with lastError = true for targeted editing
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(getUnjumbleState(state)?.lastError).toBe(true);
+    expect(getUnjumbleState(state)?.placedTokenIds).toHaveLength(4);
+    expect(getUnjumbleState(state)?.attempts).toBe(1);
+
+    // Use Dica -> locks slot 0 ("ARE") and increments hintsUsed
+    state = gameReducer(state, { type: "UNJUMBLE_HINT" });
+    const unj = getUnjumbleState(state)!;
+    expect(unj.hintsUsed).toBe(1);
+    expect(unj.lockedSlotIndices).toEqual([0]);
+
+    // Finish remaining: "YOU", "WATCHING", "TV?"
+    state = gameReducer(state, {
+      type: "UNJUMBLE_PICK_TOKEN",
+      tokenId: pickByText(state, "YOU").tokenId,
+    });
+    state = gameReducer(state, {
+      type: "UNJUMBLE_PICK_TOKEN",
+      tokenId: pickByText(state, "WATCHING").tokenId,
+    });
+    state = gameReducer(state, {
+      type: "UNJUMBLE_PICK_TOKEN",
+      tokenId: pickByText(state, "TV?").tokenId,
+    });
+
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(state.teams[0]!.score).toBe(1150);
+    expect(state.questionRecords[0]?.correctAnswers).toBe(1);
+
+    // Advance via SCOREBOARD to Q2 (team_2) and simulate timeout
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("SCOREBOARD");
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(state.activeTeamId).toBe("team_2");
+
+    state = { ...state, timeLeftSeconds: 1 };
+    state = gameReducer(state, { type: "TICK_TIMER" });
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(state.questionRecords[1]?.correctAnswers).toBe(0);
+
+    state = gameReducer(state, { type: "ADVANCE_STEP" }); // SCOREBOARD
+    state = gameReducer(state, { type: "ADVANCE_STEP" }); // FINISHED
+    expect(state.phase).toBe("FINISHED");
+
+    const summary = GameSessionSummarySchema.parse(
+      buildGameSessionSummary(state, new Date(61_000)),
+    );
+    expect(summary.dynamic).toBe("unjumble");
+    expect(summary.questionStats).toHaveLength(2);
+  });
+});
+
+describe("Dinâmica Flash Cards (flash_cards)", () => {
+  it("CT01 & CT02: initializes queue, flips card, supports step-by-step undo, and requeues on FLASHCARD_MARK_REVIEW", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(4));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "flash_cards" });
+    state = gameReducer(state, {
+      type: "SET_FLASHCARDS_OPTIONS",
+      shuffleEnabled: false,
+      invertSides: false,
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(mapArenaKeyToCommand(" ", state)).toEqual({ kind: "FLASHCARD_FLIP" });
+    expect(mapArenaKeyToCommand("1", state)).toEqual({
+      kind: "FLASHCARD_MARK_KNOWN",
+    });
+    expect(mapArenaKeyToCommand("ArrowRight", state)).toEqual({
+      kind: "FLASHCARD_MARK_KNOWN",
+    });
+    expect(mapArenaKeyToCommand("2", state)).toEqual({
+      kind: "FLASHCARD_MARK_REVIEW",
+    });
+    expect(mapArenaKeyToCommand("ArrowLeft", state)).toEqual({
+      kind: "FLASHCARD_MARK_REVIEW",
+    });
+
+    // Flash cards ignores timer ticks
+    expect(gameReducer(state, { type: "TICK_TIMER" }).timeLeftSeconds).toBe(
+      state.timeLeftSeconds,
+    );
+
+    let fc = getFlashCardsState(state)!;
+    expect(fc.queueQuestionIds).toEqual(["q1", "q2", "q3", "q4"]);
+    expect(fc.isFlipped).toBe(false);
+
+    // Flip twice
+    state = gameReducer(state, { type: "FLASHCARD_FLIP" });
+    fc = getFlashCardsState(state)!;
+    expect(fc.isFlipped).toBe(true);
+    expect(fc.flippedOnceOnCurrent).toBe(true);
+    state = gameReducer(state, { type: "FLASHCARD_FLIP" });
+    expect(getFlashCardsState(state)?.isFlipped).toBe(false);
+
+    // CT02: Mark q1 for review -> moves to back, reviewCounts["q1"] === 1, head becomes q2
+    state = gameReducer(state, { type: "FLASHCARD_MARK_REVIEW" });
+    fc = getFlashCardsState(state)!;
+    expect(fc.queueQuestionIds).toEqual(["q2", "q3", "q4", "q1"]);
+    expect(fc.reviewCounts.q1).toBe(1);
+    expect(fc.masteredQuestionIds).toEqual([]);
+    expect(getCurrentQuestion(state)?.id).toBe("q2");
+
+    // Mark q2 as known, then test FLASHCARD_UNDO step-by-step
+    state = gameReducer(state, { type: "FLASHCARD_MARK_KNOWN" });
+    expect(getFlashCardsState(state)?.masteredQuestionIds).toEqual(["q2"]);
+    state = gameReducer(state, { type: "FLASHCARD_UNDO" });
+    fc = getFlashCardsState(state)!;
+    expect(fc.masteredQuestionIds).toEqual([]);
+    expect(fc.queueQuestionIds).toEqual(["q2", "q3", "q4", "q1"]);
+
+    // Undo review of q1 as well
+    state = gameReducer(state, { type: "FLASHCARD_UNDO" });
+    fc = getFlashCardsState(state)!;
+    expect(fc.reviewCounts.q1).toBeUndefined();
+    expect(fc.queueQuestionIds).toEqual(["q1", "q2", "q3", "q4"]);
+  });
+
+  it("CT03 & CT04: finishes when all cards mastered, records review accuracy in BNCC stats, supports invertSides & early FINISH_GAME", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(3));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "flash_cards" });
+    state = gameReducer(state, {
+      type: "SET_FLASHCARDS_OPTIONS",
+      shuffleEnabled: false,
+      invertSides: true,
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    expect(getFlashCardsState(state)?.invertSides).toBe(true);
+
+    // Send q1 to review once, then master q2, q3, q1
+    state = gameReducer(state, { type: "FLASHCARD_MARK_REVIEW" });
+    state = gameReducer(state, { type: "FLASHCARD_MARK_KNOWN" }); // q2
+    state = gameReducer(state, { type: "FLASHCARD_MARK_KNOWN" }); // q3
+    expect(getCurrentQuestion(state)?.id).toBe("q1");
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    state = gameReducer(state, { type: "FLASHCARD_MARK_KNOWN" }); // q1 mastered
+
+    expect(state.phase).toBe("FINISHED");
+
+    const summary = GameSessionSummarySchema.parse(
+      buildGameSessionSummary(state, new Date(61_000)),
+    );
+    expect(summary.dynamic).toBe("flash_cards");
+    expect(summary.teamRankings).toBeUndefined();
+    // q1 had 1 review + 1 mastered => 50% accuracy (extra review point of attention)
+    expect(summary.questionStats[0]?.totalAnswers).toBe(2);
+    expect(summary.questionStats[0]?.correctAnswers).toBe(1);
+    expect(summary.questionStats[0]?.accuracyPercent).toBe(50);
+    expect(summary.questionStats[1]?.accuracyPercent).toBe(100);
+
+    // Early FINISH_GAME keeps unvisited cards at totalAnswers = 0
+    let early = createInitialMatchState(createMultiQuestionSession(3));
+    early = gameReducer(early, { type: "SET_DYNAMIC", dynamic: "flash_cards" });
+    early = gameReducer(early, {
+      type: "SET_FLASHCARDS_OPTIONS",
+      shuffleEnabled: false,
+    });
+    early = gameReducer(early, { type: "START_GAME", nowMs: 1_000 });
+    early = gameReducer(early, { type: "FLASHCARD_MARK_KNOWN" }); // q1 only
+    early = gameReducer(early, { type: "FINISH_GAME" });
+    const earlySummary = GameSessionSummarySchema.parse(
+      buildGameSessionSummary(early, new Date(61_000)),
+    );
+    expect(earlySummary.questionStats[0]?.totalAnswers).toBe(1);
+    expect(earlySummary.questionStats[1]?.totalAnswers).toBe(0);
+    expect(earlySummary.questionStats[2]?.totalAnswers).toBe(0);
+  });
+});
+
+describe("Dinâmica Roleta da Sorte (spin_the_wheel)", () => {
+  it("CT01 & CT03: ignores duplicate spins while spinning and aligns slice center geometrically to top pointer", () => {
+    expect(computeWheelTargetRotation(0, 1, 90, 5)).toBe(90 + 5 * 360);
+    for (const total of [4, 6, 12, 16]) {
+      for (let idx = 0; idx < total; idx += 1) {
+        const currentDeg = 215 * idx;
+        const rot = computeWheelTargetRotation(idx, total, currentDeg, 5);
+        expect(rot).toBeGreaterThanOrEqual(currentDeg + 5 * 360);
+        const sliceAngle = 360 / total;
+        const finalCenterMod =
+          (((idx + 0.5) * sliceAngle + rot) % 360 + 360) % 360;
+        const distFromTop = Math.min(finalCenterMod, 360 - finalCenterMod);
+        expect(distFromTop).toBeLessThan(1e-6);
+      }
+    }
+
+    let state = createInitialMatchState(createMultiQuestionSession(5));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "spin_the_wheel" });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(getWheelState(state)?.remainingQuestionIds).toHaveLength(5);
+    expect(mapArenaKeyToCommand(" ", state)).toEqual({
+      kind: "WHEEL_SPIN_START",
+    });
+    expect(mapArenaKeyToCommand("1", state)).toBeNull();
+
+    state = gameReducer(state, {
+      type: "WHEEL_SPIN_START",
+      seedRandom: () => 0.4,
+    });
+    const spinningState = getWheelState(state)!;
+    expect(spinningState.spinning).toBe(true);
+    expect(spinningState.selectedQuestionId).toBe("q3");
+    expect(mapArenaKeyToCommand(" ", state)).toBeNull();
+
+    // Second spin while already spinning is ignored
+    const blocked = gameReducer(state, {
+      type: "WHEEL_SPIN_START",
+      seedRandom: () => 0,
+    });
+    expect(blocked).toBe(state);
+
+    state = gameReducer(state, { type: "WHEEL_SPIN_COMPLETE" });
+    expect(getWheelState(state)?.spinning).toBe(false);
+    expect(getCurrentQuestion(state)?.id).toBe("q3");
+    expect(mapArenaKeyToCommand("2", state)).toEqual({
+      kind: "SELECT_OPTION",
+      optionId: "B",
+    });
+  });
+
+  it("CT02 & CT04: removes or keeps slices cleanly, handles 16-slice cap, last-slice spin, and validates summary", () => {
+    // 20 questions capped at 16 slices
+    let capped = createInitialMatchState(createMultiQuestionSession(20));
+    capped = gameReducer(capped, {
+      type: "SET_DYNAMIC",
+      dynamic: "spin_the_wheel",
+    });
+    capped = gameReducer(capped, { type: "START_GAME", nowMs: 1_000 });
+    expect(getWheelState(capped)?.remainingQuestionIds).toHaveLength(16);
+
+    // removeAfterSpin = true returns straight to wheel (no SCOREBOARD) and ends after last slice
+    let state = createInitialMatchState(createMultiQuestionSession(2));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "spin_the_wheel" });
+    state = gameReducer(state, {
+      type: "SET_WHEEL_OPTIONS",
+      removeAfterSpin: true,
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    // Spin 1 -> selects q1
+    state = gameReducer(state, {
+      type: "WHEEL_SPIN_START",
+      seedRandom: () => 0,
+    });
+    state = gameReducer(state, { type: "WHEEL_SPIN_COMPLETE" });
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: "team_1",
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    expect(state.teams[0]!.score).toBe(1000);
+
+    // ADVANCE_STEP goes directly back to wheel with 1 remaining slice and team_2 active
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(state.activeTeamId).toBe("team_2");
+    expect(getWheelState(state)?.remainingQuestionIds).toEqual(["q2"]);
+    expect(getWheelState(state)?.selectedQuestionId).toBeNull();
+
+    // D01: last slice still spins cleanly and then ends on ADVANCE_STEP
+    state = gameReducer(state, {
+      type: "WHEEL_SPIN_START",
+      seedRandom: () => 0,
+    });
+    state = gameReducer(state, { type: "WHEEL_SPIN_COMPLETE" });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("FINISHED");
+
+    const summary = GameSessionSummarySchema.parse(
+      buildGameSessionSummary(state, new Date(61_000)),
+    );
+    expect(summary.dynamic).toBe("spin_the_wheel");
+    expect(summary.questionStats).toHaveLength(2);
+
+    // removeAfterSpin = false keeps all slices and accumulates repeated question answers
+    let keep = createInitialMatchState(createMultiQuestionSession(3));
+    keep = gameReducer(keep, { type: "SET_DYNAMIC", dynamic: "spin_the_wheel" });
+    keep = gameReducer(keep, {
+      type: "SET_WHEEL_OPTIONS",
+      removeAfterSpin: false,
+      maxSpins: 2,
+    });
+    keep = gameReducer(keep, { type: "START_GAME", nowMs: 1_000 });
+
+    for (let spin = 0; spin < 2; spin += 1) {
+      keep = gameReducer(keep, {
+        type: "WHEEL_SPIN_START",
+        seedRandom: () => 0,
+      });
+      keep = gameReducer(keep, { type: "WHEEL_SPIN_COMPLETE" });
+      keep = gameReducer(keep, {
+        type: "SELECT_TEAM_OPTION",
+        teamId: keep.activeTeamId,
+        optionId: "B",
+      });
+      keep = gameReducer(keep, { type: "REVEAL_ANSWER" });
+      keep = gameReducer(keep, { type: "ADVANCE_STEP" });
+    }
+    expect(keep.phase).toBe("FINISHED");
+    expect(getWheelState(keep)?.remainingQuestionIds).toHaveLength(3);
+    const keepSummary = GameSessionSummarySchema.parse(
+      buildGameSessionSummary(keep, new Date(61_000)),
+    );
+    expect(keepSummary.questionStats[0]?.totalAnswers).toBe(2);
+    expect(keepSummary.questionStats[0]?.correctAnswers).toBe(2);
   });
 });

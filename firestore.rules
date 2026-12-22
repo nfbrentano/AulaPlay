@@ -93,6 +93,9 @@ rules_version = '2';
 //   - sessionId: string (required, 1..80 chars)
 //   - title: string (required, 1..180 chars)
 //   - pacingMode: string (required, enum: 'live_sync' | 'self_paced')
+//   - dynamic: string (optional, immutable, enum: 'classic' | 'speed_quiz' | 'crypto_hack')
+//   - cryptoConfigJson: string | null (optional/nullable, <= 2000 chars)
+//   - locale: string (optional, immutable, enum: 'pt-BR' | 'en-US')
 //   - allowCustomName: bool (required)
 //   - phase: string (required, enum: 'LOBBY' | 'QUESTION_ACTIVE' | 'REVEAL_ANSWER' | 'SCOREBOARD' | 'FINISHED')
 //   - currentQuestionIndex: int (required, range 0..500)
@@ -113,7 +116,8 @@ rules_version = '2';
 // Document ID: Player identifier (string, matches '^[a-zA-Z0-9_-]{1,64}$')
 // Access: Public unitary get (for anonymous student listener);
 //         Room owner paginated list (limit 1..200), update, and delete;
-//         Anonymous student create while parent room exists, is not expired, and phase != 'FINISHED'.
+//         Anonymous student create while parent room exists, is not expired, and phase != 'FINISHED';
+//         Anonymous student voluntary self-leave update (left, leftAt, lastActiveAt only) while room active.
 // Fields:
 //   - playerId: string (required, immutable, must equal path {playerId}, matches '^[a-zA-Z0-9_-]{1,64}$')
 //   - nickname: string (required, 2..24 chars)
@@ -123,9 +127,57 @@ rules_version = '2';
 //   - streak: int (required, >= 0; must be 0 on create)
 //   - totalResponseMs: int (required, >= 0; must be 0 on create)
 //   - kicked: bool (required; must be false on create)
+//   - left: bool (optional; false or omitted on create; true on student self-leave)
+//   - leftAt: timestamp | null (optional/nullable; null or omitted on create; request.time on student self-leave)
 //   - lastFeedbackJson: string | null (optional/nullable, <= 2000 chars; null or omitted on create)
+//   - passwordOptionsJson: string | null (optional/nullable, <= 500 chars; candidate decoy passwords for crypto_hack)
+//   - shieldActive: bool (optional; false or omitted on create; owner-only on update)
+//   - hackFeedbackJson: string | null (optional/nullable, <= 2000 chars; null or omitted on create; owner-only on update)
 //   - joinedAt: timestamp (required, immutable, must equal request.time on create)
-//   - lastActiveAt: timestamp (required, must equal request.time on create)
+//   - lastActiveAt: timestamp (required, must equal request.time on create and student self-leave)
+//
+// Subcollection: /liveRooms/{pin}/secrets/{playerId}
+// Document ID: Player identifier (string, matches '^[a-zA-Z0-9_-]{1,64}$')
+// Access: Room owner ONLY get, list, and delete (strictly NO student read);
+//         Student create once while room is active (crypto_hack, phase != 'FINISHED') and player exists;
+//         Update strictly denied.
+// Fields:
+//   - playerId: string (required, must equal path {playerId}, matches '^[a-zA-Z0-9_-]{1,64}$')
+//   - password: string (required, 1..64 chars)
+//   - createdAt: timestamp (required, must equal request.time on create)
+//
+// Subcollection: /liveRooms/{pin}/hackRequests/{requestId}
+// Document ID: Request identifier (string, matches '^[a-zA-Z0-9_-]{1,80}$')
+// Access: Room owner ONLY get, list, and delete;
+//         Student create while room is active (crypto_hack, phase == 'QUESTION_ACTIVE') and attacker exists;
+//         Update strictly denied.
+// Fields:
+//   - requestId: string (required, must equal path {requestId}, matches '^[a-zA-Z0-9_-]{1,80}$')
+//   - attackerId: string (required, matches '^[a-zA-Z0-9_-]{1,64}$')
+//   - attackerNickname: string (required, 1..40 chars)
+//   - kind: string (required, enum: 'terminal_reward' | 'hack_attempt')
+//   - terminalIndex: int (required, range 0..2)
+//   - rewardType: string | null (conditional: required enum on 'terminal_reward', optional 'hack'/null on 'hack_attempt')
+//   - deltaPoints: int | null (optional/nullable on 'terminal_reward', range 0..100000)
+//   - targetId: string | null (conditional: required valid playerId != attackerId on 'hack_attempt')
+//   - guessedPassword: string | null (conditional: required 1..64 chars on 'hack_attempt')
+//   - createdAt: timestamp (required, must equal request.time on create)
+//
+// Subcollection: /liveRooms/{pin}/events/{eventId}
+// Document ID: Event identifier (string, matches '^[a-zA-Z0-9_-]{1,80}$')
+// Access: Public unitary get and paginated list (limit 1..50) while parent room exists;
+//         Room owner ONLY create and delete; update strictly denied.
+// Fields:
+//   - eventId: string (required, must equal path {eventId}, matches '^[a-zA-Z0-9_-]{1,80}$')
+//   - type: string (required, enum: 'hack_success' | 'hack_blocked' | 'hack_failed' | 'terminal_win' | 'shield_gained' | 'game_finished')
+//   - actorId: string (required, 1..64 chars)
+//   - actorNickname: string (required, 1..40 chars)
+//   - targetId: string | null (optional/nullable, <= 64 chars)
+//   - targetNickname: string | null (optional/nullable, <= 40 chars)
+//   - amount: int (required, range 0..100000000)
+//   - blocked: bool (required)
+//   - message: string (required, 1..240 chars)
+//   - createdAt: timestamp (required, must equal request.time on create)
 //
 // Subcollection: /liveRooms/{pin}/answers/{answerId}
 // Document ID: Deterministic key '{playerId}_{questionId}' (string, 1..150 chars)
@@ -236,6 +288,14 @@ service cloud.firestore {
       return !(field in data) ||
         data[field] == null ||
         (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Validate required non-empty string within length bounds
+    function isNonEmptyStringWithin(data, field, maxLen) {
+      return field in data &&
+        data[field] is string &&
+        data[field].size() > 0 &&
+        data[field].size() <= maxLen;
     }
 
     // Validate optional or nullable HTTP(S) URL within length bounds
@@ -479,6 +539,9 @@ service cloud.firestore {
           'sessionId',
           'title',
           'pacingMode',
+          'dynamic',
+          'cryptoConfigJson',
+          'locale',
           'allowCustomName',
           'phase',
           'currentQuestionIndex',
@@ -521,6 +584,9 @@ service cloud.firestore {
         data.sessionId is string && data.sessionId.size() > 0 && data.sessionId.size() <= 80 &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
         data.pacingMode is string && data.pacingMode in ['live_sync', 'self_paced'] &&
+        (!('dynamic' in data) || (data.dynamic is string && data.dynamic in ['classic', 'speed_quiz', 'crypto_hack'])) &&
+        isNullableStringWithin(data, 'cryptoConfigJson', 2000) &&
+        (!('locale' in data) || (data.locale is string && data.locale in ['pt-BR', 'en-US'])) &&
         data.allowCustomName is bool &&
         data.phase is string && data.phase in ['LOBBY', 'QUESTION_ACTIVE', 'REVEAL_ANSWER', 'SCOREBOARD', 'FINISHED'] &&
         data.currentQuestionIndex is int && data.currentQuestionIndex >= 0 && data.currentQuestionIndex <= 500 &&
@@ -549,7 +615,12 @@ service cloud.firestore {
           'streak',
           'totalResponseMs',
           'kicked',
+          'left',
+          'leftAt',
           'lastFeedbackJson',
+          'passwordOptionsJson',
+          'shieldActive',
+          'hackFeedbackJson',
           'joinedAt',
           'lastActiveAt'
         ]) &&
@@ -573,7 +644,12 @@ service cloud.firestore {
         data.streak is int && data.streak >= 0 &&
         data.totalResponseMs is int && data.totalResponseMs >= 0 &&
         data.kicked is bool &&
+        (!('left' in data) || data.left is bool) &&
+        (!('leftAt' in data) || data.leftAt == null || data.leftAt is timestamp) &&
         isNullableStringWithin(data, 'lastFeedbackJson', 2000) &&
+        isNullableStringWithin(data, 'passwordOptionsJson', 500) &&
+        (!('shieldActive' in data) || data.shieldActive is bool) &&
+        isNullableStringWithin(data, 'hackFeedbackJson', 2000) &&
         data.joinedAt is timestamp &&
         data.lastActiveAt is timestamp;
     }
@@ -602,6 +678,110 @@ service cloud.firestore {
         data.optionId is string && data.optionId in ['A', 'B', 'C', 'D'] &&
         data.responseMs is int && data.responseMs >= 0 && data.responseMs <= 3600000 &&
         data.submittedAt is timestamp;
+    }
+
+    function isValidLiveRoomSecret(data, playerId) {
+      return playerId.matches('^[a-zA-Z0-9_-]{1,64}$') &&
+        hasOnlyAllowedFields([
+          'playerId',
+          'password',
+          'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'playerId',
+          'password',
+          'createdAt'
+        ]) &&
+        data.playerId is string && data.playerId == playerId &&
+        isNonEmptyStringWithin(data, 'password', 64) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLiveRoomHackRequest(data, requestId) {
+      return requestId.matches('^[a-zA-Z0-9_-]{1,80}$') &&
+        hasOnlyAllowedFields([
+          'requestId',
+          'attackerId',
+          'attackerNickname',
+          'kind',
+          'terminalIndex',
+          'rewardType',
+          'deltaPoints',
+          'targetId',
+          'guessedPassword',
+          'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'requestId',
+          'attackerId',
+          'attackerNickname',
+          'kind',
+          'terminalIndex',
+          'createdAt'
+        ]) &&
+        data.requestId is string && data.requestId == requestId &&
+        data.attackerId is string && data.attackerId.matches('^[a-zA-Z0-9_-]{1,64}$') &&
+        isNonEmptyStringWithin(data, 'attackerNickname', 40) &&
+        data.kind is string && data.kind in ['terminal_reward', 'hack_attempt'] &&
+        data.terminalIndex is int && data.terminalIndex >= 0 && data.terminalIndex <= 2 &&
+        data.createdAt is timestamp &&
+        (
+          (
+            data.kind == 'terminal_reward' &&
+            'rewardType' in data &&
+            data.rewardType is string &&
+            data.rewardType in ['flat_25', 'plus_50_pct', 'double', 'shield', 'mini_bonus'] &&
+            (!('deltaPoints' in data) || data.deltaPoints == null || (data.deltaPoints is int && data.deltaPoints >= 0 && data.deltaPoints <= 100000)) &&
+            (!('targetId' in data) || data.targetId == null) &&
+            (!('guessedPassword' in data) || data.guessedPassword == null)
+          ) ||
+          (
+            data.kind == 'hack_attempt' &&
+            'targetId' in data &&
+            data.targetId is string &&
+            data.targetId.matches('^[a-zA-Z0-9_-]{1,64}$') &&
+            data.targetId != data.attackerId &&
+            isNonEmptyStringWithin(data, 'guessedPassword', 64) &&
+            (!('rewardType' in data) || data.rewardType == null || data.rewardType == 'hack') &&
+            (!('deltaPoints' in data) || data.deltaPoints == null)
+          )
+        );
+    }
+
+    function isValidLiveRoomEvent(data, eventId) {
+      return eventId.matches('^[a-zA-Z0-9_-]{1,80}$') &&
+        hasOnlyAllowedFields([
+          'eventId',
+          'type',
+          'actorId',
+          'actorNickname',
+          'targetId',
+          'targetNickname',
+          'amount',
+          'blocked',
+          'message',
+          'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'eventId',
+          'type',
+          'actorId',
+          'actorNickname',
+          'amount',
+          'blocked',
+          'message',
+          'createdAt'
+        ]) &&
+        data.eventId is string && data.eventId == eventId &&
+        data.type is string && data.type in ['hack_success', 'hack_blocked', 'hack_failed', 'terminal_win', 'shield_gained', 'game_finished'] &&
+        isNonEmptyStringWithin(data, 'actorId', 64) &&
+        isNonEmptyStringWithin(data, 'actorNickname', 40) &&
+        isNullableStringWithin(data, 'targetId', 64) &&
+        isNullableStringWithin(data, 'targetNickname', 40) &&
+        data.amount is int && data.amount >= 0 && data.amount <= 100000000 &&
+        data.blocked is bool &&
+        isNonEmptyStringWithin(data, 'message', 240) &&
+        data.createdAt is timestamp;
     }
 
     // ===============================================================
@@ -743,10 +923,16 @@ service cloud.firestore {
         isActiveTeacher() &&
         resource.data.ownerUid == request.auth.uid &&
         isValidLiveRoom(request.resource.data, pin) &&
-        areImmutableFieldsUnchanged(['pin', 'ownerUid', 'createdAt']) &&
+        areImmutableFieldsUnchanged(['pin', 'ownerUid', 'createdAt', 'dynamic', 'locale']) &&
         request.resource.data.pin == resource.data.pin &&
         request.resource.data.ownerUid == resource.data.ownerUid &&
         request.resource.data.createdAt == resource.data.createdAt &&
+        (!('dynamic' in resource.data) ||
+          ('dynamic' in request.resource.data &&
+            request.resource.data.dynamic == resource.data.dynamic)) &&
+        (!('locale' in resource.data) ||
+          ('locale' in request.resource.data &&
+            request.resource.data.locale == resource.data.locale)) &&
         request.resource.data.updatedAt == request.time &&
         request.resource.data.expiresAt > request.time;
 
@@ -754,7 +940,7 @@ service cloud.firestore {
         isActiveTeacher() &&
         resource.data.ownerUid == request.auth.uid;
 
-      // Live room players (anonymous student create while room active; owner-only list/update/delete)
+      // Live room players (anonymous student create / voluntary self-leave while room active; owner-only list/update/delete)
       match /players/{playerId} {
         allow get: if true;
         allow list: if isLiveRoomOwner(pin) &&
@@ -774,15 +960,30 @@ service cloud.firestore {
           request.resource.data.streak == 0 &&
           request.resource.data.totalResponseMs == 0 &&
           request.resource.data.kicked == false &&
+          (!('left' in request.resource.data) || request.resource.data.left == false) &&
+          (!('leftAt' in request.resource.data) || request.resource.data.leftAt == null) &&
           request.resource.data.joinedAt == request.time &&
           request.resource.data.lastActiveAt == request.time &&
-          (!('lastFeedbackJson' in request.resource.data) || request.resource.data.lastFeedbackJson == null);
+          (!('lastFeedbackJson' in request.resource.data) || request.resource.data.lastFeedbackJson == null) &&
+          (!('shieldActive' in request.resource.data) || request.resource.data.shieldActive == false) &&
+          (!('hackFeedbackJson' in request.resource.data) || request.resource.data.hackFeedbackJson == null);
 
-        allow update: if isLiveRoomOwner(pin) &&
+        allow update: if (isLiveRoomOwner(pin) &&
           isValidLiveRoomPlayer(request.resource.data, playerId) &&
           areImmutableFieldsUnchanged(['playerId', 'joinedAt']) &&
           request.resource.data.playerId == resource.data.playerId &&
-          request.resource.data.joinedAt == resource.data.joinedAt;
+          request.resource.data.joinedAt == resource.data.joinedAt) ||
+          (pin.matches('^[0-9]{6}$') &&
+          parentLiveRoomExists(pin) &&
+          parentLiveRoom(pin).data.expiresAt > request.time &&
+          parentLiveRoom(pin).data.phase != 'FINISHED' &&
+          isValidLiveRoomPlayer(request.resource.data, playerId) &&
+          resource.data.kicked == false &&
+          resource.data.get('left', false) == false &&
+          request.resource.data.left == true &&
+          request.resource.data.leftAt == request.time &&
+          request.resource.data.lastActiveAt == request.time &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['left', 'leftAt', 'lastActiveAt']));
 
         allow delete: if isLiveRoomOwner(pin);
       }
@@ -806,6 +1007,62 @@ service cloud.firestore {
             parentLiveRoom(pin).data.pacingMode == 'self_paced') &&
           exists(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.playerId)) &&
           get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.playerId)).data.kicked == false;
+
+        allow update: if false;
+
+        allow delete: if isLiveRoomOwner(pin);
+      }
+
+      // Live room vault secrets for crypto_hack (owner-only read/delete; student write-once create)
+      match /secrets/{playerId} {
+        allow get, list: if isLiveRoomOwner(pin);
+
+        allow create: if pin.matches('^[0-9]{6}$') &&
+          parentLiveRoomExists(pin) &&
+          parentLiveRoom(pin).data.expiresAt > request.time &&
+          parentLiveRoom(pin).data.get('dynamic', 'classic') == 'crypto_hack' &&
+          parentLiveRoom(pin).data.phase in ['LOBBY', 'QUESTION_ACTIVE', 'REVEAL_ANSWER', 'SCOREBOARD'] &&
+          !exists(/databases/$(database)/documents/liveRooms/$(pin)/secrets/$(playerId)) &&
+          existsAfter(/databases/$(database)/documents/liveRooms/$(pin)/players/$(playerId)) &&
+          getAfter(/databases/$(database)/documents/liveRooms/$(pin)/players/$(playerId)).data.kicked == false &&
+          getAfter(/databases/$(database)/documents/liveRooms/$(pin)/players/$(playerId)).data.get('left', false) == false &&
+          isValidLiveRoomSecret(request.resource.data, playerId) &&
+          request.resource.data.createdAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isLiveRoomOwner(pin);
+      }
+
+      // Live room hack & terminal reward requests for crypto_hack (owner-only read/delete; student create while active)
+      match /hackRequests/{requestId} {
+        allow get, list, delete: if isLiveRoomOwner(pin);
+
+        allow create: if pin.matches('^[0-9]{6}$') &&
+          parentLiveRoomExists(pin) &&
+          parentLiveRoom(pin).data.expiresAt > request.time &&
+          parentLiveRoom(pin).data.get('dynamic', 'classic') == 'crypto_hack' &&
+          parentLiveRoom(pin).data.phase == 'QUESTION_ACTIVE' &&
+          isValidLiveRoomHackRequest(request.resource.data, requestId) &&
+          request.resource.data.createdAt == request.time &&
+          exists(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.attackerId)) &&
+          get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.attackerId)).data.kicked == false &&
+          get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.attackerId)).data.get('left', false) == false &&
+          (request.resource.data.kind != 'hack_attempt' ||
+            (exists(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.targetId)) &&
+              get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.targetId)).data.kicked == false));
+
+        allow update: if false;
+      }
+
+      // Live room public activity feed events for crypto_hack (owner-only create/delete; paginated public read)
+      match /events/{eventId} {
+        allow get: if parentLiveRoomExists(pin);
+        allow list: if parentLiveRoomExists(pin) && isValidPaginationQuery();
+
+        allow create: if isLiveRoomOwner(pin) &&
+          isValidLiveRoomEvent(request.resource.data, eventId) &&
+          request.resource.data.createdAt == request.time;
 
         allow update: if false;
 

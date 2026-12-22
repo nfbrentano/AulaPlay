@@ -93,6 +93,8 @@ export async function verifyFirebaseIdToken(
   }
 }
 
+export const verifyFirebaseToken = verifyFirebaseIdToken;
+
 export function parseCookieValue(
   cookieHeader: string | null,
   cookieName: string,
