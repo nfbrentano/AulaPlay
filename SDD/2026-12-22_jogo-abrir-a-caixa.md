@@ -94,4 +94,4 @@
 - Discussões relacionadas: Solicitação do usuário em 2026-12-22 baseada nos templates do Wordwall ("Switch template").
 - Referências de design: `SDD/2026-12-22_jogo-da-memoria.md`
 - Requisitos originais: `https://wordwall.net/resource/1483564/present-continuous-questions`
-- Issue / PR relacionado: <!-- preencha após abrir o PR, ex.: PR #42 -->
+- Issue / PR relacionado: PR #6 — https://github.com/nfbrentano/AulaPlay/pull/6
