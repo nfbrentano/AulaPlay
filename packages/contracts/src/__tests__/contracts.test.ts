@@ -304,6 +304,37 @@ describe("CanonicalLessonPayloadSchema & Game schemas", () => {
     });
     expect(gameshowSummary.dynamic).toBe("gameshow_quiz");
     expect(gameshowSummary.gameshow?.bonusPointsAwarded).toBe(500);
+
+    const openBoxSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_openbox_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Sistema Solar",
+      bnccCodes: ["EF06CI05"],
+      mode: "teams_board",
+      dynamic: "open_the_box",
+      totalParticipants: 2,
+      overallAccuracy: 67,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Qual é o planeta mais próximo do Sol?",
+          correctOptionId: "A",
+          bnccCode: "EF06CI05",
+          totalAnswers: 3,
+          correctAnswers: 2,
+          accuracyPercent: 67,
+        },
+      ],
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 1200, correctCount: 1 },
+        { rank: 2, teamName: "Equipe Verde", score: 1000, correctCount: 1 },
+      ],
+      completedAt: now,
+      durationSeconds: 140,
+    });
+    expect(openBoxSummary.dynamic).toBe("open_the_box");
+    expect(openBoxSummary.teamRankings?.[0]?.score).toBe(1200);
   });
 
   it("CT03: rejects empty slides, unsupported schemaVersion, 1-option question and blank prompt", () => {

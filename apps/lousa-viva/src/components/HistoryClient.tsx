@@ -329,7 +329,11 @@ export function HistoryClient() {
                               ? "Cabo de Guerra"
                               : summary?.dynamic === "memory_game"
                                 ? "Jogo da Memória"
-                                : "Batalha de Equipes";
+                                : summary?.dynamic === "gameshow_quiz"
+                                ? "Gameshow Quiz"
+                                : summary?.dynamic === "open_the_box"
+                                  ? "Abrir a Caixa"
+                                  : "Batalha de Equipes";
 
                     return (
                       <li

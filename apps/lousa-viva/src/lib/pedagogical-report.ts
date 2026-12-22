@@ -97,6 +97,27 @@ export function analyzeThermometer(
         "Uma equipe puxou a corda até cruzar a meta antes do fim do baralho.",
     });
   }
+  if (
+    summary.dynamic === "gameshow_quiz" &&
+    (summary.gameshow?.bonusPointsAwarded ?? 0) > 0
+  ) {
+    achievements.push({
+      id: "gameshow_bonus",
+      label: "Estrela do Auditório",
+      description: `Rodadas bônus renderam +${summary.gameshow!.bonusPointsAwarded} pts extras na partida.`,
+    });
+  }
+  if (
+    summary.dynamic === "gameshow_quiz" &&
+    (summary.gameshow?.bonusRoundsCompleted ?? 0) > 0 &&
+    (summary.gameshow?.bonusPointsAwarded ?? 0) === 0
+  ) {
+    achievements.push({
+      id: "gameshow_stage",
+      label: "Show de Auditório",
+      description: `${summary.gameshow!.bonusRoundsCompleted} rodada(s) bônus disputada(s) no Gameshow Quiz.`,
+    });
+  }
   achievements.push({
     id: "completed",
     label: "Revisão Concluída",
@@ -143,7 +164,11 @@ export function buildSummaryCsv(summary: GameSessionSummary): string {
             ? "Cabo de Guerra na Lousa"
             : summary.dynamic === "memory_game"
               ? "Jogo da Memória na Lousa"
-              : "Equipes na Lousa",
+              : summary.dynamic === "gameshow_quiz"
+                ? "Gameshow Quiz na Lousa"
+                : summary.dynamic === "open_the_box"
+                  ? "Abrir a Caixa na Lousa"
+                  : "Equipes na Lousa",
     ],
     ["Dinâmica", summary.dynamic],
     ["Taxa Geral de Acerto (%)", String(analysis.overallAccuracy)],
@@ -233,6 +258,14 @@ export function sanitizeWebhookSummaryPayload(
           tugOfWar: {
             position: summary.tugOfWar.position,
             targetPulls: summary.tugOfWar.targetPulls,
+          },
+        }
+      : {}),
+    ...(summary.gameshow
+      ? {
+          gameshow: {
+            bonusPointsAwarded: summary.gameshow.bonusPointsAwarded,
+            bonusRoundsCompleted: summary.gameshow.bonusRoundsCompleted,
           },
         }
       : {}),

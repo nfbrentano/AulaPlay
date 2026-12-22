@@ -11,7 +11,10 @@ import {
   getActiveQuestions,
   getCollectiveSelectedOption,
   getCurrentQuestion,
+  getGameshowState,
+  getActiveOpenBox,
   getMemoryBoard,
+  getOpenBoxBoard,
   getTugOfWarState,
   mapArenaKeyToCommand,
   type GameAction,
@@ -29,6 +32,9 @@ import {
 import { OPTION_PALETTE } from "@/lib/option-palette";
 import {
   playFinishSound,
+  playGameshowBonusFanfare,
+  playGameshowBonusRevealSound,
+  playGameshowTickSound,
   playRevealSound,
   playSelectSound,
   playTeamErrorSound,
@@ -42,6 +48,8 @@ import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 import { TugOfWarDualPanels, TugOfWarStage } from "./TugOfWarStage";
 import { MemoryBoardClient } from "./MemoryBoardClient";
+import { GameshowBonusStage } from "./GameshowBonusStage";
+import { OpenTheBoxBoard } from "./OpenTheBoxBoard";
 
 interface ArenaClientProps {
   sessionId: string;
@@ -194,7 +202,9 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       !state ||
       state.phase !== "QUESTION_ACTIVE" ||
       state.paused ||
-      state.dynamic === "memory_game"
+      state.dynamic === "memory_game" ||
+      (state.dynamic === "open_the_box" &&
+        (state.openBoxBoard?.activeBoxNumber ?? null) === null)
     ) {
       return;
     }
@@ -202,7 +212,32 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       setState((prev) => (prev ? gameReducer(prev, { type: "TICK_TIMER" }) : prev));
     }, 1000);
     return () => clearInterval(interval);
-  }, [state?.phase, state?.paused, state?.dynamic]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state?.phase, state?.paused, state?.dynamic, state?.openBoxBoard?.activeBoxNumber]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Optional suspense tick audio during final 10 seconds of Gameshow Quiz
+  const gameshowDynamic = state?.dynamic;
+  const gameshowPhase = state?.phase;
+  const gameshowPaused = state?.paused;
+  const gameshowTimeLeft = state?.timeLeftSeconds;
+  useEffect(() => {
+    if (
+      gameshowDynamic !== "gameshow_quiz" ||
+      gameshowPhase !== "QUESTION_ACTIVE" ||
+      gameshowPaused ||
+      gameshowTimeLeft === undefined ||
+      gameshowTimeLeft <= 0 ||
+      gameshowTimeLeft > 10
+    ) {
+      return;
+    }
+    playGameshowTickSound(muted, gameshowTimeLeft <= 5);
+  }, [
+    muted,
+    gameshowDynamic,
+    gameshowPaused,
+    gameshowPhase,
+    gameshowTimeLeft,
+  ]);
 
   function dispatchAction(action: GameAction) {
     setState((prev) => {
@@ -232,11 +267,27 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         }
       } else if (action.type === "SELECT_TEAM_OPTION") {
         playSelectSound(muted);
+      } else if (action.type === "OPEN_BOX_SELECT") {
+        playWildcardSound(muted);
       } else if (
         action.type === "ACTIVATE_WILDCARD_5050" ||
-        action.type === "ACTIVATE_WILDCARD_2X"
+        action.type === "ACTIVATE_WILDCARD_2X" ||
+        action.type === "ACTIVATE_WILDCARD_EXTRA_TIME"
       ) {
         playWildcardSound(muted);
+      } else if (action.type === "GAMESHOW_PICK_BONUS") {
+        const picked = getGameshowState(next).bonusCards.find(
+          (c) => c.id === action.cardId,
+        );
+        playGameshowBonusRevealSound(muted, picked?.effect !== "zero");
+      } else if (action.type === "ADVANCE_STEP") {
+        if (
+          next.dynamic === "gameshow_quiz" &&
+          getGameshowState(next).pendingBonusRound &&
+          !getGameshowState(prev).pendingBonusRound
+        ) {
+          playGameshowBonusFanfare(muted);
+        }
       } else if (action.type === "REVEAL_ANSWER") {
         const latest = next.questionRecords[next.questionRecords.length - 1];
         playRevealSound(muted, (latest?.correctAnswers ?? 0) > 0);
@@ -298,6 +349,12 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           });
           break;
         }
+        case "OPEN_BOX":
+          dispatchAction({
+            type: "OPEN_BOX_SELECT",
+            boxNumber: cmd.boxNumber,
+          });
+          break;
         case "TOGGLE_PAUSE":
           dispatchAction({ type: "TOGGLE_PAUSE" });
           break;
@@ -350,15 +407,55 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const isCollective = state.dynamic === "collective_challenge";
   const isTugOfWar = state.dynamic === "tug_of_war";
   const isMemoryGame = state.dynamic === "memory_game";
+  const isGameshow = state.dynamic === "gameshow_quiz";
+  const isOpenTheBox = state.dynamic === "open_the_box";
   const memoryBoard = isMemoryGame ? getMemoryBoard(state) : null;
+  const openBoxBoard = isOpenTheBox ? getOpenBoxBoard(state) : null;
+  const activeOpenBox = isOpenTheBox ? getActiveOpenBox(state) : null;
+  const isOpenBoxGrid =
+    isOpenTheBox &&
+    state.phase === "QUESTION_ACTIVE" &&
+    (openBoxBoard?.activeBoxNumber ?? null) === null;
+  const openBoxRemainingClosed = openBoxBoard
+    ? openBoxBoard.boxes.filter((box) => !box.opened).length
+    : 0;
+  const gameshowState = isGameshow ? getGameshowState(state) : null;
+  const activeTeam =
+    state.teams.find((t) => t.id === state.activeTeamId) ?? state.teams[0]!;
+  const gameshowActiveMultiplier = isGameshow
+    ? Math.max(
+        1,
+        (gameshowState?.multiplierByTeamId[activeTeam.id] ?? 1) *
+          (state.doublePointsTeamIds.includes(activeTeam.id) ? 2 : 1),
+      )
+    : 1;
+  const gameshowQuestionsUntilBonus =
+    isGameshow && gameshowState && gameshowState.bonusInterval > 0
+      ? gameshowState.bonusInterval -
+        (state.currentQuestionIndex % gameshowState.bonusInterval)
+      : 0;
+  const hasGameshowRemainingAfterBlock =
+    isGameshow &&
+    state.currentQuestionIndex + gameshowQuestionsUntilBonus <
+      activeQuestions.length;
+  const gameshowTimerPercent =
+    isGameshow && currentQuestion.timeLimitSeconds > 0
+      ? Math.min(
+          100,
+          Math.max(
+            0,
+            Math.round(
+              (state.timeLeftSeconds / currentQuestion.timeLimitSeconds) * 100,
+            ),
+          ),
+        )
+      : 0;
   const tugOfWar = getTugOfWarState(state);
   const tugKnockoutReached =
     isTugOfWar && Math.abs(tugOfWar.position) >= tugOfWar.targetPulls;
   const collectiveSelectedOption = isCollective
     ? getCollectiveSelectedOption(state)
     : undefined;
-  const activeTeam =
-    state.teams.find((t) => t.id === state.activeTeamId) ?? state.teams[0]!;
   const isRevealed = state.phase === "REVEAL_ANSWER";
   const isScoreboard = state.phase === "SCOREBOARD";
   const showImage = Boolean(currentQuestion.imageUrl) && !imageFailed;
@@ -396,14 +493,27 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <span className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold text-white">
-            {isMemoryGame && memoryBoard
-              ? `Memória · ${memoryBoard.matchedPairIds.length}/${memoryBoard.cards.length / 2} pares`
-              : `Questão ${state.currentQuestionIndex + 1}/${activeQuestions.length}`}
+            {isOpenTheBox && openBoxBoard
+              ? `Abrir a Caixa · ${openBoxBoard.boxes.filter((box) => box.opened).length}/${openBoxBoard.boxes.length} abertas`
+              : isMemoryGame && memoryBoard
+                ? `Memória · ${memoryBoard.matchedPairIds.length}/${memoryBoard.cards.length / 2} pares`
+                : `Questão ${state.currentQuestionIndex + 1}/${activeQuestions.length}`}
           </span>
+          {isGameshow && (
+            <span
+              className={`hidden sm:inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-black uppercase tracking-wide ${
+                theme === "dark"
+                  ? "border-amber-400/70 bg-amber-950/70 text-amber-200"
+                  : "border-amber-500 bg-amber-100 text-amber-950"
+              }`}
+            >
+              ★ Gameshow
+            </span>
+          )}
           <h1 className="truncate text-sm sm:text-base font-bold lg:text-lg">
             {state.lessonTitle}
           </h1>
-          {!isMemoryGame && currentQuestion.bnccCode && (
+          {!isMemoryGame && !isOpenBoxGrid && currentQuestion.bnccCode && (
             <span
               className={`hidden shrink-0 rounded-md px-2.5 py-0.5 text-xs font-bold sm:inline-block ${
                 theme === "dark"
@@ -429,7 +539,21 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             </span>
           )}
 
-          {!isMemoryGame && state.phase === "QUESTION_ACTIVE" && (
+          {isGameshow && hasGameshowRemainingAfterBlock && (
+            <span
+              className={`whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1 text-xs font-bold ${
+                theme === "dark"
+                  ? "bg-amber-950/80 text-amber-200 border border-amber-500/50"
+                  : "bg-amber-100 text-amber-950 border border-amber-400"
+              }`}
+            >
+              {gameshowQuestionsUntilBonus === 1
+                ? "Rodada Bônus após esta questão!"
+                : `Bônus em ${gameshowQuestionsUntilBonus} questões`}
+            </span>
+          )}
+
+          {!isMemoryGame && !isOpenBoxGrid && state.phase === "QUESTION_ACTIVE" && (
             <div className="flex items-center gap-1.5 sm:gap-2">
               <span
                 aria-label="Tempo restante"
@@ -549,7 +673,19 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       </header>
 
       {/* Main Stage (100% viewport without scroll on lg+) */}
-      {isScoreboard ? (
+      {isScoreboard && isGameshow && gameshowState?.pendingBonusRound ? (
+        <GameshowBonusStage
+          gameshow={gameshowState}
+          teams={state.teams}
+          nextQuestionNumber={state.currentQuestionIndex + 2}
+          totalQuestions={activeQuestions.length}
+          theme={theme}
+          onPickCard={(cardId) =>
+            dispatchAction({ type: "GAMESHOW_PICK_BONUS", cardId })
+          }
+          onContinue={() => dispatchAction({ type: "ADVANCE_STEP" })}
+        />
+      ) : isScoreboard ? (
         <main className="flex flex-1 flex-col items-center justify-center gap-5 sm:gap-6 px-4 py-5 sm:px-8 sm:py-6 min-h-0">
           {isCollective ? (
             <>
@@ -581,7 +717,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           ) : (
             <>
               <h2 className="text-center text-2xl sm:text-3xl font-extrabold lg:text-4xl">
-                Placar Parcial
+                {isGameshow ? "★ Placar do Auditório ★" : "Placar Parcial"}
               </h2>
               <div className="grid w-full max-w-4xl gap-3 sm:grid-cols-2">
                 {[...state.teams]
@@ -621,6 +757,24 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         </main>
       ) : (
         <main className="flex flex-1 flex-col gap-3 px-3 py-3 sm:px-6 sm:py-4 min-h-0">
+          {isGameshow && state.phase === "QUESTION_ACTIVE" && (
+            <div
+              aria-hidden="true"
+              className="h-2 w-full shrink-0 overflow-hidden rounded-full bg-slate-300/60 dark:bg-slate-800"
+            >
+              <div
+                style={{ width: `${gameshowTimerPercent}%` }}
+                className={`h-full rounded-full transition-[width] duration-500 ${
+                  state.timeLeftSeconds <= 5
+                    ? "bg-red-500"
+                    : state.timeLeftSeconds <= 10
+                      ? "bg-amber-400"
+                      : "bg-indigo-500"
+                }`}
+              />
+            </div>
+          )}
+
           {/* Memory Game Board — replaces the whole question area */}
           {isMemoryGame && memoryBoard && (
             <MemoryBoardClient
@@ -629,6 +783,18 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               phase={state.phase}
               onFlip={(cardId) => dispatchAction({ type: "MEMORY_FLIP_CARD", cardId })}
               onHideCards={() => dispatchAction({ type: "MEMORY_HIDE_CARDS" })}
+            />
+          )}
+
+          {/* Open the Box Board — replaces the whole question area while picking */}
+          {isOpenTheBox && isOpenBoxGrid && openBoxBoard && (
+            <OpenTheBoxBoard
+              board={openBoxBoard}
+              teams={state.teams}
+              phase={state.phase}
+              onSelectBox={(boxNumber) =>
+                dispatchAction({ type: "OPEN_BOX_SELECT", boxNumber })
+              }
             />
           )}
 
@@ -644,7 +810,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           )}
 
           {/* Team Selector & Wildcards Bar */}
-          {!isCollective && !isTugOfWar && !isMemoryGame && (
+          {!isCollective && !isTugOfWar && !isMemoryGame && !isOpenTheBox && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
               <div
                 role="region"
@@ -654,7 +820,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 {state.teams.map((team) => {
                   const isActive = team.id === state.activeTeamId;
                   const selectedOpt = state.selections[team.id];
-                  const has2x = state.doublePointsTeamIds.includes(team.id);
+                  const hasWildcard2x = state.doublePointsTeamIds.includes(team.id);
+                  const bonusMult = isGameshow
+                    ? (gameshowState?.multiplierByTeamId[team.id] ?? 1)
+                    : 1;
+                  const totalMult = (hasWildcard2x ? 2 : 1) * bonusMult;
 
                   return (
                     <button
@@ -673,7 +843,9 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                           : "var(--arena-surface)",
                         color: isActive ? "#FFFFFF" : "var(--arena-text)",
                       }}
-                      className="flex shrink-0 snap-start items-center gap-2 rounded-xl border-2 px-3.5 py-1.5 text-sm font-bold shadow-sm"
+                      className={`flex shrink-0 snap-start items-center gap-2 rounded-xl border-2 px-3.5 py-1.5 text-sm font-bold shadow-sm ${
+                        isGameshow && isActive ? "gameshow-spotlight" : ""
+                      }`}
                     >
                       <span>{team.name}</span>
                       <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-xs">
@@ -684,9 +856,9 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                           {selectedOpt}
                         </span>
                       )}
-                      {has2x && (
+                      {totalMult > 1 && (
                         <span className="rounded bg-amber-300 px-1.5 py-0.5 text-xs font-black text-slate-950">
-                          2x
+                          {totalMult}x
                         </span>
                       )}
                     </button>
@@ -731,8 +903,13 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                     </button>
                   )}
 
-                  {state.dynamic === "team_battle" && (
+                  {(state.dynamic === "team_battle" || isGameshow) && (
                     <>
+                      {isGameshow && gameshowActiveMultiplier > 1 && (
+                        <span className="rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-black text-slate-950">
+                          Multiplicador {gameshowActiveMultiplier}x ativo
+                        </span>
+                      )}
                       <button
                         type="button"
                         disabled={
@@ -746,7 +923,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                             teamId: activeTeam.id,
                           })
                         }
-                        className={`rounded-lg border-2 px-3 py-1.5 text-xs font-extrabold disabled:opacity-40 ${
+                        className={`min-h-[44px] sm:min-h-0 rounded-lg border-2 px-3 py-1.5 text-xs font-extrabold disabled:opacity-40 ${
                           theme === "dark"
                             ? "border-amber-500/80 bg-amber-950/70 text-amber-200"
                             : "border-amber-500 bg-amber-100 text-amber-950"
@@ -766,7 +943,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                             teamId: activeTeam.id,
                           })
                         }
-                        className={`rounded-lg border-2 px-3 py-1.5 text-xs font-extrabold disabled:opacity-40 ${
+                        className={`min-h-[44px] sm:min-h-0 rounded-lg border-2 px-3 py-1.5 text-xs font-extrabold disabled:opacity-40 ${
                           theme === "dark"
                             ? "border-purple-500/80 bg-purple-950/70 text-purple-200"
                             : "border-purple-500 bg-purple-100 text-purple-950"
@@ -774,6 +951,28 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                       >
                         Curinga 2x Pontos ({activeTeam.name})
                       </button>
+                      {isGameshow && (
+                        <button
+                          type="button"
+                          disabled={Boolean(
+                            gameshowState?.extraTimeUsedByTeamId[activeTeam.id],
+                          )}
+                          onClick={() =>
+                            dispatchAction({
+                              type: "ACTIVATE_WILDCARD_EXTRA_TIME",
+                              teamId: activeTeam.id,
+                              seconds: 15,
+                            })
+                          }
+                          className={`min-h-[44px] sm:min-h-0 rounded-lg border-2 px-3 py-1.5 text-xs font-extrabold disabled:opacity-40 ${
+                            theme === "dark"
+                              ? "border-cyan-500/80 bg-cyan-950/70 text-cyan-200"
+                              : "border-cyan-600 bg-cyan-50 text-cyan-950"
+                          }`}
+                        >
+                          +15s Tempo Extra ({activeTeam.name})
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -782,7 +981,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           )}
 
           {/* Prompt + Optional Slide Image */}
-          {!isMemoryGame && (
+          {!isMemoryGame && !isOpenBoxGrid && (
           <section
             style={{
               backgroundColor: "var(--arena-surface)",
@@ -793,6 +992,16 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             } items-stretch md:items-center gap-4 md:gap-6 rounded-2xl border p-4 sm:p-5 shadow-sm min-h-0`}
           >
             <div className="flex-1 min-w-0">
+              {isOpenTheBox && activeOpenBox?.bonusType === "plus_200" && (
+                <p className="mb-2 inline-block rounded-lg bg-amber-500/20 px-3 py-1 text-xs font-extrabold text-amber-800 dark:bg-amber-400/20 dark:text-amber-200">
+                  🎁 Caixa {activeOpenBox.boxNumber} · Bônus +200 pontos
+                </p>
+              )}
+              {isOpenTheBox && activeOpenBox?.bonusType === "double" && (
+                <p className="mb-2 inline-block rounded-lg bg-purple-500/20 px-3 py-1 text-xs font-extrabold text-purple-800 dark:bg-purple-400/20 dark:text-purple-200">
+                  🎁 Caixa {activeOpenBox.boxNumber} · Bônus 2x pontos
+                </p>
+              )}
               <p
                 className={`font-extrabold leading-snug ${
                   isTugOfWar
@@ -846,7 +1055,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           )} {/* end !isMemoryGame prompt section */}
 
           {/* Options Grid: Side-by-side dual panels for Tug of War, or shared 2x2 grid */}
-          {!isMemoryGame && (isTugOfWar && state.teams.length >= 2 ? (
+          {!isMemoryGame && !isOpenBoxGrid && (isTugOfWar && state.teams.length >= 2 ? (
             <TugOfWarDualPanels
               leftTeam={state.teams[0]!}
               rightTeam={state.teams[1]!}
@@ -988,6 +1197,12 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                   Clique ou toque em dois cards para formar pares ·{" "}
                   <code>M</code> mudo · <code>F</code> tela cheia
                 </>
+              ) : isOpenBoxGrid ? (
+                <>
+                  Toque ou clique em uma caixa numerada para revelar a pergunta
+                  (também <code>1–9</code>) · <code>M</code> mudo ·{" "}
+                  <code>F</code> tela cheia
+                </>
               ) : isTugOfWar ? (
                 <>
                   Atalhos: <code>1–4</code> ({state.teams[0]?.name}) ·{" "}
@@ -1007,14 +1222,16 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               )}
             </p>
 
-            {isMemoryGame ? (
+            {isMemoryGame || isOpenBoxGrid ? (
               <span
                 style={{ color: "var(--arena-muted)" }}
                 className="text-xs font-semibold"
               >
-                {memoryBoard?.hidePending
-                  ? "Aguarde os cards virarem de volta…"
-                  : "Encontre todos os pares pergunta ↔ resposta"}
+                {isOpenBoxGrid
+                  ? "Escolha o número da caixa que a turma vai abrir 🎁"
+                  : memoryBoard?.hidePending
+                    ? "Aguarde os cards virarem de volta…"
+                    : "Encontre todos os pares pergunta ↔ resposta"}
               </span>
             ) : state.phase === "QUESTION_ACTIVE" ? (
               <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
@@ -1046,6 +1263,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                 className="w-full sm:w-auto rounded-xl bg-indigo-600 px-6 py-2.5 text-center text-sm font-bold text-white shadow hover:bg-indigo-500"
               >
                 {tugKnockoutReached ||
+                (isOpenTheBox && openBoxRemainingClosed <= 1) ||
                 state.currentQuestionIndex >= activeQuestions.length - 1
                   ? isCollective
                     ? "Ver Resultado da Turma (→)"
@@ -1054,7 +1272,16 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
                       : "Ver Pódio e Resultados (→)"
                   : isCollective || isTugOfWar
                     ? "Próxima Questão (→)"
-                    : "Ver Placar (→)"}
+                    : isOpenTheBox
+                      ? "Voltar às Caixas (→)"
+                      : isGameshow &&
+                        gameshowState &&
+                        gameshowState.bonusInterval > 0 &&
+                        (state.currentQuestionIndex + 1) %
+                          gameshowState.bonusInterval ===
+                          0
+                      ? "Abrir Rodada Bônus (→)"
+                      : "Ver Placar (→)"}
               </button>
             )}
           </footer>

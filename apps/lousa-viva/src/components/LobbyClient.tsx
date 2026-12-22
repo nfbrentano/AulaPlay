@@ -22,7 +22,9 @@ import {
 import {
   createInitialMatchState,
   gameReducer,
+  GAMESHOW_BONUS_INTERVAL_OPTIONS,
   getActiveQuestions,
+  getGameshowState,
   getTugOfWarState,
   MEMORY_GAME_PAIR_OPTIONS,
   TUG_OF_WAR_TARGET_OPTIONS,
@@ -75,6 +77,18 @@ const DYNAMIC_CARDS: ReadonlyArray<{
     id: "memory_game",
     title: "Jogo da Memória",
     subtitle: "Vire dois cards por rodada: associe perguntas às respostas corretas.",
+  },
+  {
+    id: "gameshow_quiz",
+    title: "Gameshow Quiz",
+    subtitle:
+      "Programa de auditório com ajudas (50/50, 2x, +15s) e Rodadas Bônus.",
+  },
+  {
+    id: "open_the_box",
+    title: "Abrir a Caixa",
+    subtitle:
+      "A turma escolhe o número da caixa e responde à pergunta revelada.",
   },
 ];
 
@@ -341,7 +355,11 @@ export function LobbyClient({
                     ? "Cabo de Guerra na Lousa (Zero-Celular)"
                     : current.dynamic === "memory_game"
                       ? "Jogo da Memória na Lousa (Zero-Celular)"
-                      : "Equipes na Lousa (Zero-Celular)"}
+                      : current.dynamic === "gameshow_quiz"
+                        ? "Gameshow Quiz na Lousa (Zero-Celular)"
+                        : current.dynamic === "open_the_box"
+                          ? "Abrir a Caixa na Lousa (Zero-Celular)"
+                          : "Equipes na Lousa (Zero-Celular)"}
               </span>
               {current.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -595,7 +613,95 @@ export function LobbyClient({
               </div>
             )}
 
-            {current.dynamic === "team_battle" && (
+            {current.dynamic === "gameshow_quiz" && (
+              <div className="mt-5 flex flex-col gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-800/70 dark:bg-amber-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    Rodada Bônus (&ldquo;Cartas da Sorte&rdquo;):
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {GAMESHOW_BONUS_INTERVAL_OPTIONS.map((intervalOpt) => {
+                      const isActive =
+                        getGameshowState(current).bonusInterval === intervalOpt;
+                      return (
+                        <button
+                          key={intervalOpt}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() =>
+                            safeDispatch({
+                              type: "SET_GAMESHOW_BONUS_INTERVAL",
+                              bonusInterval: intervalOpt,
+                            })
+                          }
+                          className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                            isActive
+                              ? "bg-amber-600 text-white dark:bg-amber-500 dark:text-slate-950"
+                              : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          }`}
+                        >
+                          A cada {intervalOpt} questões
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  {activeQuestions.length <=
+                  getGameshowState(current).bonusInterval
+                    ? `Baralho com ${activeQuestions.length} questão(ões): a partida segue direto até o pódio final (rodada bônus dispara quando há questões restantes após o bloco).`
+                    : "Ao completar o bloco de questões, uma equipe escolhe 1 de 3 Cartas da Sorte (+300, +500 ou 2x na próxima) antes de prosseguir!"}
+                </p>
+              </div>
+            )}
+
+            {current.dynamic === "open_the_box" && (
+              <div className="mt-5 flex flex-col gap-2.5 rounded-xl border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-800/70 dark:bg-teal-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    Caixas com bônus surpresa (+200 / 2x):
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { enabled: true, label: "Incluir" },
+                      { enabled: false, label: "Desativar" },
+                    ].map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        aria-pressed={
+                          (current.openBoxBonusEnabled ?? true) === opt.enabled
+                        }
+                        onClick={() =>
+                          safeDispatch({
+                            type: "SET_OPEN_BOX_BONUS",
+                            enabled: opt.enabled,
+                          })
+                        }
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                          (current.openBoxBonusEnabled ?? true) === opt.enabled
+                            ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  {activeQuestions.length > 20
+                    ? `Baralho com ${activeQuestions.length} questões: serão sorteadas 20 caixas numeradas para a lousa.`
+                    : `A grade terá ${activeQuestions.length} caixa(s) numerada(s), embaralhadas, cada uma com uma pergunta.`}
+                  {(current.openBoxBonusEnabled ?? true) &&
+                    " Algumas caixas escondem +200 pontos ou 2x na resposta certa."}
+                </p>
+              </div>
+            )}
+
+            {(current.dynamic === "team_battle" ||
+              (current.dynamic === "gameshow_quiz" &&
+                current.teams.length > 1)) && (
               <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
                 <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                   Registro de respostas na lousa:
@@ -669,7 +775,11 @@ export function LobbyClient({
                       ? current.teams.length === 1
                         ? "Modo Turma Toda (1 grupo)"
                         : "Equipes no Jogo da Memória (2)"
-                      : `Equipes (${current.teams.length})`}
+                      : (current.dynamic === "gameshow_quiz" ||
+                            current.dynamic === "open_the_box") &&
+                          current.teams.length === 1
+                        ? "Turma Inteira (1 grupo)"
+                        : `Equipes (${current.teams.length})`}
                 </h2>
                 {current.dynamic === "tug_of_war" ? (
                   <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
@@ -703,15 +813,24 @@ export function LobbyClient({
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {[2, 3, 4, 5, 6].map((count) => (
+                    {((current.dynamic === "gameshow_quiz" ||
+                      current.dynamic === "open_the_box")
+                      ? [1, 2, 3, 4, 5, 6]
+                      : [2, 3, 4, 5, 6]
+                    ).map((count) => (
                       <button
                         key={count}
                         type="button"
+                        aria-label={
+                          count === 1
+                            ? "1 equipe (Turma inteira)"
+                            : `${count} equipes`
+                        }
                         aria-pressed={current.teams.length === count}
                         onClick={() =>
                           safeDispatch({ type: "SET_TEAM_COUNT", count })
                         }
-                        className={`h-8 w-8 rounded-lg text-xs font-bold ${
+                        className={`h-8 min-w-[2rem] px-2 rounded-lg text-xs font-bold ${
                           current.teams.length === count
                             ? "bg-indigo-600 text-white"
                             : "border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"

@@ -163,6 +163,7 @@ export const GameDynamicSchema = z.enum([
   "tug_of_war",
   "memory_game",
   "gameshow_quiz",
+  "open_the_box",
 ]);
 
 export type GameDynamic = z.infer<typeof GameDynamicSchema>;

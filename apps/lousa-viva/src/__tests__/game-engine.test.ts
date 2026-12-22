@@ -11,6 +11,7 @@ import {
   getCurrentQuestion,
   mapArenaKeyToCommand,
   resetMatchStateToLobby,
+  type MatchState,
 } from "@/lib/game-engine";
 import {
   loadMatchState,
@@ -896,5 +897,509 @@ describe("Jogo da Memória (memory_game) FSM Engine", () => {
     });
     expect(switched.dynamic).toBe("team_battle");
     expect(switched.teams.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("Gameshow Quiz (gameshow_quiz) FSM Engine", () => {
+  it("CT01: initializes gameshow state on SET_DYNAMIC, allows 1..6 teams, and configures bonusInterval", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(5));
+    state = gameReducer(state, {
+      type: "SET_DYNAMIC",
+      dynamic: "gameshow_quiz",
+    });
+    expect(state.dynamic).toBe("gameshow_quiz");
+    expect(state.gameshow.bonusInterval).toBe(3);
+    expect(state.gameshow.pendingBonusRound).toBe(false);
+    expect(state.gameshow.bonusCards).toEqual([]);
+
+    // Allows 1..6 teams
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 1 });
+    expect(state.teams).toHaveLength(1);
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 6 });
+    expect(state.teams).toHaveLength(6);
+
+    // Supports bonusInterval 5 or 3
+    state = gameReducer(state, {
+      type: "SET_GAMESHOW_BONUS_INTERVAL",
+      bonusInterval: 5,
+    });
+    expect(state.gameshow.bonusInterval).toBe(5);
+    state = gameReducer(state, {
+      type: "SET_GAMESHOW_BONUS_INTERVAL",
+      bonusInterval: 3,
+    });
+    expect(state.gameshow.bonusInterval).toBe(3);
+  });
+
+  it("CT02: single-use +15s extra time per team adds 15s once and ignores duplicate trigger", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(4));
+    state = gameReducer(state, {
+      type: "SET_DYNAMIC",
+      dynamic: "gameshow_quiz",
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+    const initialSeconds = state.timeLeftSeconds;
+
+    // 1st trigger for team_1 adds 15s
+    state = gameReducer(state, {
+      type: "ACTIVATE_WILDCARD_EXTRA_TIME",
+      teamId: "team_1",
+      seconds: 15,
+    });
+    expect(state.timeLeftSeconds).toBe(initialSeconds + 15);
+    expect(state.gameshow.extraTimeUsedByTeamId["team_1"]).toBe(true);
+
+    // 2nd trigger for team_1 in the same match is ignored
+    const afterSecond = gameReducer(state, {
+      type: "ACTIVATE_WILDCARD_EXTRA_TIME",
+      teamId: "team_1",
+      seconds: 15,
+    });
+    expect(afterSecond.timeLeftSeconds).toBe(initialSeconds + 15);
+
+    // team_2 can still use its own +15s
+    const afterTeam2 = gameReducer(afterSecond, {
+      type: "ACTIVATE_WILDCARD_EXTRA_TIME",
+      teamId: "team_2",
+      seconds: 15,
+    });
+    expect(afterTeam2.timeLeftSeconds).toBe(initialSeconds + 30);
+    expect(afterTeam2.gameshow.extraTimeUsedByTeamId["team_2"]).toBe(true);
+  });
+
+  it("CT03: triggers bonus round after 3rd question, applies double_next on 4th question, and clears multiplier", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(5));
+    state = gameReducer(state, {
+      type: "SET_DYNAMIC",
+      dynamic: "gameshow_quiz",
+    });
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 2 });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    // Complete Q1 and Q2 without triggering bonus round
+    for (let q = 0; q < 2; q += 1) {
+      state = gameReducer(state, {
+        type: "SELECT_TEAM_OPTION",
+        teamId: "team_1",
+        optionId: "B",
+      });
+      state = gameReducer(state, { type: "REVEAL_ANSWER" });
+      state = gameReducer(state, { type: "ADVANCE_STEP" });
+      expect(state.phase).toBe("SCOREBOARD");
+      expect(state.gameshow.pendingBonusRound).toBe(false);
+      state = gameReducer(state, { type: "ADVANCE_STEP" });
+      expect(state.phase).toBe("QUESTION_ACTIVE");
+    }
+
+    // Complete Q3 -> ADVANCE_STEP enters Bonus Round
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: "team_1",
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+
+    expect(state.phase).toBe("SCOREBOARD");
+    expect(state.gameshow.pendingBonusRound).toBe(true);
+    expect(state.gameshow.bonusCards).toHaveLength(3);
+    expect(state.gameshow.bonusCards.every((c) => !c.revealed)).toBe(true);
+
+    // Ensure deterministic double_next card in bonusCards for test
+    const injectedDoubleState: MatchState = {
+      ...state,
+      gameshow: {
+        ...state.gameshow,
+        bonusTeamId: "team_2",
+        bonusCards: [
+          {
+            id: "bonus_card_1",
+            label: "2x na Próxima",
+            effect: "double_next",
+            revealed: false,
+          },
+          {
+            id: "bonus_card_2",
+            label: "+500 Pontos",
+            effect: "plus_500",
+            revealed: false,
+          },
+          {
+            id: "bonus_card_3",
+            label: "Tente de Novo",
+            effect: "zero",
+            revealed: false,
+          },
+        ],
+      },
+    };
+
+    // Cannot skip bonus round via ADVANCE_STEP before picking a card
+    expect(
+      gameReducer(injectedDoubleState, { type: "ADVANCE_STEP" }),
+    ).toBe(injectedDoubleState);
+    expect(mapArenaKeyToCommand("ArrowRight", injectedDoubleState)).toBeNull();
+
+    // Pick double_next card for team_2 -> all 3 cards revealed, multiplier 2x stored
+    state = gameReducer(injectedDoubleState, {
+      type: "GAMESHOW_PICK_BONUS",
+      cardId: "bonus_card_1",
+      teamId: "team_2",
+    });
+    expect(state.gameshow.bonusCards.every((c) => c.revealed)).toBe(true);
+    expect(state.gameshow.multiplierByTeamId["team_2"]).toBe(2);
+    expect(state.gameshow.bonusRoundsCompleted).toBe(1);
+
+    // Advance to Q4
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(state.currentQuestionIndex).toBe(3);
+    expect(state.gameshow.pendingBonusRound).toBe(false);
+
+    // Both teams answer Q4 right; team_2 earns 2x team_1's Q4 points, then multiplier clears
+    const team1Before = state.teams.find((t) => t.id === "team_1")!.score;
+    const team2Before = state.teams.find((t) => t.id === "team_2")!.score;
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: "team_1",
+      optionId: "B",
+    });
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: "team_2",
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+
+    const team1Earned =
+      state.teams.find((t) => t.id === "team_1")!.score - team1Before;
+    const team2Earned =
+      state.teams.find((t) => t.id === "team_2")!.score - team2Before;
+    expect(team1Earned).toBeGreaterThan(0);
+    expect(team2Earned).toBe(team1Earned * 2);
+    expect(state.gameshow.multiplierByTeamId["team_2"]).toBeUndefined();
+  });
+
+  it("CT03b: bonus card +500 awards immediate bonus points and reflects in summary", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(4));
+    state = gameReducer(state, {
+      type: "SET_DYNAMIC",
+      dynamic: "gameshow_quiz",
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    for (let q = 0; q < 3; q += 1) {
+      state = gameReducer(state, {
+        type: "SELECT_TEAM_OPTION",
+        teamId: "team_1",
+        optionId: "B",
+      });
+      state = gameReducer(state, { type: "REVEAL_ANSWER" });
+      state = gameReducer(state, { type: "ADVANCE_STEP" });
+      if (q < 2) {
+        state = gameReducer(state, { type: "ADVANCE_STEP" });
+      }
+    }
+
+    expect(state.gameshow.pendingBonusRound).toBe(true);
+    const withPlus500: MatchState = {
+      ...state,
+      gameshow: {
+        ...state.gameshow,
+        bonusTeamId: "team_1",
+        bonusCards: [
+          {
+            id: "bonus_card_1",
+            label: "+500 Pontos",
+            effect: "plus_500",
+            revealed: false,
+          },
+          {
+            id: "bonus_card_2",
+            label: "+300 Pontos",
+            effect: "plus_300",
+            revealed: false,
+          },
+          {
+            id: "bonus_card_3",
+            label: "Tente de Novo",
+            effect: "zero",
+            revealed: false,
+          },
+        ],
+      },
+    };
+    const scoreBefore = withPlus500.teams[0]!.score;
+    state = gameReducer(withPlus500, {
+      type: "GAMESHOW_PICK_BONUS",
+      cardId: "bonus_card_1",
+    });
+    expect(state.teams[0]!.score).toBe(scoreBefore + 500);
+    expect(state.gameshow.bonusPointsAwarded).toBe(500);
+
+    // Advance & finish Q4
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: "team_1",
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("FINISHED");
+
+    const summary = buildGameSessionSummary(state, new Date(90_000));
+    expect(summary.dynamic).toBe("gameshow_quiz");
+    expect(summary.gameshow).toEqual({
+      bonusPointsAwarded: 500,
+      bonusRoundsCompleted: 1,
+    });
+  });
+
+  it("CT04 & CT05: short deck (< bonusInterval) finishes cleanly without bonus round and non-gameshow ignores +15s wildcard", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(2));
+    state = gameReducer(state, {
+      type: "SET_DYNAMIC",
+      dynamic: "gameshow_quiz",
+    });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    // Q1
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: "team_1",
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.gameshow.pendingBonusRound).toBe(false);
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+
+    // Q2 -> FINISHED directly
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: "team_1",
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("FINISHED");
+    expect(state.gameshow.pendingBonusRound).toBe(false);
+
+    const summary = buildGameSessionSummary(state, new Date(30_000));
+    expect(summary.dynamic).toBe("gameshow_quiz");
+    expect(summary.gameshow).toEqual({
+      bonusPointsAwarded: 0,
+      bonusRoundsCompleted: 0,
+    });
+
+    // Non-regression: classic / team_battle ignore ACTIVATE_WILDCARD_EXTRA_TIME
+    let classicState = createInitialMatchState(createMultiQuestionSession(2));
+    classicState = gameReducer(classicState, {
+      type: "SET_DYNAMIC",
+      dynamic: "classic",
+    });
+    classicState = gameReducer(classicState, {
+      type: "START_GAME",
+      nowMs: 1_000,
+    });
+    const ignored = gameReducer(classicState, {
+      type: "ACTIVATE_WILDCARD_EXTRA_TIME",
+      teamId: "team_1",
+    });
+    expect(ignored).toBe(classicState);
+  });
+});
+
+describe("Abrir a Caixa (open_the_box) FSM Engine", () => {
+  it("CT01: gera grade embaralhada com caixas numeradas, equipes 1..6, limite de 20 caixas e bônus balanceado", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(6));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "open_the_box" });
+    expect(state.dynamic).toBe("open_the_box");
+    expect(state.turnMode).toBe("turn_based");
+    expect(state.openBoxBonusEnabled).toBe(true);
+
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 1 });
+    expect(state.teams).toHaveLength(1);
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 6 });
+    expect(state.teams).toHaveLength(6);
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 2 });
+    expect(state.teams).toHaveLength(2);
+
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(state.openBoxBoard).not.toBeNull();
+    const board = state.openBoxBoard!;
+    expect(board.boxes).toHaveLength(6);
+    expect(board.boxes.map((b) => b.boxNumber)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(board.boxes.every((b) => !b.opened)).toBe(true);
+    expect(board.activeBoxNumber).toBeNull();
+    expect(board.currentTeamIndex).toBe(0);
+    expect(new Set(board.boxes.map((b) => b.questionId)).size).toBe(6);
+    const bonusCount = board.boxes.filter((b) => b.bonusType !== "none").length;
+    expect(bonusCount).toBe(1);
+    const bonusType = board.boxes.find((b) => b.bonusType !== "none")!
+      .bonusType;
+    expect(["plus_200", "double"]).toContain(bonusType);
+
+    let big = createInitialMatchState(createMultiQuestionSession(24));
+    big = gameReducer(big, { type: "SET_DYNAMIC", dynamic: "open_the_box" });
+    big = gameReducer(big, { type: "START_GAME", nowMs: 1_000 });
+    expect(big.openBoxBoard!.boxes).toHaveLength(20);
+
+    let noBonus = createInitialMatchState(createMultiQuestionSession(6));
+    noBonus = gameReducer(noBonus, {
+      type: "SET_DYNAMIC",
+      dynamic: "open_the_box",
+    });
+    noBonus = gameReducer(noBonus, {
+      type: "SET_OPEN_BOX_BONUS",
+      enabled: false,
+    });
+    expect(noBonus.openBoxBonusEnabled).toBe(false);
+    noBonus = gameReducer(noBonus, { type: "START_GAME", nowMs: 1_000 });
+    expect(
+      noBonus.openBoxBoard!.boxes.every((b) => b.bonusType === "none"),
+    ).toBe(true);
+  });
+
+  it("CT02: seleciona caixa, exibe a pergunta vinculada, bloqueia reabertura e passa a vez", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(6));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "open_the_box" });
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 2 });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    const board = state.openBoxBoard!;
+    const plainBox = board.boxes.find((b) => b.bonusType === "none")!;
+    const bonusBox = board.boxes.find((b) => b.bonusType !== "none")!;
+    const select = (
+      st: typeof state,
+      boxNumber: number,
+    ): typeof state =>
+      gameReducer(st, { type: "OPEN_BOX_SELECT", boxNumber });
+
+    state = select(state, plainBox.boxNumber);
+    expect(state.openBoxBoard!.activeBoxNumber).toBe(plainBox.boxNumber);
+    const active = getActiveQuestions(state.questions);
+    expect(active[state.currentQuestionIndex]!.id).toBe(plainBox.questionId);
+    expect(state.activeTeamId).toBe(state.teams[0]!.id);
+    expect(state.timeLeftSeconds).toBe(
+      active[state.currentQuestionIndex]!.timeLimitSeconds,
+    );
+
+    const duringOpen = select(state, bonusBox.boxNumber);
+    expect(duringOpen).toBe(state);
+
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: state.activeTeamId,
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(state.teams[0]!.score).toBe(1000);
+    expect(state.teams[0]!.correctCount).toBe(1);
+
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    const updated = state.openBoxBoard!;
+    expect(updated.activeBoxNumber).toBeNull();
+    const openedPlain = updated.boxes.find(
+      (b) => b.boxNumber === plainBox.boxNumber,
+    )!;
+    expect(openedPlain.opened).toBe(true);
+    expect(openedPlain.answeredCorrectly).toBe(true);
+    expect(updated.currentTeamIndex).toBe(1);
+    expect(state.activeTeamId).toBe(state.teams[1]!.id);
+
+    const reopened = select(state, plainBox.boxNumber);
+    expect(reopened).toBe(state);
+
+    state = select(state, bonusBox.boxNumber);
+    state = gameReducer(state, {
+      type: "SELECT_TEAM_OPTION",
+      teamId: state.activeTeamId,
+      optionId: "B",
+    });
+    state = gameReducer(state, { type: "REVEAL_ANSWER" });
+    const expectedBonusScore =
+      bonusBox.bonusType === "plus_200" ? 1200 : 2000;
+    expect(state.teams[1]!.score).toBe(expectedBonusScore);
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.openBoxBoard!.currentTeamIndex).toBe(0);
+  });
+
+  it("CT03: timeout em caixa aberta revela gabarito sem pontuar e marca a caixa como aberta", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(4));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "open_the_box" });
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 1 });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    // Timer não corre na fase de escolha da caixa
+    const idleTick = gameReducer(state, { type: "TICK_TIMER" });
+    expect(idleTick).toBe(state);
+
+    const closedBox = state.openBoxBoard!.boxes.find((b) => !b.opened)!;
+    state = gameReducer(state, {
+      type: "OPEN_BOX_SELECT",
+      boxNumber: closedBox.boxNumber,
+    });
+    const limit = state.timeLeftSeconds;
+    for (let tick = 0; tick < limit; tick += 1) {
+      state = gameReducer(state, { type: "TICK_TIMER" });
+    }
+    expect(state.phase).toBe("REVEAL_ANSWER");
+    expect(state.teams[0]!.score).toBe(0);
+    expect(state.teams[0]!.correctCount).toBe(0);
+
+    state = gameReducer(state, { type: "ADVANCE_STEP" });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    const timeoutBox = state.openBoxBoard!.boxes.find(
+      (b) => b.boxNumber === closedBox.boxNumber,
+    )!;
+    expect(timeoutBox.opened).toBe(true);
+    expect(timeoutBox.answeredCorrectly).toBe(false);
+  });
+
+  it("CT04: conclui ao abrir todas as caixas, valida resumo e atalhos de teclado", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(6));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "open_the_box" });
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 2 });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    expect(mapArenaKeyToCommand("1", state)).toEqual({
+      kind: "OPEN_BOX",
+      boxNumber: 1,
+    });
+    expect(mapArenaKeyToCommand(" ", state)).toBeNull();
+
+    const boxes = [...state.openBoxBoard!.boxes];
+    for (const box of boxes) {
+      state = gameReducer(state, {
+        type: "OPEN_BOX_SELECT",
+        boxNumber: box.boxNumber,
+      });
+      state = gameReducer(state, {
+        type: "SELECT_TEAM_OPTION",
+        teamId: state.activeTeamId,
+        optionId: "A",
+      });
+      state = gameReducer(state, { type: "REVEAL_ANSWER" });
+      state = gameReducer(state, { type: "ADVANCE_STEP" });
+    }
+
+    expect(state.phase).toBe("FINISHED");
+    expect(state.openBoxBoard!.boxes.every((b) => b.opened)).toBe(true);
+
+    const summary = buildGameSessionSummary(state, new Date(46_000));
+    expect(summary.dynamic).toBe("open_the_box");
+    expect(summary.questionStats).toHaveLength(6);
+    expect(summary.overallAccuracy).toBe(0);
+    expect(summary.teamRankings?.every((r) => r.score === 0)).toBe(true);
+
+    const backToLobby = resetMatchStateToLobby(state);
+    expect(backToLobby.phase).toBe("LOBBY");
+    expect(backToLobby.dynamic).toBe("open_the_box");
+    expect(backToLobby.openBoxBoard).toBeNull();
   });
 });
