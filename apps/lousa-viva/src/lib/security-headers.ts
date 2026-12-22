@@ -3,9 +3,18 @@ export interface SecurityHeaderEntry {
   value: string;
 }
 
-export function buildSecurityHeaders(isProd: boolean): Record<string, string> {
+export function buildSecurityHeaders(
+  isProd: boolean,
+  nonce?: string,
+): Record<string, string> {
+  // In production with a nonce, replace 'unsafe-inline' with the nonce so that
+  // only the explicitly nonced inline script (the theme pre-hydration script)
+  // is allowed. Without a nonce (static export or dev), fall back to
+  // 'unsafe-inline' so the app keeps working.
   const scriptSrc = isProd
-    ? "'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com https://www.gstatic.com"
+    ? nonce
+      ? `'self' 'nonce-${nonce}' https://apis.google.com https://accounts.google.com https://www.gstatic.com`
+      : "'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com https://www.gstatic.com"
     : "'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com https://www.gstatic.com";
 
   const csp = [
@@ -14,7 +23,7 @@ export function buildSecurityHeaders(isProd: boolean): Record<string, string> {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://*.googleusercontent.com",
     "font-src 'self'",
-    "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com http://127.0.0.1:9099 http://127.0.0.1:8080",
+    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com wss://*.firebaseio.com wss://*.googleapis.com http://127.0.0.1:9099 http://127.0.0.1:8080",
     "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com",
     "object-src 'none'",
     "base-uri 'self'",
@@ -24,8 +33,10 @@ export function buildSecurityHeaders(isProd: boolean): Record<string, string> {
 
   return {
     "Content-Security-Policy": csp,
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
     "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   };

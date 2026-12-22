@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import Script from "next/script";
 import { AuthProvider } from "@/components/AuthProvider";
 import { ServiceWorkerCleanup } from "@/components/ServiceWorkerCleanup";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { THEME_PRE_HYDRATION_SCRIPT } from "@/lib/theme-storage";
 import "./globals.css";
+
+const IS_STATIC_EXPORT = process.env.NEXT_STATIC_EXPORT === "true";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -36,13 +37,35 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+async function getNonce(): Promise<string | undefined> {
+  // In static export mode, middleware does not run and headers() would throw
+  // during prerender. Skip nonce entirely; the firebase.json CSP applies.
+  if (IS_STATIC_EXPORT) {
+    return undefined;
+  }
+  try {
+    const { headers } = await import("next/headers");
+    const headersList = await headers();
+    return headersList.get("x-nonce") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const nonce = await getNonce();
+
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <body className="min-h-dvh antialiased bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        <Script
+        {/* Script de pré-hidratação de tema: nonce aplicado em SSR para remover 'unsafe-inline' do CSP */}
+        <script
           id="aulaplay-theme-init"
-          strategy="beforeInteractive"
+          nonce={nonce}
           dangerouslySetInnerHTML={{ __html: THEME_PRE_HYDRATION_SCRIPT }}
         />
         <ServiceWorkerCleanup />
