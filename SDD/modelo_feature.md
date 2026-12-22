@@ -10,7 +10,12 @@ Tags padronizadas (use sempre colchetes, alinhadas aos tipos de commit do reposi
 -->
 
 > **Status:** Rascunho | Em revisão | Aprovada | Em andamento | Concluída
-> **Autor:** · **Revisor:** · **Criada em:** AAAA-MM-DD · **Atualizada em:** AAAA-MM-DD
+> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** AAAA-MM-DD · **Atualizada em:** AAAA-MM-DD
+
+<!--
+Ao concluir, adicione uma linha abaixo se houver ressalva ou pendência pós-implementação:
+> **Nota de conclusão:** <o que falta validar ou foi diferido>
+-->
 
 ## Detalhes da Atividade
 
@@ -24,7 +29,7 @@ Descreva o problema e o resultado esperado, não a solução técnica.
 - **Impacto de não fazer:**
 - **Para quem é destinado:** <!-- persona específica: PO, dev, colaborador convidado, usuário anônimo... -->
 - **História de usuário:** Como [persona], quero [capacidade], para [benefício].
-- **Como saberemos que deu certo:** <!-- métrica + meta objetiva, ex.: "exportar em até 3 cliques", "0 erros no console". Se não se aplicar, N/A com justificativa -->
+- **Como saberemos que deu certo:** <!-- métrica + meta objetiva em formato mensurável, ex.: "exportar em até 3 cliques", "0 erros no console", "tempo de carregamento < 2s". Se não se aplicar, N/A com justificativa -->
 
 ## Requisitos da Atividade
 
@@ -107,9 +112,9 @@ Questões que precisam de resposta antes ou durante a implementação.
 Uma atividade só deve passar para "Aprovada" sem dúvidas bloqueantes pendentes.
 -->
 
-| # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta |
-|---|--------|-----------------------------|-------------|----------|
-| D01 | | | Sim/Não | |
+| # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
+|---|--------|-----------------------------|-------------|----------|---------------|
+| D01 | | | Sim/Não | | AAAA-MM-DD |
 
 ## Sugestões de casos de teste
 
@@ -129,6 +134,9 @@ Todo CA deve ser coberto por pelo menos um caso de teste.
 <!--
 Rastreabilidade e contexto adicional: documentação técnica, protótipos/mockups,
 discussões relacionadas, referências de design, requisitos originais.
+
+Use caminhos relativos ao repositório (ex.: `apps/lousa-viva/src/components/Foo.tsx`)
+em vez de URLs file:/// locais, para que os links funcionem no GitHub.
 -->
 
 - Documentação técnica:
@@ -136,5 +144,5 @@ discussões relacionadas, referências de design, requisitos originais.
 - Discussões relacionadas:
 - Referências de design:
 - Requisitos originais:
-- Issue / PR relacionado:
+- Issue / PR relacionado: <!-- preencha após abrir o PR, ex.: PR #42 -->
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
 import {
   FIREBASE_SESSION_COOKIE_NAME,
   hasPlausibleJwtStructure,
@@ -10,17 +11,34 @@ import {
   MEDIA_PROXY_SECURITY_HEADERS,
 } from "./lib/security-headers";
 
+const IS_STATIC_EXPORT = process.env.NEXT_STATIC_EXPORT === "true";
+
 export function applySecurityHeaders(
   pathname: string,
   response: NextResponse,
   isProd = process.env.NODE_ENV === "production",
 ): NextResponse {
-  const headers = pathname.startsWith("/api/media-proxy")
-    ? MEDIA_PROXY_SECURITY_HEADERS
-    : buildSecurityHeaders(isProd);
+  if (pathname.startsWith("/api/media-proxy")) {
+    for (const [key, value] of Object.entries(MEDIA_PROXY_SECURITY_HEADERS)) {
+      response.headers.set(key, value);
+    }
+    return response;
+  }
 
+  // Generate a per-request nonce for CSP in SSR mode (not static export).
+  // The nonce is forwarded via x-nonce so layout.tsx can apply it to the
+  // inline theme script, replacing 'unsafe-inline' with 'nonce-<value>'.
+  const nonce =
+    !IS_STATIC_EXPORT && isProd
+      ? randomBytes(16).toString("base64")
+      : undefined;
+
+  const headers = buildSecurityHeaders(isProd, nonce);
   for (const [key, value] of Object.entries(headers)) {
     response.headers.set(key, value);
+  }
+  if (nonce) {
+    response.headers.set("x-nonce", nonce);
   }
   return response;
 }
