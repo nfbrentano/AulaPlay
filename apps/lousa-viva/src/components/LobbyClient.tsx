@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { PublicGameSession } from "@lousa-viva/contracts/schemas";
+import type { GameDeck, PublicGameSession } from "@lousa-viva/contracts/schemas";
 import { useAuth } from "@/components/AuthProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
@@ -12,10 +12,16 @@ import { formatMessage, type MessagesDictionary } from "@/lib/i18n";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
+  buildTranslatedDeckCopy,
   consumeClientIngestWarning,
+  DECK_TRANSLATION_LANGUAGES,
   regenerateSingleQuestionWithKeyClient,
   shouldUseClientSideIngest,
   STATIC_VISION_GUIDANCE_MESSAGE,
+  translateDeckClient,
+  type ClientAiKey,
+  type DeckTranslationLanguageCode,
+  type TranslateDeckProgress,
 } from "@/lib/client-ingest";
 import { buildGameDeckFromMatchState } from "@/lib/deck-portability";
 import {
@@ -52,6 +58,7 @@ import {
   loadTeacherSession,
   saveTeacherDeck,
 } from "@/lib/teacher-firestore";
+import { DeckTranslationModal } from "./DeckTranslationModal";
 import { LobbyShareDevicesPanel } from "./LobbyShareDevicesPanel";
 import { QuestionReviewDrawer } from "./QuestionReviewDrawer";
 
@@ -196,6 +203,7 @@ function shouldResetMatchForLobbyAction(
     case "DELETE_QUESTION":
     case "TOGGLE_QUESTION_ENABLED":
     case "SHUFFLE_QUESTIONS":
+    case "REPLACE_TRANSLATED_DECK":
       return true;
     default:
       return false;
@@ -224,6 +232,35 @@ export function LobbyClient({
   const [exportError, setExportError] = useState<string | null>(null);
   const [factBankSummary, setFactBankSummary] =
     useState<FactBankSummary | null>(null);
+  const [translatePopoverOpen, setTranslatePopoverOpen] = useState(false);
+  const [selectedTargetLang, setSelectedTargetLang] =
+    useState<DeckTranslationLanguageCode>("en");
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [translationProgress, setTranslationProgress] =
+    useState<TranslateDeckProgress | null>(null);
+  const [translationError, setTranslationError] = useState<string | null>(null);
+  const [translateNoKeyWarning, setTranslateNoKeyWarning] = useState(false);
+  const [translationNotice, setTranslationNotice] = useState<string | null>(
+    null,
+  );
+  const [translatedResult, setTranslatedResult] = useState<{
+    deck: GameDeck;
+    targetLanguage: DeckTranslationLanguageCode;
+  } | null>(null);
+  const [savingTranslationMode, setSavingTranslationMode] = useState<
+    "new" | "replace" | null
+  >(null);
+  const [translationSaveError, setTranslationSaveError] = useState<
+    string | null
+  >(null);
+  const translationAbortRef = useRef<AbortController | null>(null);
+  const activeAiKeyRef = useRef<ClientAiKey | null>(null);
+
+  useEffect(() => {
+    return () => {
+      translationAbortRef.current?.abort();
+    };
+  }, []);
 
   const [current, setCurrent] = useState<MatchState | null>(() =>
     initState(initialSession),
@@ -416,6 +453,208 @@ export function LobbyClient({
     }
   }
 
+  function getTranslationLangLabel(code: DeckTranslationLanguageCode): string {
+    if (code === "es") return t.lobby.translateLangEs;
+    if (code === "fr") return t.lobby.translateLangFr;
+    return t.lobby.translateLangEn;
+  }
+
+  async function handleOpenTranslatePopover() {
+    if (!current || isTranslating) return;
+    setTranslationError(null);
+    setTranslationNotice(null);
+
+    if (translatePopoverOpen) {
+      setTranslatePopoverOpen(false);
+      return;
+    }
+
+    const aiKey = user?.uid
+      ? await getActiveAiKeyForTeacher(user.uid).catch(() => null)
+      : null;
+
+    if (!aiKey) {
+      activeAiKeyRef.current = null;
+      setTranslatePopoverOpen(false);
+      setTranslateNoKeyWarning(true);
+      return;
+    }
+
+    activeAiKeyRef.current = aiKey;
+    setTranslateNoKeyWarning(false);
+    setTranslatePopoverOpen(true);
+  }
+
+  async function handleStartTranslation(
+    targetLang: DeckTranslationLanguageCode = selectedTargetLang,
+  ) {
+    if (!current || activeQuestions.length === 0 || isTranslating) return;
+
+    const aiKey =
+      activeAiKeyRef.current ??
+      (user?.uid
+        ? await getActiveAiKeyForTeacher(user.uid).catch(() => null)
+        : null);
+
+    if (!aiKey) {
+      setTranslatePopoverOpen(false);
+      setTranslateNoKeyWarning(true);
+      return;
+    }
+
+    activeAiKeyRef.current = aiKey;
+    setTranslateNoKeyWarning(false);
+    setTranslatePopoverOpen(false);
+    setTranslationError(null);
+    setTranslationNotice(null);
+    setTranslationSaveError(null);
+
+    const controller = new AbortController();
+    translationAbortRef.current = controller;
+    const sourceDeck = buildGameDeckFromMatchState(current);
+    setIsTranslating(true);
+    setTranslationProgress({
+      completedQuestions: 0,
+      totalQuestions: sourceDeck.questions.length,
+      currentBatch: 1,
+      totalBatches: sourceDeck.questions.length > 30 ? Math.ceil(sourceDeck.questions.length / 10) : 1,
+    });
+
+    try {
+      const translated = await translateDeckClient(
+        sourceDeck,
+        targetLang,
+        aiKey,
+        {
+          signal: controller.signal,
+          onProgress: (progress) => {
+            setTranslationProgress(progress);
+          },
+        },
+      );
+      if (controller.signal.aborted) {
+        return;
+      }
+      setTranslatedResult({
+        deck: translated,
+        targetLanguage: targetLang,
+      });
+    } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === "AbortError")
+      ) {
+        return;
+      }
+      setTranslationError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : t.lobby.translateErrorFallback,
+      );
+    } finally {
+      if (translationAbortRef.current === controller) {
+        translationAbortRef.current = null;
+      }
+      setIsTranslating(false);
+      setTranslationProgress(null);
+    }
+  }
+
+  function handleCancelTranslation() {
+    translationAbortRef.current?.abort();
+    translationAbortRef.current = null;
+    setIsTranslating(false);
+    setTranslationProgress(null);
+  }
+
+  async function handleSaveTranslatedAsNew() {
+    if (!current || !translatedResult || savingTranslationMode) return;
+    if (!user?.uid) {
+      setTranslationSaveError(t.lobby.saveLoginRequired);
+      return;
+    }
+
+    setTranslationSaveError(null);
+    setSavingTranslationMode("new");
+    try {
+      const copyDeck = buildTranslatedDeckCopy(
+        translatedResult.deck,
+        translatedResult.targetLanguage,
+      );
+      await saveTeacherDeck(user.uid, copyDeck, current.source);
+      setTranslatedResult(null);
+      setTranslationNotice(
+        formatMessage(t.lobby.translateSavedNewNotice, {
+          title: copyDeck.title,
+        }),
+      );
+    } catch (err) {
+      setTranslationSaveError(
+        err instanceof Error ? err.message : t.lobby.translateErrorFallback,
+      );
+    } finally {
+      setSavingTranslationMode(null);
+    }
+  }
+
+  async function handleReplaceCurrentDeck() {
+    if (!current || !translatedResult || savingTranslationMode) return;
+
+    setTranslationSaveError(null);
+    setSavingTranslationMode("replace");
+    try {
+      const { deck: translated, targetLanguage } = translatedResult;
+      const byId = new Map(translated.questions.map((q) => [q.id, q]));
+      const mergedQuestions = current.questions.map((existing) => {
+        const nextQ = byId.get(existing.id);
+        if (!nextQ) return existing;
+        return {
+          ...existing,
+          prompt: nextQ.prompt,
+          options: nextQ.options.map((opt) => ({ ...opt })),
+          correctOptionId: nextQ.correctOptionId,
+          ...(nextQ.explanation !== undefined
+            ? { explanation: nextQ.explanation }
+            : {}),
+          ...(nextQ.targetAnswer !== undefined
+            ? { targetAnswer: nextQ.targetAnswer }
+            : {}),
+          ...(nextQ.targetSentence !== undefined
+            ? { targetSentence: nextQ.targetSentence }
+            : {}),
+        };
+      });
+
+      safeDispatch({
+        type: "REPLACE_TRANSLATED_DECK",
+        title: translated.title,
+        questions: translated.questions,
+      });
+
+      if (user?.uid) {
+        const updatedDeck = buildGameDeckFromMatchState({
+          ...current,
+          lessonTitle: translated.title,
+          questions: mergedQuestions,
+        });
+        await saveTeacherDeck(user.uid, updatedDeck, current.source);
+      }
+
+      setTranslatedResult(null);
+      setTranslationNotice(
+        formatMessage(t.lobby.translateReplacedNotice, {
+          lang: getTranslationLangLabel(targetLanguage),
+        }),
+      );
+    } catch (err) {
+      setTranslationSaveError(
+        err instanceof Error ? err.message : t.lobby.translateErrorFallback,
+      );
+    } finally {
+      setSavingTranslationMode(null);
+    }
+  }
+
   if (loadFailed) {
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
@@ -550,6 +789,88 @@ export function LobbyClient({
                 count: activeQuestions.length,
               })}
             </button>
+            <div className="relative">
+              <button
+                type="button"
+                disabled={activeQuestions.length === 0 || isTranslating}
+                aria-expanded={translatePopoverOpen}
+                aria-busy={isTranslating}
+                onClick={() => void handleOpenTranslatePopover()}
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-violet-300 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-950 hover:bg-violet-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200 dark:hover:bg-violet-900/60"
+              >
+                {isTranslating ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 animate-spin rounded-full border-2 border-violet-600 border-t-transparent dark:border-violet-300 dark:border-t-transparent"
+                    />
+                    <span>
+                      {formatMessage(t.lobby.translatingProgress, {
+                        count:
+                          translationProgress?.totalQuestions ??
+                          activeQuestions.length,
+                      })}
+                    </span>
+                  </>
+                ) : (
+                  t.lobby.translateDeckBtn
+                )}
+              </button>
+
+              {translatePopoverOpen && !isTranslating && (
+                <div
+                  role="dialog"
+                  aria-label={t.lobby.translatePopoverTitle}
+                  className="absolute right-0 z-30 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                    {t.lobby.translatePopoverTitle}
+                  </p>
+                  <div className="mt-2.5 flex flex-col gap-1.5">
+                    {DECK_TRANSLATION_LANGUAGES.map((lang) => {
+                      const label = getTranslationLangLabel(lang.code);
+                      const selected = selectedTargetLang === lang.code;
+                      return (
+                        <button
+                          key={lang.code}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setSelectedTargetLang(lang.code)}
+                          className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors ${
+                            selected
+                              ? "border-violet-500 bg-violet-50 text-violet-950 dark:border-violet-500 dark:bg-violet-950/60 dark:text-violet-100"
+                              : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                          }`}
+                        >
+                          <span>{label}</span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                            {lang.shortTag}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-3 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTranslatePopoverOpen(false)}
+                      className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      {t.lobby.translateCancelBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleStartTranslation(selectedTargetLang)
+                      }
+                      className="rounded-lg bg-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-violet-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+                    >
+                      {t.lobby.translateStartBtn}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
             {hasInProgressMatch ? (
               <div className="hidden lg:inline-flex items-center gap-2">
                 <button
@@ -606,6 +927,112 @@ export function LobbyClient({
                 {t.lobby.continueGameBtn}
               </button>
             </div>
+          </div>
+        )}
+
+        {isTranslating && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-violet-300 bg-violet-50 px-4 py-3 text-sm text-violet-950 shadow-sm dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-100"
+          >
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="h-5 w-5 animate-spin rounded-full border-2 border-violet-600 border-t-transparent dark:border-violet-300 dark:border-t-transparent"
+              />
+              <div>
+                <p className="font-bold">
+                  {formatMessage(t.lobby.translatingProgress, {
+                    count:
+                      translationProgress?.totalQuestions ??
+                      activeQuestions.length,
+                  })}
+                </p>
+                {translationProgress && translationProgress.totalBatches > 1 && (
+                  <p className="mt-0.5 text-xs opacity-90">
+                    {formatMessage(t.lobby.translatingBatchProgress, {
+                      batch: translationProgress.currentBatch,
+                      totalBatches: translationProgress.totalBatches,
+                      done: translationProgress.completedQuestions,
+                      total: translationProgress.totalQuestions,
+                    })}
+                  </p>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleCancelTranslation}
+              className="min-h-[38px] rounded-lg border border-violet-400 bg-white px-3.5 py-1.5 text-xs font-bold text-violet-950 hover:bg-violet-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:border-violet-700 dark:bg-slate-900 dark:text-violet-100 dark:hover:bg-slate-800"
+            >
+              {t.lobby.translateCancelBtn}
+            </button>
+          </div>
+        )}
+
+        {translateNoKeyWarning && (
+          <div
+            role="status"
+            className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-medium">{t.lobby.translateNoKeyWarning}</p>
+              <Link
+                href="/admin"
+                className="font-bold underline hover:text-amber-800 dark:hover:text-amber-100"
+              >
+                {t.lobby.translateAdminLink}
+              </Link>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTranslateNoKeyWarning(false)}
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/60"
+            >
+              {t.common.close}
+            </button>
+          </div>
+        )}
+
+        {translationError && (
+          <div
+            role="alert"
+            className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 shadow-sm dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+          >
+            <p className="font-medium">{translationError}</p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleStartTranslation(selectedTargetLang)}
+                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-600"
+              >
+                {t.lobby.translateRetryBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTranslationError(null)}
+                className="rounded-lg px-2 py-1 text-xs font-semibold text-red-900 hover:bg-red-100 dark:text-red-200 dark:hover:bg-red-900/60"
+              >
+                {t.common.close}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {translationNotice && (
+          <div
+            role="status"
+            className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950 shadow-sm dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100"
+          >
+            <p className="font-semibold">{translationNotice}</p>
+            <button
+              type="button"
+              onClick={() => setTranslationNotice(null)}
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+            >
+              {t.common.close}
+            </button>
           </div>
         )}
 
@@ -1596,6 +2023,28 @@ export function LobbyClient({
         canSaveDeck={Boolean(user?.uid)}
         onSaveDeck={handleSaveDeckToAccount}
         onRegenerateQuestion={handleRegenerateQuestionWithAi}
+      />
+
+      <DeckTranslationModal
+        open={Boolean(translatedResult)}
+        translatedDeck={translatedResult?.deck ?? null}
+        targetLanguageLabel={
+          translatedResult
+            ? getTranslationLangLabel(translatedResult.targetLanguage)
+            : ""
+        }
+        savingMode={savingTranslationMode}
+        saveError={translationSaveError}
+        canSaveNewLesson={Boolean(user?.uid)}
+        t={t}
+        onSaveAsNew={() => void handleSaveTranslatedAsNew()}
+        onReplaceCurrent={() => void handleReplaceCurrentDeck()}
+        onClose={() => {
+          if (!savingTranslationMode) {
+            setTranslatedResult(null);
+            setTranslationSaveError(null);
+          }
+        }}
       />
     </main>
   );

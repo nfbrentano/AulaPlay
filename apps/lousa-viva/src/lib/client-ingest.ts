@@ -3,6 +3,7 @@
 import {
   CanonicalLessonPayloadSchema,
   DEFAULT_SESSION_TTL_SECONDS,
+  GameDeckSchema,
   GameQuestionSchema,
   formatZodErrors,
   sanitizeCanonicalLessonPayload,
@@ -31,6 +32,7 @@ import {
 import { XMLParser } from "fast-xml-parser";
 import JSZip from "jszip";
 import {
+  getDefaultModelForProvider,
   redactAiSecrets,
   resolveNvidiaProxyEndpoint,
   type AiProviderId,
@@ -793,16 +795,39 @@ class GeminiHttpCallError extends Error {
   }
 }
 
-async function attemptGeminiGenerateContentJson(
+function createAbortError(message = "Operação cancelada."): Error {
+  if (typeof DOMException !== "undefined") {
+    return new DOMException(message, "AbortError");
+  }
+  const err = new Error(message);
+  err.name = "AbortError";
+  return err;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw createAbortError("Operação cancelada.");
+  }
+}
+
+async function attemptGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
   parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
   >,
   apiKey: string,
   model: string,
-): Promise<GeminiQuizRawResponse> {
+  externalSignal?: AbortSignal,
+): Promise<T> {
+  throwIfAborted(externalSignal);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 30_000);
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 30_000);
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
 
   let res: Response;
   try {
@@ -822,7 +847,10 @@ async function attemptGeminiGenerateContentJson(
       }),
     });
   } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
+    if (externalSignal?.aborted) {
+      throw createAbortError("Operação cancelada.");
+    }
+    if (timedOut || (err instanceof Error && err.name === "AbortError")) {
       throw new GeminiHttpCallError(
         408,
         "",
@@ -836,6 +864,7 @@ async function attemptGeminiGenerateContentJson(
     );
   } finally {
     clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
   }
 
   if (!res.ok) {
@@ -872,34 +901,43 @@ async function attemptGeminiGenerateContentJson(
     .trim();
 
   try {
-    return JSON.parse(stripMarkdownJsonFence(textResponse)) as GeminiQuizRawResponse;
+    return JSON.parse(stripMarkdownJsonFence(textResponse)) as T;
   } catch {
     throw new Error("A resposta da IA não veio em JSON válido. Tente novamente.");
   }
 }
 
-async function callGeminiGenerateContentJson(
+async function callGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
   parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
   >,
   options: {
     apiKey: string;
     model: string;
+    signal?: AbortSignal;
     onProgress?: (message: string) => void;
   },
-): Promise<GeminiQuizRawResponse> {
+): Promise<T> {
   const candidates = buildCandidateGeminiModels(options.model);
   let lastError: unknown;
 
   for (let i = 0; i < candidates.length; i += 1) {
+    throwIfAborted(options.signal);
     const candidateModel = candidates[i]!;
     try {
-      return await attemptGeminiGenerateContentJson(
+      return await attemptGeminiGenerateContentJson<T>(
         parts,
         options.apiKey,
         candidateModel,
+        options.signal,
       );
     } catch (err) {
+      if (
+        options.signal?.aborted ||
+        (err instanceof Error && err.name === "AbortError")
+      ) {
+        throw err;
+      }
       lastError = err;
       const isTransient =
         err instanceof GeminiHttpCallError && err.transient;
@@ -911,6 +949,7 @@ async function callGeminiGenerateContentJson(
         `Modelo ${candidateModel} indisponível (${err.status}). Tentando modelo alternativo...`,
       );
       await sleepMs(resolveRetryBackoffMs(i));
+      throwIfAborted(options.signal);
     }
   }
 
@@ -919,13 +958,15 @@ async function callGeminiGenerateContentJson(
     : new Error("Falha ao consultar o serviço de IA.");
 }
 
-async function callNvidiaProxyTextJson(
+async function callNvidiaProxyTextJson<T = GeminiQuizRawResponse>(
   promptText: string,
   options: {
     apiKey: string;
     model: string;
+    signal?: AbortSignal;
   },
-): Promise<GeminiQuizRawResponse> {
+): Promise<T> {
+  throwIfAborted(options.signal);
   const endpoint = resolveNvidiaProxyEndpoint(isStaticExportMode());
   if (!endpoint) {
     throw new Error(
@@ -934,7 +975,13 @@ async function callNvidiaProxyTextJson(
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 30_000);
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 30_000);
+  const onExternalAbort = () => controller.abort();
+  options.signal?.addEventListener("abort", onExternalAbort, { once: true });
 
   let res: Response;
   try {
@@ -952,7 +999,10 @@ async function callNvidiaProxyTextJson(
       }),
     });
   } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
+    if (options.signal?.aborted) {
+      throw createAbortError("Operação cancelada.");
+    }
+    if (timedOut || (err instanceof Error && err.name === "AbortError")) {
       throw new Error(
         "O serviço NVIDIA NIM demorou mais de 30s para responder. Tente novamente em instantes.",
       );
@@ -960,6 +1010,7 @@ async function callNvidiaProxyTextJson(
     throw new Error("Falha de conexão ao chamar o proxy NVIDIA NIM.");
   } finally {
     clearTimeout(timeoutId);
+    options.signal?.removeEventListener("abort", onExternalAbort);
   }
 
   let payload: { text?: string; error?: string } = {};
@@ -978,7 +1029,7 @@ async function callNvidiaProxyTextJson(
 
   const textResponse = String(payload.text ?? "").trim();
   try {
-    return JSON.parse(stripMarkdownJsonFence(textResponse)) as GeminiQuizRawResponse;
+    return JSON.parse(stripMarkdownJsonFence(textResponse)) as T;
   } catch {
     throw new Error(
       "A resposta da NVIDIA NIM não veio em JSON válido. Tente novamente.",
@@ -986,22 +1037,24 @@ async function callNvidiaProxyTextJson(
   }
 }
 
-async function callAiTextJson(
+async function callAiTextJson<T = GeminiQuizRawResponse>(
   promptText: string,
   options: {
     apiKey: string;
     model: string;
     provider?: AiProviderId;
+    signal?: AbortSignal;
     onProgress?: (message: string) => void;
   },
-): Promise<GeminiQuizRawResponse> {
+): Promise<T> {
   if (options.provider === "nvidia_nim") {
-    return callNvidiaProxyTextJson(promptText, {
+    return callNvidiaProxyTextJson<T>(promptText, {
       apiKey: options.apiKey,
       model: options.model,
+      signal: options.signal,
     });
   }
-  return callGeminiGenerateContentJson([{ text: promptText }], options);
+  return callGeminiGenerateContentJson<T>([{ text: promptText }], options);
 }
 
 async function generateQuestionsFromSlidesWithKeyClient(
@@ -1381,5 +1434,444 @@ export async function ingestSlideImagesWithKeyClient(
     titleOverride: options.titleOverride,
     source: options.source ?? "manual_import",
     returnUrl: options.returnUrl,
+  });
+}
+
+export const DECK_TRANSLATION_SINGLE_CALL_LIMIT = 30;
+export const DECK_TRANSLATION_BATCH_SIZE = 10;
+
+export const DECK_TRANSLATION_LANGUAGES = [
+  {
+    code: "en",
+    shortTag: "EN",
+    promptLabel: "inglês (English)",
+    labelPt: "Inglês",
+    labelEn: "English",
+  },
+  {
+    code: "es",
+    shortTag: "ES",
+    promptLabel: "espanhol (Español)",
+    labelPt: "Espanhol",
+    labelEn: "Spanish",
+  },
+  {
+    code: "fr",
+    shortTag: "FR",
+    promptLabel: "francês (Français)",
+    labelPt: "Francês",
+    labelEn: "French",
+  },
+] as const;
+
+export type DeckTranslationLanguageCode =
+  (typeof DECK_TRANSLATION_LANGUAGES)[number]["code"];
+
+export interface TranslateDeckProgress {
+  completedQuestions: number;
+  totalQuestions: number;
+  currentBatch: number;
+  totalBatches: number;
+}
+
+export interface TranslateDeckClientOptions {
+  signal?: AbortSignal;
+  onProgress?: (progress: TranslateDeckProgress) => void;
+  onStatus?: (message: string) => void;
+}
+
+interface TranslatedDeckRawOption {
+  id?: unknown;
+  text?: unknown;
+}
+
+interface TranslatedDeckRawQuestion {
+  id?: unknown;
+  prompt?: unknown;
+  options?: unknown;
+  correctOptionId?: unknown;
+  explanation?: unknown;
+  targetAnswer?: unknown;
+  targetSentence?: unknown;
+}
+
+interface TranslatedDeckRawResponse {
+  title?: unknown;
+  questions?: unknown;
+}
+
+export function resolveDeckTranslationLanguage(targetLanguage: string): {
+  code: string;
+  shortTag: string;
+  promptLabel: string;
+} {
+  const normalized = targetLanguage.trim().toLowerCase();
+  if (
+    normalized === "en" ||
+    normalized === "en-us" ||
+    normalized === "inglês" ||
+    normalized === "ingles" ||
+    normalized === "english"
+  ) {
+    return {
+      code: "en",
+      shortTag: "EN",
+      promptLabel: "inglês (English)",
+    };
+  }
+  if (
+    normalized === "es" ||
+    normalized === "es-es" ||
+    normalized === "espanhol" ||
+    normalized === "español" ||
+    normalized === "spanish"
+  ) {
+    return {
+      code: "es",
+      shortTag: "ES",
+      promptLabel: "espanhol (Español)",
+    };
+  }
+  if (
+    normalized === "fr" ||
+    normalized === "fr-fr" ||
+    normalized === "francês" ||
+    normalized === "frances" ||
+    normalized === "français" ||
+    normalized === "french"
+  ) {
+    return {
+      code: "fr",
+      shortTag: "FR",
+      promptLabel: "francês (Français)",
+    };
+  }
+
+  const clean = targetLanguage.trim() || "English";
+  return {
+    code: clean.toLowerCase().slice(0, 8),
+    shortTag: clean.toUpperCase().slice(0, 6),
+    promptLabel: clean,
+  };
+}
+
+function buildTranslatedDeckMetadata(metadata: GameDeck["metadata"]): GameDeck["metadata"] {
+  return {
+    ...(metadata.subject !== undefined ? { subject: metadata.subject } : {}),
+    ...(metadata.grade !== undefined ? { grade: metadata.grade } : {}),
+    bnccCodes: [...metadata.bnccCodes],
+    extractionMode: metadata.extractionMode,
+  };
+}
+
+function pairTranslatedQuestionsWithBatch(
+  batch: readonly GameQuestion[],
+  rawQuestions: unknown[],
+  batchIndex: number,
+): Array<{ orig: GameQuestion; raw: TranslatedDeckRawQuestion }> {
+  if (rawQuestions.length !== batch.length) {
+    throw new Error(
+      `A IA retornou ${rawQuestions.length} de ${batch.length} questões no lote ${batchIndex + 1}. Tente novamente.`,
+    );
+  }
+
+  const entries = rawQuestions.map((item) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? (item as TranslatedDeckRawQuestion)
+      : ({} as TranslatedDeckRawQuestion),
+  );
+
+  const hasAnyId = entries.some(
+    (entry) => typeof entry.id === "string" && entry.id.trim().length > 0,
+  );
+  if (!hasAnyId) {
+    return batch.map((orig, idx) => ({ orig, raw: entries[idx]! }));
+  }
+
+  const byId = new Map<string, TranslatedDeckRawQuestion>();
+  for (const entry of entries) {
+    if (typeof entry.id !== "string" || !entry.id.trim()) {
+      throw new Error(
+        `A tradução retornou uma questão sem identificador no lote ${batchIndex + 1}. Tente novamente.`,
+      );
+    }
+    const cleanId = entry.id.trim();
+    if (byId.has(cleanId)) {
+      throw new Error(
+        `A tradução retornou identificador duplicado (${cleanId}) no lote ${batchIndex + 1}. Tente novamente.`,
+      );
+    }
+    byId.set(cleanId, entry);
+  }
+
+  return batch.map((orig) => {
+    const matched = byId.get(orig.id);
+    if (!matched) {
+      throw new Error(
+        `A tradução omitiu ou alterou o identificador da questão ${orig.id}. Tente novamente.`,
+      );
+    }
+    return { orig, raw: matched };
+  });
+}
+
+function mergeTranslatedQuestionCandidate(
+  orig: GameQuestion,
+  raw: TranslatedDeckRawQuestion,
+): unknown {
+  let mappedOptions: unknown = raw.options;
+  if (Array.isArray(raw.options)) {
+    mappedOptions = raw.options.map((opt, optIdx) => {
+      if (typeof opt === "string") {
+        return {
+          id: orig.options[optIdx]?.id,
+          text: opt,
+        };
+      }
+      if (opt && typeof opt === "object" && !Array.isArray(opt)) {
+        const obj = opt as TranslatedDeckRawOption;
+        return {
+          id:
+            typeof obj.id === "string" && obj.id.trim()
+              ? obj.id.trim()
+              : orig.options[optIdx]?.id,
+          text: obj.text,
+        };
+      }
+      return opt;
+    });
+  }
+
+  const resolvedCorrectOptionId =
+    raw.correctOptionId !== undefined ? raw.correctOptionId : orig.correctOptionId;
+
+  const explanation =
+    typeof raw.explanation === "string"
+      ? raw.explanation.trim()
+        ? raw.explanation.trim()
+        : undefined
+      : orig.explanation;
+
+  const targetAnswer =
+    orig.targetAnswer !== undefined
+      ? typeof raw.targetAnswer === "string" && raw.targetAnswer.trim()
+        ? raw.targetAnswer.trim()
+        : orig.targetAnswer
+      : undefined;
+
+  const targetSentence =
+    orig.targetSentence !== undefined
+      ? typeof raw.targetSentence === "string" && raw.targetSentence.trim()
+        ? raw.targetSentence.trim()
+        : orig.targetSentence
+      : undefined;
+
+  return {
+    id: orig.id,
+    ...(orig.sourceSlideIndex !== undefined
+      ? { sourceSlideIndex: orig.sourceSlideIndex }
+      : {}),
+    type: orig.type,
+    prompt: raw.prompt,
+    ...(orig.imageUrl !== undefined ? { imageUrl: orig.imageUrl } : {}),
+    options: mappedOptions,
+    correctOptionId: resolvedCorrectOptionId,
+    ...(targetAnswer !== undefined ? { targetAnswer } : {}),
+    ...(targetSentence !== undefined ? { targetSentence } : {}),
+    ...(explanation !== undefined ? { explanation } : {}),
+    ...(orig.bnccCode !== undefined ? { bnccCode: orig.bnccCode } : {}),
+    timeLimitSeconds: orig.timeLimitSeconds,
+    points: orig.points,
+    confidence: orig.confidence,
+  };
+}
+
+export function buildTranslatedDeckCopy(
+  translatedDeck: GameDeck,
+  targetLanguage: string,
+): GameDeck {
+  const lang = resolveDeckTranslationLanguage(targetLanguage);
+  const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const tagSuffix = `(${lang.shortTag})`;
+  const baseTitle = translatedDeck.title.trim();
+  const titledWithTag = baseTitle.toUpperCase().endsWith(tagSuffix.toUpperCase())
+    ? baseTitle
+    : `${baseTitle} ${tagSuffix}`.slice(0, 180);
+
+  return GameDeckSchema.parse({
+    deckId: `deck_${suffix}`,
+    lessonId: `lsn_${suffix}`,
+    contentHash: `tr_${suffix}`,
+    title: titledWithTag,
+    metadata: buildTranslatedDeckMetadata(translatedDeck.metadata),
+    questions: translatedDeck.questions.map((q) => ({
+      ...q,
+      options: q.options.map((opt) => ({ ...opt })),
+    })),
+    createdAt: new Date().toISOString(),
+  });
+}
+
+export async function translateDeckClient(
+  deck: GameDeck,
+  targetLanguage: string,
+  apiKey: string | ClientAiKey,
+  options: TranslateDeckClientOptions = {},
+): Promise<GameDeck> {
+  throwIfAborted(options.signal);
+
+  const resolvedKey: ClientAiKey =
+    typeof apiKey === "string"
+      ? {
+          apiKey: apiKey.trim(),
+          model: getDefaultModelForProvider("gemini"),
+          provider: "gemini",
+        }
+      : {
+          apiKey: apiKey.apiKey.trim(),
+          model:
+            apiKey.model?.trim() ||
+            getDefaultModelForProvider(apiKey.provider ?? "gemini"),
+          provider: apiKey.provider ?? "gemini",
+        };
+
+  if (!resolvedKey.apiKey) {
+    throw new Error(STATIC_VISION_GUIDANCE_MESSAGE);
+  }
+
+  const lang = resolveDeckTranslationLanguage(targetLanguage);
+  const totalQuestions = deck.questions.length;
+  const chunks: GameQuestion[][] = [];
+  if (totalQuestions <= DECK_TRANSLATION_SINGLE_CALL_LIMIT) {
+    chunks.push([...deck.questions]);
+  } else {
+    for (let i = 0; i < totalQuestions; i += DECK_TRANSLATION_BATCH_SIZE) {
+      chunks.push(deck.questions.slice(i, i + DECK_TRANSLATION_BATCH_SIZE));
+    }
+  }
+
+  options.onProgress?.({
+    completedQuestions: 0,
+    totalQuestions,
+    currentBatch: 1,
+    totalBatches: chunks.length,
+  });
+
+  let translatedTitle = deck.title;
+  const translatedQuestions: GameQuestion[] = [];
+
+  for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex += 1) {
+    throwIfAborted(options.signal);
+    const batch = chunks[chunkIndex]!;
+    const includeTitle = chunkIndex === 0;
+
+    const serializedInput = {
+      ...(includeTitle ? { title: deck.title } : {}),
+      questions: batch.map((q) => ({
+        id: q.id,
+        prompt: q.prompt,
+        options: q.options.map((opt) => ({ id: opt.id, text: opt.text })),
+        correctOptionId: q.correctOptionId,
+        ...(q.explanation ? { explanation: q.explanation } : {}),
+        ...(q.targetAnswer ? { targetAnswer: q.targetAnswer } : {}),
+        ...(q.targetSentence ? { targetSentence: q.targetSentence } : {}),
+      })),
+    };
+
+    const promptText = [
+      `Traduza o conteúdo educacional do baralho abaixo para o idioma ${lang.promptLabel}.`,
+      `Regras obrigatórias:`,
+      `1. Traduza APENAS ${includeTitle ? '"title", ' : ""}"prompt", "options[].text" e, quando presentes no item, "explanation", "targetAnswer" e "targetSentence".`,
+      `2. Mantenha "id", "options[].id", "correctOptionId" e a ordem exata das questões e alternativas idênticos ao original. Não omita, mescle, reordene ou duplique nenhuma questão.`,
+      `3. Responda APENAS com um JSON válido no mesmo formato da entrada.`,
+      `Entrada JSON:`,
+      JSON.stringify(serializedInput),
+    ].join("\n");
+
+    const parsed = await callAiTextJson<TranslatedDeckRawResponse>(promptText, {
+      apiKey: resolvedKey.apiKey,
+      model: resolvedKey.model,
+      provider: resolvedKey.provider,
+      signal: options.signal,
+      onProgress: options.onStatus,
+    });
+
+    throwIfAborted(options.signal);
+
+    if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+      GameDeckSchema.parse({
+        deckId: deck.deckId,
+        lessonId: deck.lessonId,
+        contentHash: deck.contentHash,
+        title: includeTitle && "title" in parsed ? parsed.title : deck.title,
+        metadata: buildTranslatedDeckMetadata(deck.metadata),
+        questions: [],
+        createdAt: deck.createdAt,
+      });
+    }
+
+    const pairs = pairTranslatedQuestionsWithBatch(
+      batch,
+      parsed.questions as unknown[],
+      chunkIndex,
+    );
+
+    if (includeTitle) {
+      translatedTitle =
+        "title" in parsed && parsed.title !== undefined
+          ? String(parsed.title)
+          : deck.title;
+    }
+
+    const chunkCandidates = pairs.map(({ orig, raw }) =>
+      mergeTranslatedQuestionCandidate(orig, raw),
+    );
+
+    const validatedChunkDeck = GameDeckSchema.parse({
+      deckId: deck.deckId,
+      lessonId: deck.lessonId,
+      contentHash: deck.contentHash,
+      title: includeTitle && "title" in parsed ? parsed.title : translatedTitle,
+      metadata: buildTranslatedDeckMetadata(deck.metadata),
+      questions: chunkCandidates,
+      createdAt: deck.createdAt,
+    });
+
+    for (let idx = 0; idx < pairs.length; idx += 1) {
+      const orig = pairs[idx]!.orig;
+      const raw = pairs[idx]!.raw;
+      const validatedQ = validatedChunkDeck.questions[idx]!;
+      if (
+        raw.correctOptionId !== undefined &&
+        validatedQ.correctOptionId !== orig.correctOptionId
+      ) {
+        throw new Error(
+          `A tradução alterou a alternativa correta da questão ${orig.id}. Tente novamente.`,
+        );
+      }
+      if (validatedQ.options.length !== orig.options.length) {
+        throw new Error(
+          `A tradução alterou a quantidade de alternativas da questão ${orig.id}. Tente novamente.`,
+        );
+      }
+      translatedQuestions.push(validatedQ);
+    }
+
+    options.onProgress?.({
+      completedQuestions: translatedQuestions.length,
+      totalQuestions,
+      currentBatch: Math.min(chunkIndex + 1, chunks.length),
+      totalBatches: chunks.length,
+    });
+  }
+
+  return GameDeckSchema.parse({
+    deckId: deck.deckId,
+    lessonId: deck.lessonId,
+    contentHash: deck.contentHash,
+    title: translatedTitle,
+    metadata: buildTranslatedDeckMetadata(deck.metadata),
+    questions: translatedQuestions,
+    createdAt: deck.createdAt,
   });
 }

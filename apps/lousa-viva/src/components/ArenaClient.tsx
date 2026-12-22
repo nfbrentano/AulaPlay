@@ -1030,6 +1030,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               board={memoryBoard}
               teams={state.teams}
               phase={state.phase}
+              theme={theme}
               onFlip={(cardId) => dispatchAction({ type: "MEMORY_FLIP_CARD", cardId })}
               onHideCards={() => dispatchAction({ type: "MEMORY_HIDE_CARDS" })}
             />

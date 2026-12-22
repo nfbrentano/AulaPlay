@@ -368,6 +368,11 @@ export type GameAction =
   | { type: "DUPLICATE_QUESTION"; questionId: string }
   | { type: "DELETE_QUESTION"; questionId: string }
   | { type: "SHUFFLE_QUESTIONS"; seedRandom?: () => number }
+  | {
+      type: "REPLACE_TRANSLATED_DECK";
+      title: string;
+      questions: readonly GameQuestion[];
+    }
   | { type: "START_GAME"; nowMs?: number }
   | { type: "SET_ACTIVE_TEAM"; teamId: string }
   | { type: "PICK_RANDOM_TEAM"; seedRandom?: () => number }
@@ -2025,6 +2030,34 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         copy[j] = tmp;
       }
       return { ...state, questions: copy };
+    }
+
+    case "REPLACE_TRANSLATED_DECK": {
+      if (state.phase !== "LOBBY") return state;
+      const byId = new Map(action.questions.map((q) => [q.id, q]));
+      return {
+        ...state,
+        lessonTitle: action.title.trim() || state.lessonTitle,
+        questions: state.questions.map((existing) => {
+          const translated = byId.get(existing.id);
+          if (!translated) return existing;
+          return {
+            ...existing,
+            prompt: translated.prompt,
+            options: translated.options.map((opt) => ({ ...opt })),
+            correctOptionId: translated.correctOptionId,
+            ...(translated.explanation !== undefined
+              ? { explanation: translated.explanation }
+              : {}),
+            ...(translated.targetAnswer !== undefined
+              ? { targetAnswer: translated.targetAnswer }
+              : {}),
+            ...(translated.targetSentence !== undefined
+              ? { targetSentence: translated.targetSentence }
+              : {}),
+          };
+        }),
+      };
     }
 
     case "START_GAME": {

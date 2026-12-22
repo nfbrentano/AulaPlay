@@ -1,6 +1,6 @@
 # [UI] Frontend do Jogo da Memória: virada real do card (flip 3D)
 
-> **Status:** Rascunho
+> **Status:** Concluída
 > **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
 
 ## Detalhes da Atividade
@@ -50,17 +50,17 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado o tabuleiro renderizado com todos os cards para baixo, quando inspeciono um card no navegador, então ele tem `perspective` no contêiner, `transform-style: preserve-3d` no wrapper, `backface-visibility: hidden` nas faces e a classe `memory-card-flipped` aplicando `rotateY(180deg)`; verso e frente não aparecem sobrepostos em nenhum estado.
-- [ ] **CA02:** Dado um card virado para baixo, quando o clico, então ele rotaciona no próprio eixo revelando a face de pergunta/resposta; quando o par errado é recolhido após 1,5s, então ambos os cards animam a volta para o verso no sentido inverso.
-- [ ] **CA03:** Dado um par correto encontrado, quando os dois cards ficam `isMatched`, então permanecem virados para cima e exibem a animação de confirmação curta (distinct do flip), uma única vez.
-- [ ] **CA04:** Dado `hidePending` ativo (par errado em espera), quando observo os cards do par, então eles ficam visíveis e sem aparência clicável; clicar neles não dispara nova virada.
-- [ ] **CA05:** Dado o início do trabalho, quando as opções de mockup são apresentadas, então existem ao menos 2 opções visualmente distintas e a escolhida fica registrada nesta SDD (campo URL Complementar) antes do código.
-- [ ] **CA06:** Dado navegação por teclado, quando um card recebe foco e é acionado, então o foco permanece visível no card e `aria-label`/`title` descrevem o estado correto pós-flip.
-- [ ] **CA07:** Dado o flip em execução, quando gravo o desempenho no devtools, então apenas `transform`/`opacity` animam e nenhum card muda de tamanho ou desloca a grade antes/depois da virada.
-- [ ] **CA08:** Dado o sistema com `prefers-reduced-motion: reduce`, quando viro um card, então a revelação acontece em <= 100ms, sem rotação 3D, e o jogo permanece totalmente funcional.
-- [ ] **CA09:** Dado tema claro e depois escuro, quando observo verso e frente dos cards, então cores e bordas seguem o tema ativo em ambos, com contraste AA, sem cores fixas fora dos tokens.
-- [ ] **CA10:** Dado a implementação concluída, quando rodo `typecheck`, `lint`, `test` e `build:static`, então todos passam com 0 erros e as demais dinâmicas seguem idênticas (CA06 da SDD original).
-- [ ] **CA11:** Dado toque em tablet (768px+), quando toco um card, então o alvo tem >= 44px de altura/largura clicável e o flip responde ao toque igual ao clique.
+- [x] **CA01:** Dado o tabuleiro renderizado com todos os cards para baixo, quando inspeciono um card no navegador, então ele tem `perspective` no contêiner, `transform-style: preserve-3d` no wrapper, `backface-visibility: hidden` nas faces e a classe `memory-card-flipped` aplicando `rotateY(180deg)`; verso e frente não aparecem sobrepostos em nenhum estado.
+- [x] **CA02:** Dado um card virado para baixo, quando o clico, então ele rotaciona no próprio eixo revelando a face de pergunta/resposta; quando o par errado é recolhido após 1,5s, então ambos os cards animam a volta para o verso no sentido inverso.
+- [x] **CA03:** Dado um par correto encontrado, quando os dois cards ficam `isMatched`, então permanecem virados para cima e exibem a animação de confirmação curta (distinct do flip), uma única vez.
+- [x] **CA04:** Dado `hidePending` ativo (par errado em espera), quando observo os cards do par, então eles ficam visíveis e sem aparência clicável; clicar neles não dispara nova virada.
+- [x] **CA05:** Dado o início do trabalho, quando as opções de mockup são apresentadas, então existem ao menos 2 opções visualmente distintas e a escolhida fica registrada nesta SDD (campo URL Complementar) antes do código.
+- [x] **CA06:** Dado navegação por teclado, quando um card recebe foco e é acionado, então o foco permanece visível no card e `aria-label`/`title` descrevem o estado correto pós-flip.
+- [x] **CA07:** Dado o flip em execução, quando gravo o desempenho no devtools, então apenas `transform`/`opacity` animam e nenhum card muda de tamanho ou desloca a grade antes/depois da virada.
+- [x] **CA08:** Dado o sistema com `prefers-reduced-motion: reduce`, quando viro um card, então a revelação acontece em <= 100ms, sem rotação 3D, e o jogo permanece totalmente funcional.
+- [x] **CA09:** Dado tema claro e depois escuro, quando observo verso e frente dos cards, então cores e bordas seguem o tema ativo em ambos, com contraste AA, sem cores fixas fora dos tokens.
+- [x] **CA10:** Dado a implementação concluída, quando rodo `typecheck`, `lint`, `test` e `build:static`, então todos passam com 0 erros e as demais dinâmicas seguem idênticas (CA06 da SDD original).
+- [x] **CA11:** Dado toque em tablet (768px+), quando toco um card, então o alvo tem >= 44px de altura/largura clicável e o flip responde ao toque igual ao clique.
 
 ## O que a atividade não inclui
 
@@ -79,8 +79,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | Qual das opções de mockup do card é a escolhida (verso/frente e estilo do flip)? | PO | Sim | | |
-| D02 | A animação de confirmação do par (pulso) entra agora ou fica como P2? | PO | Não | | |
+| D01 | Qual das opções de mockup do card é a escolhida (verso/frente e estilo do flip)? | PO | Sim | **Opção A — Clássico Limpo de Lousa** (`docs/mockups/jogo-memoria-card-flip.md`), com verso neutro e frente indigo/âmbar/esmeralda e flip axial 3D de 420ms. | 2026-12-22 |
+| D02 | A animação de confirmação do par (pulso) entra agora ou fica como P2? | PO | Não | **Sim**, incluir agora animação curta e única de pulso de escala ao confirmar par, respeitando `prefers-reduced-motion`. | 2026-12-22 |
 
 ## Sugestões de casos de teste
 
@@ -105,7 +105,7 @@
   - `apps/lousa-viva/src/app/globals.css`
   - `apps/lousa-viva/src/components/ArenaClient.tsx`
   - `apps/lousa-viva/src/lib/game-engine.ts`
-- Protótipo / mockup: registrar aqui a opção de mockup escolhida (D01) e o caminho do arquivo do mockup no repositório.
+- Protótipo / mockup: Opção A escolhida (D01) — especificação visual em `docs/mockups/jogo-memoria-card-flip.md`.
 - Discussões relacionadas: `SDD/DONE/2026-12-22_jogo-da-memoria.md` (SDD original da dinâmica), `SDD/2026-12-22_frontend-consistencia-telas-de-jogo.md` (consistência geral das telas de jogo)
 - Referências de design: `SDD/DONE/2026-12-15_paleta-cores-foco-engajamento.md`, `SDD/DONE/2026-12-15_modo-escuro-global.md`
 - Requisitos originais: RF04 e CA02 de `SDD/DONE/2026-12-22_jogo-da-memoria.md` prometiam flip CSS 3D.

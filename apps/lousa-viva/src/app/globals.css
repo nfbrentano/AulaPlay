@@ -269,6 +269,12 @@ html.dark progress.loading-spinner:indeterminate {
   .flashcard-inner {
     transition: none !important;
   }
+
+  .memory-card-inner,
+  .memory-card-inner.memory-card-matched {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 /* Gameshow Quiz stage & mystery card animations */
@@ -673,5 +679,61 @@ li {
 }
 
 .flashcard-face-back {
+  transform: rotateY(180deg);
+}
+
+/* Memory Game 3D Card Flip & Match Pulse */
+.memory-card-perspective {
+  perspective: 1200px;
+}
+
+.memory-card-perspective[aria-disabled="true"] {
+  cursor: default;
+  scale: 1;
+}
+
+.memory-card-inner {
+  display: grid;
+  grid-template: 1fr / 1fr;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.memory-card-inner.memory-card-flipped {
+  transform: rotateY(180deg);
+}
+
+@keyframes memory-match-pulse {
+  0% {
+    transform: rotateY(180deg) scale(1);
+  }
+  45% {
+    transform: rotateY(180deg) scale(1.045);
+  }
+  100% {
+    transform: rotateY(180deg) scale(1);
+  }
+}
+
+.memory-card-inner.memory-card-matched {
+  animation: memory-match-pulse 380ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.memory-card-face {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.memory-card-back {
+  transform: rotateY(0deg);
+}
+
+.memory-card-front {
   transform: rotateY(180deg);
 }
