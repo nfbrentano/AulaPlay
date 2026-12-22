@@ -684,6 +684,8 @@ export const PT_BR_MESSAGES = {
     errMalformedJson: "O JSON colado está malformado.",
     errImportFailed: "Não foi possível importar o material enviado.",
     errNetwork: "Erro de rede ao importar a aula.",
+    emptyDecksTitle: "Seus baralhos aparecerão aqui",
+    emptyDecksHint: "Importe uma aula acima para criar o primeiro baralho.",
   },
   decks: {
     title: "Meus baralhos recentes",

@@ -687,6 +687,8 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     errMalformedJson: "Pasted JSON is malformed.",
     errImportFailed: "Could not import the submitted material.",
     errNetwork: "Network error while importing lesson.",
+    emptyDecksTitle: "Your decks will appear here",
+    emptyDecksHint: "Import a lesson above to create your first deck.",
   },
   decks: {
     title: "My recent decks",

@@ -125,9 +125,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     preferencesRef.current = preferences;
   }, [preferences]);
 
+  // Extension details stay closed by default on all screen sizes
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    setExtensionDetailsOpen(window.matchMedia("(min-width: 1024px)").matches);
+    setExtensionDetailsOpen(false);
   }, []);
 
   useEffect(() => {
@@ -687,20 +687,21 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             {t.launcher.heroSubtitle}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          {/* Primary nav actions */}
+          <GameButton
+            variant="primary"
+            accent="indigo"
+            href="/j"
+          >
+            {t.launcher.joinWithPinBtn}
+          </GameButton>
           <GameButton
             variant="secondary"
             href="/dashboard"
             leftIcon={<BarChartIcon />}
           >
             {t.launcher.dashboardBtn}
-          </GameButton>
-          <GameButton
-            variant="secondary"
-            accent="indigo"
-            href="/j"
-          >
-            {t.launcher.joinWithPinBtn}
           </GameButton>
           {simulatorEnabled && (
             <GameButton
@@ -710,6 +711,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               {t.launcher.simulatorBtn}
             </GameButton>
           )}
+          {/* Utility controls — visually lighter */}
+          <span className="hidden sm:block w-px h-6 bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
           <LanguageToggle />
           <ThemeToggle />
           <UserMenu />
@@ -747,10 +750,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         </div>
       )}
 
-      <div className="grid gap-6 sm:gap-8 lg:grid-cols-3 lg:items-start">
-        <div className="space-y-6 sm:space-y-8 lg:col-span-2">
-          {/* Bloco 1: Importar Aula */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="space-y-6 sm:space-y-8">
+        {/* Bloco 1: Importar Aula */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 id="import-heading" className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
               {t.launcher.section1Title}
             </h2>
@@ -1122,55 +1124,62 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 onDeleteDeck={(deckId) => void handleDeleteSavedDeck(deckId)}
               />
             )}
-        </div>
 
-        {/* Coluna lateral: Conectar Slides */}
-        <div className="space-y-6 sm:space-y-8">
-          {/* Bloco 2: Conectar Slides do Navegador (Extensão Chrome) */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
-              {t.launcher.section2Title}
-            </h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              {t.launcher.section2Subtitle}
+          {user && !loadingRecentDecks && recentDecks.length === 0 && preferences.folders.length === 0 && (
+            <section className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-6 text-center dark:border-slate-700 dark:bg-slate-800/40">
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                {t.launcher.emptyDecksTitle}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {t.launcher.emptyDecksHint}
+              </p>
+            </section>
+          )}
+
+        {/* Bloco 2: Conectar Slides do Navegador — secundário, recolhido por padrão */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+            {t.launcher.section2Title}
+          </h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            {t.launcher.section2Subtitle}
+          </p>
+
+          <details
+            open={extensionDetailsOpen}
+            onToggle={(e) => setExtensionDetailsOpen(e.currentTarget.open)}
+            className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/40"
+          >
+            <summary className="cursor-pointer text-xs font-bold text-indigo-950 dark:text-indigo-200">
+              {t.launcher.extensionSummary}
+            </summary>
+
+            <p className="mt-2 text-xs text-slate-700 lg:hidden dark:text-slate-300">
+              {t.launcher.extensionMobileNote}
             </p>
 
-            <details
-              open={extensionDetailsOpen}
-              onToggle={(e) => setExtensionDetailsOpen(e.currentTarget.open)}
-              className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/40"
-            >
-              <summary className="cursor-pointer text-xs font-bold text-indigo-950 dark:text-indigo-200">
-                {t.launcher.extensionSummary}
-              </summary>
-
-              <p className="mt-2 text-xs text-slate-700 lg:hidden dark:text-slate-300">
-                {t.launcher.extensionMobileNote}
-              </p>
-
-              <div className="mt-3">
-                <span className="inline-block rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
-                  {t.launcher.extensionBadge}
-                </span>
-                <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs text-slate-700 dark:text-slate-300">
-                  <li>{t.launcher.extensionStep1}</li>
-                  <li>{t.launcher.extensionStep2}</li>
-                  <li>{t.launcher.extensionStep3}</li>
-                </ol>
-                <GameButton
-                  variant="primary"
-                  size="sm"
-                  href="/downloads/stacy-lousa-extension.zip"
-                  download="aulaplay-extension.zip"
-                  leftIcon={<DownloadIcon />}
-                  className="mt-3 w-full"
-                >
-                  {t.launcher.extensionDownloadBtn}
-                </GameButton>
-              </div>
-            </details>
-          </section>
-        </div>
+            <div className="mt-3">
+              <span className="inline-block rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
+                {t.launcher.extensionBadge}
+              </span>
+              <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs text-slate-700 dark:text-slate-300">
+                <li>{t.launcher.extensionStep1}</li>
+                <li>{t.launcher.extensionStep2}</li>
+                <li>{t.launcher.extensionStep3}</li>
+              </ol>
+              <GameButton
+                variant="primary"
+                size="sm"
+                href="/downloads/stacy-lousa-extension.zip"
+                download="aulaplay-extension.zip"
+                leftIcon={<DownloadIcon />}
+                className="mt-3 w-full"
+              >
+                {t.launcher.extensionDownloadBtn}
+              </GameButton>
+            </div>
+          </details>
+        </section>
       </div>
     </div>
   );
