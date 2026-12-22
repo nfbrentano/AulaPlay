@@ -253,4 +253,24 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(reinforcementDeck.questions).toHaveLength(2);
     expect(reinforcementDeck.title).toContain("Reforço (Direto)");
   });
+
+  it("CT06 (memory_game): preserves team podium, BNCC thermometer, and CSV label for Jogo da Memória", () => {
+    const memorySummary = makeSummary([100, 50, 100], {
+      dynamic: "memory_game",
+      totalParticipants: 2,
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 200, correctCount: 2 },
+        { rank: 2, teamName: "Equipe Verde", score: 100, correctCount: 1 },
+      ],
+    });
+
+    const analysis = analyzeThermometer(memorySummary);
+    expect(analysis.podium).toHaveLength(2);
+    expect(analysis.podium[0]?.teamName).toBe("Equipe Azul");
+    expect(analysis.attentionPoints).toHaveLength(1);
+
+    const csv = buildSummaryCsv(memorySummary);
+    expect(csv).toContain("Modo,Jogo da Memória na Lousa");
+    expect(csv).toContain("Dinâmica,memory_game");
+  });
 });

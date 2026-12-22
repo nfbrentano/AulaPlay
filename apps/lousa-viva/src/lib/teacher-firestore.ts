@@ -15,17 +15,24 @@ import {
   Timestamp,
   updateDoc,
 } from "firebase/firestore";
-import type {
-  GameDeck,
-  GameSessionSummary,
-  PublicGameSession,
+import {
+  createEmptyTeacherPreferences,
+  type GameDeck,
+  type GameSessionSummary,
+  type PublicGameSession,
+  type TeacherFolder,
+  type TeacherPreferences,
 } from "@lousa-viva/contracts";
 import { getFirebaseDb, isFirebaseClientConfigured } from "./firebase-client";
+import { normalizeTeacherPreferences } from "./teacher-preferences";
+
+export type { TeacherFolder, TeacherPreferences };
 
 const MAX_SERIALIZED_DECK_CHARS = 145_000;
 const MAX_SERIALIZED_SESSION_CHARS = 145_000;
-const MAX_RECENT_DECKS_LIMIT = 10;
-const MAX_HISTORY_SESSIONS_LIMIT = 20;
+const MAX_RECENT_DECKS_LIMIT = 50;
+const MAX_HISTORY_SESSIONS_LIMIT = 50;
+const DEFAULT_HISTORY_SESSIONS_LIMIT = 20;
 
 export class TeacherAccountDisabledError extends Error {
   constructor(
@@ -229,6 +236,46 @@ export async function deleteTeacherDeck(
   await deleteDoc(doc(db, "teachers", uid, "decks", deckId));
 }
 
+/**
+ * Loads the single teacher preferences document (`/teachers/{uid}/preferences/default`)
+ * containing pinned favorite deck IDs and custom folders.
+ */
+export async function loadTeacherPreferences(
+  uid: string,
+): Promise<TeacherPreferences> {
+  if (!isFirebaseClientConfigured() || !uid) {
+    return createEmptyTeacherPreferences();
+  }
+
+  const db = getFirebaseDb();
+  const snap = await getDoc(doc(db, "teachers", uid, "preferences", "default"));
+  if (!snap.exists()) {
+    return createEmptyTeacherPreferences();
+  }
+
+  return normalizeTeacherPreferences(snap.data());
+}
+
+/**
+ * Persists the teacher's favorites and folders to `/teachers/{uid}/preferences/default`.
+ */
+export async function saveTeacherPreferences(
+  uid: string,
+  preferences: TeacherPreferences,
+): Promise<void> {
+  if (!isFirebaseClientConfigured() || !uid) {
+    return;
+  }
+
+  const normalized = normalizeTeacherPreferences(preferences);
+  const db = getFirebaseDb();
+  await setDoc(doc(db, "teachers", uid, "preferences", "default"), {
+    favorites: normalized.favorites,
+    folders: normalized.folders,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export type TeacherSessionStatus = "lobby" | "playing" | "finished";
 
 export interface SavedTeacherSessionEntry {
@@ -335,7 +382,7 @@ export async function loadTeacherSession(
 
 export async function listTeacherSessions(
   uid: string,
-  maxItems: number = MAX_HISTORY_SESSIONS_LIMIT,
+  maxItems: number = DEFAULT_HISTORY_SESSIONS_LIMIT,
 ): Promise<SavedTeacherSessionEntry[]> {
   if (!isFirebaseClientConfigured() || !uid) {
     return [];

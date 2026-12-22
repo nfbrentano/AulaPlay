@@ -238,6 +238,72 @@ describe("CanonicalLessonPayloadSchema & Game schemas", () => {
       durationSeconds: 120,
     });
     expect(qrSummary.playerRankings).toHaveLength(2);
+
+    const memorySummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_memory_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Sistema Solar",
+      bnccCodes: ["EF06CI05"],
+      mode: "teams_board",
+      dynamic: "memory_game",
+      totalParticipants: 2,
+      overallAccuracy: 80,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Qual é o planeta mais próximo do Sol?",
+          correctOptionId: "A",
+          bnccCode: "EF06CI05",
+          totalAnswers: 2,
+          correctAnswers: 1,
+          accuracyPercent: 50,
+        },
+      ],
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 200, correctCount: 2 },
+        { rank: 2, teamName: "Equipe Verde", score: 100, correctCount: 1 },
+      ],
+      completedAt: now,
+      durationSeconds: 75,
+    });
+    expect(memorySummary.dynamic).toBe("memory_game");
+
+    const gameshowSummary = GameSessionSummarySchema.parse({
+      sessionId: "sess_gameshow_1",
+      deckId: "deck_1",
+      lessonId: "lsn_8742",
+      lessonTitle: "Sistema Solar",
+      bnccCodes: ["EF06CI05"],
+      mode: "teams_board",
+      dynamic: "gameshow_quiz",
+      totalParticipants: 3,
+      overallAccuracy: 75,
+      questionStats: [
+        {
+          questionId: "q1",
+          prompt: "Qual é o planeta mais próximo do Sol?",
+          correctOptionId: "A",
+          bnccCode: "EF06CI05",
+          totalAnswers: 3,
+          correctAnswers: 2,
+          accuracyPercent: 67,
+        },
+      ],
+      teamRankings: [
+        { rank: 1, teamName: "Equipe Azul", score: 1750, correctCount: 1 },
+        { rank: 2, teamName: "Equipe Verde", score: 1200, correctCount: 1 },
+        { rank: 3, teamName: "Equipe Laranja", score: 0, correctCount: 0 },
+      ],
+      gameshow: {
+        bonusPointsAwarded: 500,
+        bonusRoundsCompleted: 1,
+      },
+      completedAt: now,
+      durationSeconds: 120,
+    });
+    expect(gameshowSummary.dynamic).toBe("gameshow_quiz");
+    expect(gameshowSummary.gameshow?.bonusPointsAwarded).toBe(500);
   });
 
   it("CT03: rejects empty slides, unsupported schemaVersion, 1-option question and blank prompt", () => {

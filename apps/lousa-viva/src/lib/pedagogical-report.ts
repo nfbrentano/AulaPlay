@@ -141,7 +141,9 @@ export function buildSummaryCsv(summary: GameSessionSummary): string {
           ? "Turma Toda na Lousa"
           : summary.dynamic === "tug_of_war"
             ? "Cabo de Guerra na Lousa"
-            : "Equipes na Lousa",
+            : summary.dynamic === "memory_game"
+              ? "Jogo da Memória na Lousa"
+              : "Equipes na Lousa",
     ],
     ["Dinâmica", summary.dynamic],
     ["Taxa Geral de Acerto (%)", String(analysis.overallAccuracy)],
@@ -358,17 +360,254 @@ export function buildPlayerRankings(
   return rankings;
 }
 
+export type BnccDashboardPeriod = "7d" | "30d" | "90d" | "all";
+
+export const BNCC_SERIES_PALETTE = [
+  "#4F46E5", // indigo
+  "#0D9488", // teal
+  "#D97706", // amber
+  "#E11D48", // rose
+  "#7C3AED", // violet
+  "#0284C7", // sky
+  "#16A34A", // emerald
+  "#EA580C", // orange
+] as const;
+
+export interface BnccEvolutionSessionTick {
+  sessionId: string;
+  title: string;
+  dateIso: string;
+  dateLabel: string;
+  timestampMs: number;
+}
+
+export interface BnccEvolutionPoint {
+  sessionIndex: number;
+  sessionId: string;
+  sessionTitle: string;
+  dateIso: string;
+  dateLabel: string;
+  accuracyPercent: number;
+  questionCount: number;
+}
+
+export interface BnccEvolutionSeries {
+  bnccCode: string;
+  color: string;
+  points: BnccEvolutionPoint[];
+  avgAccuracyPercent: number;
+  latestAccuracyPercent: number;
+  deltaPercent: number;
+}
+
+export interface BnccEvolutionData {
+  sessions: BnccEvolutionSessionTick[];
+  series: BnccEvolutionSeries[];
+}
+
+function resolvePeriodDays(period: BnccDashboardPeriod): number | null {
+  switch (period) {
+    case "7d":
+      return 7;
+    case "30d":
+      return 30;
+    case "90d":
+      return 90;
+    case "all":
+    default:
+      return null;
+  }
+}
+
+function formatShortDatePtBr(isoString: string): string {
+  try {
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+    }).format(new Date(isoString));
+  } catch {
+    return isoString.slice(0, 10);
+  }
+}
+
+function resolveEntryTimestampMs(entry: {
+  summary: GameSessionSummary | null;
+  updatedAtIso?: string;
+}): number {
+  const iso = entry.summary?.completedAt ?? entry.updatedAtIso ?? "";
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * Filters finished sessions within a lookback window (`7d`, `30d`, `90d`, `all`)
+ * and returns them sorted chronologically ascending by completion date.
+ */
+export function filterSessionsByPeriod<
+  T extends {
+    status: string;
+    summary: GameSessionSummary | null;
+    updatedAtIso?: string;
+  },
+>(
+  entries: readonly T[],
+  period: BnccDashboardPeriod,
+  now: Date = new Date(),
+): T[] {
+  const finished = entries.filter(
+    (item) =>
+      (item.status === "finished" || item.summary !== null) &&
+      item.summary !== null,
+  );
+
+  const days = resolvePeriodDays(period);
+  const cutoffMs =
+    days !== null ? now.getTime() - days * 24 * 60 * 60 * 1000 : null;
+
+  const filtered =
+    cutoffMs === null
+      ? finished
+      : finished.filter((entry) => resolveEntryTimestampMs(entry) >= cutoffMs);
+
+  return [...filtered].sort(
+    (a, b) => resolveEntryTimestampMs(a) - resolveEntryTimestampMs(b),
+  );
+}
+
+/**
+ * Builds chronological per-session accuracy series grouped by BNCC code
+ * for the inline SVG progress chart.
+ */
+export function buildBnccEvolutionSeries<
+  T extends {
+    sessionId: string;
+    title: string;
+    status: string;
+    summary: GameSessionSummary | null;
+    updatedAtIso?: string;
+  },
+>(entries: readonly T[]): BnccEvolutionData {
+  const chronological = [...entries]
+    .filter(
+      (item): item is T & { summary: GameSessionSummary } =>
+        (item.status === "finished" || item.summary !== null) &&
+        item.summary !== null,
+    )
+    .sort((a, b) => resolveEntryTimestampMs(a) - resolveEntryTimestampMs(b));
+
+  const sessionTicks: BnccEvolutionSessionTick[] = [];
+  const pointsByCode = new Map<string, BnccEvolutionPoint[]>();
+
+  for (const entry of chronological) {
+    const summary = entry.summary;
+    const dateIso = summary.completedAt || entry.updatedAtIso || "";
+    const timestampMs = resolveEntryTimestampMs(entry);
+
+    const perCodeInSession = new Map<
+      string,
+      { accuracySum: number; questionCount: number }
+    >();
+
+    for (const stat of summary.questionStats) {
+      const codes = stat.bnccCode
+        ? [stat.bnccCode.trim().toUpperCase()]
+        : summary.bnccCodes.map((c) => c.trim().toUpperCase());
+
+      for (const code of codes) {
+        if (!code) continue;
+        const current = perCodeInSession.get(code) ?? {
+          accuracySum: 0,
+          questionCount: 0,
+        };
+        current.accuracySum += stat.accuracyPercent;
+        current.questionCount += 1;
+        perCodeInSession.set(code, current);
+      }
+    }
+
+    if (perCodeInSession.size === 0) {
+      continue;
+    }
+
+    const sessionIndex = sessionTicks.length;
+    const dateLabel = formatShortDatePtBr(dateIso);
+    sessionTicks.push({
+      sessionId: entry.sessionId,
+      title: entry.title || summary.lessonTitle,
+      dateIso,
+      dateLabel,
+      timestampMs,
+    });
+
+    for (const [code, bucket] of perCodeInSession.entries()) {
+      const list = pointsByCode.get(code) ?? [];
+      list.push({
+        sessionIndex,
+        sessionId: entry.sessionId,
+        sessionTitle: entry.title || summary.lessonTitle,
+        dateIso,
+        dateLabel,
+        accuracyPercent: Math.round(bucket.accuracySum / bucket.questionCount),
+        questionCount: bucket.questionCount,
+      });
+      pointsByCode.set(code, list);
+    }
+  }
+
+  const orderedEntries = [...pointsByCode.entries()].sort((a, b) =>
+    a[0].localeCompare(b[0], "pt-BR"),
+  );
+
+  const series: BnccEvolutionSeries[] = orderedEntries.map(
+    ([bnccCode, points], idx) => {
+      const totalQuestions = points.reduce(
+        (sum, p) => sum + p.questionCount,
+        0,
+      );
+      const weightedSum = points.reduce(
+        (sum, p) => sum + p.accuracyPercent * p.questionCount,
+        0,
+      );
+      const avgAccuracyPercent =
+        totalQuestions > 0 ? Math.round(weightedSum / totalQuestions) : 0;
+      const firstAccuracy = points[0]?.accuracyPercent ?? 0;
+      const latestAccuracy = points[points.length - 1]?.accuracyPercent ?? 0;
+
+      return {
+        bnccCode,
+        color: BNCC_SERIES_PALETTE[idx % BNCC_SERIES_PALETTE.length]!,
+        points,
+        avgAccuracyPercent,
+        latestAccuracyPercent: latestAccuracy,
+        deltaPercent: latestAccuracy - firstAccuracy,
+      };
+    },
+  );
+
+  return {
+    sessions: sessionTicks,
+    series,
+  };
+}
+
 export function filterHistorySessions<
   T extends {
     title: string;
     session: { gameDeck: { metadata: { subject?: string; grade?: string; bnccCodes: string[] } } };
     summary: GameSessionSummary | null;
     status: string;
+    updatedAtIso?: string;
   },
->(entries: readonly T[], searchQuery: string): T[] {
-  const finished = entries.filter(
-    (item) => item.status === "finished" || item.summary !== null,
-  );
+>(
+  entries: readonly T[],
+  searchQuery: string,
+  options?: { period?: BnccDashboardPeriod; now?: Date },
+): T[] {
+  const finished = options?.period
+    ? filterSessionsByPeriod(entries, options.period, options.now)
+    : entries.filter(
+        (item) => item.status === "finished" || item.summary !== null,
+      );
   const needle = searchQuery.trim().toLowerCase();
   if (!needle) {
     return finished;

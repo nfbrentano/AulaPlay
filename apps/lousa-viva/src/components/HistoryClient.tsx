@@ -171,6 +171,12 @@ export function HistoryClient() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Link
+              href="/dashboard"
+              className="touch-target justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
+            >
+              📊 Dashboard
+            </Link>
+            <Link
               href="/"
               className="touch-target justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
@@ -321,7 +327,9 @@ export function HistoryClient() {
                             ? "Clássico"
                             : summary?.dynamic === "tug_of_war"
                               ? "Cabo de Guerra"
-                              : "Batalha de Equipes";
+                              : summary?.dynamic === "memory_game"
+                                ? "Jogo da Memória"
+                                : "Batalha de Equipes";
 
                     return (
                       <li

@@ -12,8 +12,13 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import type { GameDeck } from "@lousa-viva/contracts";
+import {
+  createEmptyTeacherPreferences,
+  type GameDeck,
+  type TeacherPreferences,
+} from "@lousa-viva/contracts";
 import { useAuth } from "@/components/AuthProvider";
+import { SavedDecksOrganizer } from "@/components/SavedDecksOrganizer";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
 import {
@@ -49,10 +54,16 @@ import {
 import {
   deleteTeacherDeck,
   listRecentTeacherDecks,
+  loadTeacherPreferences,
   saveTeacherDeck,
+  saveTeacherPreferences,
   saveTeacherSession,
   type SavedTeacherDeck,
 } from "@/lib/teacher-firestore";
+import {
+  commitPreferencesOptimistically,
+  pruneDeletedDeckFromPreferences,
+} from "@/lib/teacher-preferences";
 
 interface LauncherClientProps {
   simulatorEnabled: boolean;
@@ -76,6 +87,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const [ingestError, setIngestError] = useState<string | null>(null);
   const [recentDecks, setRecentDecks] = useState<SavedTeacherDeck[]>([]);
   const [loadingRecentDecks, setLoadingRecentDecks] = useState(false);
+  const [preferences, setPreferences] = useState<TeacherPreferences>(() =>
+    createEmptyTeacherPreferences(),
+  );
+  const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [activeRooms, setActiveRooms] = useState<LiveRoomDoc[]>([]);
 
   const [textInput, setTextInput] = useState("");
@@ -94,6 +109,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const selectedImagesRef = useRef<SelectedSlideImage[]>([]);
+  const preferencesRef = useRef<TeacherPreferences>(preferences);
+  const prefsMutationSeqRef = useRef(0);
+
+  useEffect(() => {
+    preferencesRef.current = preferences;
+  }, [preferences]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -115,12 +136,15 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   useEffect(() => {
     if (!user?.uid) {
       setRecentDecks([]);
+      setPreferences(createEmptyTeacherPreferences());
+      preferencesRef.current = createEmptyTeacherPreferences();
+      setPreferencesError(null);
       setActiveRooms([]);
       return;
     }
     let cancelled = false;
     setLoadingRecentDecks(true);
-    void listRecentTeacherDecks(user.uid, 10)
+    void listRecentTeacherDecks(user.uid, 50)
       .then((decks) => {
         if (!cancelled) {
           setRecentDecks(decks);
@@ -134,6 +158,21 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       .finally(() => {
         if (!cancelled) {
           setLoadingRecentDecks(false);
+        }
+      });
+
+    void loadTeacherPreferences(user.uid)
+      .then((loadedPrefs) => {
+        if (!cancelled) {
+          preferencesRef.current = loadedPrefs;
+          setPreferences(loadedPrefs);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          const empty = createEmptyTeacherPreferences();
+          preferencesRef.current = empty;
+          setPreferences(empty);
         }
       });
 
@@ -219,11 +258,45 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     }
   }
 
+  async function handleApplyPreferences(
+    nextPreferences: TeacherPreferences,
+    errorFallback: string,
+  ): Promise<boolean> {
+    if (!user?.uid) return false;
+    const uid = user.uid;
+    const previous = preferencesRef.current;
+    const seq = ++prefsMutationSeqRef.current;
+    setPreferencesError(null);
+
+    return commitPreferencesOptimistically({
+      previous,
+      next: nextPreferences,
+      applyLocal: (prefs) => {
+        preferencesRef.current = prefs;
+        setPreferences(prefs);
+      },
+      persist: (prefs) => saveTeacherPreferences(uid, prefs),
+      onError: (msg) => setPreferencesError(msg),
+      isLatestMutation: () => prefsMutationSeqRef.current === seq,
+      errorMessage: errorFallback,
+    });
+  }
+
   async function handleDeleteSavedDeck(deckId: string) {
     if (!user?.uid) return;
     try {
       await deleteTeacherDeck(user.uid, deckId);
       setRecentDecks((prev) => prev.filter((item) => item.deckId !== deckId));
+      const pruned = pruneDeletedDeckFromPreferences(
+        preferencesRef.current,
+        deckId,
+      );
+      if (pruned.changed) {
+        void handleApplyPreferences(
+          pruned.next,
+          "Não foi possível limpar o baralho excluído das preferências.",
+        );
+      }
     } catch {
       setIngestError("Não foi possível excluir o baralho salvo.");
     }
@@ -611,6 +684,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/dashboard"
+            className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            📊 Dashboard
+          </Link>
           <Link
             href="/j"
             className="touch-target inline-flex items-center justify-center rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs sm:text-sm font-bold text-indigo-900 shadow-sm hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70"
@@ -1001,68 +1080,22 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             </section>
           )}
 
-          {user && (loadingRecentDecks || recentDecks.length > 0) && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                    Meus baralhos recentes
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                    Salvos na sua conta para reabrir no Lobby sem reprocessar com IA.
-                  </p>
-                </div>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                  {recentDecks.length} salvo(s)
-                </span>
-              </div>
-
-              {loadingRecentDecks ? (
-                <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-                  Carregando seus baralhos...
-                </p>
-              ) : (
-                <ul role="list" className="mt-4 space-y-2.5">
-                  {recentDecks.map((saved) => (
-                    <li
-                      key={saved.deckId}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-                          {saved.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                          {saved.questionCount} questões
-                          {saved.subject ? ` · ${saved.subject}` : ""}
-                          {saved.grade ? ` · ${saved.grade}` : ""}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={isLoading}
-                          onClick={() => void handleReopenSavedDeck(saved)}
-                          className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
-                        >
-                          Abrir no Lobby
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isLoading}
-                          aria-label={`Excluir baralho ${saved.title}`}
-                          onClick={() => void handleDeleteSavedDeck(saved.deckId)}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
-                        >
-                          Excluir
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
+          {user &&
+            (loadingRecentDecks ||
+              recentDecks.length > 0 ||
+              preferences.folders.length > 0) && (
+              <SavedDecksOrganizer
+                decks={recentDecks}
+                loadingDecks={loadingRecentDecks}
+                isLoading={isLoading}
+                preferences={preferences}
+                preferencesError={preferencesError}
+                onSetPreferencesError={setPreferencesError}
+                onApplyPreferences={handleApplyPreferences}
+                onReopenDeck={(saved) => void handleReopenSavedDeck(saved)}
+                onDeleteDeck={(deckId) => void handleDeleteSavedDeck(deckId)}
+              />
+            )}
         </div>
 
         {/* Coluna lateral: Conectar Slides */}

@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 
 import { AdminClient } from "@/components/AdminClient";
 import { ArenaClient } from "@/components/ArenaClient";
+import { DashboardClient } from "@/components/DashboardClient";
 import { HistoryClient } from "@/components/HistoryClient";
 import { LaunchClient } from "@/components/LaunchClient";
 import { LauncherClient } from "@/components/LauncherClient";
@@ -212,6 +213,12 @@ describe("SSR vs Client Hydration Parity (React #418 prevention)", () => {
         ssrPathname: "/history",
         clientPathname: "/history",
         render: () => createElement(HistoryClient),
+      },
+      {
+        name: "DashboardClient",
+        ssrPathname: "/dashboard",
+        clientPathname: "/dashboard",
+        render: () => createElement(DashboardClient),
       },
       {
         name: "AdminClient",

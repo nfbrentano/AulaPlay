@@ -83,6 +83,34 @@ function createTestSession(): PublicGameSession {
   };
 }
 
+function createMultiQuestionSession(count: number): PublicGameSession {
+  const base = createTestSession();
+  const questions = Array.from({ length: count }, (_, idx) => ({
+    id: `q${idx + 1}`,
+    type: "multiple_choice" as const,
+    prompt: `Pergunta ${idx + 1}`,
+    options: [
+      { id: "A" as const, text: "Errada A" },
+      { id: "B" as const, text: "Correta B" },
+      { id: "C" as const, text: "Errada C" },
+      { id: "D" as const, text: "Errada D" },
+    ],
+    correctOptionId: "B" as const,
+    explanation: `Explicação ${idx + 1}`,
+    bnccCode: "EF06CI05",
+    timeLimitSeconds: 30 as const,
+    points: 1000,
+    confidence: "high" as const,
+  }));
+  return {
+    ...base,
+    gameDeck: {
+      ...base.gameDeck,
+      questions,
+    },
+  };
+}
+
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
   return {
@@ -501,33 +529,6 @@ describe("Lobby & Arena FSM Engine", () => {
 });
 
 describe("Cabo de Guerra (tug_of_war) FSM Engine", () => {
-  function createMultiQuestionSession(count: number): PublicGameSession {
-    const base = createTestSession();
-    const questions = Array.from({ length: count }, (_, idx) => ({
-      id: `q${idx + 1}`,
-      type: "multiple_choice" as const,
-      prompt: `Pergunta ${idx + 1}`,
-      options: [
-        { id: "A" as const, text: "Errada A" },
-        { id: "B" as const, text: "Correta B" },
-        { id: "C" as const, text: "Errada C" },
-        { id: "D" as const, text: "Errada D" },
-      ],
-      correctOptionId: "B" as const,
-      explanation: `Explicação ${idx + 1}`,
-      bnccCode: "EF06CI05",
-      timeLimitSeconds: 30 as const,
-      points: 1000,
-      confidence: "high" as const,
-    }));
-    return {
-      ...base,
-      gameDeck: {
-        ...base.gameDeck,
-        questions,
-      },
-    };
-  }
 
   it("CT01: configures 2 teams and resets tugOfWar state when switching dynamics", () => {
     let state = createInitialMatchState(createMultiQuestionSession(6));
@@ -751,5 +752,149 @@ describe("Cabo de Guerra (tug_of_war) FSM Engine", () => {
     expect(reset.dynamic).toBe("tug_of_war");
     expect(reset.tugOfWar.position).toBe(0);
     expect(reset.tugOfWar.targetPulls).toBe(3);
+  });
+});
+
+describe("Jogo da Memória (memory_game) FSM Engine", () => {
+  it("CT01: generates shuffled board with N pairs, restricts teams <= 2, and configures default pairs", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(6));
+    expect(state.teams).toHaveLength(4);
+
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "memory_game" });
+    expect(state.dynamic).toBe("memory_game");
+    expect(state.teams).toHaveLength(2);
+    expect(state.memoryPairs).toBe(6);
+
+    // Team count > 2 is clamped to 2; count 1 is allowed (Turma Toda)
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 5 });
+    expect(state.teams).toHaveLength(2);
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 1 });
+    expect(state.teams).toHaveLength(1);
+    state = gameReducer(state, { type: "SET_TEAM_COUNT", count: 2 });
+    expect(state.teams).toHaveLength(2);
+
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+    expect(state.phase).toBe("QUESTION_ACTIVE");
+    expect(state.memoryBoard).not.toBeNull();
+
+    const board = state.memoryBoard!;
+    expect(board.cards).toHaveLength(12);
+    expect(board.flippedCardIds).toEqual([]);
+    expect(board.matchedPairIds).toEqual([]);
+    expect(board.hidePending).toBe(false);
+
+    const pairFaces = new Map<string, string[]>();
+    for (const card of board.cards) {
+      expect(card.isFlipped).toBe(false);
+      expect(card.isMatched).toBe(false);
+      const list = pairFaces.get(card.pairId) ?? [];
+      list.push(card.face);
+      pairFaces.set(card.pairId, list);
+    }
+    expect(pairFaces.size).toBe(6);
+    for (const faces of pairFaces.values()) {
+      expect(faces.sort()).toEqual(["answer", "question"]);
+    }
+  });
+
+  it("CT02 & CT03: matching pair scores and keeps turn; mismatch locks board until MEMORY_HIDE_CARDS and advances turn", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(4));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "memory_game" });
+    state = gameReducer(state, { type: "SET_MEMORY_PAIRS", pairs: 4 });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    const cards = state.memoryBoard!.cards;
+    const firstCard = cards[0]!;
+    const matchingCard = cards.find(
+      (c) => c.pairId === firstCard.pairId && c.id !== firstCard.id,
+    )!;
+    const mismatchCard = cards.find((c) => c.pairId !== firstCard.pairId)!;
+
+    // Mismatch scenario
+    state = gameReducer(state, {
+      type: "MEMORY_FLIP_CARD",
+      cardId: firstCard.id,
+    });
+    expect(state.memoryBoard!.flippedCardIds).toEqual([firstCard.id]);
+
+    state = gameReducer(state, {
+      type: "MEMORY_FLIP_CARD",
+      cardId: mismatchCard.id,
+    });
+    expect(state.memoryBoard!.hidePending).toBe(true);
+    expect(state.memoryBoard!.currentTeamIndex).toBe(0);
+
+    // Extra flips blocked while hidePending is true
+    const blocked = gameReducer(state, {
+      type: "MEMORY_FLIP_CARD",
+      cardId: matchingCard.id,
+    });
+    expect(blocked).toBe(state);
+
+    // Hide cards and advance to team 2
+    state = gameReducer(state, { type: "MEMORY_HIDE_CARDS" });
+    expect(state.memoryBoard!.hidePending).toBe(false);
+    expect(state.memoryBoard!.flippedCardIds).toEqual([]);
+    expect(state.memoryBoard!.currentTeamIndex).toBe(1);
+    expect(state.memoryBoard!.cards.every((c) => !c.isFlipped)).toBe(true);
+
+    // Match scenario for team 2
+    state = gameReducer(state, {
+      type: "MEMORY_FLIP_CARD",
+      cardId: firstCard.id,
+    });
+    state = gameReducer(state, {
+      type: "MEMORY_FLIP_CARD",
+      cardId: matchingCard.id,
+    });
+    expect(state.memoryBoard!.matchedPairIds).toEqual([firstCard.pairId]);
+    expect(state.teams[1]!.score).toBe(100);
+    expect(state.teams[1]!.correctCount).toBe(1);
+    expect(state.memoryBoard!.currentTeamIndex).toBe(1); // keeps same team
+  });
+
+  it("CT04 & CT05: completes game when all N pairs match, builds valid summary, and ignores quiz timer/keys", () => {
+    let state = createInitialMatchState(createMultiQuestionSession(6));
+    state = gameReducer(state, { type: "SET_DYNAMIC", dynamic: "memory_game" });
+    state = gameReducer(state, { type: "SET_MEMORY_PAIRS", pairs: 4 });
+    state = gameReducer(state, { type: "START_GAME", nowMs: 1_000 });
+
+    // Timer ticks, REVEAL_ANSWER, and 1-4 / Space keys do not corrupt memory_game
+    const afterTick = gameReducer(state, { type: "TICK_TIMER" });
+    expect(afterTick).toBe(state);
+    const afterReveal = gameReducer(state, { type: "REVEAL_ANSWER" });
+    expect(afterReveal).toBe(state);
+    expect(mapArenaKeyToCommand("1", state)).toBeNull();
+    expect(mapArenaKeyToCommand(" ", state)).toBeNull();
+    expect(mapArenaKeyToCommand("m", state)).toEqual({ kind: "TOGGLE_MUTE" });
+
+    const byPair = new Map<string, string[]>();
+    for (const card of state.memoryBoard!.cards) {
+      const ids = byPair.get(card.pairId) ?? [];
+      ids.push(card.id);
+      byPair.set(card.pairId, ids);
+    }
+
+    for (const [idA, idB] of byPair.values()) {
+      state = gameReducer(state, { type: "MEMORY_FLIP_CARD", cardId: idA! });
+      state = gameReducer(state, { type: "MEMORY_FLIP_CARD", cardId: idB! });
+    }
+
+    expect(state.phase).toBe("FINISHED");
+    const summary = buildGameSessionSummary(state, new Date(46_000));
+    expect(summary.dynamic).toBe("memory_game");
+    expect(summary.questionStats).toHaveLength(4);
+    expect(summary.overallAccuracy).toBe(100);
+    expect(summary.teamRankings?.[0]?.correctCount).toBe(4);
+    expect(summary.teamRankings?.[0]?.score).toBe(400);
+
+    // Switching back to team_battle keeps >= 2 teams
+    const backToLobby = resetMatchStateToLobby(state);
+    const switched = gameReducer(backToLobby, {
+      type: "SET_DYNAMIC",
+      dynamic: "team_battle",
+    });
+    expect(switched.dynamic).toBe("team_battle");
+    expect(switched.teams.length).toBeGreaterThanOrEqual(2);
   });
 });

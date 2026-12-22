@@ -391,6 +391,7 @@ export function ResultsClient({
   const analysis = analyzeThermometer(summary);
   const isCollective = summary.dynamic === "collective_challenge";
   const isTugOfWar = summary.dynamic === "tug_of_war";
+  const isMemoryGame = summary.dynamic === "memory_game";
   const isQrLive = summary.mode === "qr_live";
   const playerRankings = summary.playerRankings ?? [];
   const filteredPlayerRankings = rankingQuery.trim()
@@ -419,7 +420,9 @@ export function ResultsClient({
                     ? "Ranking dos Alunos & Termômetro Pedagógico"
                     : isTugOfWar
                       ? "Resultado Cabo de Guerra & Termômetro Pedagógico"
-                      : "Pódio & Termômetro Pedagógico"}
+                      : isMemoryGame
+                        ? "Resultado Jogo da Memória & Termômetro Pedagógico"
+                        : "Pódio & Termômetro Pedagógico"}
               </span>
               {summary.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -667,7 +670,11 @@ export function ResultsClient({
             ) : (
               <>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  {isTugOfWar ? "Campeão do Cabo de Guerra" : "Pódio da Turma"}
+                  {isTugOfWar
+                    ? "Campeão do Cabo de Guerra"
+                    : isMemoryGame
+                      ? "Placar do Jogo da Memória"
+                      : "Pódio da Turma"}
                 </h2>
                 {isTugOfWar && tugSummary && (
                   <div
@@ -712,7 +719,14 @@ export function ResultsClient({
                           {team.score} pts
                         </p>
                         <p className="text-xs text-slate-600 dark:text-slate-400">
-                          {team.correctCount} {team.correctCount === 1 ? "acerto" : "acertos"}
+                          {team.correctCount}{" "}
+                          {isMemoryGame
+                            ? team.correctCount === 1
+                              ? "par encontrado"
+                              : "pares encontrados"
+                            : team.correctCount === 1
+                              ? "acerto"
+                              : "acertos"}
                         </p>
                       </div>
                     ))}

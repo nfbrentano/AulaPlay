@@ -11,6 +11,7 @@ import {
   getActiveQuestions,
   getCollectiveSelectedOption,
   getCurrentQuestion,
+  getMemoryBoard,
   getTugOfWarState,
   mapArenaKeyToCommand,
   type GameAction,
@@ -40,6 +41,7 @@ import { resolveInitialAppTheme } from "@/lib/theme-storage";
 import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 import { TugOfWarDualPanels, TugOfWarStage } from "./TugOfWarStage";
+import { MemoryBoardClient } from "./MemoryBoardClient";
 
 interface ArenaClientProps {
   sessionId: string;
@@ -186,22 +188,40 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     }
   }, [muted, router, state]);
 
-  // 1-second question countdown timer (purely local / offline)
+  // 1-second question countdown timer (purely local / offline; not used in memory_game)
   useEffect(() => {
-    if (!state || state.phase !== "QUESTION_ACTIVE" || state.paused) {
+    if (
+      !state ||
+      state.phase !== "QUESTION_ACTIVE" ||
+      state.paused ||
+      state.dynamic === "memory_game"
+    ) {
       return;
     }
     const interval = setInterval(() => {
       setState((prev) => (prev ? gameReducer(prev, { type: "TICK_TIMER" }) : prev));
     }, 1000);
     return () => clearInterval(interval);
-  }, [state?.phase, state?.paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state?.phase, state?.paused, state?.dynamic]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function dispatchAction(action: GameAction) {
     setState((prev) => {
       if (!prev) return prev;
       const next = gameReducer(prev, action);
-      if (
+      if (action.type === "MEMORY_FLIP_CARD") {
+        const prevMatched = prev.memoryBoard?.matchedPairIds.length ?? 0;
+        const nextMatched = next.memoryBoard?.matchedPairIds.length ?? 0;
+        if (nextMatched > prevMatched) {
+          playRevealSound(muted, true);
+        } else if (
+          next.memoryBoard?.hidePending &&
+          !prev.memoryBoard?.hidePending
+        ) {
+          playTeamErrorSound(muted);
+        } else if (next !== prev) {
+          playSelectSound(muted);
+        }
+      } else if (
         action.type === "TUG_OF_WAR_ANSWER" ||
         (action.type === "SELECT_TEAM_OPTION" && prev.dynamic === "tug_of_war")
       ) {
@@ -329,6 +349,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const activeQuestions = getActiveQuestions(state.questions);
   const isCollective = state.dynamic === "collective_challenge";
   const isTugOfWar = state.dynamic === "tug_of_war";
+  const isMemoryGame = state.dynamic === "memory_game";
+  const memoryBoard = isMemoryGame ? getMemoryBoard(state) : null;
   const tugOfWar = getTugOfWarState(state);
   const tugKnockoutReached =
     isTugOfWar && Math.abs(tugOfWar.position) >= tugOfWar.targetPulls;
@@ -374,12 +396,14 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <span className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold text-white">
-            Questão {state.currentQuestionIndex + 1}/{activeQuestions.length}
+            {isMemoryGame && memoryBoard
+              ? `Memória · ${memoryBoard.matchedPairIds.length}/${memoryBoard.cards.length / 2} pares`
+              : `Questão ${state.currentQuestionIndex + 1}/${activeQuestions.length}`}
           </span>
           <h1 className="truncate text-sm sm:text-base font-bold lg:text-lg">
             {state.lessonTitle}
           </h1>
-          {currentQuestion.bnccCode && (
+          {!isMemoryGame && currentQuestion.bnccCode && (
             <span
               className={`hidden shrink-0 rounded-md px-2.5 py-0.5 text-xs font-bold sm:inline-block ${
                 theme === "dark"
@@ -405,7 +429,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             </span>
           )}
 
-          {state.phase === "QUESTION_ACTIVE" && (
+          {!isMemoryGame && state.phase === "QUESTION_ACTIVE" && (
             <div className="flex items-center gap-1.5 sm:gap-2">
               <span
                 aria-label="Tempo restante"
@@ -597,6 +621,17 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         </main>
       ) : (
         <main className="flex flex-1 flex-col gap-3 px-3 py-3 sm:px-6 sm:py-4 min-h-0">
+          {/* Memory Game Board — replaces the whole question area */}
+          {isMemoryGame && memoryBoard && (
+            <MemoryBoardClient
+              board={memoryBoard}
+              teams={state.teams}
+              phase={state.phase}
+              onFlip={(cardId) => dispatchAction({ type: "MEMORY_FLIP_CARD", cardId })}
+              onHideCards={() => dispatchAction({ type: "MEMORY_HIDE_CARDS" })}
+            />
+          )}
+
           {/* Tug of War Visual Rope Stage */}
           {isTugOfWar && state.teams.length >= 2 && (
             <TugOfWarStage
@@ -609,7 +644,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           )}
 
           {/* Team Selector & Wildcards Bar */}
-          {!isCollective && !isTugOfWar && (
+          {!isCollective && !isTugOfWar && !isMemoryGame && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
               <div
                 role="region"
@@ -747,6 +782,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           )}
 
           {/* Prompt + Optional Slide Image */}
+          {!isMemoryGame && (
           <section
             style={{
               backgroundColor: "var(--arena-surface)",
@@ -807,9 +843,10 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               </button>
             )}
           </section>
+          )} {/* end !isMemoryGame prompt section */}
 
           {/* Options Grid: Side-by-side dual panels for Tug of War, or shared 2x2 grid */}
-          {isTugOfWar && state.teams.length >= 2 ? (
+          {!isMemoryGame && (isTugOfWar && state.teams.length >= 2 ? (
             <TugOfWarDualPanels
               leftTeam={state.teams[0]!}
               rightTeam={state.teams[1]!}
@@ -932,7 +969,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               );
             })}
             </section>
-          )}
+          ))} {/* end !isMemoryGame options section */}
 
           {/* Bottom Controls */}
           <footer
@@ -946,7 +983,12 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               style={{ color: "var(--arena-muted)" }}
               className="pointer-fine-only text-xs font-medium"
             >
-              {isTugOfWar ? (
+              {isMemoryGame ? (
+                <>
+                  Clique ou toque em dois cards para formar pares ·{" "}
+                  <code>M</code> mudo · <code>F</code> tela cheia
+                </>
+              ) : isTugOfWar ? (
                 <>
                   Atalhos: <code>1–4</code> ({state.teams[0]?.name}) ·{" "}
                   <code>7–0</code> ou <code>Q/W/E/R</code> ({state.teams[1]?.name}) ·{" "}
@@ -965,7 +1007,16 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
               )}
             </p>
 
-            {state.phase === "QUESTION_ACTIVE" ? (
+            {isMemoryGame ? (
+              <span
+                style={{ color: "var(--arena-muted)" }}
+                className="text-xs font-semibold"
+              >
+                {memoryBoard?.hidePending
+                  ? "Aguarde os cards virarem de volta…"
+                  : "Encontre todos os pares pergunta ↔ resposta"}
+              </span>
+            ) : state.phase === "QUESTION_ACTIVE" ? (
               <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
                 {isCollective && collectiveSelectedOption && (
                   <button
