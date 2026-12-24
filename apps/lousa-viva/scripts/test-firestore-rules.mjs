@@ -6,8 +6,11 @@
 //   node apps/lousa-viva/scripts/test-firestore-rules.mjs
 import { deleteApp, initializeApp } from "firebase/app";
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   connectFirestoreEmulator,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -169,6 +172,95 @@ await expectRule("professor troca e-mail por outro", false, () =>
 const disabled = dbAs("t2", "t2@escola.test");
 await expectRule("professor desativado lê chave", false, readKey(disabled));
 await expectRule("professor desativado grava baralho", false, saveDeck(disabled, "t2"));
+
+// Escolas: cadastro e ligação só pelo administrador
+const school = (id, uid, extra = {}) => ({
+  schoolId: id,
+  name: "Escola Um",
+  nameKey: "escola um",
+  active: true,
+  createdBy: uid,
+  createdAt: serverTimestamp(),
+  updatedAt: serverTimestamp(),
+  ...extra,
+});
+const createSchool = (db, id, uid, extra) => () =>
+  setDoc(doc(db, "schools", id), school(id, uid, extra));
+const readSchool = (db) => () => getDoc(doc(db, "schools", "s1"));
+const listSchools = (db, max = 50) => () =>
+  getDocs(query(collection(db, "schools"), limit(max)));
+const setSchools = (db, uid, schoolIds) => () =>
+  updateDoc(doc(db, "teachers", uid), { schoolIds });
+
+await expectRule("admin cria escola", true, createSchool(admin, "s1", "admin1"));
+await expectRule("admin cria escola em nome de outro", false, createSchool(admin, "s2", "t1"));
+await expectRule("admin cria escola sem nome", false, createSchool(admin, "s2", "admin1", { name: "" }));
+await expectRule("admin cria escola com campo extra", false, createSchool(admin, "s2", "admin1", { x: 1 }));
+await expectRule("admin lista escolas", true, listSchools(admin));
+await expectRule("admin lista escolas sem limite válido", false, listSchools(admin, 51));
+await expectRule("admin renomeia e desativa escola", true, () =>
+  updateDoc(doc(admin, "schools", "s1"), {
+    name: "Escola 1",
+    nameKey: "escola 1",
+    active: false,
+    updatedAt: serverTimestamp(),
+  }),
+);
+await expectRule("admin troca o autor da escola", false, () =>
+  updateDoc(doc(admin, "schools", "s1"), {
+    createdBy: "outro",
+    updatedAt: serverTimestamp(),
+  }),
+);
+await expectRule("admin exclui escola", false, () => deleteDoc(doc(admin, "schools", "s1")));
+await expectRule("admin liga professor a escola", true, () =>
+  updateDoc(doc(admin, "teachers", "t1"), { schoolIds: arrayUnion("s1") }),
+);
+const many = Array.from({ length: 11 }, (_, i) => `s${i}`);
+await expectRule("admin liga a 10 escolas", true, setSchools(admin, "t3", many.slice(0, 10)));
+await expectRule("admin liga à 11ª escola", false, () =>
+  updateDoc(doc(admin, "teachers", "t3"), { schoolIds: arrayUnion("s10") }),
+);
+await expectRule("admin grava escola repetida", false, setSchools(admin, "t3", ["s1", "s1"]));
+await expectRule("professor com escola entra no app", true, () =>
+  updateDoc(doc(teacher, "teachers", "t1"), {
+    email: "t1@escola.test",
+    displayName: "Novo nome",
+    lastLoginAt: serverTimestamp(),
+  }),
+);
+await expectRule("professor com escola cria sala", true, openRoom(teacher, "t1", "444444"));
+for (const [who, db] of [
+  ["professor", teacher],
+  ["professor desativado", disabled],
+  ["intruso", intruder],
+  ["anônimo", anonymous],
+]) {
+  await expectRule(`${who} lê escola`, false, readSchool(db));
+  await expectRule(`${who} lista escolas`, false, listSchools(db));
+  await expectRule(`${who} cria escola`, false, createSchool(db, "s9", "t1"));
+}
+await expectRule("professor muda as próprias escolas", false, () =>
+  updateDoc(doc(teacher, "teachers", "t1"), {
+    schoolIds: ["s1", "s2"],
+    lastLoginAt: serverTimestamp(),
+  }),
+);
+await expectRule("professor remove a própria escola", false, () =>
+  updateDoc(doc(teacher, "teachers", "t1"), {
+    schoolIds: arrayRemove("s1"),
+    lastLoginAt: serverTimestamp(),
+  }),
+);
+await expectRule("admin desativa professor com escola", true, () =>
+  updateDoc(doc(admin, "teachers", "t1"), {
+    active: false,
+    lastLoginAt: serverTimestamp(),
+  }),
+);
+await expectRule("admin desfaz a ligação", true, () =>
+  updateDoc(doc(admin, "teachers", "t1"), { schoolIds: arrayRemove("s1") }),
+);
 
 await Promise.all(apps.map((app) => deleteApp(app)));
 console.log(failures ? `\n${failures} cenário(s) falharam` : "\nTodas as regras ok");
