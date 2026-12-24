@@ -363,6 +363,10 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     connectRoomError: "Could not connect to the room right now.",
     joinRoomError:
       "Could not join the room. Check if the game is still open.",
+    connectionLost: "No connection. Trying to reconnect…",
+    answerSending: "Sending your answer…",
+    answerUnconfirmed: "Answer not confirmed yet. Waiting for the connection: keep this screen open.",
+    answerRejected: "Your answer was not registered: the question had already closed.",
     submitAnswerError: "Failed to submit answer. Please try again.",
     pacingSelf: "Self-Paced",
     pacingLive: "Live on Board",

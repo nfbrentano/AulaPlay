@@ -364,6 +364,10 @@ export const PT_BR_MESSAGES = {
     connectRoomError: "Não foi possível conectar à sala agora.",
     joinRoomError:
       "Não foi possível entrar na sala. Verifique se o jogo ainda está aberto.",
+    connectionLost: "Sem conexão. Tentando reconectar…",
+    answerSending: "Enviando sua resposta…",
+    answerUnconfirmed: "Resposta ainda não confirmada. Aguardando a conexão: não feche esta tela.",
+    answerRejected: "Sua resposta não foi registrada: a pergunta já tinha sido encerrada.",
     submitAnswerError: "Falha ao enviar resposta. Tente novamente.",
     pacingSelf: "Ritmo Próprio",
     pacingLive: "Ao Vivo na Lousa",

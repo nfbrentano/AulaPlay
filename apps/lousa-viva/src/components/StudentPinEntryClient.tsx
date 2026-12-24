@@ -1,16 +1,21 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/LocaleProvider";
-import { validatePin } from "@/lib/pin";
+import { sanitizePinInput, validatePin } from "@/lib/pin";
 
 export function StudentPinEntryClient() {
   const router = useRouter();
   const { t } = useLocale();
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,16 +52,16 @@ export function StudentPinEntryClient() {
               {t.student.pinFieldHint}
             </span>
             <input
+              ref={inputRef}
               id="join-pin"
               type="text"
               inputMode="numeric"
               enterKeyHint="go"
               pattern="[0-9]{6}"
-              maxLength={6}
               required
               aria-describedby="join-pin-hint"
               value={pin}
-              onChange={(e) => setPin(e.target.value)}
+              onChange={(e) => setPin(sanitizePinInput(e.target.value))}
               placeholder="000000"
               className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-center font-mono text-3xl tracking-widest text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
             />
