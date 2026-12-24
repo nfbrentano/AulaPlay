@@ -6,16 +6,19 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   Timestamp,
   updateDoc,
   where,
   writeBatch,
+  type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import QRCode from "qrcode";
 import {
@@ -38,6 +41,11 @@ import {
   DEFAULT_CRYPTO_HACK_CONFIG,
   stripCycleQuestionSuffix,
 } from "./crypto-hack";
+import {
+  createPagedAnswerFeed,
+  LIVE_ANSWERS_PAGE_SIZE,
+  type LiveAnswersState,
+} from "./live-room-answer-feed";
 import { getFirebaseDb, isFirebaseClientConfigured } from "./firebase-client";
 import { buildPlayerRankings } from "./pedagogical-report";
 import { validatePin } from "./pin";
@@ -807,37 +815,101 @@ export function subscribeToLiveRoomPlayers(
   );
 }
 
+function parseLiveRoomAnswer(docSnap: QueryDocumentSnapshot): LiveRoomAnswerDoc {
+  const d = docSnap.data() as Record<string, unknown>;
+  return {
+    answerId: typeof d.answerId === "string" ? d.answerId : docSnap.id,
+    playerId: typeof d.playerId === "string" ? d.playerId : "",
+    questionId: typeof d.questionId === "string" ? d.questionId : "",
+    optionId: (d.optionId as OptionId) ?? "A",
+    responseMs: typeof d.responseMs === "number" ? d.responseMs : 0,
+    submittedAtMs: mapTimestampMs(d.submittedAt),
+  };
+}
+
+/** Follows every answer of the room, in pages ordered by submission time. */
 export function subscribeToLiveRoomAnswers(
   pin: string,
-  onData: (answers: LiveRoomAnswerDoc[]) => void,
-  onError?: (err: Error) => void,
+  onState: (state: LiveAnswersState) => void,
 ): () => void {
   if (!isFirebaseClientConfigured()) {
-    onData([]);
+    onState({ answers: [], ready: true, synced: true });
     return () => {};
   }
-  const db = getFirebaseDb();
-  const q = query(collection(db, "liveRooms", pin, "answers"), limit(500));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const answers: LiveRoomAnswerDoc[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data() as Record<string, unknown>;
-        return {
-          answerId: typeof d.answerId === "string" ? d.answerId : docSnap.id,
-          playerId: typeof d.playerId === "string" ? d.playerId : "",
-          questionId: typeof d.questionId === "string" ? d.questionId : "",
-          optionId: (d.optionId as OptionId) ?? "A",
-          responseMs: typeof d.responseMs === "number" ? d.responseMs : 0,
-          submittedAtMs: mapTimestampMs(d.submittedAt),
-        };
-      });
-      onData(answers);
-    },
-    (err) => {
-      onError?.(err);
-    },
-  );
+  const answersRef = collection(getFirebaseDb(), "liveRooms", pin, "answers");
+  return createPagedAnswerFeed<QueryDocumentSnapshot>({
+    onState,
+    listenPage: (cursor, onPage, onError) =>
+      onSnapshot(
+        query(
+          answersRef,
+          orderBy("submittedAt"),
+          ...(cursor ? [startAfter(cursor)] : []),
+          limit(LIVE_ANSWERS_PAGE_SIZE),
+        ),
+        { includeMetadataChanges: true },
+        (snap) =>
+          onPage({
+            answers: snap.docs.map(parseLiveRoomAnswer),
+            lastCursor: snap.docs[snap.docs.length - 1] ?? null,
+            fromServer: !snap.metadata.fromCache,
+          }),
+        onError,
+      ),
+  });
+}
+
+/**
+ * Reads the answers straight from the server, all of them or only those sent
+ * since `sinceMs`. Rejects when the server cannot be reached within `timeoutMs`.
+ */
+export async function fetchLiveRoomAnswers(
+  pin: string,
+  options: { sinceMs?: number | null; timeoutMs?: number } = {},
+): Promise<LiveRoomAnswerDoc[]> {
+  if (!isFirebaseClientConfigured()) return [];
+  const { sinceMs = null, timeoutMs = 8_000 } = options;
+  const answersRef = collection(getFirebaseDb(), "liveRooms", pin, "answers");
+
+  let expired = false;
+  const readAll = async (): Promise<LiveRoomAnswerDoc[]> => {
+    const answers: LiveRoomAnswerDoc[] = [];
+    let cursor: QueryDocumentSnapshot | null = null;
+    while (!expired) {
+      const snap: Awaited<ReturnType<typeof getDocsFromServer>> =
+        await getDocsFromServer(
+          query(
+            answersRef,
+            ...(sinceMs !== null
+              ? [where("submittedAt", ">=", Timestamp.fromMillis(sinceMs))]
+              : []),
+            orderBy("submittedAt"),
+            ...(cursor ? [startAfter(cursor)] : []),
+            limit(LIVE_ANSWERS_PAGE_SIZE),
+          ),
+        );
+      const docs = snap.docs as QueryDocumentSnapshot[];
+      answers.push(...docs.map(parseLiveRoomAnswer));
+      if (docs.length < LIVE_ANSWERS_PAGE_SIZE) break;
+      cursor = docs[docs.length - 1]!;
+    }
+    return answers;
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      readAll(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          reject(new Error("live-room-answers-timeout"));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function subscribeToSinglePlayer(

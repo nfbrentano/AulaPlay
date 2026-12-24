@@ -495,6 +495,15 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     cryptoPacingNote:
       "Crypto Hack runs in continuous Self-Paced loop on student devices.",
     arenaSyncError: "Could not sync the live room from Firestore.",
+    answersDelayedWarning:
+      "Not connected to the class answers. The count may be incomplete and will update when the connection is back.",
+    incompleteAnswersTitle: "Some answers may be missing",
+    incompleteAnswersBody:
+      "We could not confirm that every answer from the class has arrived. If you end now, the ranking and the report may be incomplete.",
+    incompleteAnswersWaiting:
+      "Ending the match. If you are offline, keep this page open: it will finish on its own when the connection is back.",
+    incompleteAnswersRetry: "Try again",
+    incompleteAnswersFinish: "End anyway",
     arenaNotFoundTitle: "Room {pin} not found or expired",
     arenaNotFoundHint:
       "Create a new shared room from a lesson's Lobby.",
