@@ -883,6 +883,7 @@ export const PT_BR_MESSAGES = {
     exportPdf: "Exportar PDF",
     reviewQuestionsBtn: "Revisar Perguntas ({count})",
     reviewCompactBtn: "Revisar ({count})",
+    optionsBtn: "Opções",
     startGameBtn: "Iniciar Jogo",
     closeExportErrAria: "Fechar erro de exportação",
     ingestWarningTitle: "Aviso sobre a geração das perguntas",

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon, GameButton } from "@/components/ui";
 import type { PublicGameSession } from "@lousa-viva/contracts";
+import { useEscapeKey } from "@/lib/use-escape-key";
 import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
 import {
   buildGameSessionSummary,
@@ -67,7 +68,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
   const [backToLobbyConfirmOpen, setBackToLobbyConfirmOpen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
-  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  useEscapeKey(controlsOpen, () => setControlsOpen(false));
 
   const { locale, t } = useLocale();
   const exitText = useMemo(() => getExitFlowMessages(locale), [locale]);
@@ -362,7 +364,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         theme={theme}
         muted={muted}
         canFullscreen={canFullscreen}
-        mobileControlsOpen={mobileControlsOpen}
+        controlsOpen={controlsOpen}
         totalActiveQuestions={vm.activeQuestions.length}
         currentBnccCode={currentQuestion.bnccCode}
         collectivePercent={vm.collectivePercent}
@@ -372,7 +374,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         exitText={exitText}
         onAddTime={() => dispatchAction({ type: "ADD_TIME", seconds: 15 })}
         onTogglePause={() => dispatchAction({ type: "TOGGLE_PAUSE" })}
-        onToggleMobileControls={() => setMobileControlsOpen((prev) => !prev)}
+        onToggleControls={() => setControlsOpen((prev) => !prev)}
+        onCloseControls={() => setControlsOpen(false)}
         onToggleTheme={() =>
           setTheme((prevTheme) => (prevTheme === "light" ? "dark" : "light"))
         }
