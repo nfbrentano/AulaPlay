@@ -398,7 +398,7 @@ describe("Banco Vetorial de Fatos no cliente (arquivos grandes)", () => {
     expect(recovered.gameDeck.metadata.extractionMode).toBe("ai_generated");
     expect(calledUrls.length).toBe(2);
     expect(calledUrls[0]).toContain("gemini-3.5-flash-lite:generateContent");
-    expect(calledUrls[1]).toContain("gemini-3.8-flash:generateContent");
+    expect(calledUrls[1]).toContain("gemini-3.1-flash-lite:generateContent");
     expect(progressMsgs.some((m) => m.includes("503"))).toBe(true);
 
     // Non-transient 401 should fail fast on 1 call without trying fallbacks

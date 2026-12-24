@@ -205,7 +205,7 @@ describe("Layer 3 AI validation & @google/genai client contract", () => {
       new AbortController().signal,
     )) as { questions: unknown[] };
 
-    expect(modelsTried).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
+    expect(modelsTried).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
     expect(result.questions).toHaveLength(1);
   });
 });

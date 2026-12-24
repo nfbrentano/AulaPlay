@@ -2,7 +2,7 @@
 
 > **Status:** Implementada, falta validar
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-24
-> **Nota:** conferida por testes com a IA simulada e no navegador, na versão estática e nas rotas de servidor (`/api/ingest/*`), ambas sem Firebase. **Falta:** testar com IA real (em 2026-12-24 a `GEMINI_API_KEY` local foi recusada com erro 401), a avaliação de um professor (CT09 e D02) e decidir D05. **Publicada em 2026-12-24 pelo PR 13.**
+> **Nota:** conferida por testes, no navegador (versão estática e rotas de servidor, sem Firebase) e, em 2026-12-24, com IA real (`gemini-3.5-flash-lite`) no 1º ano, 6º ano e 3ª série: quantidade de alternativas, tamanho dos enunciados e tempo seguiram o ano. Para o professor observar: na 3ª série vieram assuntos além do material (aerossóis, ligações de hidrogênio) e a alternativa certa costuma ser a mais longa. **Falta:** avaliação de um professor (CT09 e D02) e decidir D05. A rota local corta a IA em 8s e falhou em 2 de 5 chamadas. Publicada em 2026-12-24 pelo PR 13.
 
 ## Detalhes da Atividade
 

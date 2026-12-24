@@ -5,10 +5,10 @@ export const NVIDIA_CHAT_COMPLETIONS_URL =
 
 export const GEMINI_MODEL_OPTIONS = [
   { value: "gemini-3.5-flash-lite", label: "gemini-3.5-flash-lite (Recomendado)" },
-  { value: "gemini-3.8-flash", label: "gemini-3.8-flash" },
-  { value: "gemini-2.5-flash-lite", label: "gemini-2.5-flash-lite" },
-  { value: "gemini-2.5-flash", label: "gemini-2.5-flash" },
+  { value: "gemini-3.1-flash-lite", label: "gemini-3.1-flash-lite" },
   { value: "gemini-flash-lite-latest", label: "gemini-flash-lite-latest" },
+  { value: "gemini-3.5-flash", label: "gemini-3.5-flash" },
+  { value: "gemini-3.8-flash", label: "gemini-3.8-flash" },
 ] as const;
 
 export const NVIDIA_MODEL_OPTIONS = [

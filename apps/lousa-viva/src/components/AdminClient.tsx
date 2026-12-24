@@ -1038,7 +1038,7 @@ export function AdminClient() {
                     placeholder={
                       keyProvider === "nvidia_nim"
                         ? "Ex.: mistralai/mistral-large-2-instruct"
-                        : "Ex.: gemini-2.5-pro"
+                        : "Ex.: gemini-3-flash-preview"
                     }
                     aria-label="ID personalizado do modelo"
                     className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"

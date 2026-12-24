@@ -1,8 +1,8 @@
 # [FEAT] Reforço de uma pergunta só ganha novas perguntas por IA
 
-> **Status:** Implementada, falta validar
+> **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-24
-> **Nota:** conferida por testes com a IA simulada e, no navegador, o caminho sem chave, "Jogar só com a pergunta original" e o selo "Nova (IA)". **Falta:** testar com uma chave de IA real (qualidade das perguntas e tempo de até 30s). **Publicada em 2026-12-24 pelo PR 13.**
+> **Nota:** conferida por testes com a IA simulada, no navegador (caminho sem chave, "Jogar só com a pergunta original" e selo "Nova (IA)") e, em 2026-12-24, uma vez com IA real (`gemini-3.5-flash-lite`): 4 perguntas novas sobre o mesmo conceito, em português, em 2,9s. A qualidade foi conferida só nesse exemplo, sem avaliação de professor. A reserva de modelos foi corrigida em `2026-12-24_fix-modelos-de-reserva-da-ia.md`. Publicada em 2026-12-24 pelo PR 13.
 
 ## Detalhes da Atividade
 
@@ -101,4 +101,4 @@
 - **Discussões relacionadas:** Revisão de UI/UX no navegador local em 2026-12-23
 - **Referências de design:** N/A
 - **Requisitos originais:** Pedido de sugestões de melhoria de UI/UX
-- **Issue / PR relacionado:** N/A até abrir o PR
+- **Issue / PR relacionado:** https://github.com/nfbrentano/AulaPlay/pull/13
