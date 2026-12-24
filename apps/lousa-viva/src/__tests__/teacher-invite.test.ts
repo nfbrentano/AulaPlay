@@ -185,7 +185,7 @@ describe("Teacher email-invite & signup completion flow", () => {
       expect.anything(),
       "prof.maria@escola.edu.br",
       {
-        url: "https://aulaplay-web.web.app/concluir-cadastro",
+        url: "https://aulaplay-web.web.app/concluir-cadastro?lang=pt-BR",
         handleCodeInApp: true,
       },
     );
@@ -671,5 +671,65 @@ describe("Teacher email-invite & signup completion flow", () => {
         },
       ),
     ).rejects.toBeInstanceOf(CompleteSignupDomainError);
+  });
+});
+
+describe("Invite email language follows the admin's locale", () => {
+  const sentLanguages: unknown[] = [];
+  const linkLanguages: unknown[] = [];
+  const teacher = {
+    uid: "uid_pending",
+    email: "pendente@escola.br",
+    onboardingCompleted: false,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sentLanguages.length = 0;
+    linkLanguages.length = 0;
+    firebaseMocks.getDocs.mockResolvedValue({ docs: [] });
+    firebaseMocks.signOut.mockResolvedValue(undefined);
+    firebaseMocks.createUserWithEmailAndPassword.mockResolvedValue({
+      user: { uid: "teacher_locale" },
+    });
+    firebaseMocks.sendSignInLinkToEmail.mockImplementation(
+      async (auth, _email, settings) => {
+        sentLanguages.push((auth as { languageCode?: string }).languageCode);
+        linkLanguages.push(
+          new URL((settings as { url: string }).url).searchParams.get("lang"),
+        );
+      },
+    );
+  });
+
+  it.each([
+    ["en-US", "en-US"],
+    ["pt-BR", "pt-BR"],
+    [undefined, "pt-BR"],
+    ["fr-FR", "pt-BR"],
+  ])("invites with locale %s using %s", async (locale, expected) => {
+    await inviteTeacherByEmailAsAdmin("admin_1", {
+      email: "novo@escola.br",
+      locale,
+    });
+    expect(sentLanguages).toEqual([expected]);
+    expect(linkLanguages).toEqual([expected]);
+  });
+
+  it("resends in the admin's locale, with functions off or unavailable", async () => {
+    await resendTeacherInviteLink(teacher, { locale: "en-US" });
+    await resendTeacherInviteLink(
+      teacher,
+      { locale: "en-US" },
+      {
+        callFunctionFn: (async () => {
+          throw Object.assign(new Error("unavailable"), {
+            code: "functions/unavailable",
+          });
+        }) as never,
+      },
+    );
+    expect(sentLanguages).toEqual(["en-US", "en-US"]);
+    expect(linkLanguages).toEqual(["en-US", "en-US"]);
   });
 });

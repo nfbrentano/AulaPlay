@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
-import type { SendInviteEmailInput, SendInviteEmailResult } from "./invite-mailer";
+import {
+  resolveInviteLocale,
+  type SendInviteEmailInput,
+  type SendInviteEmailResult,
+} from "./invite-mailer";
 
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 export const RESEND_COOLDOWN_MS = 5 * 60 * 1000;
@@ -216,11 +220,13 @@ export function buildInviteUrl(input: {
   defaultOrigin?: string;
   email: string;
   token: string;
+  locale?: string;
 }): string {
   const baseOrigin = sanitizeInviteOrigin(input.origin, input.defaultOrigin);
   const url = new URL(`${baseOrigin}/concluir-cadastro`);
   url.searchParams.set("email", normalizeEmail(input.email));
   url.searchParams.set("token", input.token);
+  url.searchParams.set("lang", resolveInviteLocale(input.locale));
   return url.toString();
 }
 
@@ -367,6 +373,7 @@ export async function inviteTeacher24hCore(
     defaultOrigin: deps.defaultOrigin,
     email: cleanEmail,
     token: rawToken,
+    locale: input.locale,
   });
 
   const mailResult = await tryDeliverInviteEmail(deps.mailer, {
@@ -475,6 +482,7 @@ export async function resendTeacherInvite24hCore(
     defaultOrigin: deps.defaultOrigin,
     email: existing.email,
     token: rawToken,
+    locale: input.locale,
   });
 
   const mailResult = await tryDeliverInviteEmail(deps.mailer, {

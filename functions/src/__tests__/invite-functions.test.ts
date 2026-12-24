@@ -184,6 +184,7 @@ describe("24h Teacher Invite Cloud Functions core", () => {
     const parsed = new URL(res.inviteLink);
     expect(parsed.origin).toBe("https://aulaplay-web.web.app");
     expect(parsed.pathname).toBe("/concluir-cadastro");
+    expect(parsed.searchParams.get("lang")).toMatch(/^(pt-BR|en-US)$/);
     const rawToken = parsed.searchParams.get("token")!;
     expect(rawToken.length).toBeGreaterThanOrEqual(32);
     expect(saved.inviteTokenHash).toBe(hashInviteToken(rawToken));
@@ -333,6 +334,7 @@ describe("24h Teacher Invite Cloud Functions core", () => {
     );
     const newToken = new URL(resent.inviteLink).searchParams.get("token")!;
     expect(newToken).not.toBe(oldToken);
+    expect(new URL(resent.inviteLink).searchParams.get("lang")).toBe("en-US");
     expect(h.sentEmails).toHaveLength(2);
 
     // Old token invalidated immediately
