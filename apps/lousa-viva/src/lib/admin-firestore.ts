@@ -44,6 +44,11 @@ import {
   getFirebaseFunctions,
   isFirebaseClientConfigured,
 } from "./firebase-client";
+import {
+  type AppLocale,
+  DEFAULT_APP_LOCALE,
+  normalizeAppLocale,
+} from "./i18n/core";
 
 export function isInvite24hFunctionsEnabled(): boolean {
   return process.env.NEXT_PUBLIC_ENABLE_INVITE_24H_FUNCTIONS === "true";
@@ -184,9 +189,11 @@ export function generateTemporaryProvisioningSecret(): string {
 
 export function buildCompleteSignupActionCodeSettings(
   origin?: string,
+  locale?: AppLocale,
 ): ActionCodeSettings {
+  const url = buildCompleteSignupUrl(origin);
   return {
-    url: buildCompleteSignupUrl(origin),
+    url: locale ? `${url}?lang=${locale}` : url,
     handleCodeInApp: true,
   };
 }
@@ -382,10 +389,30 @@ export interface AdminInviteCallDeps {
   callFunctionFn?: <TReq, TRes>(name: string, payload: TReq) => Promise<TRes>;
 }
 
+/**
+ * The Auth SDK localizes the email from `auth.languageCode`; `?lang=` keeps the
+ * signup page in the same language.
+ */
+async function sendTeacherInviteSignInLink(
+  email: string,
+  origin?: string,
+  locale?: string,
+): Promise<void> {
+  const auth = getFirebaseAuth();
+  const language = normalizeAppLocale(locale) ?? DEFAULT_APP_LOCALE;
+  auth.languageCode = language;
+  await sendSignInLinkToEmail(
+    auth,
+    email,
+    buildCompleteSignupActionCodeSettings(origin, language),
+  );
+}
+
 async function inviteTeacherViaEmailLinkFallback(
   adminUid: string,
   cleanEmail: string,
   origin?: string,
+  locale?: string,
 ): Promise<InviteTeacherResult> {
   const existingTeacher = await findTeacherByEmailForAdmin(cleanEmail);
   if (existingTeacher) {
@@ -438,11 +465,7 @@ async function inviteTeacherViaEmailLinkFallback(
     lastLoginAt: serverTimestamp(),
   });
 
-  await sendSignInLinkToEmail(
-    getFirebaseAuth(),
-    cleanEmail,
-    buildCompleteSignupActionCodeSettings(origin),
-  );
+  await sendTeacherInviteSignInLink(cleanEmail, origin, locale);
 
   const nowIso = new Date().toISOString();
   return {
@@ -491,7 +514,12 @@ export async function inviteTeacherByEmailAsAdmin(
 
   const invokeFn = deps.callFunctionFn;
   if (!invokeFn && !isInvite24hFunctionsEnabled()) {
-    return inviteTeacherViaEmailLinkFallback(adminUid, cleanEmail, resolvedOrigin);
+    return inviteTeacherViaEmailLinkFallback(
+      adminUid,
+      cleanEmail,
+      resolvedOrigin,
+      input.locale,
+    );
   }
   const callable = invokeFn ?? callAdminFunction;
 
@@ -540,7 +568,12 @@ export async function inviteTeacherByEmailAsAdmin(
     if (!isFunctionsUnavailableError(err)) {
       rethrowDomainOrOriginalError(err);
     }
-    return inviteTeacherViaEmailLinkFallback(adminUid, cleanEmail, resolvedOrigin);
+    return inviteTeacherViaEmailLinkFallback(
+      adminUid,
+      cleanEmail,
+      resolvedOrigin,
+      input.locale,
+    );
   }
 }
 
@@ -577,10 +610,10 @@ export async function resendTeacherInviteLink(
 
   const invokeFn = deps.callFunctionFn;
   if (!invokeFn && !isInvite24hFunctionsEnabled()) {
-    await sendSignInLinkToEmail(
-      getFirebaseAuth(),
+    await sendTeacherInviteSignInLink(
       cleanEmail,
-      buildCompleteSignupActionCodeSettings(resolvedOrigin),
+      resolvedOrigin,
+      options.locale,
     );
 
     const db = getFirebaseDb();
@@ -623,10 +656,10 @@ export async function resendTeacherInviteLink(
       rethrowDomainOrOriginalError(err);
     }
 
-    await sendSignInLinkToEmail(
-      getFirebaseAuth(),
+    await sendTeacherInviteSignInLink(
       cleanEmail,
-      buildCompleteSignupActionCodeSettings(resolvedOrigin),
+      resolvedOrigin,
+      options.locale,
     );
 
     const db = getFirebaseDb();
