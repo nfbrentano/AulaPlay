@@ -959,13 +959,21 @@ export async function leaveLiveRoomAsStudent(params: {
   });
 }
 
+/** The server refused the answer, usually because the question had closed. */
+export class AnswerRejectedError extends Error {
+  constructor() {
+    super("answer rejected");
+    this.name = "AnswerRejectedError";
+  }
+}
+
 export async function submitLiveRoomAnswer(params: {
   pin: string;
   playerId: string;
   questionId: string;
   optionId: OptionId;
   responseMs: number;
-}): Promise<"accepted" | "duplicate"> {
+}): Promise<OptionId> {
   if (!isFirebaseClientConfigured()) {
     throw new Error("Firebase não configurado.");
   }
@@ -981,13 +989,18 @@ export async function submitLiveRoomAnswer(params: {
       responseMs: Math.max(0, Math.min(3_600_000, Math.round(params.responseMs))),
       submittedAt: serverTimestamp(),
     });
-    return "accepted";
+    return params.optionId;
   } catch (err) {
     const code = (err as { code?: string } | null)?.code ?? "";
-    if (code === "permission-denied" || code === "already-exists") {
-      return "duplicate";
-    }
-    throw err;
+    if (code !== "permission-denied" && code !== "already-exists") throw err;
+    // The rules deny both a second answer and a late one. Only the first case
+    // has a stored answer; a late one was never registered.
+    const stored = await getDoc(answerRef);
+    const storedOption = stored.exists()
+      ? (stored.data() as { optionId?: OptionId }).optionId
+      : undefined;
+    if (!storedOption) throw new AnswerRejectedError();
+    return storedOption;
   }
 }
 

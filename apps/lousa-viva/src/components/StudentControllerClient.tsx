@@ -24,11 +24,14 @@ import {
   joinLiveRoomAsStudent,
   leaveLiveRoomAsStudent,
   submitLiveRoomAnswer,
+  AnswerRejectedError,
   subscribeToLiveRoom,
   subscribeToSinglePlayer,
   type LiveRoomDoc,
   type LiveRoomPlayerDoc,
 } from "@/lib/live-room-firestore";
+import { useConnectionLost } from "@/lib/connection-status";
+import { useScreenWakeLock } from "@/lib/screen-wake-lock";
 import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
 import { OPTION_PALETTE } from "@/lib/option-palette";
 import { validatePin } from "@/lib/pin";
@@ -81,6 +84,10 @@ function saveSubmittedMap(pin: string, map: Record<string, OptionId>): void {
   }
 }
 
+const UNCONFIRMED_ANSWER_MS = 5_000;
+const STUDENT_WARNING_CLASS =
+  "rounded-xl border border-amber-300 bg-amber-100 px-3 py-2 text-center text-sm font-bold text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100";
+
 export function StudentControllerClient({
   pin: propPin,
 }: StudentControllerClientProps) {
@@ -99,7 +106,11 @@ export function StudentControllerClient({
   );
   const [customNickInput, setCustomNickInput] = useState("");
   const [joining, setJoining] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [pendingAnswer, setPendingAnswer] = useState<{
+    questionId: string;
+    optionId: OptionId;
+  } | null>(null);
+  const [answerUnconfirmed, setAnswerUnconfirmed] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [hasLeftVoluntarily, setHasLeftVoluntarily] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
@@ -405,35 +416,42 @@ export function StudentControllerClient({
       !player ||
       !activeQuestion ||
       !effectiveQuestionId ||
-      submitting ||
+      pendingAnswer?.questionId === effectiveQuestionId ||
       submittedByQuestion[effectiveQuestionId] ||
       (isSpeedQuiz && speedTimer?.expired)
     ) {
       return;
     }
 
-    setSubmitting(true);
+    const questionId = effectiveQuestionId;
+    setPendingAnswer({ questionId, optionId });
     setErrorText(null);
     const responseMs = Math.max(0, Date.now() - questionStartMsRef.current);
 
     try {
-      await submitLiveRoomAnswer({
+      // Offline, this only settles once the server answers.
+      const registered = await submitLiveRoomAnswer({
         pin,
         playerId: player.playerId,
-        questionId: effectiveQuestionId,
+        questionId,
         optionId,
         responseMs,
       });
-      const updated = {
-        ...submittedByQuestion,
-        [effectiveQuestionId]: optionId,
-      };
-      setSubmittedByQuestion(updated);
-      saveSubmittedMap(pin, updated);
-    } catch {
-      setErrorText(t.student.submitAnswerError);
+      setSubmittedByQuestion((current) => {
+        const updated = { ...current, [questionId]: registered };
+        saveSubmittedMap(pin, updated);
+        return updated;
+      });
+    } catch (err) {
+      setErrorText(
+        err instanceof AnswerRejectedError
+          ? t.student.answerRejected
+          : t.student.submitAnswerError,
+      );
     } finally {
-      setSubmitting(false);
+      setPendingAnswer((current) =>
+        current?.questionId === questionId ? null : current,
+      );
     }
   }
 
@@ -478,6 +496,38 @@ export function StudentControllerClient({
     player.lastFeedback.questionId === effectiveQuestionId
       ? player.lastFeedback
       : null;
+
+  useEffect(() => {
+    setAnswerUnconfirmed(false);
+    if (!pendingAnswer) return;
+    const timer = setTimeout(
+      () => setAnswerUnconfirmed(true),
+      UNCONFIRMED_ANSWER_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [pendingAnswer]);
+
+  // An answer error belongs to its question; the room errors have no question.
+  useEffect(() => {
+    if (effectiveQuestionId) setErrorText(null);
+  }, [effectiveQuestionId]);
+
+  const connectionLost = useConnectionLost(
+    status !== "LEFT" &&
+      status !== "KICKED" &&
+      status !== "NOT_FOUND" &&
+      status !== "FINISHED",
+  );
+  useScreenWakeLock(
+    status === "WAITING" ||
+      status === "QUESTION_ACTIVE" ||
+      status === "REVEAL" ||
+      status === "SCOREBOARD" ||
+      status === "SELF_PACED_DONE",
+  );
+
+  const isSendingActive =
+    pendingAnswer !== null && pendingAnswer.questionId === effectiveQuestionId;
 
   // Draw 3 terminals once per correctly answered Crypto Hack question
   useEffect(() => {
@@ -642,6 +692,29 @@ export function StudentControllerClient({
           }
         }}
       />
+
+      <div aria-live="polite" className="space-y-2">
+        {connectionLost && (
+          <p role="status" className={STUDENT_WARNING_CLASS}>
+            {t.student.connectionLost}
+          </p>
+        )}
+        {pendingAnswer && (
+          <p role="status" className={STUDENT_WARNING_CLASS}>
+            {answerUnconfirmed || connectionLost
+              ? t.student.answerUnconfirmed
+              : t.student.answerSending}
+          </p>
+        )}
+        {errorText && player && (
+          <p
+            role="alert"
+            className="text-center text-sm font-semibold text-red-700 dark:text-red-400"
+          >
+            {errorText}
+          </p>
+        )}
+      </div>
 
       {status === "CONNECTING" && (
         <section className="my-auto flex flex-col items-center gap-3 text-center">
@@ -869,7 +942,9 @@ export function StudentControllerClient({
             {activeQuestion.options.map((opt) => {
               const spec = OPTION_PALETTE[opt.id];
               const usesDarkOptionText = spec.text === "#0F172A";
-              const isChosen = chosenOption === opt.id;
+              const isChosen =
+                chosenOption === opt.id ||
+                (isSendingActive && pendingAnswer?.optionId === opt.id);
               const isCorrectRevealed =
                 feedbackForActive?.correctOptionId === opt.id;
               return (
@@ -878,7 +953,7 @@ export function StudentControllerClient({
                   type="button"
                   disabled={
                     Boolean(chosenOption) ||
-                    submitting ||
+                    isSendingActive ||
                     Boolean(speedTimer?.expired)
                   }
                   onClick={() => void handleOptionClick(opt.id)}
@@ -914,15 +989,6 @@ export function StudentControllerClient({
               );
             })}
           </div>
-
-          {errorText && (
-            <p
-              role="alert"
-              className="text-center text-xs font-semibold text-red-700 dark:text-red-400"
-            >
-              {errorText}
-            </p>
-          )}
 
           {!chosenOption && speedTimer?.expired && (
             <p
