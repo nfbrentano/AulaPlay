@@ -3,7 +3,7 @@
 > **Status:** Concluída
 > **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
 
-> **Nota de conclusão:** CA01, CA03, CA04 e CA05 conferidos no navegador local, sem Firebase; CA02 (Anagrama) conferido só por teste. Falta leitor de tela. Sem PR e sem publicação.
+> **Nota de conclusão:** CA01, CA03, CA04 e CA05 conferidos no navegador local, sem Firebase; CA02 (Anagrama) conferido só por teste. Falta leitor de tela. Sem publicação.
 
 ## Detalhes da Atividade
 
@@ -81,4 +81,4 @@
 - Discussões relacionadas: auditoria `docs/auditoria-acessibilidade-2026-12-24.md` (ainda não versionada) e SDD de acessibilidade de 2026-12-24
 - Referências de design: WCAG 2.1.1 e 4.1.2
 - Requisitos originais: pedido de 2026-12-24 — corrigir os achados graves da auditoria.
-- Issue / PR relacionado: preencher após abrir o PR.
+- Issue / PR relacionado: PR #17
