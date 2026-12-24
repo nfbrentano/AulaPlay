@@ -18,15 +18,24 @@ import {
   computeCryptoReward,
   DEFAULT_CRYPTO_HACK_CONFIG,
   resolveCryptoHackTransfer,
-  stripCycleQuestionSuffix,
 } from "@/lib/crypto-hack";
 import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
 import { formatMessage } from "@/lib/i18n";
 import {
+  mergeAnswers,
+  type LiveAnswersState,
+} from "@/lib/live-room-answer-feed";
+import { createLatestWriter } from "@/lib/latest-writer";
+import {
+  regradePlayers,
+  type LivePlayerTotals,
+  type RegradedPlayer,
+} from "@/lib/live-room-grading";
+import {
   buildLiveRoomSummary,
   commitCryptoResolutionBatch,
-  computeLiveAnswerScore,
   createEmptyDistribution,
+  fetchLiveRoomAnswers,
   generateLiveRoomQrSvg,
   kickLiveRoomPlayer,
   loadLiveRoomHostPayload,
@@ -55,6 +64,11 @@ import { loadTeacherSession, saveTeacherSession } from "@/lib/teacher-firestore"
 import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 
+/** Short drops are normal; the teacher is only warned when one lasts. */
+const ANSWERS_WARNING_DELAY_MS = 5_000;
+/** Overlap when checking the latest answers, for ones saved out of order. */
+const ANSWERS_CHECK_OVERLAP_MS = 15_000;
+
 interface QrLiveArenaClientProps {
   sessionId: string;
   pin: string;
@@ -78,7 +92,16 @@ export function QrLiveArenaClient({
   const [room, setRoom] = useState<LiveRoomDoc | null>(null);
   const [roomLoaded, setRoomLoaded] = useState(false);
   const [players, setPlayers] = useState<LiveRoomPlayerDoc[]>([]);
-  const [answers, setAnswers] = useState<LiveRoomAnswerDoc[]>([]);
+  const [answerFeed, setAnswerFeed] = useState<LiveAnswersState>({
+    answers: [],
+    ready: false,
+    synced: false,
+  });
+  const answers = answerFeed.answers;
+  const answersLive = answerFeed.ready && answerFeed.synced;
+  const [answersDelayed, setAnswersDelayed] = useState(false);
+  const [incompleteOpen, setIncompleteOpen] = useState(false);
+  const [finishWaiting, setFinishWaiting] = useState(false);
   const [qrSvg, setQrSvg] = useState<string>("");
   const [joinUrl, setJoinUrl] = useState<string>("");
   const [copiedLink, setCopiedLink] = useState(false);
@@ -104,7 +127,16 @@ export function QrLiveArenaClient({
     setEndConfirmOpen(false),
   );
 
-  const gradedSelfPacedIdsRef = useRef<Set<string>>(new Set());
+  const incompleteDialogRef = useRef<HTMLDialogElement>(null);
+  const incompleteOpenRef = useRef(false);
+  const showIncompleteDialog = useCallback((open: boolean) => {
+    incompleteOpenRef.current = open;
+    setIncompleteOpen(open);
+  }, []);
+  useAccessibleDialog(incompleteDialogRef, incompleteOpen, () =>
+    showIncompleteDialog(false),
+  );
+
   const processedCryptoReqIdsRef = useRef<Set<string>>(new Set());
   const hackQueueRunningRef = useRef(false);
   const autoRevealedQuestionRef = useRef<string | null>(null);
@@ -188,9 +220,7 @@ export function QrLiveArenaClient({
       setPlayers(nextPlayers);
     });
 
-    const unsubAnswers = subscribeToLiveRoomAnswers(pin, (nextAnswers) => {
-      setAnswers(nextAnswers);
-    });
+    const unsubAnswers = subscribeToLiveRoomAnswers(pin, setAnswerFeed);
 
     return () => {
       unsubRoom();
@@ -198,6 +228,18 @@ export function QrLiveArenaClient({
       unsubAnswers();
     };
   }, [pin]);
+
+  useEffect(() => {
+    if (answersLive) {
+      setAnswersDelayed(false);
+      return;
+    }
+    const timer = setTimeout(
+      () => setAnswersDelayed(true),
+      ANSWERS_WARNING_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [answersLive]);
 
   const isRoomCryptoHack =
     (room?.dynamic ?? hostPayload?.dynamic) === "crypto_hack";
@@ -289,98 +331,63 @@ export function QrLiveArenaClient({
     }
   }, [activePlayers, answers, pin, room]);
 
-  // Self-paced instant host grading whenever new student answers arrive
+  const savePlayerTotals = useMemo(
+    () =>
+      createLatestWriter<LivePlayerTotals>((playerId, totals) =>
+        updateLiveRoomPlayerScore({
+          pin,
+          playerId,
+          ...totals,
+          skipScoreUpdate: isRoomCryptoHack,
+        }),
+      ),
+    [isRoomCryptoHack, pin],
+  );
+  const saveRegraded = useCallback(
+    (results: readonly RegradedPlayer[]) =>
+      Promise.all(
+        results.map(({ player, totals }) =>
+          totals ? savePlayerTotals(player.playerId, totals) : undefined,
+        ),
+      ),
+    [savePlayerTotals],
+  );
+  const saveRankings = useMemo(
+    () =>
+      createLatestWriter<GameSessionPlayerRanking[]>(async (_key, rankings) => {
+        // The final ranking is saved together with the end of the match.
+        if (finishingRef.current) throw new Error("live-room-finishing");
+        await updateLiveRoomHostState(pin, { rankings });
+      }),
+    [pin],
+  );
+
+  // Rebuild totals whenever answers arrive. Waits for the full list, so a page
+  // reload never saves partial totals. In teacher-paced rooms the open question
+  // is graded by the reveal; here only answers that arrived late are picked up.
   useEffect(() => {
     if (
       !room ||
       !hostPayload ||
-      room.pacingMode !== "self_paced" ||
+      !answerFeed.ready ||
       room.phase === "LOBBY" ||
-      room.phase === "FINISHED"
+      room.phase === "FINISHED" ||
+      (room.pacingMode === "live_sync" && room.phase === "QUESTION_ACTIVE")
     ) {
       return;
     }
-
-    const questionById = new Map(
-      hostPayload.questions.map((q) => [q.id, q]),
+    void saveRegraded(
+      regradePlayers({
+        players: room.pacingMode === "self_paced" ? reportPlayers : activePlayers,
+        answers: answerFeed.answers,
+        questions: hostPayload.questions,
+        pacingMode: room.pacingMode,
+        revealedCount: room.currentQuestionIndex + 1,
+        dynamic: room.dynamic ?? hostPayload.dynamic,
+        answersComplete: true,
+      }),
     );
-    const playerById = new Map(activePlayers.map((p) => [p.playerId, p]));
-
-    const ungradedByPlayer = new Map<string, LiveRoomAnswerDoc[]>();
-    for (const ans of answers) {
-      if (gradedSelfPacedIdsRef.current.has(ans.answerId)) continue;
-      if (!playerById.has(ans.playerId)) continue;
-      const canonicalQuestionId = stripCycleQuestionSuffix(ans.questionId);
-      if (!questionById.has(canonicalQuestionId)) continue;
-      const list = ungradedByPlayer.get(ans.playerId) ?? [];
-      list.push(ans);
-      ungradedByPlayer.set(ans.playerId, list);
-    }
-
-    if (ungradedByPlayer.size === 0) return;
-
-    const roomIsCrypto = (room.dynamic ?? hostPayload.dynamic) === "crypto_hack";
-
-    void (async () => {
-      for (const [playerId, pendingAnswers] of ungradedByPlayer.entries()) {
-        const player = playerById.get(playerId);
-        if (!player) continue;
-
-        let score = player.score;
-        let correctCount = player.correctCount;
-        let answeredCount = player.answeredCount;
-        let streak = player.streak;
-        let totalResponseMs = player.totalResponseMs;
-        let lastFeedback = player.lastFeedback;
-
-        pendingAnswers.sort((a, b) => a.submittedAtMs - b.submittedAtMs);
-        for (const ans of pendingAnswers) {
-          gradedSelfPacedIdsRef.current.add(ans.answerId);
-          const canonicalQuestionId = stripCycleQuestionSuffix(ans.questionId);
-          const q = questionById.get(canonicalQuestionId);
-          if (!q) continue;
-
-          const isCorrect = ans.optionId === q.correctOptionId;
-          const nextStreak = isCorrect ? streak + 1 : 0;
-          const pointsEarned = roomIsCrypto
-            ? 0
-            : computeLiveAnswerScore({
-                isCorrect,
-                basePoints: q.points,
-                responseMs: ans.responseMs,
-                timeLimitSeconds: q.timeLimitSeconds,
-                nextStreak,
-                dynamic: hostPayload.dynamic ?? room.dynamic,
-              });
-
-          score += pointsEarned;
-          if (isCorrect) correctCount += 1;
-          answeredCount += 1;
-          streak = nextStreak;
-          totalResponseMs += ans.responseMs;
-          lastFeedback = {
-            questionId: ans.questionId,
-            isCorrect,
-            pointsEarned,
-            correctOptionId: q.correctOptionId,
-            ...(q.explanation ? { explanation: q.explanation } : {}),
-          };
-        }
-
-        await updateLiveRoomPlayerScore({
-          pin,
-          playerId,
-          score,
-          correctCount,
-          answeredCount,
-          streak,
-          totalResponseMs,
-          lastFeedback,
-          skipScoreUpdate: roomIsCrypto,
-        }).catch(() => {});
-      }
-    })();
-  }, [activePlayers, answers, hostPayload, pin, room]);
+  }, [activePlayers, answerFeed, hostPayload, reportPlayers, room, saveRegraded]);
 
   // Process pending Crypto Hack terminal rewards & hack attempts sequentially on host
   useEffect(() => {
@@ -593,11 +600,9 @@ export function QrLiveArenaClient({
     const currentStr = JSON.stringify(room.rankings);
     const nextStr = JSON.stringify(liveRankings);
     if (currentStr !== nextStr) {
-      void updateLiveRoomHostState(pin, {
-        rankings: liveRankings,
-      }).catch(() => {});
+      void saveRankings("rankings", liveRankings);
     }
-  }, [liveRankings, pin, room]);
+  }, [liveRankings, room, saveRankings]);
 
   const handleRevealCurrent = useCallback(async () => {
     if (!room || !hostPayload || busyAction) return;
@@ -607,82 +612,47 @@ export function QrLiveArenaClient({
     setBusyAction(true);
     try {
       const startedAtMs = room.currentQuestion?.startedAtMs ?? Date.now();
+      let currentAnswers = answers;
+      let answersComplete = answersLive;
+      if (!answersLive) {
+        try {
+          currentAnswers = mergeAnswers(
+            answers,
+            await fetchLiveRoomAnswers(pin, { timeoutMs: 5_000 }),
+          );
+          answersComplete = true;
+        } catch {
+          // Late answers are graded as soon as the connection is back.
+        }
+      }
+
       const answersByPlayer = new Map<string, LiveRoomAnswerDoc>();
-      for (const ans of answers) {
+      for (const ans of currentAnswers) {
         if (ans.questionId === hostQ.id) {
           answersByPlayer.set(ans.playerId, ans);
         }
       }
 
       const dist = createEmptyDistribution();
-      const updatedPlayersForRanking: LiveRoomPlayerDoc[] = [];
-
+      let hadCorrect = false;
       for (const player of activePlayers) {
         const ans = answersByPlayer.get(player.playerId);
-        if (!ans) {
-          updatedPlayersForRanking.push({ ...player, streak: 0 });
-          await updateLiveRoomPlayerScore({
-            pin,
-            playerId: player.playerId,
-            score: player.score,
-            correctCount: player.correctCount,
-            answeredCount: player.answeredCount,
-            streak: 0,
-            totalResponseMs: player.totalResponseMs,
-            lastFeedback: {
-              questionId: hostQ.id,
-              isCorrect: false,
-              pointsEarned: 0,
-              correctOptionId: hostQ.correctOptionId,
-              ...(hostQ.explanation ? { explanation: hostQ.explanation } : {}),
-            },
-          }).catch(() => {});
-          continue;
-        }
-
+        if (!ans) continue;
         dist[ans.optionId] = (dist[ans.optionId] ?? 0) + 1;
-        const isCorrect = ans.optionId === hostQ.correctOptionId;
-        const nextStreak = isCorrect ? player.streak + 1 : 0;
-        const pointsEarned = computeLiveAnswerScore({
-          isCorrect,
-          basePoints: hostQ.points,
-          responseMs: ans.responseMs,
-          timeLimitSeconds: hostQ.timeLimitSeconds,
-          nextStreak,
-          dynamic: hostPayload.dynamic ?? room.dynamic,
-        });
-
-        const nextScore = player.score + pointsEarned;
-        const nextCorrect = player.correctCount + (isCorrect ? 1 : 0);
-        const nextAnswered = player.answeredCount + 1;
-        const nextResponseMs = player.totalResponseMs + ans.responseMs;
-
-        updatedPlayersForRanking.push({
-          ...player,
-          score: nextScore,
-          correctCount: nextCorrect,
-          answeredCount: nextAnswered,
-          streak: nextStreak,
-          totalResponseMs: nextResponseMs,
-        });
-
-        await updateLiveRoomPlayerScore({
-          pin,
-          playerId: player.playerId,
-          score: nextScore,
-          correctCount: nextCorrect,
-          answeredCount: nextAnswered,
-          streak: nextStreak,
-          totalResponseMs: nextResponseMs,
-          lastFeedback: {
-            questionId: hostQ.id,
-            isCorrect,
-            pointsEarned,
-            correctOptionId: hostQ.correctOptionId,
-            ...(hostQ.explanation ? { explanation: hostQ.explanation } : {}),
-          },
-        }).catch(() => {});
+        if (ans.optionId === hostQ.correctOptionId) hadCorrect = true;
       }
+
+      const regraded = regradePlayers({
+        players: activePlayers,
+        answers: currentAnswers,
+        questions: hostPayload.questions,
+        pacingMode: "live_sync",
+        revealedCount: room.currentQuestionIndex + 1,
+        dynamic: room.dynamic ?? hostPayload.dynamic,
+        answersComplete,
+      });
+      await saveRegraded(regraded);
+      const updatedPlayersForRanking = regraded.map((r) => r.player);
 
       const rankings = buildPlayerRankings(
         updatedPlayersForRanking.map((p) => ({
@@ -711,14 +681,11 @@ export function QrLiveArenaClient({
         rankings,
       });
 
-      const hadCorrect = updatedPlayersForRanking.some(
-        (p, idx) => p.correctCount > (activePlayers[idx]?.correctCount ?? 0),
-      );
       playRevealSound(false, hadCorrect);
     } finally {
       setBusyAction(false);
     }
-  }, [activePlayers, answers, busyAction, hostPayload, pin, room]);
+  }, [activePlayers, answers, answersLive, busyAction, hostPayload, pin, room, saveRegraded]);
 
   // Live countdown timer in QUESTION_ACTIVE (live_sync)
   useEffect(() => {
@@ -805,32 +772,95 @@ export function QrLiveArenaClient({
     }
   }
 
-  const handleFinishRoom = useCallback(async () => {
-    if (!hostPayload || finishingRef.current) return;
+  const handleFinishRoom = useCallback(async (
+    mode: "start" | "retry" | "force" = "start",
+  ) => {
+    if (!hostPayload || !room || finishingRef.current) return;
+    // Automatic endings wait while the teacher decides about missing answers.
+    if (incompleteOpenRef.current && mode === "start") return;
     finishingRef.current = true;
     setBusyAction(true);
     try {
-      const finalRankings = buildPlayerRankings(
-        reportPlayers.map((p) => ({
-          playerId: p.playerId,
-          nickname: p.nickname,
-          score: p.score,
-          correctCount: p.correctCount,
-          answeredCount: p.answeredCount,
-          totalResponseMs: p.totalResponseMs,
-        })),
-      );
+      const checkLatest = (known: readonly LiveRoomAnswerDoc[], full: boolean) =>
+        fetchLiveRoomAnswers(pin, {
+          sinceMs:
+            full || known.length === 0
+              ? null
+              : known.reduce((max, a) => Math.max(max, a.submittedAtMs), 0) -
+                ANSWERS_CHECK_OVERLAP_MS,
+        });
 
+      let finalAnswers = answers;
+      let answersComplete = false;
+      try {
+        finalAnswers = mergeAnswers(
+          answers,
+          await checkLatest(answers, !answersLive),
+        );
+        answersComplete = true;
+      } catch {
+        if (mode !== "force") {
+          finishingRef.current = false;
+          showIncompleteDialog(true);
+          return;
+        }
+        setFinishWaiting(true);
+      }
+
+      const isOpenQuestion = room.phase === "QUESTION_ACTIVE";
+      const gradeAll = () =>
+        regradePlayers({
+          players: reportPlayers,
+          answers: finalAnswers,
+          questions: hostPayload.questions,
+          pacingMode: room.pacingMode,
+          revealedCount: room.currentQuestionIndex + (isOpenQuestion ? 0 : 1),
+          dynamic: room.dynamic ?? hostPayload.dynamic,
+          answersComplete,
+        });
+      const rank = (results: readonly RegradedPlayer[]) =>
+        buildPlayerRankings(
+          results.map(({ player: p }) => ({
+            playerId: p.playerId,
+            nickname: p.nickname,
+            score: p.score,
+            correctCount: p.correctCount,
+            answeredCount: p.answeredCount,
+            totalResponseMs: p.totalResponseMs,
+          })),
+        );
+
+      // Without a connection these wait for it: leaving the page before they are
+      // saved would keep the room open for the students.
+      let regraded = gradeAll();
+      await saveRegraded(regraded);
       await updateLiveRoomHostState(pin, {
         phase: "FINISHED",
         playerCount: activePlayers.length,
-        rankings: finalRankings,
+        rankings: rank(regraded),
       });
+
+      // The room is closed now: pick up what was missing or accepted meanwhile.
+      try {
+        const merged = mergeAnswers(
+          finalAnswers,
+          await checkLatest(finalAnswers, !answersComplete),
+        );
+        answersComplete = true;
+        if (merged.length > finalAnswers.length) {
+          finalAnswers = merged;
+          regraded = gradeAll();
+          await saveRegraded(regraded);
+          await updateLiveRoomHostState(pin, { rankings: rank(regraded) });
+        }
+      } catch {
+        // Keep the result already saved.
+      }
 
       const summary = buildLiveRoomSummary({
         host: hostPayload,
-        players: reportPlayers,
-        answers,
+        players: regraded.map((r) => r.player),
+        answers: finalAnswers,
         startedAtMs: hostPayload.startedAtMs ?? Date.now(),
       });
       saveMatchSummary(summary);
@@ -863,13 +893,15 @@ export function QrLiveArenaClient({
         ).catch(() => {});
       }
 
+      showIncompleteDialog(false);
       playFinishSound(false);
       router.replace(`/results/${hostPayload.sessionId}`);
     } finally {
       setBusyAction(false);
+      setFinishWaiting(false);
       setEndConfirmOpen(false);
     }
-  }, [activePlayers.length, answers, hostPayload, pin, reportPlayers, router, user?.uid]);
+  }, [activePlayers.length, answers, answersLive, hostPayload, pin, reportPlayers, room, router, saveRegraded, showIncompleteDialog, user?.uid]);
 
   // Crypto Hack time & target_crypto auto-finish watcher
   useEffect(() => {
@@ -1158,6 +1190,15 @@ export function QrLiveArenaClient({
           )}
         </div>
       </header>
+
+      {answersDelayed && room.phase !== "FINISHED" && (
+        <p
+          role="status"
+          className="shrink-0 bg-amber-100 px-4 py-2 text-center text-sm font-bold text-amber-950 dark:bg-amber-950 dark:text-amber-200"
+        >
+          {t.liveRoom.answersDelayedWarning}
+        </p>
+      )}
 
       {/* Main Content */}
       {isLobby ? (
@@ -1742,6 +1783,47 @@ export function QrLiveArenaClient({
             {busyAction
               ? exitText.teacherEndingBusy
               : exitText.teacherEndConfirmAction}
+          </button>
+        </div>
+      </dialog>
+      <dialog
+        ref={incompleteDialogRef}
+        aria-labelledby="qr-incomplete-title"
+        {...({ closedby: "any" } as Record<string, string>)}
+        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-[#162036] dark:text-slate-100"
+      >
+        <h2
+          id="qr-incomplete-title"
+          className="text-lg font-extrabold text-slate-900 dark:text-slate-100"
+        >
+          {t.liveRoom.incompleteAnswersTitle}
+        </h2>
+        <p
+          role="status"
+          className="mt-2 text-sm text-slate-700 dark:text-slate-300"
+        >
+          {finishWaiting
+            ? t.liveRoom.incompleteAnswersWaiting
+            : t.liveRoom.incompleteAnswersBody}
+        </p>
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            disabled={busyAction}
+            onClick={() => void handleFinishRoom("force")}
+            className="min-h-[44px] rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-bold text-red-800 hover:bg-red-50 disabled:opacity-60 dark:border-red-800 dark:bg-slate-800 dark:text-red-200"
+          >
+            {t.liveRoom.incompleteAnswersFinish}
+          </button>
+          <button
+            type="button"
+            disabled={busyAction}
+            onClick={() => void handleFinishRoom("retry")}
+            className="min-h-[44px] rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
+          >
+            {busyAction
+              ? exitText.teacherEndingBusy
+              : t.liveRoom.incompleteAnswersRetry}
           </button>
         </div>
       </dialog>

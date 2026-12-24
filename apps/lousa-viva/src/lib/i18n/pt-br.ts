@@ -496,6 +496,15 @@ export const PT_BR_MESSAGES = {
     cryptoPacingNote:
       "Crypto Hack funciona em Ritmo Próprio contínuo no dispositivo dos alunos.",
     arenaSyncError: "Não foi possível sincronizar a sala no Firestore.",
+    answersDelayedWarning:
+      "Sem conexão com as respostas da turma. A contagem pode estar incompleta e será atualizada quando a conexão voltar.",
+    incompleteAnswersTitle: "Pode haver respostas faltando",
+    incompleteAnswersBody:
+      "Não foi possível confirmar se todas as respostas da turma chegaram. Se encerrar agora, o ranking e o relatório podem ficar incompletos.",
+    incompleteAnswersWaiting:
+      "Encerrando a partida. Se estiver sem conexão, mantenha esta página aberta: ela conclui sozinha quando a rede voltar.",
+    incompleteAnswersRetry: "Tentar de novo",
+    incompleteAnswersFinish: "Encerrar assim mesmo",
     arenaNotFoundTitle: "Sala {pin} não encontrada ou expirada",
     arenaNotFoundHint:
       "Crie uma nova sala compartilhada a partir do Lobby de uma aula.",
