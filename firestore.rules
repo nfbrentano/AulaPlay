@@ -35,6 +35,7 @@ rules_version = '2';
 //   - inviteTokenHash: string | null (optional/nullable, admin/Cloud Functions-only, immutable for non-admin)
 //   - inviteTokenConsumedAt: timestamp | null (optional/nullable, admin/Cloud Functions-only, immutable for non-admin)
 //   - inviteLastSentAt: timestamp | null (optional/nullable, admin/Cloud Functions-only, immutable for non-admin)
+//   - schoolIds: list of string schoolIds (optional, admin-only, max 10 unique items)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - lastLoginAt: timestamp (required, must equal request.time on create and update; admins may preserve existing value on update)
 //
@@ -75,6 +76,18 @@ rules_version = '2';
 // Fields:
 //   - favorites: list of string deckIds (required, max 50 items)
 //   - folders: list of folder maps { id, name, deckIds } (required, max 20 items)
+//   - updatedAt: timestamp (required, must equal request.time on create and update)
+//
+// Collection: /schools/{schoolId}
+// Document ID: School identifier (string, 1..80 chars)
+// Access: Admin only (list capped at limit <= 50). Delete denied: schools are deactivated instead.
+// Fields:
+//   - schoolId: string (required, immutable, must equal path {schoolId}, 1..80 chars)
+//   - name: string (required, 1..120 chars)
+//   - nameKey: string (required, 1..240 chars; normalized name used to refuse duplicates)
+//   - active: bool (required)
+//   - createdBy: string (required, immutable, must equal request.auth.uid on create)
+//   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - updatedAt: timestamp (required, must equal request.time on create and update)
 //
 // Collection: /publicRooms/{pin}
@@ -366,6 +379,7 @@ service cloud.firestore {
           'inviteTokenHash',
           'inviteTokenConsumedAt',
           'inviteLastSentAt',
+          'schoolIds',
           'createdAt',
           'lastLoginAt'
         ]) &&
@@ -390,8 +404,24 @@ service cloud.firestore {
         (!('inviteTokenHash' in data) || data.inviteTokenHash == null || (data.inviteTokenHash is string && data.inviteTokenHash.size() <= 128)) &&
         (!('inviteTokenConsumedAt' in data) || data.inviteTokenConsumedAt == null || data.inviteTokenConsumedAt is timestamp) &&
         (!('inviteLastSentAt' in data) || data.inviteLastSentAt == null || data.inviteLastSentAt is timestamp) &&
+        (!('schoolIds' in data) ||
+          (data.schoolIds is list && data.schoolIds.size() <= 10 &&
+            data.schoolIds.toSet().size() == data.schoolIds.size())) &&
         data.createdAt is timestamp &&
         data.lastLoginAt is timestamp;
+    }
+
+    function isValidSchool(data, schoolId) {
+      return schoolId.size() > 0 && schoolId.size() <= 80 &&
+        hasOnlyAllowedFields(['schoolId', 'name', 'nameKey', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        hasRequiredFields(['schoolId', 'name', 'nameKey', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.schoolId is string && data.schoolId == schoolId &&
+        isNonEmptyStringWithin(data, 'name', 120) &&
+        isNonEmptyStringWithin(data, 'nameKey', 240) &&
+        data.active is bool &&
+        isNonEmptyStringWithin(data, 'createdBy', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     function isValidAiKey(data, keyId) {
@@ -838,7 +868,7 @@ service cloud.firestore {
         (isAdmin() ||
           (resource.data.get('active', true) == true &&
             request.resource.data.email.lower() == request.auth.token.email.lower() &&
-            areImmutableFieldsUnchanged(['active', 'createdBy', 'invitedAt', 'expiresAt', 'inviteTokenHash', 'inviteTokenConsumedAt', 'inviteLastSentAt']) &&
+            areImmutableFieldsUnchanged(['active', 'createdBy', 'invitedAt', 'expiresAt', 'inviteTokenHash', 'inviteTokenConsumedAt', 'inviteLastSentAt', 'schoolIds']) &&
             (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['onboardingCompleted']) ||
               ('onboardingCompleted' in request.resource.data &&
                 request.resource.data.onboardingCompleted == true))));
@@ -902,6 +932,25 @@ service cloud.firestore {
 
         allow delete: if isOwner(uid) && isActiveTeacher() && prefId == 'default';
       }
+    }
+
+    // Schools (admin-managed; deactivated instead of deleted)
+    match /schools/{schoolId} {
+      allow get: if isAdmin();
+      allow list: if isAdmin() && isValidPaginationQuery();
+
+      allow create: if isAdmin() &&
+        isValidSchool(request.resource.data, schoolId) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidSchool(request.resource.data, schoolId) &&
+        areImmutableFieldsUnchanged(['schoolId', 'createdBy', 'createdAt']) &&
+        request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
     }
 
     // Public game rooms by 6-digit PIN (unitary get for anonymous students, no listing, no student PII)
