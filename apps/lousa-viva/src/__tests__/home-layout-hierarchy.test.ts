@@ -56,7 +56,7 @@ describe("Home Layout Hierarchy & Visual Disposition (SDD 2026-12-22)", () => {
     expect(html.indexOf('href="/j"')).toBeLessThan(headerEnd);
     expect(html.indexOf('href="/dashboard"')).toBeLessThan(headerEnd);
 
-    const primaryMatches = html.match(/bg-indigo-600 text-white shadow-sm/g) ?? [];
+    const primaryMatches = html.match(/bg-primary text-on-primary shadow-card/g) ?? [];
     expect(primaryMatches).toHaveLength(1);
     expect(html).toContain("sticky bottom-0");
   });

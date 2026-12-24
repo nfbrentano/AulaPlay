@@ -745,7 +745,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             <UserMenu />
           </div>
         </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100">
+        <h1 className="mt-4 text-2xl font-bold tracking-tight text-content sm:text-3xl">
           {t.launcher.heroTitle}
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm sm:text-base text-slate-600 dark:text-slate-400">
@@ -833,11 +833,11 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       <span className="pointer-fine-only">
                         {" "}
                         {t.launcher.imagesHintDesktopPrefix}{" "}
-                        <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                        <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                           Ctrl+V
                         </kbd>{" "}
                         /{" "}
-                        <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                        <kbd className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                           Cmd+V
                         </kbd>{" "}
                         {t.launcher.imagesHintDesktopSuffix}
@@ -921,7 +921,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                           className="h-20 w-full rounded object-cover bg-slate-100 dark:bg-slate-800"
                         />
                         <div className="mt-1.5 flex items-center justify-between gap-1">
-                          <span className="truncate text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          <span className="truncate text-xs font-semibold text-slate-700 dark:text-slate-300">
                             {formatMessage(t.launcher.slideLabel, {
                               num: idx + 1,
                             })}
@@ -960,7 +960,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     value={lessonTitle}
                     onChange={(e) => setLessonTitle(e.target.value)}
                     placeholder={t.launcher.titlePlaceholder}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                    className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                 </div>
 
@@ -1019,7 +1019,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     setGrade(e.target.value);
                     saveLastGrade(e.target.value);
                   }}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-indigo-500 sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base text-slate-900 focus:border-focus sm:text-sm dark:bg-slate-950 dark:text-slate-100"
                 >
                   <option value="">{t.launcher.gradeNotInformed}</option>
                   {GRADE_LEVELS.map((item) => (
@@ -1084,7 +1084,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   value={textInput}
                   onChange={(e) => setTextInput(e.target.value)}
                   placeholder={t.launcher.pastePlaceholder}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1 w-full rounded-lg border border-line-control bg-white p-3 text-base sm:text-sm text-slate-900 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
@@ -1282,7 +1282,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               </p>
 
               <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/40">
-                <span className="inline-block rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
+                <span className="inline-block rounded bg-primary px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-on-primary">
                   {t.launcher.extensionBadge}
                 </span>
                 <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs text-slate-700 dark:text-slate-300">

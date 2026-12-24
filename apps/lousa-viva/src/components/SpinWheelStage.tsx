@@ -9,6 +9,7 @@ import type {
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
 import { GameButton } from "@/components/ui";
+import { WHEEL_FRAME_COLORS, WHEEL_SLICE_COLORS } from "@/lib/design-tokens";
 import { formatMessage } from "@/lib/i18n";
 
 interface SpinWheelStageProps {
@@ -19,17 +20,6 @@ interface SpinWheelStageProps {
   onSpinStart: () => void;
   onSpinComplete: () => void;
 }
-
-const SLICE_PALETTE: ReadonlyArray<{ bg: string; text: string }> = [
-  { bg: "#0369A1", text: "#FFFFFF" }, // Azul Escuro
-  { bg: "#C2410C", text: "#FFFFFF" }, // Laranja Escuro
-  { bg: "#4D7C0F", text: "#FFFFFF" }, // Oliva Escuro
-  { bg: "#BE185D", text: "#FFFFFF" }, // Magenta Escuro
-  { bg: "#6D28D9", text: "#FFFFFF" }, // Violeta
-  { bg: "#0F766E", text: "#FFFFFF" }, // Teal
-  { bg: "#B45309", text: "#FFFFFF" }, // Âmbar Escuro
-  { bg: "#1E293B", text: "#FFFFFF" }, // Ardósia
-];
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDegFromTop: number) {
   const rad = ((angleDegFromTop - 90) * Math.PI) / 180;
@@ -73,6 +63,7 @@ export function SpinWheelStage({
 }: SpinWheelStageProps) {
   const { t, formatNumber } = useLocale();
   const isDark = theme === "dark";
+  const frame = WHEEL_FRAME_COLORS[theme];
   const completionFiredRef = useRef(false);
   const completeCbRef = useRef(onSpinComplete);
   completeCbRef.current = onSpinComplete;
@@ -150,7 +141,7 @@ export function SpinWheelStage({
                     backgroundColor: isTurn
                       ? team.color
                       : "var(--arena-surface)",
-                    color: isTurn ? "#FFFFFF" : "var(--arena-text)",
+                    color: isTurn ? "white" : "var(--arena-text)",
                   }}
                   className="flex items-center gap-2 rounded-xl border-2 px-3 py-1.5 text-xs sm:text-sm font-bold shadow-xs"
                 >
@@ -200,8 +191,8 @@ export function SpinWheelStage({
           <svg width="36" height="28" viewBox="0 0 36 28">
             <polygon
               points="18,27 3,2 33,2"
-              fill={isDark ? "#FACC15" : "#0F172A"}
-              stroke="#FFFFFF"
+              fill={frame.pointer}
+              stroke="white"
               strokeWidth="2.5"
             />
           </svg>
@@ -230,8 +221,8 @@ export function SpinWheelStage({
               cx="200"
               cy="200"
               r="192"
-              fill={isDark ? "#0F172A" : "#FFFFFF"}
-              stroke={isDark ? "#475569" : "#CBD5E1"}
+              fill={frame.rim}
+              stroke={frame.rimBorder}
               strokeWidth="6"
             />
 
@@ -242,14 +233,14 @@ export function SpinWheelStage({
                   cx="200"
                   cy="200"
                   r="184"
-                  fill={SLICE_PALETTE[0]!.bg}
-                  stroke="#FFFFFF"
+                  fill={WHEEL_SLICE_COLORS[0]!.bg}
+                  stroke="white"
                   strokeWidth="3"
                 />
                 <text
                   x="200"
                   y="112"
-                  fill={SLICE_PALETTE[0]!.text}
+                  fill={WHEEL_SLICE_COLORS[0]!.text}
                   textAnchor="middle"
                   dominantBaseline="central"
                   fontSize="16"
@@ -265,7 +256,7 @@ export function SpinWheelStage({
                 const endDeg = (idx + 1) * sliceAngle;
                 const midDeg = startDeg + sliceAngle / 2;
 
-                let paletteIdx = idx % SLICE_PALETTE.length;
+                let paletteIdx = idx % WHEEL_SLICE_COLORS.length;
                 if (
                   total > 1 &&
                   idx === total - 1 &&
@@ -273,7 +264,7 @@ export function SpinWheelStage({
                 ) {
                   paletteIdx = 2;
                 }
-                const spec = SLICE_PALETTE[paletteIdx]!;
+                const spec = WHEEL_SLICE_COLORS[paletteIdx]!;
 
                 const labelRadius = total >= 10 ? 132 : 122;
                 const labelPos = polarToCartesian(200, 200, labelRadius, midDeg);
@@ -292,7 +283,7 @@ export function SpinWheelStage({
                     <path
                       d={describeSectorPath(200, 200, 184, startDeg, endDeg)}
                       fill={spec.bg}
-                      stroke="#FFFFFF"
+                      stroke="white"
                       strokeWidth="2.5"
                     />
                     <text

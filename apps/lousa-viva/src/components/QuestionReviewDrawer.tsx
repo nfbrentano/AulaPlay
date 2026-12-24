@@ -251,7 +251,7 @@ export function QuestionReviewDrawer({
                         },
                       })
                     }
-                    className="rounded border border-slate-300 bg-white px-2 py-1 text-base sm:text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="rounded border border-line-control bg-white px-2 py-1 text-base sm:text-xs font-semibold text-slate-900 dark:bg-slate-950 dark:text-slate-100"
                   >
                     {ALLOWED_TIME_LIMITS.map((sec) => (
                       <option key={sec} value={sec}>
@@ -325,7 +325,7 @@ export function QuestionReviewDrawer({
                     patch: { prompt: e.target.value },
                   })
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-base sm:text-sm font-normal text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 w-full rounded-lg border border-line-control bg-white p-2 text-base sm:text-sm font-normal text-slate-900 dark:bg-slate-950 dark:text-slate-100"
               />
             </label>
 
@@ -370,7 +370,7 @@ export function QuestionReviewDrawer({
                         },
                       })
                     }
-                    className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-base sm:text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="min-w-0 flex-1 rounded border border-line-control bg-white px-2.5 py-1 text-base sm:text-xs text-slate-900 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
               ))}
@@ -390,7 +390,7 @@ export function QuestionReviewDrawer({
                       patch: { explanation: e.target.value },
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-base sm:text-xs font-normal text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-2.5 py-1.5 text-base sm:text-xs font-normal text-slate-900 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </label>
 
@@ -408,7 +408,7 @@ export function QuestionReviewDrawer({
                       patch: { bnccCode: e.target.value.toUpperCase() },
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-base sm:text-xs font-normal uppercase text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-2.5 py-1.5 text-base sm:text-xs font-normal uppercase text-slate-900 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </label>
             </div>

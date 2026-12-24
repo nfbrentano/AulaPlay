@@ -19,13 +19,8 @@
 }
 
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
-}
-
-html.dark body {
-  background-color: #020617;
-  color: #f1f5f9;
+  background-color: var(--color-page);
+  color: var(--color-content);
 }
 
 /* Visually hidden utility keeping polite live regions in the accessibility tree */
@@ -62,23 +57,13 @@ html.dark dialog.missed-modal::backdrop {
   background-color: rgba(2, 6, 23, 0.78);
 }
 
-/* Arena projector high-contrast themes */
+/* Arena themes; the --arena-* values come from src/lib/design-tokens.ts */
 [data-arena-theme="light"] {
   color-scheme: light;
-  --arena-bg: #f3f6fc;
-  --arena-surface: #ffffff;
-  --arena-text: #0f172a;
-  --arena-muted: #475569;
-  --arena-border: #cbd5e1;
 }
 
 [data-arena-theme="dark"] {
   color-scheme: dark;
-  --arena-bg: #0b1224;
-  --arena-surface: #162036;
-  --arena-text: #f8fafc;
-  --arena-muted: #cbd5e1;
-  --arena-border: #334155;
 }
 
 /* Post-interaction form validation (:user-invalid + fallback) */
@@ -125,13 +110,13 @@ progress.collective-progress::-webkit-progress-bar {
 }
 
 progress.collective-progress::-webkit-progress-value {
-  background: var(--progress-bar-fill, #059669);
+  background: var(--progress-bar-fill, var(--color-success-graphic));
   border-radius: var(--progress-bar-radius);
   transition: inline-size 0.3s;
 }
 
 progress.collective-progress::-moz-progress-bar {
-  background: var(--progress-bar-fill, #059669);
+  background: var(--progress-bar-fill, var(--color-success-graphic));
   border-radius: var(--progress-bar-radius);
   transition: inline-size 0.3s;
 }

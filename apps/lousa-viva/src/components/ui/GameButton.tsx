@@ -70,48 +70,48 @@ const ICON_SIZE_CLASSES: Record<GameButtonSize, string> = {
 
 const PRIMARY_ACCENT_CLASSES: Record<GameButtonAccent, string> = {
   indigo:
-    "bg-indigo-600 text-white shadow-sm hover:bg-indigo-500 focus-visible:outline-indigo-600",
+    "bg-primary text-on-primary shadow-card hover:bg-primary-hover focus-visible:outline-focus",
   emerald:
-    "bg-emerald-600 text-white shadow-sm hover:bg-emerald-500 focus-visible:outline-emerald-600",
+    "bg-success text-on-success shadow-card hover:bg-success-hover focus-visible:outline-focus",
   amber:
-    "bg-amber-500 text-slate-950 shadow-sm hover:bg-amber-400 focus-visible:outline-amber-600",
+    "bg-warning text-on-warning shadow-card hover:bg-warning-hover focus-visible:outline-focus",
   violet:
-    "bg-violet-600 text-white shadow-sm hover:bg-violet-500 focus-visible:outline-violet-600",
+    "bg-accent text-on-primary shadow-card hover:bg-accent-hover focus-visible:outline-focus",
   slate:
-    "bg-slate-900 text-white shadow-sm hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 focus-visible:outline-indigo-600",
+    "bg-slate-900 text-white shadow-card hover:bg-slate-800 dark:bg-primary dark:hover:bg-primary-hover focus-visible:outline-focus",
 };
 
 const SECONDARY_APP_ACCENT_CLASSES: Record<GameButtonAccent, string> = {
   indigo:
-    "border-indigo-300 bg-indigo-50 text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70 focus-visible:outline-indigo-600",
+    "border-indigo-300 bg-indigo-50 text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200 dark:hover:bg-indigo-900/70 focus-visible:outline-focus",
   emerald:
-    "border-emerald-400 bg-white text-emerald-950 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200 dark:hover:bg-slate-800 focus-visible:outline-emerald-600",
+    "border-emerald-400 bg-white text-emerald-950 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200 dark:hover:bg-slate-800 focus-visible:outline-focus",
   amber:
-    "border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60 focus-visible:outline-amber-600",
+    "border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60 focus-visible:outline-focus",
   violet:
-    "border-violet-300 bg-violet-50 text-violet-950 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200 dark:hover:bg-violet-900/60 focus-visible:outline-violet-600",
+    "border-violet-300 bg-violet-50 text-violet-950 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200 dark:hover:bg-violet-900/60 focus-visible:outline-focus",
   slate:
-    "border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 focus-visible:outline-indigo-600",
+    "border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 focus-visible:outline-focus",
 };
 
 const SECONDARY_ARENA_CLASSES =
-  "border hover:brightness-95 dark:hover:brightness-110 focus-visible:outline-indigo-600";
+  "border hover:brightness-95 dark:hover:brightness-110 focus-visible:outline-focus";
 
 const GHOST_CLASSES: Record<GameButtonSurface, string> = {
-  app: "border border-transparent bg-transparent text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 focus-visible:outline-indigo-600",
+  app: "border border-transparent bg-transparent text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 focus-visible:outline-focus",
   arena:
-    "border border-transparent bg-transparent hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-indigo-600",
+    "border border-transparent bg-transparent hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-focus",
 };
 
 const DANGER_CLASSES =
-  "border border-red-300 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-700/80 dark:bg-red-950/70 dark:text-red-200 dark:hover:bg-red-900/70 focus-visible:outline-red-600";
+  "border border-red-300 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-700/80 dark:bg-red-950/70 dark:text-red-200 dark:hover:bg-red-900/70 focus-visible:outline-focus";
 
 const DANGER_SOLID_CLASSES =
-  "bg-red-600 text-white shadow-sm hover:bg-red-500 focus-visible:outline-red-600";
+  "bg-danger text-on-danger shadow-card hover:bg-danger-hover focus-visible:outline-focus";
 
 /**
  * Computes standardized class names and arena token styles for `GameButton`
- * (Opção A — Cápsula Limpa Lousa: `rounded-xl`, `touch-target`, `>= 44px` target,
+ * (Opção A — Cápsula Limpa Lousa: `rounded-control`, `touch-target`, `>= 44px` target,
  * `focus-visible` outline and theme-token colors).
  */
 export function resolveGameButtonPresentation({
@@ -130,7 +130,7 @@ export function resolveGameButtonPresentation({
   solidDanger?: boolean;
 }): { className: string; style?: CSSProperties } {
   const base =
-    "touch-target inline-flex items-center justify-center rounded-xl font-bold transition select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+    "touch-target inline-flex items-center justify-center rounded-control font-bold transition select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
   const spacing =
     variant === "icon" ? ICON_SIZE_CLASSES[size] : SIZE_CLASSES[size];
 

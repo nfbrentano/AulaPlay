@@ -33,7 +33,7 @@ export function LanguageToggle({ className = "" }: LanguageToggleProps) {
             onClick={() => setLocale(opt.id)}
             className={`min-h-[44px] min-w-[44px] rounded-lg px-2.5 py-1 text-xs font-bold transition ${
               isActive
-                ? "bg-indigo-600 text-white"
+                ? "bg-primary text-on-primary"
                 : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
             }`}
           >

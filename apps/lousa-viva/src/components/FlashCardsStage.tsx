@@ -1,7 +1,6 @@
 "use client";
 
 import { ShortcutLabel } from "@/components/ui/ShortcutLabel";
-import type { CSSProperties } from "react";
 import type {
   EditableDeckQuestion,
   FlashCardsState,
@@ -114,11 +113,6 @@ export function FlashCardsStage({
           max={100}
           value={progressPercent}
           aria-label={t.boards.flashProgressAria}
-          style={
-            {
-              "--progress-bar-fill": "#10b981",
-            } as CSSProperties
-          }
         />
       </div>
 
@@ -146,7 +140,7 @@ export function FlashCardsStage({
             }}
             className={`flashcard-face min-h-[260px] sm:min-h-[320px] rounded-3xl border-2 p-6 sm:p-8 shadow-lg flex flex-col justify-between gap-4 cursor-pointer ${
               isDark
-                ? "border-indigo-400/50 bg-[#162036] text-slate-100"
+                ? "border-indigo-400/50 bg-arena-surface text-slate-100"
                 : "border-indigo-200 bg-white text-slate-900"
             }`}
           >

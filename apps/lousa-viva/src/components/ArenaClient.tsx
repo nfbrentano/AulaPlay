@@ -326,7 +326,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+          <h1 className="text-xl font-bold text-content">
             {t.arena.notFoundTitle}
           </h1>
           <GameButton

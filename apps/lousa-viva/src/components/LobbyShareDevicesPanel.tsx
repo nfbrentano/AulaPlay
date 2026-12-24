@@ -213,7 +213,7 @@ export function LobbyShareDevicesPanel({
             <span className="rounded-full bg-indigo-100 px-3 py-0.5 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
               {t.liveRoom.dynamicSectionTitle.replace(":", "")} · Multi
             </span>
-            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
               QR Code + PIN
             </span>
           </div>
@@ -304,7 +304,7 @@ export function LobbyShareDevicesPanel({
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                   {t.liveRoom.cryptoEndConditionLabel}
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -330,7 +330,7 @@ export function LobbyShareDevicesPanel({
               </div>
 
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                   {cryptoEndCondition === "time"
                     ? t.liveRoom.cryptoDurationLabel
                     : t.liveRoom.cryptoGoalLabel}
@@ -420,12 +420,12 @@ export function LobbyShareDevicesPanel({
             })}
           </div>
           {roomDynamic === "speed_quiz" && (
-            <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
               {t.liveRoom.speedQuizPacingNote}
             </p>
           )}
           {roomDynamic === "crypto_hack" && (
-            <p className="mt-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+            <p className="mt-1.5 text-xs text-emerald-700 dark:text-emerald-300">
               {t.liveRoom.cryptoPacingNote}
             </p>
           )}
@@ -498,7 +498,7 @@ export function LobbyShareDevicesPanel({
               dangerouslySetInnerHTML={{ __html: createdRoom.qrSvg }}
             />
             <div>
-              <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+              <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-on-primary">
                 Sala Criada
               </span>
               <p className="mt-1 font-mono text-3xl sm:text-4xl font-black tracking-widest text-indigo-900 dark:text-indigo-200">
@@ -548,7 +548,7 @@ export function LobbyShareDevicesPanel({
                     <span className="rounded bg-indigo-100 px-2 py-0.5 font-mono text-xs font-black text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
                       PIN {room.pin}
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                       {room.playerCount} aluno(s) ·{" "}
                       {room.pacingMode === "self_paced"
                         ? "Ritmo Próprio"

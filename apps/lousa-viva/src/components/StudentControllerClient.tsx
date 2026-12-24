@@ -33,7 +33,7 @@ import {
 import { useConnectionLost } from "@/lib/connection-status";
 import { useScreenWakeLock } from "@/lib/screen-wake-lock";
 import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
-import { OPTION_PALETTE } from "@/lib/option-palette";
+import { ARENA_THEME_TOKENS, OPTION_PALETTE } from "@/lib/option-palette";
 import { validatePin } from "@/lib/pin";
 import { resolveDynamicRouteParam } from "@/lib/route-params";
 import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
@@ -587,12 +587,12 @@ export function StudentControllerClient({
 
   if (status === "LEFT") {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-[#F3F6FC] text-center dark:bg-[#0B1224]">
-        <div className="w-full space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-arena-page text-center">
+        <div className="w-full space-y-4 rounded-2xl border border-line bg-arena-surface p-6 shadow-sm">
           <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
             {exitText.studentFarewellBadge}
           </span>
-          <h1 className="text-xl font-extrabold text-slate-900 dark:text-slate-100">
+          <h1 className="text-xl font-extrabold text-content">
             {exitText.studentFarewellTitle}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -600,7 +600,7 @@ export function StudentControllerClient({
           </p>
           <Link
             href="/j"
-            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
+            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover"
           >
             {exitText.studentJoinAnotherClass}
           </Link>
@@ -611,9 +611,9 @@ export function StudentControllerClient({
 
   if (status === "NOT_FOUND" || status === "KICKED") {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-[#F3F6FC] text-center dark:bg-[#0B1224]">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-arena-page text-center">
+        <div className="w-full rounded-2xl border border-line bg-arena-surface p-6 shadow-sm">
+          <h1 className="text-xl font-bold text-content">
             {status === "KICKED"
               ? t.student.kickedTitle
               : t.student.notFoundTitle}
@@ -625,7 +625,7 @@ export function StudentControllerClient({
           </p>
           <Link
             href="/j"
-            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
+            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover"
           >
             {t.student.enterAnotherCode}
           </Link>
@@ -635,8 +635,8 @@ export function StudentControllerClient({
   }
 
   return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-[#F3F6FC] text-slate-900 dark:bg-[#0B1224] dark:text-slate-100">
-      <header className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-arena-page text-content">
+      <header className="flex items-center justify-between gap-2 rounded-xl border border-line bg-arena-surface px-4 py-3 shadow-sm">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             {formatMessage(t.student.roomPrefix, { pin })}{" "}
@@ -726,13 +726,13 @@ export function StudentControllerClient({
       )}
 
       {status === "NEEDS_NICKNAME" && room && (
-        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+        <section className="my-auto rounded-2xl border border-line bg-arena-surface p-6 shadow-sm">
           <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             {room.pacingMode === "self_paced"
               ? t.student.pacingSelf
               : t.student.pacingLive}
           </span>
-          <h1 className="mt-2 text-lg font-bold text-slate-900 dark:text-slate-100">
+          <h1 className="mt-2 text-lg font-bold text-content">
             {room.title}
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
@@ -772,13 +772,13 @@ export function StudentControllerClient({
                   placeholder={formatMessage(t.student.customNamePlaceholder, {
                     nick: suggestedNick,
                   })}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-xl border border-line-control bg-white px-3 py-2.5 text-base text-slate-900 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
             ) : (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 dark:border-slate-700 dark:bg-slate-900">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+                  <p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
                     {t.student.safeNickLabel}
                   </p>
                   <p className="text-base font-extrabold text-slate-900 dark:text-slate-100">
@@ -808,7 +808,7 @@ export function StudentControllerClient({
                       setVaultPasswordOptions(nextOpts);
                       setSelectedVaultPassword(nextOpts[0] ?? "SOLAR-7");
                     }}
-                    className="rounded px-2 py-0.5 text-[11px] font-bold text-emerald-800 underline hover:text-emerald-600 dark:text-emerald-300"
+                    className="rounded px-2 py-0.5 text-xs font-bold text-emerald-800 underline hover:text-emerald-600 dark:text-emerald-300"
                   >
                     {t.student.vaultReroll}
                   </button>
@@ -822,7 +822,7 @@ export function StudentControllerClient({
                       onClick={() => setSelectedVaultPassword(code)}
                       className={`rounded-lg border-2 px-2.5 py-2 font-mono text-xs font-black transition ${
                         selectedVaultPassword === code
-                          ? "border-emerald-600 bg-emerald-600 text-white"
+                          ? "border-emerald-600 bg-success text-on-success"
                           : "border-emerald-200 bg-white text-slate-900 hover:border-emerald-400 dark:border-emerald-800 dark:bg-slate-900 dark:text-slate-100"
                       }`}
                     >
@@ -830,7 +830,7 @@ export function StudentControllerClient({
                     </button>
                   ))}
                 </div>
-                <p className="mt-1.5 text-[11px] text-emerald-800 dark:text-emerald-300">
+                <p className="mt-1.5 text-xs text-emerald-800 dark:text-emerald-300">
                   {t.student.vaultHint}
                 </p>
               </div>
@@ -839,7 +839,7 @@ export function StudentControllerClient({
             <button
               type="submit"
               disabled={joining}
-              className="min-h-[48px] w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
+              className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60"
             >
               {joining ? t.student.joiningStatus : t.student.enterRoomBtn}
             </button>
@@ -848,11 +848,11 @@ export function StudentControllerClient({
       )}
 
       {status === "WAITING" && player && (
-        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+        <section className="my-auto rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-sm">
           <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
             {t.student.waitingBadge}
           </span>
-          <h1 className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+          <h1 className="mt-3 text-2xl font-extrabold text-content">
             {player.nickname}
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
@@ -863,7 +863,7 @@ export function StudentControllerClient({
 
       {status === "QUESTION_ACTIVE" && activeQuestion && (
         <section className="my-auto space-y-4 py-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+          <div className="rounded-2xl border border-line bg-arena-surface p-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase text-indigo-700 dark:text-indigo-300">
                 {isCryptoHack
@@ -879,7 +879,7 @@ export function StudentControllerClient({
               </p>
               <div className="flex items-center gap-1.5">
                 {isCryptoHack && room?.cryptoConfig && (
-                  <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-extrabold text-emerald-950 dark:bg-emerald-950 dark:text-emerald-200">
+                  <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-xs font-extrabold text-emerald-950 dark:bg-emerald-950 dark:text-emerald-200">
                     {room.cryptoConfig.endCondition === "time"
                       ? typeof room.cryptoConfig.pausedRemainingMs === "number"
                         ? t.common.paused
@@ -890,13 +890,13 @@ export function StudentControllerClient({
                   </span>
                 )}
                 {activeQuestion.gameTitle && (
-                  <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                     {activeQuestion.gameTitle}
                   </span>
                 )}
               </div>
             </div>
-            <h1 className="mt-1.5 text-base font-bold leading-snug text-slate-900 dark:text-slate-100">
+            <h1 className="mt-1.5 text-base font-bold leading-snug text-content">
               {activeQuestion.prompt}
             </h1>
             {speedTimer && (
@@ -910,7 +910,7 @@ export function StudentControllerClient({
                       speedTimer.expired
                         ? "bg-red-700 text-white"
                         : speedTimer.remainingSeconds <= 5
-                          ? "bg-red-600 text-white"
+                          ? "bg-danger text-on-danger"
                           : "bg-indigo-100 text-indigo-950 dark:bg-indigo-950 dark:text-indigo-200"
                     }`}
                   >
@@ -941,7 +941,7 @@ export function StudentControllerClient({
           <div className="grid grid-cols-1 gap-3">
             {activeQuestion.options.map((opt) => {
               const spec = OPTION_PALETTE[opt.id];
-              const usesDarkOptionText = spec.text === "#0F172A";
+              const usesDarkOptionText = spec.text === ARENA_THEME_TOKENS.light.text;
               const isChosen =
                 chosenOption === opt.id ||
                 (isSendingActive && pendingAnswer?.optionId === opt.id);
@@ -1038,14 +1038,14 @@ export function StudentControllerClient({
                   <button
                     type="button"
                     onClick={handleAdvanceCryptoQuestion}
-                    className="min-h-[44px] w-full rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-500"
+                    className="min-h-[44px] w-full rounded-xl bg-warning px-4 py-2 text-sm font-bold text-on-warning hover:bg-warning-hover"
                   >
                     {t.student.cryptoAdvancingBtn}
                   </button>
                 </div>
               )
             ) : (
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+              <div className="rounded-2xl border border-line bg-arena-surface p-4 text-center shadow-sm">
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {formatMessage(t.student.checkingAnswer, {
                     option: chosenOption,
@@ -1056,7 +1056,7 @@ export function StudentControllerClient({
           )}
 
           {chosenOption && room?.pacingMode === "self_paced" && !isCryptoHack && (
-            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+            <div className="space-y-3 rounded-2xl border border-line bg-arena-surface p-4 text-center shadow-sm">
               {feedbackForActive ? (
                 <>
                   <p
@@ -1091,7 +1091,7 @@ export function StudentControllerClient({
               <button
                 type="button"
                 onClick={() => setSelfPacedIndex((idx) => idx + 1)}
-                className="min-h-[44px] w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
+                className="min-h-[44px] w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover"
               >
                 {selfPacedIndex + 1 >= room.questionsPublic.length
                   ? t.common.finishGame
@@ -1140,7 +1140,7 @@ export function StudentControllerClient({
       )}
 
       {status === "SCOREBOARD" && (
-        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+        <section className="my-auto rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-sm">
           <p className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
             {t.student.scoreboardLabel}
           </p>
@@ -1159,11 +1159,11 @@ export function StudentControllerClient({
       )}
 
       {status === "SELF_PACED_DONE" && (
-        <section className="my-auto rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+        <section className="my-auto rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-sm">
           <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
             {t.student.selfPacedDoneBadge}
           </span>
-          <h1 className="mt-3 text-xl font-extrabold text-slate-900 dark:text-slate-100">
+          <h1 className="mt-3 text-xl font-extrabold text-content">
             {t.student.selfPacedDoneTitle}
           </h1>
           <p className="mt-2 text-base font-bold text-indigo-700 dark:text-indigo-300">
@@ -1183,11 +1183,11 @@ export function StudentControllerClient({
       )}
 
       {status === "FINISHED" && (
-        <section className="my-auto space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+        <section className="my-auto space-y-4 rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-sm">
           <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             {t.student.finishedBadge}
           </span>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+          <h1 className="text-2xl font-extrabold text-content">
             {player
               ? formatMessage(t.student.finishedCongrats, {
                   name: player.nickname,
@@ -1231,14 +1231,14 @@ export function StudentControllerClient({
           )}
           <Link
             href="/j"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800 dark:bg-primary dark:hover:bg-primary-hover"
           >
             {t.student.joinAnotherRoom}
           </Link>
         </section>
       )}
 
-      <footer className="py-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
+      <footer className="py-2 text-center text-xs text-content-muted">
         {t.student.footerLabel}
       </footer>
 
@@ -1246,7 +1246,7 @@ export function StudentControllerClient({
         ref={leaveDialogRef}
         aria-labelledby="student-leave-dialog-title"
         {...({ closedby: "any" } as Record<string, string>)}
-        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-[#162036] dark:text-slate-100"
+        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-line bg-arena-surface p-5 text-content shadow-2xl"
       >
         <h2
           id="student-leave-dialog-title"
@@ -1272,7 +1272,7 @@ export function StudentControllerClient({
             type="button"
             disabled={leaving}
             onClick={() => void handleConfirmLeave()}
-            className="min-h-[44px] rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-500 disabled:opacity-60"
+            className="min-h-[44px] rounded-xl bg-danger px-4 py-2 text-sm font-bold text-on-danger hover:bg-danger-hover disabled:opacity-60"
           >
             {leaving ? exitText.studentLeavingBusy : exitText.studentConfirmAction}
           </button>

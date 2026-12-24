@@ -8,7 +8,7 @@ export default function NotFound() {
 
   return (
     <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-center text-center">
-      <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+      <h1 className="text-2xl font-bold text-content">
         {t.appStates.notFoundTitle}
       </h1>
       <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">

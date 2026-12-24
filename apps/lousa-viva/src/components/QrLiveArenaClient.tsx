@@ -56,7 +56,7 @@ import {
   type LiveRoomPlayerDoc,
 } from "@/lib/live-room-firestore";
 import { loadMatchState, saveMatchSummary } from "@/lib/match-storage";
-import { OPTION_PALETTE } from "@/lib/option-palette";
+import { ARENA_THEME_TOKENS, OPTION_PALETTE } from "@/lib/option-palette";
 import { buildPlayerRankings } from "@/lib/pedagogical-report";
 import { resolveQrLiveDeck } from "@/lib/realtime-client";
 import { playFinishSound, playRevealSound } from "@/lib/sound-effects";
@@ -1062,8 +1062,8 @@ export function QrLiveArenaClient({
 
   if (loadError || (roomLoaded && !room)) {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center bg-[#F3F6FC] text-center dark:bg-[#0B1224]">
-        <div className="w-full rounded-2xl border border-red-200 bg-white p-8 shadow-sm dark:border-red-900/70 dark:bg-[#162036]">
+      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center bg-arena-page text-center">
+        <div className="w-full rounded-2xl border border-red-200 bg-arena-surface p-8 shadow-sm dark:border-red-900/70">
           <h1 className="text-xl font-bold text-red-900 dark:text-red-300">
             {formatMessage(t.liveRoom.arenaNotFoundTitle, { pin })}
           </h1>
@@ -1072,7 +1072,7 @@ export function QrLiveArenaClient({
           </p>
           <Link
             href={`/lobby/${sessionId}`}
-            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover"
           >
             {t.common.backToLobby}
           </Link>
@@ -1083,7 +1083,7 @@ export function QrLiveArenaClient({
 
   if (!roomLoaded || !room || !hostPayload) {
     return (
-      <main className="mobile-safe-shell flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#F3F6FC] dark:bg-[#0B1224]">
+      <main className="mobile-safe-shell flex min-h-dvh flex-col items-center justify-center gap-3 bg-arena-page">
         <progress aria-label={t.liveRoom.arenaLoadingAria} className="loading-spinner" />
         <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           {formatMessage(t.liveRoom.arenaLoadingText, { pin })}
@@ -1115,11 +1115,11 @@ export function QrLiveArenaClient({
     typeof room.cryptoConfig?.pausedRemainingMs === "number";
 
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-[#F3F6FC] text-slate-900 lg:h-dvh lg:overflow-hidden dark:bg-[#0B1224] dark:text-slate-100">
+    <div className="flex min-h-dvh w-full flex-col bg-arena-page text-content lg:h-dvh lg:overflow-hidden">
       {/* Top Bar */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 dark:border-slate-700 dark:bg-[#162036]">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-arena-surface px-4 py-3 sm:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-          <span className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1 text-xs sm:text-sm font-bold text-white">
+          <span className="shrink-0 rounded-lg bg-primary px-3 py-1 text-xs sm:text-sm font-bold text-on-primary">
             {isLobby
               ? formatMessage(t.liveRoom.topBarLobby, {
                   count: hostPayload.questions.length,
@@ -1169,7 +1169,7 @@ export function QrLiveArenaClient({
             <span
               className={`rounded-lg px-3.5 py-1 font-mono text-lg font-extrabold ${
                 secondsLeft <= 5
-                  ? "bg-red-600 text-white"
+                  ? "bg-danger text-on-danger"
                   : secondsLeft <= 10
                     ? "bg-amber-500 text-slate-950"
                     : "bg-slate-900 text-white dark:bg-slate-800"
@@ -1204,7 +1204,7 @@ export function QrLiveArenaClient({
       {isLobby ? (
         <main className="mx-auto grid w-full max-w-6xl flex-1 gap-6 p-4 sm:p-6 lg:grid-cols-5 overflow-auto">
           {/* QR Code + Code Projection Card */}
-          <section className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm lg:col-span-2 dark:border-slate-700 dark:bg-[#162036]">
+          <section className="flex flex-col items-center justify-center rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-sm lg:col-span-2">
             <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
               {t.liveRoom.scanQrPill}
             </span>
@@ -1237,7 +1237,7 @@ export function QrLiveArenaClient({
                 type="button"
                 disabled={busyAction}
                 onClick={() => void handleStartGame()}
-                className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-extrabold text-white shadow hover:bg-indigo-500 disabled:opacity-60"
+                className="rounded-xl bg-primary px-6 py-2.5 text-sm font-extrabold text-on-primary shadow hover:bg-primary-hover disabled:opacity-60"
               >
                 {busyAction
                   ? t.liveRoom.starting
@@ -1249,7 +1249,7 @@ export function QrLiveArenaClient({
           </section>
 
           {/* Joined Students List */}
-          <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-3 dark:border-slate-700 dark:bg-[#162036]">
+          <section className="flex flex-col rounded-2xl border border-line bg-arena-surface p-5 shadow-sm lg:col-span-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-lg font-bold">
@@ -1306,9 +1306,9 @@ export function QrLiveArenaClient({
       ) : isCryptoHack ? (
         /* Crypto Hack live host leaderboard + activity feed */
         <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 sm:p-6 overflow-auto">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm dark:border-emerald-800/70 dark:bg-[#162036]">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-arena-surface p-5 shadow-sm dark:border-emerald-800/70">
             <div>
-              <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+              <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wider text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
                 {t.liveRoom.cryptoLiveBadge}
               </span>
               <h2 className="mt-1 text-xl font-extrabold">{room.title}</h2>
@@ -1324,7 +1324,7 @@ export function QrLiveArenaClient({
               {room.cryptoConfig?.endCondition === "time" ? (
                 <>
                   <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-center dark:border-emerald-700 dark:bg-emerald-950/60">
-                    <p className="text-[10px] font-bold uppercase text-emerald-800 dark:text-emerald-300">
+                    <p className="text-xs font-bold uppercase text-emerald-800 dark:text-emerald-300">
                       {cryptoIsPaused
                         ? t.common.paused
                         : t.liveRoom.timeRemainingLabel}
@@ -1377,7 +1377,7 @@ export function QrLiveArenaClient({
                 type="button"
                 disabled={busyAction}
                 onClick={() => void handleFinishRoom()}
-                className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-extrabold text-white shadow hover:bg-emerald-500 disabled:opacity-60"
+                className="min-h-[44px] rounded-xl bg-success px-5 py-2.5 text-sm font-extrabold text-on-success shadow hover:bg-success-hover disabled:opacity-60"
               >
                 {busyAction
                   ? t.liveRoom.finishing
@@ -1387,7 +1387,7 @@ export function QrLiveArenaClient({
           </div>
 
           <div className="grid flex-1 gap-5 lg:grid-cols-3">
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2 dark:border-slate-700 dark:bg-[#162036]">
+            <section className="rounded-2xl border border-line bg-arena-surface p-5 shadow-sm lg:col-span-2">
               <h3 className="text-base font-extrabold">
                 {formatMessage(t.liveRoom.cryptoTop8Title, {
                   count: liveRankings.length,
@@ -1412,10 +1412,10 @@ export function QrLiveArenaClient({
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-black text-white ${
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-black ${
                               entry.rank === 1
-                                ? "bg-amber-500 text-slate-950"
-                                : "bg-emerald-600"
+                                ? "bg-warning text-on-warning"
+                                : "bg-success text-on-success"
                             }`}
                           >
                             #{entry.rank}
@@ -1424,7 +1424,7 @@ export function QrLiveArenaClient({
                             {entry.nickname}
                           </span>
                           {pDoc?.shieldActive && (
-                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-extrabold text-sky-900 dark:bg-sky-950 dark:text-sky-200">
                               {t.common.shield}
                             </span>
                           )}
@@ -1447,7 +1447,7 @@ export function QrLiveArenaClient({
               )}
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+            <section className="rounded-2xl border border-line bg-arena-surface p-5 shadow-sm">
               <h3 className="text-base font-extrabold">
                 {t.liveRoom.eventsFeedTitle}
               </h3>
@@ -1482,7 +1482,7 @@ export function QrLiveArenaClient({
       ) : isSelfPaced ? (
         /* Self-paced live leaderboard monitor for teacher */
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 p-4 sm:p-6 overflow-auto">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-arena-surface p-5 shadow-sm">
             <div>
               <h2 className="text-xl font-extrabold">
                 {formatMessage(t.liveRoom.selfPacedLiveRankingTitle, {
@@ -1499,7 +1499,7 @@ export function QrLiveArenaClient({
               type="button"
               disabled={busyAction}
               onClick={() => void handleFinishRoom()}
-              className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow hover:bg-indigo-500 disabled:opacity-60"
+              className="rounded-xl bg-primary px-6 py-3 text-sm font-extrabold text-on-primary shadow hover:bg-primary-hover disabled:opacity-60"
             >
               {busyAction
                 ? t.liveRoom.finishing
@@ -1507,7 +1507,7 @@ export function QrLiveArenaClient({
             </button>
           </div>
 
-          <section className="flex-1 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+          <section className="flex-1 rounded-2xl border border-line bg-arena-surface p-5 shadow-sm">
             <h3 className="text-base font-bold">
               {formatMessage(t.liveRoom.realtimeStandingTitle, {
                 count: liveRankings.length,
@@ -1525,7 +1525,7 @@ export function QrLiveArenaClient({
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-900"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 font-mono text-sm font-black text-white">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary font-mono text-sm font-black text-on-primary">
                         #{entry.rank}
                       </span>
                       <span className="truncate text-base font-bold">
@@ -1560,7 +1560,7 @@ export function QrLiveArenaClient({
             {liveRankings.slice(0, 5).map((entry) => (
               <div
                 key={entry.playerId}
-                className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-6 py-3.5 shadow-sm dark:border-slate-700 dark:bg-[#162036]"
+                className="flex items-center justify-between rounded-2xl border border-line bg-arena-surface px-6 py-3.5 shadow-sm"
               >
                 <span className="text-xl font-bold">
                   #{entry.rank} · {entry.nickname}
@@ -1575,7 +1575,7 @@ export function QrLiveArenaClient({
             type="button"
             disabled={busyAction}
             onClick={() => void handleNextStep()}
-            className="rounded-xl bg-indigo-600 px-8 py-3.5 text-lg font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
+            className="rounded-xl bg-primary px-8 py-3.5 text-lg font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60"
           >
             {t.common.nextQuestion}
           </button>
@@ -1583,7 +1583,7 @@ export function QrLiveArenaClient({
       ) : hostQuestion ? (
         /* Live sync active / reveal stage */
         <main className="flex flex-1 flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5 min-h-0">
-          <section className="flex flex-1 flex-col justify-center rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+          <section className="flex flex-1 flex-col justify-center rounded-2xl border border-line bg-arena-surface p-5 sm:p-6 shadow-sm">
             <p className="text-xl sm:text-2xl font-extrabold leading-snug lg:text-[32px]">
               {hostQuestion.prompt}
             </p>
@@ -1636,7 +1636,7 @@ export function QrLiveArenaClient({
             {hostQuestion.options.map((opt) => {
               const optId = opt.id as OptionId;
               const spec = OPTION_PALETTE[optId];
-              const usesDarkOptionText = spec.text === "#0F172A";
+              const usesDarkOptionText = spec.text === ARENA_THEME_TOKENS.light.text;
               const count = room.distribution[optId] ?? 0;
               const isCorrect = optId === hostQuestion.correctOptionId;
               return (
@@ -1646,7 +1646,7 @@ export function QrLiveArenaClient({
                     backgroundColor: spec.bg,
                     borderColor:
                       isRevealed && isCorrect && usesDarkOptionText
-                        ? "#0F172A"
+                        ? ARENA_THEME_TOKENS.light.text
                         : spec.border,
                     color: spec.text,
                   }}
@@ -1695,7 +1695,7 @@ export function QrLiveArenaClient({
                 type="button"
                 disabled={busyAction}
                 onClick={() => void handleNextStep()}
-                className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
+                className="rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60"
               >
                 {room.currentQuestionIndex >= hostPayload.questions.length - 1
                   ? t.liveRoom.viewFinalRankingBtn
@@ -1716,7 +1716,7 @@ export function QrLiveArenaClient({
           aria-label={t.liveRoom.qrModalAria}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl dark:border-slate-700 dark:bg-[#162036]">
+          <div className="w-full max-w-sm rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-2xl">
             <p className="text-xs font-bold uppercase text-indigo-700 dark:text-indigo-300">
               {t.liveRoom.joinRoomModalTitle}
             </p>
@@ -1743,7 +1743,7 @@ export function QrLiveArenaClient({
               <button
                 type="button"
                 onClick={() => setQrModalOpen(false)}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
+                className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-on-primary"
               >
                 {t.common.close}
               </button>
@@ -1755,7 +1755,7 @@ export function QrLiveArenaClient({
         ref={endDialogRef}
         aria-labelledby="qr-end-match-title"
         {...({ closedby: "any" } as Record<string, string>)}
-        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-[#162036] dark:text-slate-100"
+        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-arena-surface p-6 text-content shadow-2xl"
       >
         <h2
           id="qr-end-match-title"
@@ -1778,7 +1778,7 @@ export function QrLiveArenaClient({
             type="button"
             disabled={busyAction}
             onClick={() => void handleFinishRoom()}
-            className="min-h-[44px] rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-500 disabled:opacity-60"
+            className="min-h-[44px] rounded-xl bg-danger px-4 py-2 text-sm font-bold text-on-danger hover:bg-danger-hover disabled:opacity-60"
           >
             {busyAction
               ? exitText.teacherEndingBusy
@@ -1790,7 +1790,7 @@ export function QrLiveArenaClient({
         ref={incompleteDialogRef}
         aria-labelledby="qr-incomplete-title"
         {...({ closedby: "any" } as Record<string, string>)}
-        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-[#162036] dark:text-slate-100"
+        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-arena-surface p-6 text-content shadow-2xl"
       >
         <h2
           id="qr-incomplete-title"
@@ -1819,7 +1819,7 @@ export function QrLiveArenaClient({
             type="button"
             disabled={busyAction}
             onClick={() => void handleFinishRoom("retry")}
-            className="min-h-[44px] rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
+            className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60"
           >
             {busyAction
               ? exitText.teacherEndingBusy

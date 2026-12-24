@@ -55,7 +55,7 @@ export function StacySimulatorClient({ demo }: StacySimulatorClientProps) {
           <button
             type="button"
             onClick={handleLaunchLevel1}
-            className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+            className="rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
           >
             Apps → Lousa Viva (Nível 1: postMessage)
           </button>

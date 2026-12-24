@@ -214,7 +214,7 @@ export function AnagramBoard({
                       <span>{slotChar}</span>
                       <span
                         aria-hidden="true"
-                        className="w-3.5 h-3.5 absolute -top-1.5 -right-1.5 rounded-full bg-amber-500 text-white flex items-center justify-center"
+                        className="w-3.5 h-3.5 absolute -top-1.5 -right-1.5 rounded-full bg-warning text-on-warning flex items-center justify-center"
                       >
                         <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 fill-none stroke-current" strokeWidth={2.5}>
                           <rect x="4" y="11" width="16" height="9" rx="2" />
