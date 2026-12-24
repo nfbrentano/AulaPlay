@@ -310,6 +310,10 @@ function buildUserPrompt(request: AiGenerationRequest): string {
     ? "Fatos recuperados do banco vetorial de toda a aula (preserve o sourceSlideIndex indicado em cada fato):"
     : "Slides da aula:";
 
+  const letters = ["A", "B", "C", "D"].slice(0, request.grade?.optionCount ?? 4).join(", ");
+  const optionCount = request.grade?.optionCount ?? 4;
+  const gradeRules = request.grade ? [request.grade.instructions] : [];
+
   if (mode === "ai_assisted") {
     const candidatesJson = JSON.stringify({
       partialQuestions: partialQuestions.map((q) => ({
@@ -328,7 +332,8 @@ function buildUserPrompt(request: AiGenerationRequest): string {
     return [
       `MODO: ai_assisted`,
       header,
-      `Tarefa: Complete o gabarito das questões parciais e transforme cada pergunta aberta abaixo em uma questão de múltipla escolha com 4 alternativas (A, B, C, D), preservando o tema e o sentido original de cada enunciado e o respectivo sourceSlideIndex.`,
+      `Tarefa: Complete o gabarito das questões parciais e transforme cada pergunta aberta abaixo em uma questão de múltipla escolha com ${optionCount} alternativas (${letters}), preservando o tema e o sentido original de cada enunciado e o respectivo sourceSlideIndex.`,
+      ...gradeRules,
       `Questões para completar:\n${candidatesJson}`,
       `${contextLabel}\n${slideSummary}`,
     ].join("\n\n");
@@ -337,7 +342,8 @@ function buildUserPrompt(request: AiGenerationRequest): string {
   return [
     `MODO: ai_generated`,
     header,
-    `Tarefa: Gere exatamente ${targetCount} questões de múltipla escolha (4 alternativas: A, B, C, D) baseadas exclusivamente nos fatos/slides abaixo, com gabarito correto e explicação pedagógica curta.`,
+    `Tarefa: Gere exatamente ${targetCount} questões de múltipla escolha (${optionCount} alternativas: ${letters}) baseadas exclusivamente nos fatos/slides abaixo, com gabarito correto e explicação pedagógica curta.`,
+    ...gradeRules,
     `${generatedLabel}\n${slideSummary}`,
   ].join("\n\n");
 }

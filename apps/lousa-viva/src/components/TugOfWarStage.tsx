@@ -42,7 +42,7 @@ function TeamPullerSvg({
     <svg
       aria-hidden="true"
       viewBox="0 0 88 76"
-      className={`arena-motion h-16 w-20 sm:h-20 sm:w-24 lg:h-24 lg:w-28 shrink-0 ${motionClass}`}
+      className={`arena-motion aspect-[88/76] h-[clamp(3rem,10dvh,6rem)] w-auto shrink-0 ${motionClass}`}
     >
       <g transform={flip} style={{ transformOrigin: "44px 38px" }}>
         {/* Ground shadow */}
@@ -430,7 +430,7 @@ export function TugOfWarStage({
       {/* Enlarged Arena Dispute Field (>= 20dvh on widescreen lousa) */}
       <div
         style={{ borderColor: "var(--arena-border)" }}
-        className={`arena-motion relative flex min-h-[144px] sm:min-h-[164px] lg:min-h-[21dvh] w-full items-center overflow-hidden rounded-xl border ${
+        className={`arena-motion relative flex min-h-[clamp(72px,calc(100dvh-680px),21dvh)] w-full items-center overflow-hidden rounded-xl border ${
           knockout ? "tug-knockout-shake" : ""
         }`}
       >
@@ -732,7 +732,7 @@ export function TugOfWarDualPanels({
   return (
     <section
       aria-label={t.boards.tugDualPanelsAria}
-      className="mx-auto flex w-full max-w-7xl lg:flex-1 min-h-0"
+      className="mx-auto flex w-full max-w-7xl lg:flex-1 lg:shrink-0"
     >
       <GameBoardGrid
         maxWidth="full"
@@ -750,7 +750,7 @@ export function TugOfWarDualPanels({
                 backgroundColor: "var(--arena-surface)",
                 borderColor: isWinner ? undefined : team.color,
               }}
-              className={`arena-motion flex flex-col rounded-2xl border-2 p-2.5 sm:p-3 shadow-sm min-h-0 transition-opacity ${
+              className={`arena-motion flex flex-col rounded-2xl border-2 p-2.5 sm:p-3 shadow-sm transition-opacity ${
                 isWinner ? "border-emerald-500 ring-2 ring-emerald-400/50" : ""
               } ${!isRevealed && isLocked ? "opacity-75" : ""}`}
             >
@@ -872,7 +872,7 @@ export function TugOfWarDualPanels({
                         <span className="text-lg font-black shrink-0">
                           {option.id}
                         </span>
-                        <span className="line-clamp-2 text-sm sm:text-base font-bold">
+                        <span className="break-words text-sm sm:text-base font-bold">
                           {option.text}
                         </span>
                       </div>

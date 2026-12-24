@@ -223,7 +223,9 @@ export function QuestionReviewDrawer({
                     title={t.drawer.aiBadgeTitle}
                     className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200"
                   >
-                    {t.drawer.aiBadge}
+                    {question.id.startsWith("q_ref_ai_")
+                      ? t.drawer.aiNewBadge
+                      : t.drawer.aiBadge}
                   </span>
                 )}
                 {question.bnccCode && (

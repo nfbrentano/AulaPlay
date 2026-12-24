@@ -1,6 +1,14 @@
 "use client";
 
 import {
+  GRADE_LEVELS,
+  gradeOptionLabel,
+  loadLastGrade,
+  saveLastGrade,
+  gradeNotAdaptedWarning,
+  parseGradeLevel,
+} from "@/lib/grade-levels";
+import {
   useCallback,
   useEffect,
   useRef,
@@ -88,7 +96,7 @@ type TargetCountOption = (typeof TARGET_COUNT_OPTIONS)[number];
 export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const router = useRouter();
   const { user } = useAuth();
-  const { t, formatNumber } = useLocale();
+  const { t, formatNumber, locale } = useLocale();
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("");
   const [ingestError, setIngestError] = useState<string | null>(null);
@@ -105,6 +113,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedImages, setSelectedImages] = useState<SelectedSlideImage[]>([]);
   const [targetCount, setTargetCount] = useState<TargetCountOption>(6);
+  const [grade, setGrade] = useState("");
   const [imageStatusAnnouncement, setImageStatusAnnouncement] = useState("");
   const [imageRejectionError, setImageRejectionError] = useState<string | null>(
     null,
@@ -215,6 +224,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     }
     router.push(`/lobby/${result.sessionId}`);
   }
+
+  useEffect(() => {
+    setGrade(loadLastGrade());
+  }, []);
 
   async function handleReopenSavedDeck(saved: SavedTeacherDeck) {
     setIngestError(null);
@@ -467,6 +480,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             provider: aiKey.provider,
             targetCount,
             titleOverride: lessonTitle.trim() || undefined,
+            grade: grade || undefined,
           },
         );
         finishClientIngest(visionResult, "vision_upload");
@@ -493,6 +507,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           setLoadingMessage(t.launcher.msgExtracting);
           clientResult = await ingestDocumentFileClient(selectedFile, {
             targetCount,
+            grade: grade || undefined,
             titleOverride: lessonTitle.trim() || undefined,
             aiKey,
             onProgress: setLoadingMessage,
@@ -516,6 +531,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             }
             clientResult = await ingestUnknownJsonClient(parsedJson, {
               targetCount,
+              grade: grade || undefined,
               titleOverride: lessonTitle.trim() || undefined,
               source: "manual_import",
               aiKey,
@@ -524,6 +540,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           } else {
             clientResult = await ingestPlainTextClient(trimmed, {
               targetCount,
+              grade: grade || undefined,
               titleOverride: lessonTitle.trim() || undefined,
               aiKey,
               onProgress: setLoadingMessage,
@@ -536,6 +553,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       }
 
       let response: Response;
+      let reopenedDeckWarning: string | undefined;
 
       if (selectedImages.length > 0) {
         const aiKey = user?.uid
@@ -566,6 +584,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           body: JSON.stringify({
             ...(lessonTitle.trim() ? { title: lessonTitle.trim() } : {}),
             targetCount,
+            ...(grade ? { grade } : {}),
             images: compressedImages,
           }),
         });
@@ -574,6 +593,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         const formData = new FormData();
         formData.set("file", selectedFile);
         formData.set("targetCount", String(targetCount));
+        if (grade) {
+          formData.set("grade", grade);
+        }
         if (lessonTitle.trim()) {
           formData.set("title", lessonTitle.trim());
         }
@@ -606,14 +628,28 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               setIsLoading(false);
               return;
             }
+            const chosen = parseGradeLevel(grade);
+            reopenedDeckWarning = chosen ? gradeNotAdaptedWarning(chosen) : undefined;
             response = await fetch(buildApiUrl("/api/sessions/from-deck"), {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ gameDeck: deckResult.gameDeck }),
+              body: JSON.stringify({
+                gameDeck: chosen
+                  ? {
+                      ...deckResult.gameDeck,
+                      metadata: { ...deckResult.gameDeck.metadata, grade: chosen.value },
+                    }
+                  : deckResult.gameDeck,
+              }),
             });
           } else {
             response = await fetch(
-              buildApiUrl(`/api/ingest/payload?targetCount=${targetCount}`),
+              buildApiUrl(
+                `/api/ingest/payload?${new URLSearchParams({
+                  targetCount: String(targetCount),
+                  ...(grade ? { grade } : {}),
+                })}`,
+              ),
               {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -628,6 +664,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             body: JSON.stringify({
               text: trimmed,
               targetCount,
+              ...(grade ? { grade } : {}),
               ...(lessonTitle.trim() ? { title: lessonTitle.trim() } : {}),
             }),
           });
@@ -638,6 +675,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         sessionId?: string;
         gameDeck?: GameDeck;
         message?: string;
+        warning?: string;
       };
       if (!response.ok || !data.sessionId) {
         setIngestError(data.message ?? t.launcher.errImportFailed);
@@ -660,6 +698,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         }
       }
 
+      const warning = data.warning ?? reopenedDeckWarning;
+      if (warning) {
+        saveClientIngestWarning(data.sessionId, warning);
+      }
       router.push(`/lobby/${data.sessionId}`);
     } catch (err) {
       setIngestError(
@@ -960,6 +1002,35 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     </span>
                   </div>
                 </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="lesson-grade"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  {t.launcher.gradeLabel}
+                </label>
+                <select
+                  id="lesson-grade"
+                  name="grade"
+                  value={grade}
+                  onChange={(e) => {
+                    setGrade(e.target.value);
+                    saveLastGrade(e.target.value);
+                  }}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-indigo-500 sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                >
+                  <option value="">{t.launcher.gradeNotInformed}</option>
+                  {GRADE_LEVELS.map((item) => (
+                    <option key={item.id} value={item.value}>
+                      {gradeOptionLabel(item, locale)}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                  {t.launcher.gradeHint}
+                </p>
               </div>
 
               {/* Seletor de quantidade de questões (IA) — radio buttons acessíveis (RF04 + RNF01) */}

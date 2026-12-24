@@ -1,5 +1,6 @@
 "use client";
 
+import { ShortcutLabel } from "@/components/ui/ShortcutLabel";
 import type { GameQuestion, OptionId } from "@lousa-viva/contracts";
 import type { GameAction, MatchState, TeamState } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
@@ -130,9 +131,11 @@ export function ArenaFooter({
               onClick={() => dispatchAction({ type: "REVEAL_ANSWER" })}
               className="flex-1 sm:flex-initial px-6 py-2.5"
             >
-              {isTugOfWar || isAnagram
-                ? t.arena.revealAnswer
-                : t.arena.revealAnswerShortcut}
+              {isTugOfWar || isAnagram ? (
+                t.arena.revealAnswer
+              ) : (
+                <ShortcutLabel text={t.arena.revealAnswerShortcut} />
+              )}
             </GameButton>
           </div>
         ) : (

@@ -31,15 +31,19 @@ export async function POST(request: Request): Promise<Response> {
       url.searchParams.get("targetCount"),
     );
 
+    const grade = url.searchParams.get("grade") ?? undefined;
+
     const rawBody = await readJsonBodyWithByteLimit(request);
     const result = await ingestCanonicalPayload(rawBody, {
       ...(targetCount !== undefined ? { targetCount } : {}),
+      ...(grade ? { grade } : {}),
     });
 
     return Response.json(
       {
         sessionId: result.sessionId,
         gameDeck: result.gameDeck,
+        ...(result.warning ? { warning: result.warning } : {}),
       },
       {
         status: 201,

@@ -155,6 +155,13 @@ export function parseImportedGameDeckJson(
   };
 }
 
+export class OriginalQuestionUnavailableError extends Error {
+  constructor() {
+    super("original question unavailable");
+    this.name = "OriginalQuestionUnavailableError";
+  }
+}
+
 export function buildReinforcementDeckFromSummary(params: {
   summary: GameSessionSummary;
   attentionStats: readonly GameSessionQuestionStat[];
@@ -164,38 +171,22 @@ export function buildReinforcementDeckFromSummary(params: {
   const { summary, attentionStats, originalDeck, aiQuestions } = params;
   const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-  let selectedQuestions: GameQuestion[] = [];
+  const byId = new Map((originalDeck?.questions ?? []).map((q) => [q.id, q]));
+  // Without the original deck there are no options to show: never invent them.
+  const originals = attentionStats.flatMap((stat) => {
+    const original = byId.get(stat.questionId);
+    return original ? [sanitizeQuestion(original)] : [];
+  });
+
+  let selectedQuestions: GameQuestion[] = originals;
   if (aiQuestions && aiQuestions.length > 0) {
-    selectedQuestions = aiQuestions.map((q) => sanitizeQuestion(q));
-  } else {
-    const byId = new Map(
-      (originalDeck?.questions ?? []).map((q) => [q.id, q]),
-    );
-    selectedQuestions = attentionStats.map((stat, idx) => {
-      const orig = byId.get(stat.questionId);
-      if (orig) {
-        return sanitizeQuestion(orig);
-      }
-      const fallbackOptions = (["A", "B", "C", "D"] as const).map((id) => ({
-        id,
-        text:
-          id === stat.correctOptionId
-            ? `Alternativa correta (${id})`
-            : `Alternativa ${id}`,
-      }));
-      return sanitizeQuestion({
-        id: stat.questionId || `q_ref_${idx + 1}`,
-        type: "multiple_choice",
-        prompt: stat.prompt,
-        options: fallbackOptions,
-        correctOptionId: stat.correctOptionId,
-        explanation: stat.explanation,
-        bnccCode: stat.bnccCode,
-        timeLimitSeconds: 30,
-        points: 1000,
-        confidence: "needs_review",
-      });
-    });
+    const fresh = aiQuestions.map((q) => sanitizeQuestion(q));
+    // With a single miss the game opens with the question the class got wrong.
+    selectedQuestions =
+      attentionStats.length === 1 ? [...originals, ...fresh] : fresh;
+  }
+  if (selectedQuestions.length === 0) {
+    throw new OriginalQuestionUnavailableError();
   }
 
   const modeLabel = aiQuestions && aiQuestions.length > 0 ? "IA" : "Direto";

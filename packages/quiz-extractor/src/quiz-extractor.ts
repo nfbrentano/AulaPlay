@@ -137,7 +137,8 @@ export class QuizExtractor {
       callOptions.targetCount,
       this.aiGeneratedCount,
     );
-    const cacheKey = buildCacheKey(contentHash, resolvedTargetCount);
+    // A calibrated deck must not be served from an uncalibrated run of the same lesson.
+    const cacheKey = `${buildCacheKey(contentHash, resolvedTargetCount)}${callOptions.grade ? ":grade" : ""}`;
 
     const cachedDeck = await this.sessionStore.get<GameDeck>(cacheKey);
     if (cachedDeck) {
@@ -269,6 +270,7 @@ export class QuizExtractor {
       openQuestions,
       targetCount,
       ...(retrievedFactsContext ? { retrievedFactsContext } : {}),
+      ...(callOptions.grade ? { grade: callOptions.grade } : {}),
     };
 
     try {

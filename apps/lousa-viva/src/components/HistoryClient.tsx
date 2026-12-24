@@ -316,6 +316,7 @@ export function HistoryClient() {
                     const summary = entry.summary;
                     const analysis = summary ? analyzeThermometer(summary) : null;
                     const accuracy = analysis?.overallAccuracy ?? 0;
+                    const hasAnswers = analysis?.hasAnswers ?? false;
                     const attentionCount =
                       analysis?.allAttentionQuestions.length ?? 0;
                     const meta = entry.session.gameDeck.metadata;
@@ -405,12 +406,14 @@ export function HistoryClient() {
                             {t.history.overallRate}{" "}
                             <strong
                               className={
-                                accuracy >= 70
-                                  ? "text-emerald-800 dark:text-emerald-300"
-                                  : "text-amber-900 dark:text-amber-300"
+                                !hasAnswers
+                                  ? "text-slate-700 dark:text-slate-300"
+                                  : accuracy >= 70
+                                    ? "text-emerald-800 dark:text-emerald-300"
+                                    : "text-amber-900 dark:text-amber-300"
                               }
                             >
-                              {accuracy}%
+                              {hasAnswers ? `${accuracy}%` : t.history.noAnswers}
                             </strong>{" "}
                             ·{" "}
                             {formatMessage(t.history.questionsCount, {
@@ -418,9 +421,11 @@ export function HistoryClient() {
                                 summary?.questionStats.length ??
                                 entry.session.gameDeck.questions.length,
                             })}
-                            {attentionCount > 0
-                              ? ` · ${formatMessage(t.history.attentionPointsCount, { count: attentionCount })}`
-                              : ` · ${t.history.allConsolidated}`}
+                            {!hasAnswers
+                              ? ""
+                              : attentionCount > 0
+                                ? ` · ${formatMessage(t.history.attentionPointsCount, { count: attentionCount })}`
+                                : ` · ${t.history.allConsolidated}`}
                           </p>
                         </div>
 

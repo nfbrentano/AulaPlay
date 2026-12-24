@@ -18,6 +18,7 @@ import {
   type IngestDependencies,
 } from "./ingest-service";
 import { getMultimodalSlideExtractor } from "./quiz-extractor";
+import { gradeCalibration, parseGradeLevel } from "./grade-levels";
 import {
   checkIngestRateLimit,
   rateLimitErrorResponse,
@@ -72,6 +73,7 @@ const VisionIngestRequestSchema = z.object({
   title: z.string().trim().optional(),
   returnUrl: z.string().trim().optional(),
   targetCount: z.union([z.number(), z.string()]).optional(),
+  grade: z.string().max(80).optional(),
   images: z
     .array(VisionImageEntrySchema)
     .min(1, "Envie ao menos 1 imagem de slide.")
@@ -188,7 +190,9 @@ export function createVisionIngestHandler(deps: VisionIngestDependencies = {}) {
       const resolvedTargetCount = parseOptionalTargetCount(
         parsedBody.data.targetCount,
       );
+      const grade = parseGradeLevel(parsedBody.data.grade);
       const extraction = await extractor.extract({
+        ...(grade ? { grade: gradeCalibration(grade) } : {}),
         kind: "images",
         title: parsedBody.data.title,
         returnUrl: parsedBody.data.returnUrl,
@@ -201,6 +205,7 @@ export function createVisionIngestHandler(deps: VisionIngestDependencies = {}) {
       const result = await ingestCanonicalPayload(extraction.payload, {
         ...deps,
         sessionStore: store,
+        ...(grade ? { grade: grade.value } : {}),
         ...(resolvedTargetCount !== undefined
           ? { targetCount: resolvedTargetCount }
           : {}),
@@ -213,6 +218,7 @@ export function createVisionIngestHandler(deps: VisionIngestDependencies = {}) {
         {
           sessionId: result.sessionId,
           gameDeck: result.gameDeck,
+          ...(result.warning ? { warning: result.warning } : {}),
         },
         {
           status: 201,

@@ -31,8 +31,15 @@ export function clampAiTargetCount(
   );
 }
 
+/** School-year rules chosen by the teacher, already written by the app. */
+export interface GradeCalibration {
+  instructions: string;
+  optionCount: 3 | 4;
+}
+
 export interface QuizExtractCallOptions {
   targetCount?: number;
+  grade?: GradeCalibration;
 }
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const MAX_AI_PROMPT_LENGTH = 180;
@@ -69,6 +76,7 @@ export interface AiGenerationRequest {
   openQuestions: OpenQuestionCandidate[];
   targetCount: number;
   retrievedFactsContext?: string;
+  grade?: GradeCalibration;
 }
 
 export interface AiQuestionGenerator {

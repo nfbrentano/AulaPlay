@@ -122,7 +122,7 @@ export function ArenaStageContent({
     <main
       className={`mx-auto flex w-full flex-1 flex-col gap-3 px-3 py-3 sm:px-6 sm:py-4 min-h-0 ${
         isMemoryGame ? "max-w-[1600px]" : "max-w-7xl"
-      }`}
+      } ${isTugOfWar ? "lg:overflow-y-auto" : ""}`}
     >
       {isGameshow && state.phase === "QUESTION_ACTIVE" && (
         <div

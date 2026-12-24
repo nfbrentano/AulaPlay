@@ -22,8 +22,17 @@ export interface AchievementBadge {
   description: string;
 }
 
+/** A question nobody answered says nothing about what the class knows. */
+export function wasAnswered(stat: { totalAnswers: number }): boolean {
+  return stat.totalAnswers > 0;
+}
+
 export interface ThermometerAnalysis {
   overallAccuracy: number;
+  /** False when no question got an answer: there is no rate to show. */
+  hasAnswers: boolean;
+  /** True when every team or player ended with zero: there is no 1st place. */
+  hasNoScores: boolean;
   allAttentionQuestions: GameSessionQuestionStat[];
   attentionPoints: GameSessionQuestionStat[];
   isAllMastered: boolean;
@@ -51,15 +60,30 @@ export function analyzeThermometer(
       ? Math.round((totalCorrectAll / totalAnswersAll) * 100)
       : Math.round(summary.overallAccuracy);
 
+  const hasAnswers = summary.questionStats.some(wasAnswered);
+
   const allAttentionQuestions = summary.questionStats
+    .filter(wasAnswered)
     .filter((item) => item.accuracyPercent < ATTENTION_THRESHOLD_PERCENT)
     .sort((a, b) => a.accuracyPercent - b.accuracyPercent);
 
   const attentionPoints = allAttentionQuestions.slice(0, 2);
-  const isAllMastered = attentionPoints.length === 0;
-  const statusMessage = isAllMastered
-    ? tr.allMasteredMessage
-    : tr.attentionIdentifiedMessage;
+  const isAllMastered = hasAnswers && attentionPoints.length === 0;
+  const statusMessage = !hasAnswers
+    ? tr.noAnswersMessage
+    : isAllMastered
+      ? tr.allMasteredMessage
+      : tr.attentionIdentifiedMessage;
+
+  const rankings =
+    summary.mode === "qr_live"
+      ? (summary.playerRankings ?? [])
+      : (summary.teamRankings ?? []);
+  // In tug of war the rope position can name a winner even with no points.
+  const hasNoScores =
+    rankings.length > 0 &&
+    rankings.every((ranking) => ranking.score === 0) &&
+    !(summary.tugOfWar && summary.tugOfWar.position !== 0);
 
   const isCollective = summary.dynamic === "collective_challenge";
   const isQrLive = summary.mode === "qr_live";
@@ -139,6 +163,8 @@ export function analyzeThermometer(
 
   return {
     overallAccuracy: computedAccuracy,
+    hasAnswers,
+    hasNoScores,
     allAttentionQuestions,
     attentionPoints,
     isAllMastered,
@@ -202,7 +228,10 @@ export function buildSummaryCsv(
                             : tr.modeTeams,
     ],
     [tr.csvDynamic, summary.dynamic],
-    [tr.csvOverallAccuracy, String(analysis.overallAccuracy)],
+    [
+      tr.csvOverallAccuracy,
+      analysis.hasAnswers ? String(analysis.overallAccuracy) : "",
+    ],
     [],
     [
       tr.csvColQuestion,
@@ -223,7 +252,7 @@ export function buildSummaryCsv(
       stat.correctOptionId,
       String(stat.totalAnswers),
       String(stat.correctAnswers),
-      String(stat.accuracyPercent),
+      wasAnswered(stat) ? String(stat.accuracyPercent) : "",
     ]);
   });
 
@@ -330,7 +359,7 @@ export function aggregateBnccHistorySummary(
   >();
 
   for (const summary of summaries) {
-    for (const stat of summary.questionStats) {
+    for (const stat of summary.questionStats.filter(wasAnswered)) {
       const codes = stat.bnccCode
         ? [stat.bnccCode.trim().toUpperCase()]
         : summary.bnccCodes.map((c) => c.trim().toUpperCase());
@@ -572,7 +601,7 @@ export function buildBnccEvolutionSeries<
       { accuracySum: number; questionCount: number }
     >();
 
-    for (const stat of summary.questionStats) {
+    for (const stat of summary.questionStats.filter(wasAnswered)) {
       const codes = stat.bnccCode
         ? [stat.bnccCode.trim().toUpperCase()]
         : summary.bnccCodes.map((c) => c.trim().toUpperCase());
