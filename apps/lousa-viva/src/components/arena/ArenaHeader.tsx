@@ -12,7 +12,7 @@ interface ArenaHeaderProps {
   theme: "light" | "dark";
   muted: boolean;
   canFullscreen: boolean;
-  mobileControlsOpen: boolean;
+  controlsOpen: boolean;
   totalActiveQuestions: number;
   currentBnccCode?: string;
   collectivePercent: number;
@@ -22,7 +22,8 @@ interface ArenaHeaderProps {
   exitText: ExitFlowMessages;
   onAddTime: () => void;
   onTogglePause: () => void;
-  onToggleMobileControls: () => void;
+  onToggleControls: () => void;
+  onCloseControls: () => void;
   onToggleTheme: () => void;
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
@@ -35,7 +36,7 @@ export function ArenaHeader({
   theme,
   muted,
   canFullscreen,
-  mobileControlsOpen,
+  controlsOpen,
   totalActiveQuestions,
   currentBnccCode,
   collectivePercent,
@@ -45,7 +46,8 @@ export function ArenaHeader({
   exitText,
   onAddTime,
   onTogglePause,
-  onToggleMobileControls,
+  onToggleControls,
+  onCloseControls,
   onToggleTheme,
   onToggleMute,
   onToggleFullscreen,
@@ -69,7 +71,7 @@ export function ArenaHeader({
         backgroundColor: "var(--arena-surface)",
         borderColor: "var(--arena-border)",
       }}
-      className="shrink-0 border-b px-3 sm:px-5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
+      className="relative shrink-0 border-b px-3 sm:px-5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
     >
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex w-full sm:w-auto sm:min-w-[220px] sm:flex-1 items-center gap-2 sm:gap-3">
@@ -188,81 +190,110 @@ export function ArenaHeader({
             </div>
           )}
 
-          <GameButton
-            variant="secondary"
-            surface="arena"
-            size="sm"
-            aria-expanded={mobileControlsOpen}
-            aria-controls="arena-secondary-controls"
-            onClick={onToggleMobileControls}
-            className="sm:hidden"
-          >
-            {t.arena.settingsMobileBtn}
-          </GameButton>
-
-          <div
-            id="arena-secondary-controls"
-            style={{ borderColor: "var(--arena-border)" }}
-            className={`${
-              mobileControlsOpen
-                ? "flex w-full border-t pt-2 sm:w-auto sm:border-t-0 sm:pt-0"
-                : "hidden"
-            } sm:flex flex-wrap items-center gap-2`}
-          >
-            <LanguageToggle />
+          {canFullscreen && (
             <GameButton
               variant="secondary"
               surface="arena"
               size="sm"
-              onClick={onToggleTheme}
-              title={t.arena.contrastTitle}
+              onClick={onToggleFullscreen}
+              title={t.arena.fullscreenTitle}
+              className="hidden sm:inline-flex"
             >
-              {theme === "light" ? t.arena.darkThemeBtn : t.arena.lightThemeBtn}
+              {t.arena.fullscreenBtn}
             </GameButton>
+          )}
 
+          {/* No celular o painel se ancora no cabeçalho, para não sair da tela. */}
+          <div className="sm:relative">
             <GameButton
               variant="secondary"
               surface="arena"
               size="sm"
-              onClick={onToggleMute}
-              title={t.arena.muteTitle}
-              pressed={muted}
+              aria-expanded={controlsOpen}
+              aria-controls="arena-secondary-controls"
+              onClick={onToggleControls}
             >
-              {muted ? t.arena.soundMuted : t.arena.soundOn}
+              <span aria-hidden="true">☰</span> {t.arena.settingsMobileBtn}
             </GameButton>
-
-            {canFullscreen && (
+            {controlsOpen && (
+              <div
+                aria-hidden="true"
+                className="fixed inset-0 z-30"
+                onClick={onCloseControls}
+              />
+            )}
+            <div
+              id="arena-secondary-controls"
+              style={{
+                backgroundColor: "var(--arena-surface)",
+                borderColor: "var(--arena-border)",
+              }}
+              className={`absolute right-3 top-full z-40 mt-2 w-60 sm:right-0 flex-col items-stretch gap-2 rounded-xl border p-3 shadow-xl ${
+                controlsOpen ? "flex" : "hidden"
+              }`}
+            >
+              <LanguageToggle />
               <GameButton
                 variant="secondary"
                 surface="arena"
                 size="sm"
-                onClick={onToggleFullscreen}
-                title={t.arena.fullscreenTitle}
+                onClick={onToggleTheme}
+                title={t.arena.contrastTitle}
               >
-                {t.arena.fullscreenBtn}
+                {theme === "light" ? t.arena.darkThemeBtn : t.arena.lightThemeBtn}
               </GameButton>
-            )}
 
-            {state.phase !== "FINISHED" && (
-              <>
+              <GameButton
+                variant="secondary"
+                surface="arena"
+                size="sm"
+                onClick={onToggleMute}
+                title={t.arena.muteTitle}
+                pressed={muted}
+              >
+                {muted ? t.arena.soundMuted : t.arena.soundOn}
+              </GameButton>
+
+              {canFullscreen && (
                 <GameButton
                   variant="secondary"
                   surface="arena"
                   size="sm"
-                  leftIcon={<ArrowLeftIcon />}
-                  onClick={onOpenBackToLobby}
+                  onClick={onToggleFullscreen}
+                  title={t.arena.fullscreenTitle}
+                  className="sm:hidden"
                 >
-                  {t.arena.backToLobbyBtn}
+                  {t.arena.fullscreenBtn}
                 </GameButton>
-                <GameButton
-                  variant="danger"
-                  size="sm"
-                  onClick={onOpenEndConfirm}
-                >
-                  {exitText.teacherEndMatchButton}
-                </GameButton>
-              </>
-            )}
+              )}
+
+              {state.phase !== "FINISHED" && (
+                <>
+                  <GameButton
+                    variant="secondary"
+                    surface="arena"
+                    size="sm"
+                    leftIcon={<ArrowLeftIcon />}
+                    onClick={() => {
+                      onCloseControls();
+                      onOpenBackToLobby();
+                    }}
+                  >
+                    {t.arena.backToLobbyBtn}
+                  </GameButton>
+                  <GameButton
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      onCloseControls();
+                      onOpenEndConfirm();
+                    }}
+                  >
+                    {exitText.teacherEndMatchButton}
+                  </GameButton>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

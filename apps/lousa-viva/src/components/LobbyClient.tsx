@@ -20,6 +20,7 @@ import {
   PlayIcon,
 } from "@/components/ui";
 import { formatMessage, type MessagesDictionary } from "@/lib/i18n";
+import { useEscapeKey } from "@/lib/use-escape-key";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
@@ -248,6 +249,8 @@ export function LobbyClient({
   const { user } = useAuth();
   const { t } = useLocale();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  useEscapeKey(optionsOpen, () => setOptionsOpen(false));
   const [loadFailed, setLoadFailed] = useState(false);
   const [ingestWarning, setIngestWarning] = useState<string | null>(null);
   const [exportingFormat, setExportingFormat] = useState<
@@ -714,12 +717,107 @@ export function LobbyClient({
   const dynamicCards = getDynamicCards(t);
   const hasInProgressMatch =
     current.phase !== "LOBBY" && current.phase !== "FINISHED";
+  const selectedCard = dynamicCards.find((card) => card.id === current.dynamic);
+  const teamsHeading =
+    current.dynamic === "tug_of_war"
+    ? t.lobby.teamsDuelingTitle
+    : current.dynamic === "memory_game"
+      ? current.teams.length === 1
+        ? t.lobby.teamsMemoryOne
+        : t.lobby.teamsMemoryTwo
+      : (current.dynamic === "gameshow_quiz" ||
+            current.dynamic === "open_the_box" ||
+            current.dynamic === "anagram" ||
+            current.dynamic === "speaking_cards" ||
+            current.dynamic === "unjumble" ||
+            current.dynamic === "spin_the_wheel") &&
+          current.teams.length === 1
+        ? current.dynamic === "speaking_cards"
+          ? t.lobby.teamsSpeakingOne
+          : t.lobby.teamsWholeClassOne
+        : formatMessage(t.lobby.teamsCountTitle, {
+            count: current.teams.length,
+          });
+  const usesTeams =
+    current.dynamic !== "flash_cards" &&
+    current.dynamic !== "collective_challenge";
 
   return (
     <main className="flex min-h-dvh flex-col bg-slate-50 dark:bg-slate-950">
       <div className="mobile-safe-shell mx-auto w-full max-w-6xl flex-1">
         {/* Cabeçalho da Aula */}
-        <header className="mb-6 sm:mb-8 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <header className="mb-6 sm:mb-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-3">
+            {safeReturnUrl ? (
+              <GameButton
+                variant="secondary"
+                href={safeReturnUrl}
+                leftIcon={<ArrowLeftIcon />}
+              >
+                {t.lobby.backToLesson}
+              </GameButton>
+            ) : (
+              <GameButton
+                variant="secondary"
+                href="/"
+                leftIcon={<ArrowLeftIcon />}
+              >
+                {t.lobby.headerBackHomeBtn}
+              </GameButton>
+            )}
+            <div className="relative">
+              <GameButton
+                variant="secondary"
+                aria-expanded={optionsOpen}
+                aria-controls="lobby-options"
+                onClick={() => setOptionsOpen((value) => !value)}
+              >
+                <span aria-hidden="true">☰</span> {t.lobby.optionsBtn}
+              </GameButton>
+              {optionsOpen && (
+                <div
+                  aria-hidden="true"
+                  className="fixed inset-0 z-30"
+                  onClick={() => setOptionsOpen(false)}
+                />
+              )}
+              <div
+                id="lobby-options"
+                className={`absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] flex-col items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900 ${
+                  optionsOpen ? "flex" : "hidden"
+                }`}
+              >
+                <LanguageToggle />
+                <ThemeToggle />
+                <GameButton
+                  variant="secondary"
+                  className="w-full"
+                  disabled={activeQuestions.length === 0 || exportingFormat !== null}
+                  loading={exportingFormat === "pptx"}
+                  leftIcon={<DownloadIcon />}
+                  onClick={() => void handleExportDeck("pptx")}
+                >
+                  {exportingFormat === "pptx"
+                    ? t.lobby.exportingPptx
+                    : t.lobby.exportPptx}
+                </GameButton>
+                <GameButton
+                  variant="secondary"
+                  className="w-full"
+                  disabled={activeQuestions.length === 0 || exportingFormat !== null}
+                  loading={exportingFormat === "pdf"}
+                  leftIcon={<DownloadIcon />}
+                  onClick={() => void handleExportDeck("pdf")}
+                >
+                  {exportingFormat === "pdf"
+                    ? t.lobby.exportingPdf
+                    : t.lobby.exportPdf}
+                </GameButton>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 py-1 text-xs font-semibold text-white">
@@ -767,48 +865,7 @@ export function LobbyClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            {safeReturnUrl ? (
-              <GameButton
-                variant="secondary"
-                href={safeReturnUrl}
-                leftIcon={<ArrowLeftIcon />}
-              >
-                {t.lobby.backToLesson}
-              </GameButton>
-            ) : (
-              <GameButton
-                variant="secondary"
-                href="/"
-                leftIcon={<ArrowLeftIcon />}
-              >
-                {t.lobby.headerBackHomeBtn}
-              </GameButton>
-            )}
-            <LanguageToggle />
-            <ThemeToggle />
-            <GameButton
-              variant="secondary"
-              disabled={activeQuestions.length === 0 || exportingFormat !== null}
-              loading={exportingFormat === "pptx"}
-              leftIcon={<DownloadIcon />}
-              onClick={() => void handleExportDeck("pptx")}
-            >
-              {exportingFormat === "pptx"
-                ? t.lobby.exportingPptx
-                : t.lobby.exportPptx}
-            </GameButton>
-            <GameButton
-              variant="secondary"
-              disabled={activeQuestions.length === 0 || exportingFormat !== null}
-              loading={exportingFormat === "pdf"}
-              leftIcon={<DownloadIcon />}
-              onClick={() => void handleExportDeck("pdf")}
-            >
-              {exportingFormat === "pdf"
-                ? t.lobby.exportingPdf
-                : t.lobby.exportPdf}
-            </GameButton>
+            <div className="flex flex-wrap items-center gap-2.5">
             <GameButton
               variant="secondary"
               accent="indigo"
@@ -842,7 +899,7 @@ export function LobbyClient({
                 <div
                   role="dialog"
                   aria-label={t.lobby.translatePopoverTitle}
-                  className="absolute right-0 z-30 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                  className="absolute left-0 z-30 mt-2 w-64 sm:left-auto sm:right-0 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
                 >
                   <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
                     {t.lobby.translatePopoverTitle}
@@ -893,36 +950,7 @@ export function LobbyClient({
                 </div>
               )}
             </div>
-            {hasInProgressMatch ? (
-              <div className="hidden lg:inline-flex items-center gap-2">
-                <GameButton
-                  variant="secondary"
-                  size="lg"
-                  onClick={handleStartGame}
-                >
-                  {t.lobby.newMatchBtn}
-                </GameButton>
-                <GameButton
-                  variant="primary"
-                  accent="emerald"
-                  size="lg"
-                  rightIcon={<ArrowRightIcon />}
-                  onClick={handleContinueGame}
-                >
-                  {t.lobby.continueGameBtn}
-                </GameButton>
-              </div>
-            ) : (
-              <GameButton
-                variant="primary"
-                size="lg"
-                leftIcon={<PlayIcon />}
-                onClick={handleStartGame}
-                className="hidden lg:inline-flex"
-              >
-                {t.lobby.startGameBtn}
-              </GameButton>
-            )}
+            </div>
           </div>
         </header>
 
@@ -936,23 +964,6 @@ export function LobbyClient({
               <p className="mt-0.5 text-xs sm:text-sm font-medium opacity-90">
                 {t.lobby.resumeBannerDesc}
               </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <GameButton
-                variant="secondary"
-                accent="emerald"
-                onClick={handleStartGame}
-              >
-                {t.lobby.newMatchBtn}
-              </GameButton>
-              <GameButton
-                variant="primary"
-                accent="emerald"
-                rightIcon={<ArrowRightIcon />}
-                onClick={handleContinueGame}
-              >
-                {t.lobby.continueGameBtn}
-              </GameButton>
             </div>
           </div>
         )}
@@ -1114,7 +1125,7 @@ export function LobbyClient({
               })}
             </p>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
               {dynamicCards.map((card) => {
                 const selected = current.dynamic === card.id;
                 return (
@@ -1125,7 +1136,7 @@ export function LobbyClient({
                       safeDispatch({ type: "SET_DYNAMIC", dynamic: card.id })
                     }
                     aria-pressed={selected}
-                    className={`flex items-start gap-3.5 rounded-xl border-2 p-4 text-left transition ${
+                    className={`flex flex-col items-start gap-2 rounded-xl border-2 p-3 text-left transition sm:flex-row sm:gap-3.5 sm:p-4 xl:flex-col xl:gap-2.5 ${
                       selected
                         ? "border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/60"
                         : "border-slate-200 bg-slate-50/50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-slate-700"
@@ -1145,7 +1156,7 @@ export function LobbyClient({
                       <span className="block text-sm font-bold text-slate-900 dark:text-slate-100">
                         {card.title}
                       </span>
-                      <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
+                      <span className="mt-1 hidden text-xs text-slate-600 sm:block dark:text-slate-400">
                         {card.subtitle}
                       </span>
                     </span>
@@ -1153,6 +1164,9 @@ export function LobbyClient({
                 );
               })}
             </div>
+            <p className="mt-3 text-sm text-slate-600 sm:hidden dark:text-slate-400">
+              {selectedCard?.subtitle}
+            </p>
 
             {current.dynamic === "tug_of_war" && (
               <div className="mt-5 flex flex-col gap-2.5 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
@@ -1775,25 +1789,7 @@ export function LobbyClient({
             <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  {current.dynamic === "tug_of_war"
-                    ? t.lobby.teamsDuelingTitle
-                    : current.dynamic === "memory_game"
-                      ? current.teams.length === 1
-                        ? t.lobby.teamsMemoryOne
-                        : t.lobby.teamsMemoryTwo
-                      : (current.dynamic === "gameshow_quiz" ||
-                            current.dynamic === "open_the_box" ||
-                            current.dynamic === "anagram" ||
-                            current.dynamic === "speaking_cards" ||
-                            current.dynamic === "unjumble" ||
-                            current.dynamic === "spin_the_wheel") &&
-                          current.teams.length === 1
-                        ? current.dynamic === "speaking_cards"
-                          ? t.lobby.teamsSpeakingOne
-                          : t.lobby.teamsWholeClassOne
-                        : formatMessage(t.lobby.teamsCountTitle, {
-                            count: current.teams.length,
-                          })}
+                  {teamsHeading}
                 </h2>
                 {current.dynamic === "tug_of_war" ? (
                   <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
@@ -1952,8 +1948,8 @@ export function LobbyClient({
         </section>
       </div>
 
-      {/* Barra inferior fixa mobile/tablet para o CTA primário */}
-      <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
+      {/* Barra inferior fixa: único lugar para iniciar ou continuar a partida */}
+      <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-6xl items-center gap-2">
           <GameButton
             variant="secondary"
@@ -1961,11 +1957,16 @@ export function LobbyClient({
             size="sm"
             leftIcon={<ListChecksIcon />}
             onClick={() => setDrawerOpen(true)}
+            className="lg:hidden"
           >
             {formatMessage(t.lobby.reviewCompactBtn, {
               count: activeQuestions.length,
             })}
           </GameButton>
+          <p className="hidden min-w-0 flex-1 truncate text-sm font-semibold text-slate-700 lg:block dark:text-slate-300">
+            {selectedCard?.title}
+            {usesTeams && ` · ${teamsHeading}`}
+          </p>
           {hasInProgressMatch ? (
             <>
               <GameButton
@@ -1981,9 +1982,12 @@ export function LobbyClient({
                 size="md"
                 rightIcon={<ArrowRightIcon />}
                 onClick={handleContinueGame}
-                className="flex-1"
+                className="flex-1 lg:flex-none"
               >
-                {t.lobby.continueCompactBtn}
+                <span className="lg:hidden">{t.lobby.continueCompactBtn}</span>
+                <span className="hidden lg:inline">
+                  {t.lobby.continueGameBtn}
+                </span>
               </GameButton>
             </>
           ) : (
@@ -1992,7 +1996,7 @@ export function LobbyClient({
               size="lg"
               leftIcon={<PlayIcon />}
               onClick={handleStartGame}
-              className="flex-1"
+              className="flex-1 lg:flex-none"
             >
               {t.lobby.startGameBtn}
             </GameButton>

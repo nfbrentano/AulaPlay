@@ -882,6 +882,7 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     exportPdf: "Export PDF",
     reviewQuestionsBtn: "Review Questions ({count})",
     reviewCompactBtn: "Review ({count})",
+    optionsBtn: "Options",
     startGameBtn: "Start Game",
     closeExportErrAria: "Dismiss export error",
     ingestWarningTitle: "Question generation notice",
