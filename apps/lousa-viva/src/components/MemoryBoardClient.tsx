@@ -253,7 +253,7 @@ function CardFace({
                 }`}
               />
               <span
-                className={`text-[11px] font-bold uppercase tracking-wider ${
+                className={`text-xs font-bold uppercase tracking-wider ${
                   isDark
                     ? "text-slate-300"
                     : "text-slate-600 dark:text-slate-300"
@@ -293,7 +293,7 @@ function CardFace({
                 </span>
                 {card.isMatched ? (
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                    className={`rounded px-1.5 py-0.5 text-xs font-extrabold uppercase tracking-wide ${
                       isDark
                         ? "bg-emerald-400/20 text-emerald-200"
                         : "bg-emerald-700/15 text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200"
@@ -303,7 +303,7 @@ function CardFace({
                   </span>
                 ) : (
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                    className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide ${
                       isDark ? "bg-white/15" : "bg-black/10 dark:bg-white/15"
                     }`}
                   >

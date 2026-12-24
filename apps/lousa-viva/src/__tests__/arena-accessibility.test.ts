@@ -521,12 +521,10 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     );
     expect(controllerSource).toContain("OPTION_PALETTE");
     expect(controllerSource).not.toContain("OPTION_UI");
-    expect(controllerSource).toContain("dark:bg-[#0B1224]");
-    expect(pinEntrySource).toContain("dark:bg-[#0B1224]");
-    expect(qrArenaSource).toContain("dark:bg-[#0B1224]");
+    expect(controllerSource).toContain("bg-arena-page");
+    expect(pinEntrySource).toContain("bg-arena-page");
+    expect(qrArenaSource).toContain("bg-arena-page");
     expect(qrArenaSource).toContain("secondsLeft <= 10");
-    expect(lobbySource).not.toContain(
-      "bg-emerald-600 px-3.5 py-1 text-xs font-semibold text-white",
-    );
+    expect(lobbySource).not.toMatch(/bg-emerald-[456]00 [^"]*text-white/);
   });
 });

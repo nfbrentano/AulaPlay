@@ -876,7 +876,7 @@ export function LaunchClient({
             aria-label={t.launch.connectingAria}
             className="loading-spinner mx-auto"
           />
-          <h1 className="mt-4 text-xl font-bold text-slate-900 dark:text-slate-100">
+          <h1 className="mt-4 text-xl font-bold text-content">
             {t.launch.openingHeading}
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
@@ -903,7 +903,7 @@ export function LaunchClient({
             )}
             <Link
               href="/"
-              className="touch-target justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+              className="touch-target justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover"
             >
               {t.launch.importManuallyBtn}
             </Link>

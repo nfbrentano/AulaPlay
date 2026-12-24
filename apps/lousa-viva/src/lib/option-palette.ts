@@ -46,30 +46,7 @@ export const OPTION_PALETTE: Record<OptionId, OptionVisualSpec> = {
   },
 };
 
-export interface ArenaThemePalette {
-  bg: string;
-  surface: string;
-  text: string;
-  mutedText: string;
-  border: string;
-}
-
-export const ARENA_THEME_TOKENS: Record<"light" | "dark", ArenaThemePalette> = {
-  light: {
-    bg: "#F3F6FC",
-    surface: "#FFFFFF",
-    text: "#0F172A",
-    mutedText: "#475569",
-    border: "#CBD5E1",
-  },
-  dark: {
-    bg: "#0B1224",
-    surface: "#162036",
-    text: "#F8FAFC",
-    mutedText: "#CBD5E1",
-    border: "#334155",
-  },
-};
+export { ARENA_THEME_TOKENS, type ArenaThemePalette } from "@/lib/design-tokens";
 
 function parseHexRgb(hex: string): [number, number, number] {
   const clean = hex.trim().replace(/^#/, "");

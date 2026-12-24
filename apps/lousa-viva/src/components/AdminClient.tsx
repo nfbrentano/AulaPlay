@@ -514,7 +514,7 @@ export function AdminClient() {
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+          <h1 className="text-xl font-bold text-content">
             {t.adminInvite.restrictedTitle}
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
@@ -527,7 +527,7 @@ export function AdminClient() {
           )}
           <Link
             href="/"
-            className="touch-target mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+            className="touch-target mt-6 inline-flex items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
           >
             {t.adminInvite.backHome}
           </Link>
@@ -548,7 +548,7 @@ export function AdminClient() {
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             {t.adminInvite.panelBadge}
           </span>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100">
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-content sm:text-3xl">
             {t.adminInvite.panelTitle}
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
@@ -605,12 +605,12 @@ export function AdminClient() {
                   value={generatedInviteLink.url}
                   aria-label={t.adminInvite.copyLinkLabel}
                   onFocus={(e) => e.currentTarget.select()}
-                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-mono text-base sm:text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="min-h-[44px] flex-1 rounded-lg border border-line-control bg-slate-50 px-2.5 py-1.5 font-mono text-base sm:text-xs text-slate-800 dark:bg-slate-900 dark:text-slate-200"
                 />
                 <button
                   type="button"
                   onClick={() => void handleCopyInviteLink()}
-                  className="touch-target shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+                  className="touch-target shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-on-primary hover:bg-primary-hover"
                 >
                   {copiedInviteLink
                     ? t.adminInvite.copyLinkCopied
@@ -741,14 +741,14 @@ export function AdminClient() {
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
                       placeholder={t.adminInvite.inviteEmailPlaceholder}
-                      className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                      className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={invitingTeacher}
-                    className="touch-target min-h-[44px] w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+                    className="touch-target min-h-[44px] w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
                   >
                     {invitingTeacher
                       ? t.adminInvite.inviteSubmitBusy
@@ -780,7 +780,7 @@ export function AdminClient() {
                       value={teacherName}
                       onChange={(e) => setTeacherName(e.target.value)}
                       placeholder={t.adminInvite.manualNamePlaceholder}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                      className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
                   </div>
 
@@ -798,7 +798,7 @@ export function AdminClient() {
                       value={teacherEmail}
                       onChange={(e) => setTeacherEmail(e.target.value)}
                       placeholder={t.adminInvite.manualEmailPlaceholder}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                      className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
                   </div>
 
@@ -817,14 +817,14 @@ export function AdminClient() {
                       value={teacherPassword}
                       onChange={(e) => setTeacherPassword(e.target.value)}
                       placeholder={t.adminInvite.manualPasswordPlaceholder}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                      className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={creatingTeacher}
-                    className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+                    className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
                   >
                     {creatingTeacher
                       ? t.adminInvite.manualSubmitBusy
@@ -862,7 +862,7 @@ export function AdminClient() {
                   type="search"
                   value={teacherSearch}
                   onChange={(e) => setTeacherSearch(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
                 />
                 <p
                   role="status"
@@ -913,7 +913,7 @@ export function AdminClient() {
                                 t.adminInvite.pendingNameFallback}
                             </p>
                             <span
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
                                 teacher.active
                                   ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
                                   : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
@@ -924,28 +924,28 @@ export function AdminClient() {
                                 : t.adminInvite.statusInactive}
                             </span>
                             {inviteStatus.kind === "completed" ? (
-                              <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                              <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                                 {t.adminInvite.statusCompleted}
                               </span>
                             ) : (
                               <>
-                                <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                                <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                                   {t.adminInvite.pendingBadge}
                                 </span>
                                 {inviteStatus.kind === "expired" && (
-                                  <span className="inline-flex rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
+                                  <span className="inline-flex rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
                                     {t.adminInvite.statusExpired}
                                   </span>
                                 )}
                                 {inviteStatus.kind === "expiring_hours" && (
-                                  <span className="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+                                  <span className="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
                                     {formatMessage(t.adminInvite.expiresInHours, {
                                       hours: inviteStatus.hours,
                                     })}
                                   </span>
                                 )}
                                 {inviteStatus.kind === "expiring_minutes" && (
-                                  <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                                  <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                                     {formatMessage(
                                       t.adminInvite.expiresInMinutes,
                                       { minutes: inviteStatus.minutes },
@@ -1002,7 +1002,7 @@ export function AdminClient() {
                                   onClick={() =>
                                     void handleDeleteTeacher(teacher)
                                   }
-                                  className="rounded-lg border border-red-300 bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-60"
+                                  className="rounded-lg border border-red-300 bg-danger px-2.5 py-1.5 text-xs font-semibold text-on-danger hover:bg-danger-hover disabled:opacity-60"
                                 >
                                   {deletingUid === teacher.uid
                                     ? t.adminInvite.deletingBtn
@@ -1110,7 +1110,7 @@ export function AdminClient() {
                     setKeyModel(getDefaultModelForProvider(nextProvider));
                     setCustomModel("");
                   }}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
                 >
                   <option value="gemini">Google Gemini (Texto + Imagens)</option>
                   <option value="nvidia_nim">NVIDIA NIM · build.nvidia.com (Texto)</option>
@@ -1149,7 +1149,7 @@ export function AdminClient() {
                       ? "NVIDIA Llama 3.3 - Escola"
                       : "Gemini Escola - Turma A"
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
@@ -1166,7 +1166,7 @@ export function AdminClient() {
                   id="ai-key-model"
                   value={keyModel}
                   onChange={(e) => setKeyModel(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
                 >
                   {(keyProvider === "nvidia_nim"
                     ? NVIDIA_MODEL_OPTIONS
@@ -1191,7 +1191,7 @@ export function AdminClient() {
                         : "Ex.: gemini-3-flash-preview"
                     }
                     aria-label="ID personalizado do modelo"
-                    className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-2 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
                   />
                 )}
               </div>
@@ -1217,9 +1217,9 @@ export function AdminClient() {
                       ? "nvapi-..."
                       : "AQ... ou AIza..."
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   {keyProvider === "nvidia_nim" ? (
                     <>
                       Cole sua chave gratuita gerada em{" "}
@@ -1250,7 +1250,7 @@ export function AdminClient() {
                       e.target.value === "teacher" ? "teacher" : "all_teachers",
                     )
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
                 >
                   <option value="all_teachers">Todos os professores</option>
                   <option value="teacher">Professor específico</option>
@@ -1269,7 +1269,7 @@ export function AdminClient() {
                     id="ai-key-teacher"
                     value={assignedTeacherUid}
                     onChange={(e) => setAssignedTeacherUid(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
                   >
                     <option value="">Selecione um professor...</option>
                     {teachers.map((t) => (
@@ -1284,7 +1284,7 @@ export function AdminClient() {
               <button
                 type="submit"
                 disabled={creatingKey}
-                className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+                className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
               >
                 {creatingKey ? "Salvando..." : "Salvar chave de IA"}
               </button>
@@ -1319,13 +1319,13 @@ export function AdminClient() {
                           <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {item.label}
                           </p>
-                          <span className="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+                          <span className="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
                             {item.provider === "nvidia_nim"
                               ? "NVIDIA NIM"
                               : "Gemini"}
                           </span>
                           <span
-                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
                               item.active
                                 ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
                                 : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"

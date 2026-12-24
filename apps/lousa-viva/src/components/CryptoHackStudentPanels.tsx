@@ -342,7 +342,7 @@ export function CryptoHackTerminalStage({
   }
 
   return (
-    <div className="space-y-4 rounded-2xl border-2 border-emerald-400 bg-white p-5 shadow-md dark:border-emerald-700 dark:bg-[#162036]">
+    <div className="space-y-4 rounded-2xl border-2 border-emerald-400 bg-arena-surface p-5 shadow-md dark:border-emerald-700">
       {phase === "PICK_TERMINAL" && (
         <>
           <div className="text-center">
@@ -364,7 +364,7 @@ export function CryptoHackTerminalStage({
                 onClick={() => void handleSelectTerminal(term)}
                 className="flex min-h-[112px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-3 text-center shadow-xs transition hover:scale-[1.02] hover:bg-emerald-100 dark:border-emerald-600 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 font-mono text-lg font-black text-white">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-success font-mono text-lg font-black text-on-success">
                   ?
                 </span>
                 <span className="text-xs font-extrabold text-emerald-950 dark:text-emerald-100">
@@ -401,7 +401,7 @@ export function CryptoHackTerminalStage({
                   onClick={() => handleMiniNumberClick(num)}
                   className={`min-h-[56px] rounded-xl border-2 font-mono text-xl font-black transition ${
                     isSolved
-                      ? "border-emerald-500 bg-emerald-500 text-white opacity-70"
+                      ? "border-success bg-success text-on-success opacity-70"
                       : "border-indigo-400 bg-indigo-50 text-indigo-950 hover:bg-indigo-100 dark:border-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-100"
                   }`}
                 >
@@ -489,7 +489,7 @@ export function CryptoHackTerminalStage({
           <button
             type="button"
             onClick={onDone}
-            className="min-h-[46px] w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-500"
+            className="min-h-[46px] w-full rounded-xl bg-success px-4 py-2.5 text-sm font-extrabold text-on-success hover:bg-success-hover"
           >
             {t.common.nextQuestion}
           </button>
@@ -575,7 +575,7 @@ export function CryptoHackFeedbackBanner({
       <button
         type="button"
         onClick={onDismiss}
-        className="shrink-0 rounded px-2 py-0.5 text-[11px] font-extrabold opacity-80 hover:opacity-100"
+        className="shrink-0 rounded px-2 py-0.5 text-xs font-extrabold opacity-80 hover:opacity-100"
       >
         {t.common.ok}
       </button>

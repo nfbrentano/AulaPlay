@@ -219,7 +219,7 @@ describe("GameButton & 12 Dynamic SVG Icons (SDD 2026-12-22)", () => {
         expect(
           tag,
           `Found manual primary button pair in ${rel}: ${tag}`,
-        ).not.toContain("rounded-xl bg-indigo-600");
+        ).not.toMatch(/rounded-(?:xl|control) bg-(?:indigo-600|primary)\b/);
       }
     }
   });

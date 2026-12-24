@@ -29,12 +29,12 @@ export function StudentPinEntryClient() {
   }
 
   return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-[#F3F6FC] dark:bg-[#0B1224]">
-      <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-[#162036]">
+    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-arena-page">
+      <div className="w-full rounded-2xl border border-line bg-arena-surface p-6 shadow-sm">
         <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
           {t.student.pinEntryBadge}
         </span>
-        <h1 className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+        <h1 className="mt-3 text-2xl font-extrabold text-content">
           {t.student.pinEntryTitle}
         </h1>
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
@@ -63,7 +63,7 @@ export function StudentPinEntryClient() {
               value={pin}
               onChange={(e) => setPin(sanitizePinInput(e.target.value))}
               placeholder="000000"
-              className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-center font-mono text-3xl tracking-widest text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+              className="mt-2 w-full rounded-xl border border-line-control bg-white px-4 py-3 text-center font-mono text-3xl tracking-widest text-slate-900 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
 
@@ -78,7 +78,7 @@ export function StudentPinEntryClient() {
 
           <button
             type="submit"
-            className="min-h-[48px] w-full rounded-xl bg-indigo-600 px-4 py-3 text-base font-bold text-white hover:bg-indigo-500"
+            className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-3 text-base font-bold text-on-primary hover:bg-primary-hover"
           >
             {t.student.pinJoinButton}
           </button>

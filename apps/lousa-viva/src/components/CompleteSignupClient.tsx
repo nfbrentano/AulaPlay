@@ -180,7 +180,7 @@ export function CompleteSignupClient() {
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             {t.completeSignup.badge}
           </span>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-content">
             {t.completeSignup.title}
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
@@ -224,7 +224,7 @@ export function CompleteSignupClient() {
             </div>
             <Link
               href="/login"
-              className="touch-target flex min-h-[44px] w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              className="touch-target flex min-h-[44px] w-full items-center justify-center rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
               {t.completeSignup.backToLoginBtn}
             </Link>
@@ -264,7 +264,7 @@ export function CompleteSignupClient() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={t.completeSignup.emailPlaceholder}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 read-only:bg-slate-100 read-only:text-slate-600 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:read-only:bg-slate-900 dark:read-only:text-slate-400"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 read-only:bg-slate-100 read-only:text-slate-600 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:read-only:bg-slate-900 dark:read-only:text-slate-400"
                 />
                 {!profileOnlyMode && (
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -292,7 +292,7 @@ export function CompleteSignupClient() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder={t.completeSignup.namePlaceholder}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
@@ -314,7 +314,7 @@ export function CompleteSignupClient() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t.completeSignup.passwordPlaceholder}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
@@ -336,14 +336,14 @@ export function CompleteSignupClient() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder={t.completeSignup.confirmPasswordPlaceholder}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="touch-target min-h-[44px] w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+                className="touch-target min-h-[44px] w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
               >
                 {submitting
                   ? t.completeSignup.submitBusy

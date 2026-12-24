@@ -139,14 +139,14 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
   }
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-slate-50 dark:bg-slate-950">
+    <main className="mobile-safe-shell min-h-dvh bg-page">
       <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
               {t.dashboard.badge}
             </span>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-slate-100">
+            <h1 className="mt-2 text-2xl font-bold text-content sm:text-3xl">
               {t.dashboard.title}
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
@@ -205,7 +205,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                     onChange={(e) =>
                       setPeriod(e.target.value as BnccDashboardPeriod)
                     }
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm font-medium text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1.5 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm font-medium text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
                   >
                     {periodOptions.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -217,7 +217,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
 
                 <div className="grid grid-cols-3 gap-3 sm:gap-4">
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       {t.dashboard.metricSessions}
                     </p>
                     <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-slate-100">
@@ -225,7 +225,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                     </p>
                   </div>
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       {t.dashboard.metricBnccs}
                     </p>
                     <p className="mt-0.5 text-lg font-extrabold text-indigo-700 dark:text-indigo-300">
@@ -233,7 +233,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                     </p>
                   </div>
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       {t.dashboard.metricAverage}
                     </p>
                     <p className="mt-0.5 text-lg font-extrabold text-emerald-700 dark:text-emerald-300">

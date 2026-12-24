@@ -84,7 +84,7 @@ export function BnccEvolutionChart({
                   x={PAD_LEFT - 10}
                   y={y + 4}
                   textAnchor="end"
-                  className="fill-slate-500 text-[11px] font-medium dark:fill-slate-400"
+                  className="fill-slate-500 text-xs font-medium dark:fill-slate-400"
                 >
                   {tick}%
                 </text>
@@ -98,7 +98,7 @@ export function BnccEvolutionChart({
             y1={targetY}
             x2={SVG_WIDTH - PAD_RIGHT}
             y2={targetY}
-            stroke="#10B981"
+            stroke="var(--color-success-graphic)"
             strokeWidth={1.5}
             strokeDasharray="5 5"
             opacity={0.75}
@@ -107,7 +107,7 @@ export function BnccEvolutionChart({
             x={SVG_WIDTH - PAD_RIGHT}
             y={targetY - 6}
             textAnchor="end"
-            className="fill-emerald-700 text-[10px] font-semibold dark:fill-emerald-400"
+            className="fill-emerald-700 text-xs font-semibold dark:fill-emerald-400"
           >
             {formatMessage(t.bnccChart.targetLabel, {
               target: ATTENTION_THRESHOLD_PERCENT,
@@ -145,7 +145,7 @@ export function BnccEvolutionChart({
                   x={x}
                   y={PAD_TOP + PLOT_HEIGHT + 20}
                   textAnchor="middle"
-                  className="fill-slate-600 text-[11px] font-medium dark:fill-slate-400"
+                  className="fill-slate-600 text-xs font-medium dark:fill-slate-400"
                 >
                   {tick.dateLabel}
                 </text>
@@ -188,7 +188,7 @@ export function BnccEvolutionChart({
                       cy={cy}
                       r={isActive ? 7 : 5}
                       fill={item.color}
-                      stroke="#FFFFFF"
+                      stroke="white"
                       strokeWidth={2}
                       tabIndex={0}
                       role="button"

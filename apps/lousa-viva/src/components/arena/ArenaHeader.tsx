@@ -76,7 +76,7 @@ export function ArenaHeader({
     >
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex w-full sm:w-auto sm:min-w-[220px] sm:flex-1 items-center gap-2 sm:gap-3">
-          <span className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold text-white">
+          <span className="shrink-0 whitespace-nowrap rounded-lg bg-primary px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold text-on-primary">
             {isOpenTheBox && openBoxBoard
               ? formatMessage(t.arena.openBoxCounter, {
                   opened: openBoxBoard.boxes.filter((box) => box.opened).length,
@@ -156,7 +156,7 @@ export function ArenaHeader({
                 aria-label={t.arena.timeRemainingAria}
                 className={`rounded-lg px-2.5 sm:px-3.5 py-1 font-mono text-base sm:text-lg font-extrabold ${
                   state.timeLeftSeconds <= 5
-                    ? "bg-red-600 text-white"
+                    ? "bg-danger text-on-danger"
                     : state.timeLeftSeconds <= 10
                       ? "bg-amber-500 text-slate-950"
                       : "bg-slate-900 text-white"

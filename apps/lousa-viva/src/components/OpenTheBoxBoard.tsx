@@ -76,7 +76,7 @@ function BoxTile({
           : box.boxNumber}
       </span>
       {box.opened ? (
-        <span className="text-[10px] font-bold uppercase tracking-wider">
+        <span className="text-xs font-bold uppercase tracking-wider">
           {box.answeredCorrectly === undefined
             ? t.boards.openBoxOpenedTag
             : box.answeredCorrectly
@@ -84,12 +84,12 @@ function BoxTile({
               : t.boards.openBoxWrongTag}
         </span>
       ) : (
-        <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
+        <span className="text-xs font-bold uppercase tracking-wider opacity-80">
           {t.boards.openBoxOpenTag}
         </span>
       )}
       {box.opened && bonusLabel && (
-        <span className="inline-flex items-center gap-1 rounded bg-amber-600/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800 dark:bg-amber-400/20 dark:text-amber-200">
+        <span className="inline-flex items-center gap-1 rounded bg-amber-600/20 px-1.5 py-0.5 text-xs font-extrabold text-amber-800 dark:bg-amber-400/20 dark:text-amber-200">
           <GiftBoxIcon className="h-3 w-3 shrink-0" />
           <span>{bonusLabel}</span>
         </span>

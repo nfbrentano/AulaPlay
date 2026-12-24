@@ -440,7 +440,7 @@ export function ResultsClient({
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+          <h1 className="text-xl font-bold text-content">
             {t.results.notFoundTitle}
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
@@ -507,7 +507,7 @@ export function ResultsClient({
   const hasMissed = analysis.allAttentionQuestions.length > 0;
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <main className="mobile-safe-shell min-h-dvh bg-page text-content">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Cabeçalho e Ações Finais */}
         <header className="print-card relative flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -567,7 +567,7 @@ export function ResultsClient({
                 </span>
               ))}
             </div>
-            <h1 className="mt-3 text-2xl font-extrabold text-slate-900 sm:text-3xl dark:text-slate-100">
+            <h1 className="mt-3 text-2xl font-extrabold text-content sm:text-3xl">
               {summary.lessonTitle}
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
@@ -732,8 +732,8 @@ export function ResultsClient({
                     style={
                       {
                         "--progress-bar-fill": collectiveGoalReached
-                          ? "#059669"
-                          : "#4f46e5",
+                          ? "var(--color-success-graphic)"
+                          : "var(--color-primary)",
                       } as CSSProperties
                     }
                   />
@@ -803,7 +803,7 @@ export function ResultsClient({
                       onChange={(e) => setRankingQuery(e.target.value)}
                       placeholder={t.results.searchNicknamePlaceholder}
                       aria-label={t.results.searchNicknameAria}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="rounded-lg border border-line-control bg-white px-3 py-1.5 text-xs text-slate-900 dark:bg-slate-950 dark:text-slate-100"
                     />
                   )}
                 </div>

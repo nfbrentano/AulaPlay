@@ -101,7 +101,7 @@ export function SpeakingCardsStage({
               speaking.timerExpired
                 ? "bg-amber-500 text-slate-950"
                 : timeLeftSeconds <= 5
-                  ? "bg-red-600 text-white"
+                  ? "bg-danger text-on-danger"
                   : isDark
                     ? "bg-slate-800 text-slate-100 border border-slate-700"
                     : "bg-white text-slate-900 border border-slate-300"
@@ -142,7 +142,7 @@ export function SpeakingCardsStage({
         <article
           className={`arena-motion relative flex min-h-[240px] sm:min-h-[300px] flex-col justify-between gap-5 rounded-3xl border-2 p-6 sm:p-8 shadow-lg transition ${
             isDark
-              ? "border-indigo-400/50 bg-[#162036] text-slate-100"
+              ? "border-indigo-400/50 bg-arena-surface text-slate-100"
               : "border-indigo-200 bg-white text-slate-900"
           }`}
         >
@@ -176,7 +176,7 @@ export function SpeakingCardsStage({
                   onError={onImageError}
                   className="h-full w-full object-contain transition group-hover:scale-[1.02]"
                 />
-                <span className="absolute right-2 bottom-2 rounded-md bg-slate-900/80 px-2 py-0.5 text-[11px] font-bold text-white">
+                <span className="absolute right-2 bottom-2 rounded-md bg-slate-900/80 px-2 py-0.5 text-xs font-bold text-white">
                   {t.arena.zoomBadge}
                 </span>
               </button>
@@ -294,7 +294,7 @@ export function SpeakingCardsStage({
                     ? { backgroundColor: activeTeam.color }
                     : undefined
                 }
-                className="min-h-[48px] rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-extrabold text-white shadow hover:opacity-95 cursor-pointer"
+                className="min-h-[48px] rounded-xl bg-success px-5 py-2.5 text-sm font-extrabold text-on-success shadow hover:opacity-95 cursor-pointer"
               >
                 {formatMessage(t.boards.speakingHitBtn, {
                   team: activeTeam?.name ?? t.boards.speakingTeamFallback,
@@ -305,7 +305,7 @@ export function SpeakingCardsStage({
             <button
               type="button"
               onClick={() => onMarkResult("done")}
-              className="min-h-[48px] rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-extrabold text-white shadow hover:bg-emerald-500 cursor-pointer"
+              className="min-h-[48px] rounded-xl bg-success px-6 py-2.5 text-sm font-extrabold text-on-success shadow hover:bg-success-hover cursor-pointer"
             >
               {remainingCount <= 1
                 ? t.boards.speakingLastDoneBtn

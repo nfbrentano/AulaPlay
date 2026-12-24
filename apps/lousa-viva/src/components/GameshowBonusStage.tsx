@@ -178,7 +178,7 @@ export function GameshowBonusStage({
                   : "opacity-80"
               }`}
             >
-              <span className="rounded-full bg-black/15 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider dark:bg-white/15">
+              <span className="rounded-full bg-black/15 px-3 py-0.5 text-xs font-black uppercase tracking-wider dark:bg-white/15">
                 {isPicked
                   ? t.boards.gameshowPickedTag
                   : t.boards.gameshowUnpickedTag}{" "}

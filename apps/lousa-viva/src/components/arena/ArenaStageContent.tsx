@@ -448,7 +448,7 @@ export function ArenaStageContent({
                 onError={onImageError}
                 className="h-full w-full object-contain transition group-hover:scale-[1.02]"
               />
-              <span className="absolute right-2 bottom-2 rounded-md bg-slate-900/80 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
+              <span className="absolute right-2 bottom-2 rounded-md bg-slate-900/80 px-2 py-0.5 text-xs font-bold text-white shadow-xs">
                 {t.arena.zoomBadge}
               </span>
             </button>

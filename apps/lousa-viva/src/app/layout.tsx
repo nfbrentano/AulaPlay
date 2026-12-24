@@ -4,6 +4,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { ServiceWorkerCleanup } from "@/components/ServiceWorkerCleanup";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { COLOR_TOKENS } from "@/lib/design-tokens";
 import { THEME_PRE_HYDRATION_SCRIPT } from "@/lib/theme-storage";
 import "./globals.css";
 
@@ -14,7 +15,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   colorScheme: "light",
-  themeColor: "#4f46e5",
+  themeColor: COLOR_TOKENS.light.primary,
 };
 
 export const metadata: Metadata = {
@@ -62,7 +63,7 @@ export default async function RootLayout({
 
   return (
     <html lang="pt-BR" suppressHydrationWarning>
-      <body className="min-h-dvh antialiased bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <body className="min-h-dvh antialiased bg-page text-content">
         {/* Script de pré-hidratação de tema: nonce aplicado em SSR para remover 'unsafe-inline' do CSP */}
         <script
           id="aulaplay-theme-init"

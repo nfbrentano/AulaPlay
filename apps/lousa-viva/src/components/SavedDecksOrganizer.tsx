@@ -346,7 +346,7 @@ export function SavedDecksOrganizer({
                   className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
                 >
                   <span>{t.decks.moveToFolder}</span>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-xs text-slate-400">
                     {moveSubmenuOpen ? "▾" : "▸"}
                   </span>
                 </button>
@@ -354,7 +354,7 @@ export function SavedDecksOrganizer({
                 {moveSubmenuOpen && (
                   <div className="mt-1 space-y-0.5 border-l-2 border-indigo-200 pl-2 dark:border-indigo-800">
                     {preferences.folders.length === 0 ? (
-                      <p className="px-2.5 py-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="px-2.5 py-1.5 text-xs text-slate-500 dark:text-slate-400">
                         {t.decks.noFoldersYet}
                       </p>
                     ) : (
@@ -373,7 +373,7 @@ export function SavedDecksOrganizer({
                           >
                             <span className="truncate">{folder.name}</span>
                             {isCurrent && (
-                              <span className="ml-2 shrink-0 text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+                              <span className="ml-2 shrink-0 text-xs font-semibold text-indigo-600 dark:text-indigo-300">
                                 {t.decks.currentFolderTag}
                               </span>
                             )}
@@ -461,7 +461,7 @@ export function SavedDecksOrganizer({
               }
             }}
             placeholder={t.decks.createFolderPlaceholder}
-            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base sm:text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+            className="flex-1 rounded-lg border border-line-control bg-white px-3 py-1.5 text-base sm:text-sm text-slate-900 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           <div className="flex items-center gap-2">
             <GameButton type="submit" variant="primary" size="sm">
@@ -510,7 +510,7 @@ export function SavedDecksOrganizer({
                 <span className="text-sm font-bold text-amber-700 dark:text-amber-300">
                   {t.decks.favoritesLabel}
                 </span>
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
                   {partitioned.favoriteDecks.length}
                 </span>
               </div>
@@ -584,7 +584,7 @@ export function SavedDecksOrganizer({
                           </span>
                         )}
 
-                        <span className="shrink-0 rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        <span className="shrink-0 rounded-full bg-slate-200/80 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                           {folderDecks.length}
                         </span>
                       </div>
