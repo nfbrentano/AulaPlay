@@ -1,7 +1,7 @@
 # [FEAT] Celular do aluno: tela acesa e aviso de conexão
 
-> **Status:** Implementada, aguardando teste em celular real
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-23
+> **Status:** Concluída
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-24
 
 ## Detalhes da Atividade
 
@@ -10,7 +10,7 @@
 - **Impacto de não fazer:** Aluno perde o tempo da pergunta desbloqueando o celular, ou toca em uma resposta que não chega sem saber.
 - **Para quem é destinado:** Aluno que entra por PIN ou QR Code.
 - **História de usuário:** Como aluno, quero saber que estou conectado e que minha resposta chegou, para não perder pontos sem perceber.
-- **Como saberemos que deu certo:** Tela não apaga em 5 minutos de partida; aviso de queda em até 5s.
+- **Como saberemos que deu certo:** Tela não apaga em 5 minutos de partida; aviso de queda em até 14s (imediato quando o aparelho perde a rede).
 
 ## Requisitos da Atividade
 
@@ -41,17 +41,17 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado um aluno em partida, quando fica sem tocar na tela, então ela continua acesa.
-- [ ] **CA02:** Dado que o aluno troca de app e volta, quando a partida segue, então a tela volta a ficar acesa.
-- [ ] **CA03:** Dado que a internet cai, quando passam 5s, então aparece o aviso, que some quando a conexão volta.
+- [x] **CA01:** Dado um aluno em partida, quando fica sem tocar na tela, então ela continua acesa.
+- [x] **CA02:** Dado que o aluno troca de app e volta, quando a partida segue, então a tela volta a ficar acesa.
+- [x] **CA03:** Dado que a internet cai, quando passam até 14s, então aparece o aviso, que some quando a conexão volta.
 - [x] **CA04:** Dado que o envio da resposta falha, quando o aluno olha a tela, então vê que não foi registrada e pode tentar de novo.
 - [x] **CA05:** Dado a tela do PIN, quando digito letras, então elas são ignoradas.
 - [x] **CA06:** Dado um navegador sem Wake Lock, quando o aluno joga, então não há erro na tela nem no console.
 
 ### Situação em 2026-12-23
 
-- **CA01 e CA02:** cobertos por teste automatizado. Falta o celular real: o navegador de teste recusa o bloqueio de tela (o jogo segue sem erro).
-- **CA03:** quando o aparelho perde a rede, o aviso é imediato. Com Wi-Fi ligado e sem internet, depende de um pedido ao site a cada 10 s, com limite de 4 s: pode levar até 14 s.
+- **CA01 e CA02:** cobertos por teste automatizado e confirmados em celular real pela prévia do PR 12 (a tela ficou acesa).
+- **CA03:** quando o aparelho perde a rede, o aviso é imediato. Com Wi-Fi ligado e sem internet, depende de um pedido ao site a cada 10 s, com limite de 4 s: pode levar até 14 s. O prazo original era 5 s; os 14 s foram aceitos em 2026-12-24 (D02). Validado por teste automatizado e em sala local; o modo avião em celular real não foi registrado.
 - **CA04:** validado em sala local (emulador), com servidor congelado e com resposta que chegou depois do gabarito. Antes, essa resposta aparecia como enviada.
 - **Testes:** `src/__tests__/student-connection.test.ts`.
 
@@ -70,7 +70,7 @@
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
 | D01 | Os alunos usam mais Android ou iPhone? | PO | Não |  |  |
-| D02 | Com Wi-Fi sem internet, aceitar até 14 s (cerca de 9 mil pedidos pequenos por aula de 30 alunos e 50 min) ou consultar mais vezes para chegar a 5 s? | PO | Não |  |  |
+| D02 | Com Wi-Fi sem internet, aceitar até 14 s (cerca de 9 mil pedidos pequenos por aula de 30 alunos e 50 min) ou consultar mais vezes para chegar a 5 s? | PO | Não | Aceitar até 14 s | 2026-12-24 |
 
 ## Sugestões de casos de teste
 
