@@ -84,4 +84,4 @@ N/A: não há dúvidas bloqueantes.
 - Discussões relacionadas: N/A
 - Referências de design: N/A
 - Requisitos originais: pedido de 2026-12-24
-- Issue / PR relacionado:
+- Issue / PR relacionado: PR #15
