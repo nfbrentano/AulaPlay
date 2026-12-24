@@ -21,9 +21,11 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   type DocumentData,
+  type QueryDocumentSnapshot,
   type Timestamp,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
@@ -65,6 +67,7 @@ export interface AdminTeacherRecord {
   expiresAtIso: string | null;
   inviteLastSentAtIso: string | null;
   createdAtIso: string;
+  schoolIds: string[];
 }
 
 export type TeacherInviteStatus =
@@ -213,6 +216,7 @@ function mapTeacherDocToRecord(
     expiresAt?: Timestamp;
     inviteLastSentAt?: Timestamp;
     createdAt?: Timestamp;
+    schoolIds?: unknown;
   };
   const onboardingCompleted = typed.onboardingCompleted !== false;
   return {
@@ -244,6 +248,9 @@ function mapTeacherDocToRecord(
       typed.createdAt && typeof typed.createdAt.toDate === "function"
         ? typed.createdAt.toDate().toISOString()
         : new Date().toISOString(),
+    schoolIds: Array.isArray(typed.schoolIds)
+      ? typed.schoolIds.filter((id): id is string => typeof id === "string")
+      : [],
   };
 }
 
@@ -274,6 +281,8 @@ function mapCloudSummaryToRecord(
     expiresAtIso: summary.expiresAtIso,
     inviteLastSentAtIso: summary.inviteLastSentAtIso,
     createdAtIso: summary.createdAtIso,
+    // Cloud Functions do not send schools; callers updating a teacher keep the ones they have.
+    schoolIds: [],
   };
 }
 
@@ -367,6 +376,7 @@ export async function createTeacherAccountAsAdmin(
     expiresAtIso: null,
     inviteLastSentAtIso: null,
     createdAtIso: new Date().toISOString(),
+    schoolIds: [],
   };
 }
 
@@ -481,6 +491,7 @@ async function inviteTeacherViaEmailLinkFallback(
       expiresAtIso: null,
       inviteLastSentAtIso: nowIso,
       createdAtIso: nowIso,
+    schoolIds: [],
     },
     emailSent: true,
     emailProvider: "firebase_link",
@@ -675,23 +686,37 @@ export async function resendTeacherInviteLink(
   }
 }
 
+export const TEACHERS_PAGE_SIZE = 50;
+
+export interface AdminTeacherPage {
+  teachers: AdminTeacherRecord[];
+  /** Pass to the next call; null when there is nothing left. */
+  nextCursor: QueryDocumentSnapshot | null;
+}
+
 export async function listTeachersForAdmin(
-  maxItems: number = 30,
-): Promise<AdminTeacherRecord[]> {
-  if (!isFirebaseClientConfigured()) return [];
+  cursor: QueryDocumentSnapshot | null = null,
+): Promise<AdminTeacherPage> {
+  if (!isFirebaseClientConfigured()) return { teachers: [], nextCursor: null };
   const db = getFirebaseDb();
-  const safeLimit = Math.max(1, Math.min(50, maxItems));
   const snap = await getDocs(
     query(
       collection(db, "teachers"),
       orderBy("createdAt", "desc"),
-      limit(safeLimit),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(TEACHERS_PAGE_SIZE),
     ),
   );
 
-  return snap.docs.map((docSnap) =>
-    mapTeacherDocToRecord(docSnap.id, docSnap.data()),
-  );
+  return {
+    teachers: snap.docs.map((docSnap) =>
+      mapTeacherDocToRecord(docSnap.id, docSnap.data()),
+    ),
+    nextCursor:
+      snap.docs.length === TEACHERS_PAGE_SIZE
+        ? snap.docs[TEACHERS_PAGE_SIZE - 1]!
+        : null,
+  };
 }
 
 export async function setTeacherActiveStatus(

@@ -477,7 +477,7 @@ describe("Teacher email-invite & signup completion flow", () => {
       /allow create: if isAdmin\(\) &&\s+isValidTeacher\(request\.resource\.data, uid\)/,
     );
     expect(rules).toContain(
-      "areImmutableFieldsUnchanged(['active', 'createdBy', 'invitedAt', 'expiresAt', 'inviteTokenHash', 'inviteTokenConsumedAt', 'inviteLastSentAt'])",
+      "areImmutableFieldsUnchanged(['active', 'createdBy', 'invitedAt', 'expiresAt', 'inviteTokenHash', 'inviteTokenConsumedAt', 'inviteLastSentAt', 'schoolIds'])",
     );
   });
 
