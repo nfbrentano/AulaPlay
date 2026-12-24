@@ -794,12 +794,12 @@ interface GeminiQuizRawResponse {
   }>;
 }
 
+/** Models checked on 2026-12-24; the 2.5 family answers 404 to new keys. */
 export const GEMINI_CLIENT_FALLBACK_MODELS = [
   "gemini-3.5-flash-lite",
-  "gemini-3.8-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-flash",
+  "gemini-3.1-flash-lite",
   "gemini-flash-lite-latest",
+  "gemini-3.5-flash",
 ] as const;
 
 export function buildCandidateGeminiModels(preferredModel: string): string[] {
@@ -976,7 +976,9 @@ async function callGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
   },
 ): Promise<T> {
   const candidates = buildCandidateGeminiModels(options.model);
-  let lastError: unknown;
+  // Reported when the whole chain fails: it is about the teacher's own model,
+  // while a later one may only say that a fallback no longer exists.
+  let firstError: unknown;
 
   for (let i = 0; i < candidates.length; i += 1) {
     throwIfAborted(options.signal);
@@ -995,23 +997,26 @@ async function callGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
       ) {
         throw err;
       }
-      lastError = err;
+      firstError ??= err;
       const isTransient =
         err instanceof GeminiHttpCallError && err.transient;
       const hasNextCandidate = i < candidates.length - 1;
       if (!isTransient || !hasNextCandidate) {
-        throw err;
+        throw firstError;
       }
       options.onProgress?.(
         `Modelo ${candidateModel} indisponível (${err.status}). Tentando modelo alternativo...`,
       );
-      await sleepMs(resolveRetryBackoffMs(i));
+      // A missing model will not come back by waiting.
+      if (err.status !== 404) {
+        await sleepMs(resolveRetryBackoffMs(i));
+      }
       throwIfAborted(options.signal);
     }
   }
 
-  throw lastError instanceof Error
-    ? lastError
+  throw firstError instanceof Error
+    ? firstError
     : new Error("Falha ao consultar o serviço de IA.");
 }
 

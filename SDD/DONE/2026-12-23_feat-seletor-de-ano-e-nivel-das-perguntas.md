@@ -1,8 +1,8 @@
 # [FEAT] Seletor de ano de ensino e perguntas no nível do ano
 
-> **Status:** Implementada, falta validar
+> **Status:** Concluída (sem a avaliação de professor, dispensada)
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-24
-> **Nota:** conferida por testes com a IA simulada e no navegador, na versão estática e nas rotas de servidor (`/api/ingest/*`), ambas sem Firebase. **Falta:** testar com IA real (em 2026-12-24 a `GEMINI_API_KEY` local foi recusada com erro 401), a avaliação de um professor (CT09 e D02) e decidir D05. **Publicada em 2026-12-24 pelo PR 13.**
+> **Nota:** conferida por testes, no navegador (versão estática e rotas de servidor, sem Firebase) e, em 2026-12-24, com IA real (`gemini-3.5-flash-lite`) no 1º ano, 6º ano e 3ª série: quantidade de alternativas, tamanho dos enunciados e tempo seguiram o ano. Para o professor observar: na 3ª série vieram assuntos além do material (aerossóis, ligações de hidrogênio) e a alternativa certa costuma ser a mais longa. **Dispensada pelo autor em 2026-12-24:** a avaliação de um professor (CT09, a validação da tabela em D02 e a meta de 80% sem reescrita), que portanto não foram verificados. D05 segue a proposta, já em vigor. A rota local corta a IA em 8s e falhou em 2 de 5 chamadas. Publicada em 2026-12-24 pelo PR 13.
 
 ## Detalhes da Atividade
 
@@ -11,7 +11,7 @@
 - **Impacto de não fazer:** A mesma aula gera o mesmo tipo de pergunta para o 2º ano e para o Ensino Médio, e o professor precisa reescrever o que ficou fácil ou difícil demais.
 - **Para quem é destinado:** Professor do Ensino Fundamental e Médio.
 - **História de usuário:** Como professor, quero informar o ano da turma, para as perguntas saírem com linguagem e dificuldade adequadas sem eu reescrever.
-- **Como saberemos que deu certo:** Em uma amostra de 3 aulas em 3 anos diferentes, pelo menos 80% das perguntas usadas sem reescrita, na avaliação de um professor.
+- **Como saberemos que deu certo:** Em uma amostra de 3 aulas em 3 anos diferentes, pelo menos 80% das perguntas usadas sem reescrita, na avaliação de um professor. _(não medido: avaliação dispensada em 2026-12-24)_
 
 ## Requisitos da Atividade
 
@@ -78,10 +78,10 @@
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
 | D01 | O seletor é obrigatório? A proposta é opcional | PO | Sim | Opcional (proposta adotada) | 2026-12-24 |
-| D02 | Os valores da tabela (palavras, mistura, tempo) estão certos para as turmas reais? | PO | Sim | Valores da proposta adotados; **falta validar com professores** | 2026-12-24 |
+| D02 | Os valores da tabela (palavras, mistura, tempo) estão certos para as turmas reais? | PO | Sim | Valores da proposta adotados; validação com professores dispensada pelo autor | 2026-12-24 |
 | D03 | Precisa de Educação Infantil ou EJA agora? | PO | Não | Não por enquanto (proposta adotada) | 2026-12-24 |
 | D04 | A BNCC não separa habilidades por série no Ensino Médio (`EM13` vale para qualquer série). Manter três opções (1ª a 3ª) ou uma só? A proposta é manter três, como ajuste de linguagem e tempo | PO | Não | Três opções (proposta adotada) | 2026-12-24 |
-| D05 | Importações automáticas (extensão, favorito e E-Stacy) não passam pela tela do seletor. Devem usar o último ano escolhido? A proposta é não aplicar sem o professor ver | PO | Não | | |
+| D05 | Importações automáticas (extensão, favorito e E-Stacy) não passam pela tela do seletor. Devem usar o último ano escolhido? A proposta é não aplicar sem o professor ver | PO | Não | Segue a proposta: o ano não é aplicado nessas importações | 2026-12-24 |
 
 ## Sugestões de casos de teste
 
@@ -95,7 +95,7 @@
 | CT06 | Sem chave | manual | CA07 | Importar sem chave | Aviso visível |
 | CT07 | Não informar | unit | CA08 | Comparar o pedido com o atual | Igual |
 | CT08 | Fonte única | unit | CA09 | Comparar tabela do guia com a do código | Iguais |
-| CT09 | Qualidade | manual | CA04 | 3 aulas em 3 anos, avaliadas por professor | 80% sem reescrita |
+| CT09 | Qualidade | manual | CA04 | 3 aulas em 3 anos, avaliadas por professor | 80% sem reescrita. **Dispensado em 2026-12-24, não executado** |
 | CT10 | Rotas de servidor | integração | CA03, CA04, CA06, CA07 | Importar texto, imagens e material pronto com um ano escolhido | Regras do ano no pedido; tempo e alternativas do ano; aviso quando não há IA |
 
 ## URL Complementar

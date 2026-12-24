@@ -31,9 +31,9 @@ import {
 
 const SERVER_GEMINI_FALLBACK_MODELS = [
   "gemini-3.5-flash-lite",
-  "gemini-3.8-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-flash",
+  "gemini-3.1-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash",
 ] as const;
 
 function buildServerCandidateModels(primaryModel: string): string[] {
@@ -52,6 +52,8 @@ function buildServerCandidateModels(primaryModel: string): string[] {
 function isTransientInteractionsError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message.toLowerCase() : String(error ?? "").toLowerCase();
   return (
+    /\b404\b/.test(msg) ||
+    msg.includes("no longer available") ||
     msg.includes("503") ||
     msg.includes("unavailable") ||
     msg.includes("high demand") ||
@@ -455,7 +457,7 @@ export class GeminiAiQuestionGenerator implements AiQuestionGenerator {
     const client = this.clientFactory(resolvedKey);
     const candidateModels = buildServerCandidateModels(this.model);
     let interaction: { output_text: string | null } | undefined;
-    let lastError: unknown;
+    let firstError: unknown;
 
     for (let i = 0; i < candidateModels.length; i += 1) {
       const candidateModel = candidateModels[i]!;
@@ -483,20 +485,20 @@ export class GeminiAiQuestionGenerator implements AiQuestionGenerator {
         );
         break;
       } catch (err) {
-        lastError = err;
+        firstError ??= err;
         if (
           signal.aborted ||
           !isTransientInteractionsError(err) ||
           i >= candidateModels.length - 1
         ) {
-          throw err;
+          throw firstError;
         }
       }
     }
 
     if (!interaction) {
-      throw lastError instanceof Error
-        ? lastError
+      throw firstError instanceof Error
+        ? firstError
         : new Error("Gemini interactions failed");
     }
 
