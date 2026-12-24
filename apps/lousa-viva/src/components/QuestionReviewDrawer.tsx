@@ -353,6 +353,9 @@ export function QuestionReviewDrawer({
                   </span>
                   <input
                     type="text"
+                    aria-label={formatMessage(t.drawer.optionTextAria, {
+                      option: option.id,
+                    })}
                     value={option.text}
                     onChange={(e) =>
                       dispatch({

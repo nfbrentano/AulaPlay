@@ -1080,6 +1080,7 @@ export const PT_BR_MESSAGES = {
     deleteAria: "Excluir questão {index}",
     deleteBtn: "Excluir",
     promptLabel: "Enunciado",
+    optionTextAria: "Texto da alternativa {option}",
     markCorrectAria: "Marcar alternativa {option} como correta",
     explanationLabel: "Explicação / Gabarito comentado",
     explanationPlaceholder: "Opcional: exibido ao revelar o gabarito",

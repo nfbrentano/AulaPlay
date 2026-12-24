@@ -13,6 +13,7 @@ import {
   type GameAction,
   type MatchState,
 } from "@/lib/game-engine";
+import { keyBelongsToFocusedControl } from "@/lib/focused-control";
 
 export function computeArenaViewModel(state: MatchState, imageFailed: boolean) {
   const currentQuestion = getCurrentQuestion(state);
@@ -168,6 +169,7 @@ export function handleArenaKeyPress(
   ) {
     return;
   }
+  if (event.defaultPrevented || keyBelongsToFocusedControl(event)) return;
 
   const cmd = mapArenaKeyToCommand(event.key, state);
   if (!cmd) return;
