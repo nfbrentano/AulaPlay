@@ -5,6 +5,8 @@ import {
   gradeOptionLabel,
   loadLastGrade,
   saveLastGrade,
+  gradeNotAdaptedWarning,
+  parseGradeLevel,
 } from "@/lib/grade-levels";
 import {
   useCallback,
@@ -551,6 +553,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       }
 
       let response: Response;
+      let reopenedDeckWarning: string | undefined;
 
       if (selectedImages.length > 0) {
         const aiKey = user?.uid
@@ -581,6 +584,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           body: JSON.stringify({
             ...(lessonTitle.trim() ? { title: lessonTitle.trim() } : {}),
             targetCount,
+            ...(grade ? { grade } : {}),
             images: compressedImages,
           }),
         });
@@ -589,6 +593,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         const formData = new FormData();
         formData.set("file", selectedFile);
         formData.set("targetCount", String(targetCount));
+        if (grade) {
+          formData.set("grade", grade);
+        }
         if (lessonTitle.trim()) {
           formData.set("title", lessonTitle.trim());
         }
@@ -621,14 +628,28 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               setIsLoading(false);
               return;
             }
+            const chosen = parseGradeLevel(grade);
+            reopenedDeckWarning = chosen ? gradeNotAdaptedWarning(chosen) : undefined;
             response = await fetch(buildApiUrl("/api/sessions/from-deck"), {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ gameDeck: deckResult.gameDeck }),
+              body: JSON.stringify({
+                gameDeck: chosen
+                  ? {
+                      ...deckResult.gameDeck,
+                      metadata: { ...deckResult.gameDeck.metadata, grade: chosen.value },
+                    }
+                  : deckResult.gameDeck,
+              }),
             });
           } else {
             response = await fetch(
-              buildApiUrl(`/api/ingest/payload?targetCount=${targetCount}`),
+              buildApiUrl(
+                `/api/ingest/payload?${new URLSearchParams({
+                  targetCount: String(targetCount),
+                  ...(grade ? { grade } : {}),
+                })}`,
+              ),
               {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -643,6 +664,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             body: JSON.stringify({
               text: trimmed,
               targetCount,
+              ...(grade ? { grade } : {}),
               ...(lessonTitle.trim() ? { title: lessonTitle.trim() } : {}),
             }),
           });
@@ -653,6 +675,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         sessionId?: string;
         gameDeck?: GameDeck;
         message?: string;
+        warning?: string;
       };
       if (!response.ok || !data.sessionId) {
         setIngestError(data.message ?? t.launcher.errImportFailed);
@@ -675,6 +698,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         }
       }
 
+      const warning = data.warning ?? reopenedDeckWarning;
+      if (warning) {
+        saveClientIngestWarning(data.sessionId, warning);
+      }
       router.push(`/lobby/${data.sessionId}`);
     } catch (err) {
       setIngestError(

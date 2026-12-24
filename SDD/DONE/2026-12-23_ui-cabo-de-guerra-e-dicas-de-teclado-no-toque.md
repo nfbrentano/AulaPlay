@@ -2,7 +2,7 @@
 
 > **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-24
-> **Nota:** conferida no navegador local em 1024x768, 1280x720 e 1366x768 (8 botões, o menor com 64px, sem sobreposição) e com emulação de toque. A corda encolhe primeiro: a altura mínima de 21% da tela agora só vale em telas a partir de uns 860px. **Não testada em lousa, projetor ou tablet real. Não publicada.**
+> **Nota:** conferida no navegador local em 1024x768, 1280x720 e 1366x768 (8 botões, o menor com 64px, sem sobreposição) e com emulação de toque. A corda encolhe primeiro: a altura mínima de 21% da tela agora só vale em telas a partir de uns 860px. **Não testada em lousa, projetor ou tablet real.** Publicada em 2026-12-24 pelo PR 13.
 
 ## Detalhes da Atividade
 

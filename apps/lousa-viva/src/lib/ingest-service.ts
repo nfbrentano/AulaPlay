@@ -33,6 +33,13 @@ import {
   getAllowedWebhookHosts,
 } from "./env";
 import { getQuizExtractor } from "./quiz-extractor";
+import {
+  fitOptionsToGrade,
+  gradeCalibration,
+  gradeNotAdaptedWarning,
+  parseGradeLevel,
+  type GradeLevel,
+} from "./grade-levels";
 import { coerceFlexibleLessonInput } from "./mapStacyResponse";
 import { getSessionStore } from "./session-store";
 import {
@@ -89,6 +96,8 @@ export interface IngestDependencies {
   quizExtractor?: QuizExtractor;
   preGeneratedQuestions?: GameQuestion[];
   targetCount?: number;
+  /** Year picked by the teacher; wins over the grade found in the material. */
+  grade?: string;
   allowedMediaHosts?: string[];
   allowedStacyOrigins?: string[];
   allowedWebhookHosts?: string[];
@@ -101,6 +110,34 @@ export interface IngestSuccessResult {
   sessionId: string;
   gameDeck: GameDeck;
   setCookieHeader: string;
+  /** Set when a year was picked and no question was generated for it. */
+  warning?: string;
+}
+
+const AI_QUESTION_ID_PREFIX = "q_ai_";
+
+/** Time follows the year for every question; option count only for AI ones. */
+function calibrateQuestion(question: GameQuestion, grade: GradeLevel): GameQuestion {
+  const timed = { ...question, timeLimitSeconds: grade.seconds };
+  if (!question.id.startsWith(AI_QUESTION_ID_PREFIX)) {
+    return timed;
+  }
+  const correctIndex = question.options.findIndex(
+    (option) => option.id === question.correctOptionId,
+  );
+  const fitted = fitOptionsToGrade(
+    question.options.map((option) => option.text),
+    correctIndex,
+    grade,
+  );
+  if (fitted.options.length === question.options.length) {
+    return timed;
+  }
+  const options = fitted.options.map((text, index) => ({
+    id: question.options[index]!.id,
+    text,
+  }));
+  return { ...timed, options, correctOptionId: options[fitted.correctIndex]!.id };
 }
 
 export async function ingestCanonicalPayload(
@@ -171,6 +208,11 @@ export async function ingestCanonicalPayload(
     delete preparedPayload.callbackWebhook;
   }
 
+  const grade = parseGradeLevel(deps.grade);
+  if (grade) {
+    preparedPayload.lesson = { ...preparedPayload.lesson, grade: grade.value };
+  }
+
   const resolvedTargetCount = parseOptionalTargetCount(deps.targetCount);
   const extractor = deps.quizExtractor ?? getQuizExtractor();
   let gameDeck: GameDeck;
@@ -184,12 +226,12 @@ export async function ingestCanonicalPayload(
             "ai_generated",
             deps.preGeneratedQuestions,
           )
-        : await extractor.extract(
-            preparedPayload,
-            resolvedTargetCount !== undefined
+        : await extractor.extract(preparedPayload, {
+            ...(resolvedTargetCount !== undefined
               ? { targetCount: resolvedTargetCount }
-              : undefined,
-          );
+              : {}),
+            ...(grade ? { grade: gradeCalibration(grade) } : {}),
+          });
   } catch (error) {
     if (isQuizExtractionError(error)) {
       const missingGeminiKey =
@@ -202,6 +244,17 @@ export async function ingestCanonicalPayload(
     }
     throw error;
   }
+
+  if (grade) {
+    gameDeck = {
+      ...gameDeck,
+      questions: gameDeck.questions.map((q) => calibrateQuestion(q, grade)),
+    };
+  }
+  const warning =
+    grade && !gameDeck.questions.some((q) => q.id.startsWith(AI_QUESTION_ID_PREFIX))
+      ? gradeNotAdaptedWarning(grade)
+      : undefined;
 
   const store = deps.sessionStore ?? getSessionStore();
   const nowDate = (deps.now ?? (() => new Date()))();
@@ -246,6 +299,7 @@ export async function ingestCanonicalPayload(
     sessionId,
     gameDeck,
     setCookieHeader: cookieParts.join("; "),
+    ...(warning ? { warning } : {}),
   };
 }
 

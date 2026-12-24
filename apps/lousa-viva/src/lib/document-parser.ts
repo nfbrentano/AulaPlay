@@ -9,6 +9,7 @@ import { chunkTextIntoFacts } from "@lousa-viva/quiz-extractor";
 import { XMLParser } from "fast-xml-parser";
 import JSZip from "jszip";
 import { HttpStatusError } from "./ingest-service";
+import { gradeCalibration, parseGradeLevel } from "./grade-levels";
 
 export const MAX_DOCUMENT_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
 export const MAX_PPTX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024; // 50 MB
@@ -312,6 +313,7 @@ async function tryMultimodalPdfFallback(
   title: string,
   multimodalPdfExtractor?: Pick<GeminiMultimodalSlideExtractor, "hasApiKey" | "extract">,
   targetCount?: number,
+  grade?: string,
 ): Promise<ParsedDocumentResult | null> {
   if (
     !multimodalPdfExtractor?.hasApiKey() ||
@@ -321,7 +323,9 @@ async function tryMultimodalPdfFallback(
     return null;
   }
 
+  const gradeLevel = parseGradeLevel(grade);
   const aiResult = await multimodalPdfExtractor.extract({
+    ...(gradeLevel ? { grade: gradeCalibration(gradeLevel) } : {}),
     kind: "pdf",
     title,
     pdfBase64: Buffer.from(buffer).toString("base64"),
@@ -341,6 +345,7 @@ async function parsePdfBufferWithOptions(
   multimodalPdfExtractor?: Pick<GeminiMultimodalSlideExtractor, "hasApiKey" | "extract">,
   unpdfExtractor?: (buf: Uint8Array) => Promise<string[]>,
   targetCount?: number,
+  grade?: string,
 ): Promise<ParsedDocumentResult> {
   let pages: string[];
   try {
@@ -361,6 +366,7 @@ async function parsePdfBufferWithOptions(
         title,
         multimodalPdfExtractor,
         targetCount,
+        grade,
       );
       if (fallback) {
         return fallback;
@@ -407,6 +413,7 @@ async function parsePdfBufferWithOptions(
         title,
         multimodalPdfExtractor,
         targetCount,
+        grade,
       );
       if (fallback) {
         return fallback;
@@ -522,6 +529,7 @@ export async function parseDocumentWithOptionalQuestions(input: {
   filename: string;
   titleOverride?: string;
   targetCount?: number;
+  grade?: string;
   multimodalPdfExtractor?: Pick<GeminiMultimodalSlideExtractor, "hasApiKey" | "extract">;
   unpdfExtractor?: (buf: Uint8Array) => Promise<string[]>;
 }): Promise<ParsedDocumentResult> {
@@ -580,6 +588,7 @@ export async function parseDocumentWithOptionalQuestions(input: {
     input.multimodalPdfExtractor,
     input.unpdfExtractor,
     input.targetCount,
+    input.grade,
   );
 }
 

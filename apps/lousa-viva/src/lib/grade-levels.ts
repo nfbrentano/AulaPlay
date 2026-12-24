@@ -129,6 +129,15 @@ export function fitOptionsToGrade(
   };
 }
 
+export function gradeNotAdaptedWarning(grade: GradeLevel): string {
+  return `As perguntas vieram do próprio material, sem geração por IA, e não foram adaptadas ao nível ${grade.value}.`;
+}
+
+/** What the server extractor needs to calibrate its prompts. */
+export function gradeCalibration(grade: GradeLevel) {
+  return { instructions: buildGradeInstructions(grade), optionCount: grade.optionCount };
+}
+
 const LAST_GRADE_KEY = "aulaplay:last-grade";
 
 export function loadLastGrade(): string {

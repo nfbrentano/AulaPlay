@@ -2,7 +2,7 @@
 
 > **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-24
-> **Nota:** conferida por testes e, na tela de resultados, no navegador local sem Firebase. Histórico e Dashboard foram conferidos só por testes, porque exigem login. **Não publicada.**
+> **Nota:** conferida por testes e, na tela de resultados, no navegador local sem Firebase. Histórico e Dashboard foram conferidos só por testes, porque exigem login. **Publicada em 2026-12-24 pelo PR 13.**
 
 ## Detalhes da Atividade
 

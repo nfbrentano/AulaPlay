@@ -2,7 +2,7 @@
 
 > **Status:** Implementada, falta validar
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-24
-> **Nota:** conferida por testes com a IA simulada e no navegador com a versão estática sem Firebase. **Falta:** testar com IA real e a avaliação de um professor (CT09 e D02). As rotas de servidor (`/api/ingest/*`, usadas só fora da exportação estática) não recebem o ano. **Não publicada.**
+> **Nota:** conferida por testes com a IA simulada e no navegador, na versão estática e nas rotas de servidor (`/api/ingest/*`), ambas sem Firebase. **Falta:** testar com IA real (em 2026-12-24 a `GEMINI_API_KEY` local foi recusada com erro 401), a avaliação de um professor (CT09 e D02) e decidir D05. **Publicada em 2026-12-24 pelo PR 13.**
 
 ## Detalhes da Atividade
 
@@ -39,7 +39,8 @@
 ### Dependências técnicas
 
 - Guia em `docs/skills/perguntas-por-ano-de-ensino.md` (rascunho já escrito; o exemplo dele foi validado com `GameDeckSchema`)
-- `LauncherClient.tsx`, `lib/client-ingest.ts`, `lib/vision-ingest.ts`, `lib/deck-portability.ts`
+- `LauncherClient.tsx`, `lib/client-ingest.ts`, `lib/deck-portability.ts`
+- Rotas de servidor: `lib/ingest-service.ts`, `lib/document-ingest.ts`, `lib/document-parser.ts`, `lib/vision-ingest.ts` e o pacote `packages/quiz-extractor`
 - `[FEAT] Reforço de uma pergunta só ganha novas perguntas por IA` deve usar o mesmo ano do baralho original
 
 ### Recursos necessários
@@ -80,6 +81,7 @@
 | D02 | Os valores da tabela (palavras, mistura, tempo) estão certos para as turmas reais? | PO | Sim | Valores da proposta adotados; **falta validar com professores** | 2026-12-24 |
 | D03 | Precisa de Educação Infantil ou EJA agora? | PO | Não | Não por enquanto (proposta adotada) | 2026-12-24 |
 | D04 | A BNCC não separa habilidades por série no Ensino Médio (`EM13` vale para qualquer série). Manter três opções (1ª a 3ª) ou uma só? A proposta é manter três, como ajuste de linguagem e tempo | PO | Não | Três opções (proposta adotada) | 2026-12-24 |
+| D05 | Importações automáticas (extensão, favorito e E-Stacy) não passam pela tela do seletor. Devem usar o último ano escolhido? A proposta é não aplicar sem o professor ver | PO | Não | | |
 
 ## Sugestões de casos de teste
 
@@ -94,6 +96,7 @@
 | CT07 | Não informar | unit | CA08 | Comparar o pedido com o atual | Igual |
 | CT08 | Fonte única | unit | CA09 | Comparar tabela do guia com a do código | Iguais |
 | CT09 | Qualidade | manual | CA04 | 3 aulas em 3 anos, avaliadas por professor | 80% sem reescrita |
+| CT10 | Rotas de servidor | integração | CA03, CA04, CA06, CA07 | Importar texto, imagens e material pronto com um ano escolhido | Regras do ano no pedido; tempo e alternativas do ano; aviso quando não há IA |
 
 ## URL Complementar
 
@@ -103,4 +106,4 @@
 - **Referências de design:** N/A
 - **Requisitos originais:** Pedido de um seletor de ano e de um guia em MD para direcionar as perguntas
 - **BNCC:** documento oficial do MEC, versão final (600 páginas): códigos nas págs. 32 e 36 do PDF, progressão na pág. 33, alfabetização no 1º e 2º anos nas págs. 61 e 91
-- **Issue / PR relacionado:** N/A até abrir o PR
+- **Issue / PR relacionado:** https://github.com/nfbrentano/AulaPlay/pull/13

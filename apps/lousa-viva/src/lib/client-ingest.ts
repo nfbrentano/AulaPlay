@@ -3,6 +3,7 @@
 import {
   buildGradeInstructions,
   fitOptionsToGrade,
+  gradeNotAdaptedWarning,
   parseGradeLevel,
   type GradeLevel,
 } from "./grade-levels";
@@ -1212,10 +1213,6 @@ interface RawAiQuestionShape {
   correctIndex?: number;
   explanation?: string;
   bnccCode?: string;
-}
-
-function gradeNotAdaptedWarning(grade: GradeLevel): string {
-  return `As perguntas vieram do próprio material, sem geração por IA, e não foram adaptadas ao nível ${grade.value}.`;
 }
 
 function filterValidAiRawQuestions(

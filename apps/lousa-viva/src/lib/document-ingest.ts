@@ -23,6 +23,7 @@ const TextIngestSchema = z.object({
   text: z.string(),
   title: z.string().optional(),
   targetCount: z.union([z.number(), z.string()]).optional(),
+  grade: z.string().max(80).optional(),
 });
 
 export interface DocumentIngestDependencies
@@ -58,6 +59,7 @@ export function createDocumentIngestHandler(
       let payload;
       let preGeneratedQuestions;
       let targetCount: number | undefined;
+      let grade: string | undefined;
 
       if (contentType.includes("multipart/form-data")) {
         const contentLength = request.headers.get("content-length");
@@ -78,6 +80,8 @@ export function createDocumentIngestHandler(
         const titleOverride =
           typeof titleField === "string" ? titleField : undefined;
         targetCount = parseOptionalTargetCount(formData.get("targetCount"));
+        const gradeField = formData.get("grade");
+        grade = typeof gradeField === "string" ? gradeField : undefined;
 
         if (fileEntry && typeof fileEntry !== "string") {
           const buffer = new Uint8Array(await fileEntry.arrayBuffer());
@@ -86,6 +90,7 @@ export function createDocumentIngestHandler(
             filename: fileEntry.name || "documento.txt",
             titleOverride,
             ...(targetCount !== undefined ? { targetCount } : {}),
+            ...(grade ? { grade } : {}),
             multimodalPdfExtractor:
               deps.multimodalPdfExtractor ?? getMultimodalSlideExtractor(),
           });
@@ -133,6 +138,7 @@ export function createDocumentIngestHandler(
         }
 
         targetCount = parseOptionalTargetCount(bodyCheck.data.targetCount);
+        grade = bodyCheck.data.grade;
         payload = parsePlainTextToPayload(
           bodyCheck.data.text,
           bodyCheck.data.title,
@@ -150,11 +156,13 @@ export function createDocumentIngestHandler(
         sessionStore: store,
         ...(targetCount !== undefined ? { targetCount } : {}),
         ...(preGeneratedQuestions ? { preGeneratedQuestions } : {}),
+        ...(grade ? { grade } : {}),
       });
       return Response.json(
         {
           sessionId: result.sessionId,
           gameDeck: result.gameDeck,
+          ...(result.warning ? { warning: result.warning } : {}),
         },
         {
           status: 201,

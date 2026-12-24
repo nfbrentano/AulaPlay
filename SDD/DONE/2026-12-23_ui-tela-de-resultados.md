@@ -2,7 +2,7 @@
 
 > **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-24
-> **Nota:** conferida no navegador local em 375, 320 e 1211px, sem Firebase. **Não publicada.**
+> **Nota:** conferida no navegador local em 375, 320 e 1211px, sem Firebase. **Publicada em 2026-12-24 pelo PR 13.**
 
 ## Detalhes da Atividade
 

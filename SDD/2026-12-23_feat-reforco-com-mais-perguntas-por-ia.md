@@ -2,7 +2,7 @@
 
 > **Status:** Implementada, falta validar
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-23 · **Atualizada em:** 2026-12-24
-> **Nota:** conferida por testes com a IA simulada e, no navegador, o caminho sem chave, "Jogar só com a pergunta original" e o selo "Nova (IA)". **Falta:** testar com uma chave de IA real (qualidade das perguntas e tempo de até 30s). **Não publicada.**
+> **Nota:** conferida por testes com a IA simulada e, no navegador, o caminho sem chave, "Jogar só com a pergunta original" e o selo "Nova (IA)". **Falta:** testar com uma chave de IA real (qualidade das perguntas e tempo de até 30s). **Publicada em 2026-12-24 pelo PR 13.**
 
 ## Detalhes da Atividade
 
