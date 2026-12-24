@@ -14,6 +14,8 @@ interface ReviewMissedModalProps {
   onCreateReinforcement?: (useAi: boolean) => Promise<void>;
   reinforcementBusy?: "direct" | "ai" | null;
   reinforcementError?: string | null;
+  /** Offered when the AI could not expand a single missed question. */
+  onPlayOriginalOnly?: () => void;
 }
 
 export function ReviewMissedModal({
@@ -23,6 +25,7 @@ export function ReviewMissedModal({
   onCreateReinforcement,
   reinforcementBusy = null,
   reinforcementError = null,
+  onPlayOriginalOnly,
 }: ReviewMissedModalProps) {
   const { t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -156,7 +159,9 @@ export function ReviewMissedModal({
             >
               {reinforcementBusy === "direct"
                 ? t.reviewMissed.buildingQuiz
-                : t.reviewMissed.createReinforcement}
+                : missedQuestions.length === 1
+                  ? t.results.createReinforcementSingleBtn
+                  : t.reviewMissed.createReinforcement}
             </GameButton>
             <GameButton
               variant="secondary"
@@ -170,6 +175,16 @@ export function ReviewMissedModal({
                 ? t.reviewMissed.generatingAi
                 : t.reviewMissed.aiVariations}
             </GameButton>
+            {onPlayOriginalOnly && (
+              <GameButton
+                variant="secondary"
+                size="sm"
+                disabled={reinforcementBusy !== null}
+                onClick={onPlayOriginalOnly}
+              >
+                {t.results.playOriginalOnlyBtn}
+              </GameButton>
+            )}
           </div>
         )}
       </div>

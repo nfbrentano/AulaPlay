@@ -1,5 +1,6 @@
 "use client";
 
+import { ShortcutLabel } from "@/components/ui/ShortcutLabel";
 import { useEffect, useMemo, useRef } from "react";
 import type {
   EditableDeckQuestion,
@@ -334,7 +335,11 @@ export function SpinWheelStage({
           onClick={onSpinStart}
           className="px-8 font-extrabold shadow-md"
         >
-          {wheel.spinning ? t.boards.wheelSpinningLong : t.boards.wheelSpinLong}
+          {wheel.spinning ? (
+            t.boards.wheelSpinningLong
+          ) : (
+            <ShortcutLabel text={t.boards.wheelSpinLong} />
+          )}
         </GameButton>
 
         {isCompactLabels && (

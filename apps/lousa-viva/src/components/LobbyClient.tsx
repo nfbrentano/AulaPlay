@@ -437,7 +437,7 @@ export function LobbyClient({
       question,
       current.lessonTitle,
       aiKey,
-      { deckId: current.deckId },
+      { deckId: current.deckId, grade: current.grade },
     );
     safeDispatch({
       type: "UPDATE_QUESTION",

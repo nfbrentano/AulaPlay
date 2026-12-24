@@ -1,6 +1,16 @@
 "use client";
 
 import {
+  buildGradeInstructions,
+  fitOptionsToGrade,
+  parseGradeLevel,
+  type GradeLevel,
+} from "./grade-levels";
+import {
+  dropRepeatedQuestions,
+  SINGLE_MISS_NEW_QUESTIONS,
+} from "./reinforcement";
+import {
   CanonicalLessonPayloadSchema,
   DEFAULT_SESSION_TTL_SECONDS,
   GameDeckSchema,
@@ -172,6 +182,10 @@ export async function ingestUnknownJsonClient(
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
     onProgress?: (message: string) => void;
+    /** Year picked by the teacher; wins over the grade found in the material. */
+    grade?: string;
+    /** The questions already follow the grade (generated from images). */
+    gradeAdapted?: boolean;
   } = {},
 ): Promise<ClientIngestResult> {
   if (isPortableGameDeckShape(rawInput)) {
@@ -179,16 +193,23 @@ export async function ingestUnknownJsonClient(
     if (!imported.ok) {
       throw new Error(imported.error);
     }
-    const finalDeck = options.titleOverride?.trim()
+    const titled = options.titleOverride?.trim()
       ? {
           ...imported.gameDeck,
           title: options.titleOverride.trim().slice(0, 180),
         }
       : imported.gameDeck;
-    return ingestDeckClient(finalDeck, {
+    const grade = parseGradeLevel(options.grade);
+    const finalDeck = grade
+      ? { ...titled, metadata: { ...titled.metadata, grade: grade.value } }
+      : titled;
+    const result = ingestDeckClient(finalDeck, {
       source: options.source ?? "manual_import",
       returnUrl: options.returnUrl,
     });
+    return grade
+      ? { ...result, aiWarning: gradeNotAdaptedWarning(grade) }
+      : result;
   }
 
   return ingestCanonicalPayloadClient(rawInput, options);
@@ -203,6 +224,10 @@ export async function ingestCanonicalPayloadClient(
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
     onProgress?: (message: string) => void;
+    /** Year picked by the teacher; wins over the grade found in the material. */
+    grade?: string;
+    /** The questions already follow the grade (generated from images). */
+    gradeAdapted?: boolean;
   } = {},
 ): Promise<ClientIngestResult> {
   const coerced = coerceFlexibleLessonInput(rawInput);
@@ -218,6 +243,11 @@ export async function ingestCanonicalPayloadClient(
   );
   if (options.titleOverride?.trim()) {
     sanitized.lesson.title = options.titleOverride.trim().slice(0, 180);
+  }
+
+  const grade = parseGradeLevel(options.grade);
+  if (grade) {
+    sanitized.lesson.grade = grade.value;
   }
 
   if (!hasExtractablePedagogicalContent(sanitized)) {
@@ -311,6 +341,7 @@ export async function ingestCanonicalPayloadClient(
           existingPrompts: combined.map((q) => q.prompt),
           factBankContext,
           onProgress: options.onProgress,
+          grade,
         },
       );
       if (aiQuestions.length > 0) {
@@ -335,6 +366,18 @@ export async function ingestCanonicalPayloadClient(
     throw new Error(
       "Não foi possível extrair perguntas do material enviado. Tente incluir mais conteúdo textual ou questões.",
     );
+  }
+
+  if (grade) {
+    questions = questions.map((q) => ({
+      ...q,
+      timeLimitSeconds: grade.seconds,
+    }));
+    if (extractionMode === "deterministic" && !options.gradeAdapted) {
+      aiWarning = [aiWarning, gradeNotAdaptedWarning(grade)]
+        .filter(Boolean)
+        .join(" ");
+    }
   }
 
   const gameDeck: GameDeck = {
@@ -445,6 +488,10 @@ export async function ingestPlainTextClient(
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
     onProgress?: (message: string) => void;
+    /** Year picked by the teacher; wins over the grade found in the material. */
+    grade?: string;
+    /** The questions already follow the grade (generated from images). */
+    gradeAdapted?: boolean;
   } = {},
 ): Promise<ClientIngestResult> {
   const payload = buildPayloadFromPlainText(text, options.titleOverride);
@@ -453,6 +500,7 @@ export async function ingestPlainTextClient(
     titleOverride: options.titleOverride,
     source: options.source ?? "manual_import",
     returnUrl: options.returnUrl,
+    grade: options.grade,
     aiKey: options.aiKey,
     onProgress: options.onProgress,
   });
@@ -595,6 +643,10 @@ export async function ingestDocumentFileClient(
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
     onProgress?: (message: string) => void;
+    /** Year picked by the teacher; wins over the grade found in the material. */
+    grade?: string;
+    /** The questions already follow the grade (generated from images). */
+    gradeAdapted?: boolean;
   } = {},
 ): Promise<ClientIngestResult> {
   if (file.size > MAX_DOCUMENT_BYTES) {
@@ -621,6 +673,7 @@ export async function ingestDocumentFileClient(
       titleOverride: options.titleOverride,
       source: resolvedSource,
       returnUrl: options.returnUrl,
+      grade: options.grade,
       aiKey: options.aiKey,
       onProgress: options.onProgress,
     });
@@ -633,6 +686,7 @@ export async function ingestDocumentFileClient(
       titleOverride: defaultTitle,
       source: resolvedSource,
       returnUrl: options.returnUrl,
+      grade: options.grade,
       aiKey: options.aiKey,
       onProgress: options.onProgress,
     });
@@ -646,6 +700,7 @@ export async function ingestDocumentFileClient(
       titleOverride: options.titleOverride,
       source: resolvedSource,
       returnUrl: options.returnUrl,
+      grade: options.grade,
       aiKey: options.aiKey,
       onProgress: options.onProgress,
     });
@@ -699,6 +754,7 @@ export async function ingestDocumentFileClient(
         titleOverride: options.titleOverride,
         source: resolvedSource,
         returnUrl: options.returnUrl,
+        grade: options.grade,
         aiKey: options.aiKey,
         onProgress: options.onProgress,
       });
@@ -1067,6 +1123,7 @@ async function generateQuestionsFromSlidesWithKeyClient(
     existingPrompts?: string[];
     factBankContext?: string;
     onProgress?: (message: string) => void;
+    grade?: GradeLevel | null;
   },
 ): Promise<GameQuestion[]> {
   let contextText = options.factBankContext?.trim() ?? "";
@@ -1117,6 +1174,7 @@ async function generateQuestionsFromSlidesWithKeyClient(
     `Analise os fatos/slides da aula "${payload.lesson.title}" abaixo e gere exatamente ${options.targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
     `Distribua as perguntas entre diferentes seções/slides apresentados abaixo e informe "sourceSlideIndex" correspondente ao fato usado.`,
     existingSection,
+    buildGradeInstructions(options.grade ?? null),
     `Responda APENAS com um JSON válido no formato:`,
     `{"title":"${payload.lesson.title}","questions":[{"sourceSlideIndex":1,"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
     "",
@@ -1132,10 +1190,11 @@ async function generateQuestionsFromSlidesWithKeyClient(
     onProgress: options.onProgress,
   });
 
-  const valid = filterValidAiRawQuestions(parsed.questions);
+  const valid = filterValidAiRawQuestions(parsed.questions, options.grade);
 
   return valid.slice(0, options.targetCount).map((q, idx) =>
     mapAiRawToGameQuestion(q, {
+      grade: options.grade,
       id: `q_ai_doc_${idx + 1}`,
       sourceSlideIndex:
         typeof q.sourceSlideIndex === "number" && q.sourceSlideIndex >= 1
@@ -1155,15 +1214,20 @@ interface RawAiQuestionShape {
   bnccCode?: string;
 }
 
+function gradeNotAdaptedWarning(grade: GradeLevel): string {
+  return `As perguntas vieram do próprio material, sem geração por IA, e não foram adaptadas ao nível ${grade.value}.`;
+}
+
 function filterValidAiRawQuestions(
   questions: RawAiQuestionShape[] | undefined,
+  grade?: GradeLevel | null,
 ): RawAiQuestionShape[] {
   return (questions ?? []).filter(
     (q) =>
       typeof q.prompt === "string" &&
       q.prompt.trim().length > 0 &&
       Array.isArray(q.options) &&
-      q.options.length === 4,
+      (q.options.length === 4 || q.options.length === grade?.optionCount),
   );
 }
 
@@ -1175,14 +1239,21 @@ function mapAiRawToGameQuestion(
     bnccFallback?: string;
     timeLimitSeconds?: TimeLimitSeconds;
     points?: number;
+    grade?: GradeLevel | null;
   },
 ): GameQuestion {
-  const safeCorrectIdx =
+  const rawCorrectIdx =
     typeof q.correctIndex === "number" &&
     q.correctIndex >= 0 &&
     q.correctIndex <= 3
       ? q.correctIndex
       : 0;
+  const fitted = fitOptionsToGrade(
+    q.options!.slice(0, 4),
+    rawCorrectIdx,
+    meta.grade ?? null,
+  );
+  const safeCorrectIdx = Math.min(fitted.correctIndex, fitted.options.length - 1);
   const resolvedBncc = (q.bnccCode?.trim() || meta.bnccFallback || "")
     .toUpperCase()
     .slice(0, 32);
@@ -1192,7 +1263,7 @@ function mapAiRawToGameQuestion(
     ...(meta.sourceSlideIndex ? { sourceSlideIndex: meta.sourceSlideIndex } : {}),
     type: "multiple_choice",
     prompt: q.prompt!.trim(),
-    options: q.options!.slice(0, 4).map((text, optIdx) => ({
+    options: fitted.options.map((text, optIdx) => ({
       id: OPTION_IDS[optIdx]!,
       text: String(text).trim() || `Opção ${OPTION_IDS[optIdx]}`,
     })),
@@ -1201,7 +1272,7 @@ function mapAiRawToGameQuestion(
       ? { explanation: q.explanation.trim().slice(0, 280) }
       : {}),
     ...(resolvedBncc ? { bnccCode: resolvedBncc } : {}),
-    timeLimitSeconds: meta.timeLimitSeconds ?? 30,
+    timeLimitSeconds: meta.timeLimitSeconds ?? meta.grade?.seconds ?? 30,
     points: meta.points ?? 1000,
     confidence: "needs_review",
   });
@@ -1211,8 +1282,9 @@ export async function regenerateSingleQuestionWithKeyClient(
   question: GameQuestion,
   lessonTitle: string,
   aiKey: ClientAiKey,
-  options: { deckId?: string } = {},
+  options: { deckId?: string; grade?: string } = {},
 ): Promise<GameQuestion> {
+  const grade = parseGradeLevel(options.grade);
   const retrievedFacts = options.deckId
     ? await queryDeckFactContext(
         options.deckId,
@@ -1235,6 +1307,7 @@ export async function regenerateSingleQuestionWithKeyClient(
     `Mantenha o mesmo nível escolar e o mesmo conceito pedagógico${question.bnccCode ? ` (BNCC ${question.bnccCode})` : ""}, mas com enunciado e alternativas novos.`,
     `Questão atual (não copie): ${question.prompt}`,
     factsSection,
+    buildGradeInstructions(grade),
     `Responda APENAS com um JSON válido:`,
     `{"title":"${lessonTitle}","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
   ]
@@ -1247,12 +1320,13 @@ export async function regenerateSingleQuestionWithKeyClient(
     provider: aiKey.provider,
   });
 
-  const valid = filterValidAiRawQuestions(parsed.questions);
+  const valid = filterValidAiRawQuestions(parsed.questions, grade);
   if (valid.length === 0) {
     throw new Error("A IA não retornou uma questão válida para substituição.");
   }
 
   return mapAiRawToGameQuestion(valid[0]!, {
+    grade,
     id: question.id,
     sourceSlideIndex: question.sourceSlideIndex,
     bnccFallback: question.bnccCode,
@@ -1265,12 +1339,17 @@ export async function generateReinforcementQuestionsWithKeyClient(
   attentionStats: readonly GameSessionQuestionStat[],
   lessonTitle: string,
   aiKey: ClientAiKey,
-  options: { deckId?: string } = {},
+  options: { deckId?: string; grade?: string; subject?: string } = {},
 ): Promise<GameQuestion[]> {
   if (attentionStats.length === 0) {
     return [];
   }
-  const desiredCount = Math.min(10, attentionStats.length);
+  // A single missed question grows into a small game about the same concept.
+  const singleMiss = attentionStats.length === 1;
+  const grade = parseGradeLevel(options.grade);
+  const desiredCount = singleMiss
+    ? SINGLE_MISS_NEW_QUESTIONS
+    : Math.min(10, attentionStats.length);
   const conceptLines = attentionStats
     .slice(0, desiredCount)
     .map(
@@ -1299,11 +1378,22 @@ export async function generateReinforcementQuestionsWithKeyClient(
     ? `Fatos relevantes recuperados do arquivo original para embasar as questões de reforço:\n${retrievedFacts}`
     : "";
 
+  const subject = options.subject?.trim();
+  const task = singleMiss
+    ? [
+        `Os alunos erraram a questão abaixo da aula "${lessonTitle}"${subject ? ` (disciplina: ${subject})` : ""}.`,
+        `Gere exatamente ${desiredCount} questões INÉDITAS de reforço sobre o MESMO conceito, de múltipla escolha, cada uma por um ângulo diferente: definição, aplicação em um exemplo, comparação e "por quê". Não repita a questão original. Escreva no mesmo idioma da questão original.`,
+      ]
+    : [
+        `Os alunos tiveram dificuldade nas questões abaixo da aula "${lessonTitle}".`,
+        `Gere exatamente ${desiredCount} questões INÉDITAS de reforço (1 para cada conceito abaixo), de múltipla escolha em português (Brasil), com linguagem clara para revisão em sala.`,
+      ];
+
   const promptText = [
-    `Os alunos tiveram dificuldade nas questões abaixo da aula "${lessonTitle}".`,
-    `Gere exatamente ${desiredCount} questões INÉDITAS de reforço (1 para cada conceito abaixo), de múltipla escolha em português (Brasil), com linguagem clara para revisão em sala.`,
+    ...task,
     conceptLines,
     factsSection,
+    buildGradeInstructions(grade),
     `Responda APENAS com um JSON válido no formato:`,
     `{"title":"Reforço: ${lessonTitle}","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação","bnccCode":"EF06CI05"}]}`,
   ]
@@ -1316,19 +1406,29 @@ export async function generateReinforcementQuestionsWithKeyClient(
     provider: aiKey.provider,
   });
 
-  const valid = filterValidAiRawQuestions(parsed.questions);
-  if (valid.length === 0) {
+  const valid = filterValidAiRawQuestions(parsed.questions, grade);
+  const questions = dropRepeatedQuestions(
+    valid.map((raw, idx) =>
+      mapAiRawToGameQuestion(
+        // Same concept, so the new questions keep the missed one's BNCC code.
+        singleMiss ? { ...raw, bnccCode: undefined } : raw,
+        {
+          id: `q_ref_ai_${idx + 1}`,
+          bnccFallback: attentionStats[singleMiss ? 0 : idx]?.bnccCode,
+          grade,
+        },
+      ),
+    ),
+    attentionStats.map((stat) => stat.prompt),
+  ).slice(0, desiredCount);
+
+  if (questions.length === 0) {
     throw new Error(
       "A IA não conseguiu gerar questões inéditas de reforço agora.",
     );
   }
 
-  return valid.slice(0, desiredCount).map((raw, idx) =>
-    mapAiRawToGameQuestion(raw, {
-      id: `q_ref_ai_${idx + 1}`,
-      bnccFallback: attentionStats[idx]?.bnccCode,
-    }),
-  );
+  return questions;
 }
 
 export async function ingestSlideImagesWithKeyClient(
@@ -1341,6 +1441,7 @@ export async function ingestSlideImagesWithKeyClient(
     titleOverride?: string;
     source?: CanonicalLessonSource;
     returnUrl?: string;
+    grade?: string;
   },
 ): Promise<ClientIngestResult> {
   if (options.provider === "nvidia_nim") {
@@ -1349,12 +1450,14 @@ export async function ingestSlideImagesWithKeyClient(
     );
   }
   const targetCount = clampAiTargetCount(options.targetCount ?? 6);
+  const grade = parseGradeLevel(options.grade);
   const parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
   > = [
       {
         text: [
           `Analise as ${images.length} imagens de slides abaixo e gere exatamente ${targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
+          ...(grade ? [buildGradeInstructions(grade)] : []),
           `Responda APENAS com um JSON válido no formato:`,
           `{"title":"Título da aula","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
         ].join("\n"),
@@ -1383,37 +1486,37 @@ export async function ingestSlideImagesWithKeyClient(
     model: options.model,
   });
 
-  const validQuestions = (parsed.questions ?? []).filter(
-    (q) =>
-      typeof q.prompt === "string" &&
-      q.prompt.trim().length > 0 &&
-      Array.isArray(q.options) &&
-      q.options.length === 4,
-  );
+  const validQuestions = filterValidAiRawQuestions(parsed.questions, grade);
 
   if (validQuestions.length === 0) {
     throw new Error("A IA não conseguiu extrair perguntas válidas das imagens.");
   }
 
-  const slides: CanonicalSlide[] = validQuestions.map((q, idx) => ({
-    index: idx + 1,
-    kind: "quiz",
-    title: `Questão ${idx + 1}`,
-    bodyText: q.prompt!.trim(),
-    structuredQuiz: {
-      question: q.prompt!.trim(),
-      options: q.options!.slice(0, 4).map((o) => String(o).trim() || "Opção"),
-      correctIndex:
-        typeof q.correctIndex === "number" &&
-          q.correctIndex >= 0 &&
-          q.correctIndex <= 3
-          ? q.correctIndex
-          : 0,
-      ...(q.explanation?.trim()
-        ? { explanation: q.explanation.trim().slice(0, 280) }
-        : {}),
-    },
-  }));
+  const slides: CanonicalSlide[] = validQuestions.map((q, idx) => {
+    const fitted = fitOptionsToGrade(
+      q.options!.slice(0, 4).map((o) => String(o).trim() || "Opção"),
+      typeof q.correctIndex === "number" &&
+        q.correctIndex >= 0 &&
+        q.correctIndex <= 3
+        ? q.correctIndex
+        : 0,
+      grade,
+    );
+    return {
+      index: idx + 1,
+      kind: "quiz",
+      title: `Questão ${idx + 1}`,
+      bodyText: q.prompt!.trim(),
+      structuredQuiz: {
+        question: q.prompt!.trim(),
+        options: fitted.options,
+        correctIndex: fitted.correctIndex,
+        ...(q.explanation?.trim()
+          ? { explanation: q.explanation.trim().slice(0, 280) }
+          : {}),
+      },
+    };
+  });
 
   const payload: CanonicalLessonPayload = {
     schemaVersion: "1.0",
@@ -1434,6 +1537,8 @@ export async function ingestSlideImagesWithKeyClient(
     titleOverride: options.titleOverride,
     source: options.source ?? "manual_import",
     returnUrl: options.returnUrl,
+    grade: options.grade,
+    gradeAdapted: true,
   });
 }
 

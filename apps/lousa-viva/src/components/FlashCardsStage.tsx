@@ -1,5 +1,6 @@
 "use client";
 
+import { ShortcutLabel } from "@/components/ui/ShortcutLabel";
 import type { CSSProperties } from "react";
 import type {
   EditableDeckQuestion,
@@ -206,7 +207,10 @@ export function FlashCardsStage({
                 isDark ? "text-slate-400" : "text-slate-500"
               }`}
             >
-              {t.boards.flashFlipHint}
+              <span className="pointer-fine-only">{t.boards.flashFlipHint}</span>
+              <span className="pointer-coarse-only">
+                {t.boards.flashFlipHintTouch}
+              </span>
             </p>
           </div>
 
@@ -279,9 +283,13 @@ export function FlashCardsStage({
             size="lg"
             onClick={onFlip}
           >
-            {flashCards.isFlipped
-              ? t.boards.flashShowFrontBtn
-              : t.boards.flashFlipBtn}
+            <ShortcutLabel
+              text={
+                flashCards.isFlipped
+                  ? t.boards.flashShowFrontBtn
+                  : t.boards.flashFlipBtn
+              }
+            />
           </GameButton>
 
           <GameButton

@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  createSingleFlight,
+  ReinforcementTimeoutError,
+  withTimeout,
+} from "@/lib/reinforcement";
+import { useEscapeKey } from "@/lib/use-escape-key";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import type {
@@ -30,7 +36,10 @@ import {
   ingestDeckClient,
   shouldUseClientSideIngest,
 } from "@/lib/client-ingest";
-import { buildReinforcementDeckFromSummary } from "@/lib/deck-portability";
+import {
+  buildReinforcementDeckFromSummary,
+  OriginalQuestionUnavailableError,
+} from "@/lib/deck-portability";
 import {
   createInitialMatchState,
   gameReducer,
@@ -85,6 +94,10 @@ export function ResultsClient({
     initialSummary,
   );
   const [hydrated, setHydrated] = useState(Boolean(initialSummary));
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  useEscapeKey(optionsOpen, () => setOptionsOpen(false));
+  const [canPlayOriginalOnly, setCanPlayOriginalOnly] = useState(false);
+  const [runReinforcement] = useState(createSingleFlight);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reinforcementBusy, setReinforcementBusy] = useState<
     "direct" | "ai" | null
@@ -256,34 +269,31 @@ export function ResultsClient({
     router.push(`/lobby/${sessionId}`);
   }
 
-  async function handleCreateReinforcementQuiz(useAi: boolean) {
+  function handleCreateReinforcementQuiz(
+    useAi: boolean,
+    options: { originalOnly?: boolean } = {},
+  ) {
+    return runReinforcement(() => createReinforcementQuiz(useAi, options));
+  }
+
+  async function createReinforcementQuiz(
+    useAi: boolean,
+    { originalOnly = false }: { originalOnly?: boolean },
+  ) {
     if (!summary) return;
     const currentAnalysis = analyzeThermometer(summary, locale);
     if (currentAnalysis.allAttentionQuestions.length === 0) {
       return;
     }
 
+    const singleMiss = currentAnalysis.allAttentionQuestions.length === 1;
+    const needsAi = !originalOnly && (useAi || singleMiss);
+
     setReinforcementError(null);
+    setCanPlayOriginalOnly(false);
     setReinforcementBusy(useAi ? "ai" : "direct");
 
     try {
-      let aiQuestions: GameQuestion[] | undefined;
-      if (useAi) {
-        const aiKey = user?.uid
-          ? await getActiveAiKeyForTeacher(user.uid)
-          : null;
-        if (!aiKey) {
-          setReinforcementError(t.results.missingAiKeyError);
-          return;
-        }
-        aiQuestions = await generateReinforcementQuestionsWithKeyClient(
-          currentAnalysis.allAttentionQuestions,
-          summary.lessonTitle,
-          aiKey,
-          { deckId: summary.deckId },
-        );
-      }
-
       let originalDeck: GameDeck | null = initialSession?.gameDeck ?? null;
       if (!originalDeck) {
         const localMatch = loadMatchState(sessionId);
@@ -311,6 +321,43 @@ export function ResultsClient({
           if (saved?.session?.gameDeck) {
             originalDeck = saved.session.gameDeck;
           }
+        }
+      }
+
+      let aiQuestions: GameQuestion[] | undefined;
+      if (needsAi) {
+        const aiKey = user?.uid
+          ? await getActiveAiKeyForTeacher(user.uid)
+          : null;
+        if (!aiKey) {
+          setReinforcementError(
+            singleMiss
+              ? t.results.missingAiKeySingleError
+              : t.results.missingAiKeyError,
+          );
+          setCanPlayOriginalOnly(singleMiss);
+          return;
+        }
+        try {
+          aiQuestions = await withTimeout(
+            generateReinforcementQuestionsWithKeyClient(
+              currentAnalysis.allAttentionQuestions,
+              summary.lessonTitle,
+              aiKey,
+              {
+                deckId: summary.deckId,
+                grade: summary.grade ?? originalDeck?.metadata.grade,
+                subject: summary.subject ?? originalDeck?.metadata.subject,
+              },
+            ),
+          );
+        } catch (err) {
+          setCanPlayOriginalOnly(singleMiss);
+          if (err instanceof ReinforcementTimeoutError) {
+            setReinforcementError(t.results.reinforcementTimeout);
+            return;
+          }
+          throw err;
         }
       }
 
@@ -368,6 +415,11 @@ export function ResultsClient({
       setReviewOpen(false);
       router.push(`/lobby/${data.sessionId}`);
     } catch (err) {
+      if (err instanceof OriginalQuestionUnavailableError) {
+        setCanPlayOriginalOnly(false);
+        setReinforcementError(t.results.originalUnavailableError);
+        return;
+      }
       setReinforcementError(
         err instanceof Error ? err.message : t.results.reinforcementGenericError,
       );
@@ -452,12 +504,13 @@ export function ResultsClient({
     (stat) => stat.totalAnswers > stat.correctAnswers,
   ).length;
   const collectiveGoalReached = analysis.overallAccuracy >= 80;
+  const hasMissed = analysis.allAttentionQuestions.length > 0;
 
   return (
     <main className="mobile-safe-shell min-h-dvh bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Cabeçalho e Ações Finais */}
-        <header className="print-card flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <header className="print-card relative flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
@@ -520,7 +573,9 @@ export function ResultsClient({
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               {t.results.overallAccuracyLine}{" "}
               <strong className="text-slate-900 dark:text-slate-100">
-                {analysis.overallAccuracy}%
+                {analysis.hasAnswers
+                  ? `${analysis.overallAccuracy}%`
+                  : t.results.noAnswers}
               </strong>{" "}
               {formatMessage(t.results.questionsAnalyzed, {
                 count: summary.questionStats.length,
@@ -528,18 +583,26 @@ export function ResultsClient({
             </p>
           </div>
 
-          <div className="no-print flex flex-wrap items-center gap-2.5">
-            <LanguageToggle />
-            <ThemeToggle />
-            {analysis.allAttentionQuestions.length > 0 && (
+          <div className="no-print flex w-full flex-wrap items-center gap-2.5 sm:relative sm:w-auto">
+            {hasMissed ? (
               <GameButton
                 variant="primary"
                 accent="amber"
+                className="w-full sm:w-auto"
                 onClick={() => setReviewOpen(true)}
               >
                 {formatMessage(t.results.reviewMissedBtn, {
                   count: analysis.allAttentionQuestions.length,
                 })}
+              </GameButton>
+            ) : (
+              <GameButton
+                variant="primary"
+                accent="indigo"
+                className="w-full sm:w-auto"
+                href="/"
+              >
+                {t.results.openNewLesson}
               </GameButton>
             )}
             <GameButton
@@ -550,20 +613,11 @@ export function ResultsClient({
             >
               {t.results.playAgain}
             </GameButton>
-            <GameButton
-              variant="secondary"
-              leftIcon={<DownloadIcon />}
-              onClick={handleDownloadCsv}
-            >
-              {t.results.downloadCsv}
-            </GameButton>
-            <GameButton
-              variant="secondary"
-              leftIcon={<PrinterIcon />}
-              onClick={handlePrintPdf}
-            >
-              {t.results.printPdf}
-            </GameButton>
+            {hasMissed && (
+              <GameButton variant="secondary" href="/">
+                {t.results.openNewLesson}
+              </GameButton>
+            )}
             {safeReturnUrl && (
               <GameButton
                 variant="secondary"
@@ -574,12 +628,51 @@ export function ResultsClient({
               </GameButton>
             )}
             <GameButton
-              variant="primary"
-              accent="slate"
-              href="/"
+              variant="secondary"
+              aria-expanded={optionsOpen}
+              aria-controls="results-options"
+              onClick={() => setOptionsOpen((value) => !value)}
             >
-              {t.results.openNewLesson}
+              <span aria-hidden="true">☰</span> {t.results.optionsBtn}
             </GameButton>
+            {optionsOpen && (
+              <div
+                aria-hidden="true"
+                className="fixed inset-0 z-30"
+                onClick={() => setOptionsOpen(false)}
+              />
+            )}
+            <div
+              id="results-options"
+              className={`absolute right-3 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] flex-col items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl sm:right-0 dark:border-slate-700 dark:bg-slate-900 ${
+                optionsOpen ? "flex" : "hidden"
+              }`}
+            >
+              <LanguageToggle />
+              <ThemeToggle />
+              <GameButton
+                variant="secondary"
+                className="w-full"
+                leftIcon={<DownloadIcon />}
+                onClick={() => {
+                  setOptionsOpen(false);
+                  handleDownloadCsv();
+                }}
+              >
+                {t.results.downloadCsv}
+              </GameButton>
+              <GameButton
+                variant="secondary"
+                className="w-full"
+                leftIcon={<PrinterIcon />}
+                onClick={() => {
+                  setOptionsOpen(false);
+                  handlePrintPdf();
+                }}
+              >
+                {t.results.printPdf}
+              </GameButton>
+            </div>
           </div>
         </header>
 
@@ -615,7 +708,9 @@ export function ResultsClient({
                   <div className="flex flex-wrap items-baseline justify-between gap-3">
                     <div>
                       <p className="font-mono text-4xl font-black text-slate-900 dark:text-slate-100">
-                        {analysis.overallAccuracy}%
+                        {analysis.hasAnswers
+                          ? `${analysis.overallAccuracy}%`
+                          : t.results.noAnswers}
                       </p>
                       <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">
                         {formatMessage(t.results.collectiveSummaryLine, {
@@ -720,14 +815,18 @@ export function ResultsClient({
                         <div
                           key={player.playerId}
                           className={`arena-motion rounded-2xl border-2 p-4 transition ${
-                            RANK_STYLES[player.rank] ??
+                            (analysis.hasNoScores
+                              ? undefined
+                              : RANK_STYLES[player.rank]) ??
                             "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60"
                           }`}
                         >
                           <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
-                            {formatMessage(t.results.placeRank, {
-                              rank: player.rank,
-                            })}
+                            {analysis.hasNoScores
+                              ? t.results.noPointsBadge
+                              : formatMessage(t.results.placeRank, {
+                                  rank: player.rank,
+                                })}
                           </span>
                           <p className="mt-2 truncate text-lg font-extrabold text-slate-900 dark:text-slate-100">
                             {player.nickname}
@@ -876,25 +975,29 @@ export function ResultsClient({
                     {analysis.podium.map((team) => (
                       <div
                         key={`${team.rank}-${team.teamName}`}
-                        className={`arena-motion rounded-2xl border-2 p-4 transition ${
-                          RANK_STYLES[team.rank] ??
+                        className={`arena-motion flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border-2 px-3 py-2 transition sm:block sm:p-4 ${
+                          (analysis.hasNoScores
+                            ? undefined
+                            : RANK_STYLES[team.rank]) ??
                           "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60"
                         }`}
                       >
                         <span className="inline-block rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white dark:bg-slate-700">
                           {isTugOfWar && tugSummary?.position === 0
                             ? t.results.tieBadge
-                            : formatMessage(t.results.placeRank, {
-                                rank: team.rank,
-                              })}
+                            : analysis.hasNoScores
+                              ? t.results.noPointsBadge
+                              : formatMessage(t.results.placeRank, {
+                                  rank: team.rank,
+                                })}
                         </span>
-                        <p className="mt-2 text-lg font-extrabold text-slate-900 dark:text-slate-100">
+                        <p className="min-w-0 flex-1 truncate text-base font-extrabold text-slate-900 sm:mt-2 sm:text-lg dark:text-slate-100">
                           {team.teamName}
                         </p>
-                        <p className="mt-1 font-mono text-2xl font-black text-indigo-700 dark:text-indigo-300">
+                        <p className="font-mono text-lg font-black text-indigo-700 sm:mt-1 sm:text-2xl dark:text-indigo-300">
                           {formatNumber(team.score)} {t.common.pts}
                         </p>
-                        <p className="text-xs text-slate-600 dark:text-slate-400">
+                        <p className="w-full text-xs text-slate-600 dark:text-slate-400">
                           {team.correctCount}{" "}
                           {isMemoryGame
                             ? team.correctCount === 1
@@ -934,7 +1037,11 @@ export function ResultsClient({
               {t.results.attentionHeading}
             </h2>
 
-            {analysis.isAllMastered ? (
+            {!analysis.hasAnswers ? (
+              <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+                {analysis.statusMessage}
+              </p>
+            ) : analysis.isAllMastered ? (
               <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
                 <p className="text-sm font-extrabold">
                   {analysis.statusMessage}
@@ -979,7 +1086,7 @@ export function ResultsClient({
                 <div className="pt-2">
                   <div className="flex flex-wrap gap-2">
                     <GameButton
-                      variant="primary"
+                      variant="secondary"
                       accent="amber"
                       size="sm"
                       disabled={reinforcementBusy !== null}
@@ -988,9 +1095,11 @@ export function ResultsClient({
                     >
                       {reinforcementBusy === "direct"
                         ? t.results.creatingReinforcement
-                        : formatMessage(t.results.createReinforcementBtn, {
-                            count: analysis.allAttentionQuestions.length,
-                          })}
+                        : analysis.allAttentionQuestions.length === 1
+                          ? t.results.createReinforcementSingleBtn
+                          : formatMessage(t.results.createReinforcementBtn, {
+                              count: analysis.allAttentionQuestions.length,
+                            })}
                     </GameButton>
                     <GameButton
                       variant="secondary"
@@ -1012,6 +1121,21 @@ export function ResultsClient({
                     >
                       {reinforcementError}
                     </p>
+                  )}
+                  {canPlayOriginalOnly && (
+                    <GameButton
+                      variant="secondary"
+                      size="sm"
+                      className="mt-2"
+                      disabled={reinforcementBusy !== null}
+                      onClick={() =>
+                        void handleCreateReinforcementQuiz(false, {
+                          originalOnly: true,
+                        })
+                      }
+                    >
+                      {t.results.playOriginalOnlyBtn}
+                    </GameButton>
                   )}
                 </div>
               </div>
@@ -1072,21 +1196,27 @@ export function ResultsClient({
                       {stat.correctAnswers}/{stat.totalAnswers}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <div className="h-2.5 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                          <div
-                            style={{ width: `${stat.accuracyPercent}%` }}
-                            className={`h-full rounded-full ${
-                              stat.accuracyPercent < 70
-                                ? "bg-amber-500"
-                                : "bg-emerald-600"
-                            }`}
-                          />
-                        </div>
-                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
-                          {stat.accuracyPercent}%
+                      {stat.totalAnswers === 0 ? (
+                        <span className="text-slate-600 dark:text-slate-400">
+                          {t.results.noAnswers}
                         </span>
-                      </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <div className="h-2.5 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                            <div
+                              style={{ width: `${stat.accuracyPercent}%` }}
+                              className={`h-full rounded-full ${
+                                stat.accuracyPercent < 70
+                                  ? "bg-amber-500"
+                                  : "bg-emerald-600"
+                              }`}
+                            />
+                          </div>
+                          <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                            {stat.accuracyPercent}%
+                          </span>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -1103,6 +1233,14 @@ export function ResultsClient({
         onCreateReinforcement={handleCreateReinforcementQuiz}
         reinforcementBusy={reinforcementBusy}
         reinforcementError={reinforcementError}
+        onPlayOriginalOnly={
+          canPlayOriginalOnly
+            ? () =>
+                void handleCreateReinforcementQuiz(false, {
+                  originalOnly: true,
+                })
+            : undefined
+        }
       />
     </main>
   );

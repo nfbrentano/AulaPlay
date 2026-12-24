@@ -250,6 +250,28 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     const reinforcementDeck = buildReinforcementDeckFromSummary({
       summary: s1,
       attentionStats: analysis.allAttentionQuestions,
+      // The review game reuses the original options; without the deck there is none.
+      originalDeck: {
+        deckId: s1.deckId,
+        lessonId: s1.lessonId,
+        contentHash: s1.deckId,
+        title: s1.lessonTitle,
+        metadata: { bnccCodes: [], extractionMode: "deterministic" },
+        createdAt: s1.completedAt,
+        questions: analysis.allAttentionQuestions.map((stat) => ({
+          id: stat.questionId,
+          type: "multiple_choice",
+          prompt: stat.prompt,
+          options: (["A", "B", "C", "D"] as const).map((id) => ({
+            id,
+            text: `Opção ${id}`,
+          })),
+          correctOptionId: stat.correctOptionId,
+          timeLimitSeconds: 30,
+          points: 1000,
+          confidence: "high",
+        })),
+      },
     });
     expect(reinforcementDeck.questions).toHaveLength(2);
     expect(reinforcementDeck.title).toContain("Reforço (Direto)");
@@ -398,7 +420,8 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     const csv = buildSummaryCsv(fixedSummary);
     expect(csv).toContain("Modo,Cartas de Fala na Lousa");
     expect(csv).toContain("Dinâmica,speaking_cards");
-    expect(csv).toContain(",0,0,0");
+    // Cards never shown have no accuracy rate, so the cell stays empty.
+    expect(csv).toContain(",0,0,\r\n");
   });
 
   it("CT12 (unjumble): preserves podium, BNCC thermometer, and CSV label for Desembaralhar Frases", () => {

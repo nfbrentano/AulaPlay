@@ -1,5 +1,6 @@
 "use client";
 
+import { ShortcutLabel } from "@/components/ui/ShortcutLabel";
 import type { MatchState } from "@/lib/game-engine";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
@@ -181,7 +182,9 @@ export function ArenaHeader({
                 {state.paused ? (
                   <>
                     <span className="sm:hidden">{t.arena.resumeMobile}</span>
-                    <span className="hidden sm:inline">{t.arena.resumeDesktop}</span>
+                    <span className="hidden sm:inline">
+                      <ShortcutLabel text={t.arena.resumeDesktop} />
+                    </span>
                   </>
                 ) : (
                   t.arena.pauseLabel

@@ -99,8 +99,9 @@ describe("TugOfWarStage & TugOfWarDualPanels modern UI (SDD 2026-12-22)", () => 
       ),
     );
 
-    // CA02: enlarged field >= 20dvh on widescreen lousa
-    expect(html).toContain("lg:min-h-[21dvh]");
+    // The field reaches 21dvh on tall screens (1080p) and gives up height
+    // first on short ones, so the answer panels never overlap.
+    expect(html).toContain("min-h-[clamp(72px,calc(100dvh-680px),21dvh)]");
     // CA03: no raw '●' text character as rope knot; uses SVG rope pattern + directional knot
     expect(html).not.toContain(">●<");
     expect(html).toContain("tug-rope-weave-left");

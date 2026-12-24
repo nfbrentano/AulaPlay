@@ -663,9 +663,17 @@ html {
   }
 }
 
+.pointer-coarse-only {
+  display: none;
+}
+
 @media (hover: none), (pointer: coarse) {
   .pointer-fine-only {
     display: none;
+  }
+
+  .pointer-coarse-only {
+    display: inline;
   }
 }
 
