@@ -10,6 +10,7 @@ import {
 } from "firebase/auth";
 import { useAuth } from "@/components/AuthProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
+import { GameButton } from "@/components/ui";
 import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
@@ -86,10 +87,16 @@ export function LoginClient({ rawNext }: LoginClientProps) {
     } catch (profileErr) {
       if (profileErr instanceof TeacherAccountDisabledError) {
         await signOut(getFirebaseAuth()).catch(() => {});
-        setErrorMessage(profileErr.message);
+        setErrorMessage(t.login.accountDisabled);
         return;
       }
       console.warn("[aulaplay] Could not sync teacher profile in Firestore:", profileErr);
+    }
+
+    // AuthProvider may have signed this account out while the profile was syncing.
+    if (!getFirebaseAuth().currentUser) {
+      setErrorMessage(t.login.accountDisabled);
+      return;
     }
 
     const synced = await syncServerSession(signedInUser);
@@ -307,6 +314,15 @@ export function LoginClient({ rawNext }: LoginClientProps) {
           {t.login.pendingInviteHint}
         </p>
       </div>
+
+      <GameButton
+        variant="secondary"
+        accent="indigo"
+        href="/j"
+        className="mt-3 w-full"
+      >
+        {t.login.studentPinLink}
+      </GameButton>
     </main>
   );
 }

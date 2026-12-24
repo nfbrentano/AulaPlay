@@ -128,7 +128,8 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       "utf8",
     );
     expect(lobbySource).not.toContain("QR Code Ao Vivo (Celulares)");
-    expect(loginSource).not.toContain('href="/j"');
+    // Student mode is back since 2026-12-17: login must offer the PIN path
+    expect(loginSource).toContain('href="/j"');
   });
 
   it("RF05 (CA07, CA08) & RF01: ArenaClient exposes Clear, +15s, Random Team and accessible Zoom dialog, and UserMenu links to /history", () => {
@@ -324,7 +325,7 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
 
     expect(`${launcherSource}\n${ptBrSource}`).toContain("Selecionar ou tirar foto");
     expect(`${launcherSource}\n${ptBrSource}`).toContain(
-      "Usar Extensão no Computador (Chrome Desktop)",
+      "Conectar slides do navegador (opcional)",
     );
     expect(`${launcherSource}\n${savedDecksOrganizerSource}`).toContain(
       "flex-col sm:flex-row",

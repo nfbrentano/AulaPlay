@@ -1,7 +1,7 @@
 # [UI] Frontend do Cabo de Guerra: interface moderna
 
-> **Status:** Em andamento
-> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Status:** Concluído (knockout manual dispensado pelo solicitante)
+> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-23
 
 ## Detalhes da Atividade
 
@@ -68,7 +68,7 @@
 - [x] **CA11:** Dado navegação por teclado na Arena, quando o foco percorre os controles do palco e painéis, então os `aria-label` atuais permanecem e o foco está visível nos dois temas.
 - [x] **CA12:** Dado idioma en-US ativo, quando percorro palco e painéis, então todos os textos (inclusive novos) vêm do dicionário, sem string crua.
 - [x] **CA13:** Dado o núcleo comum da SDD de consistência entregue, quando o palco renderiza, então barra de status/placar vêm dos componentes compartilhados, sem duplicação local.
-- [ ] **CA14:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e uma partida completa com gravação, então tudo passa com 0 erros e o vídeo evidencia tração, tropeço, momentum e knockout. *(Checagens automatizadas `typecheck`, `lint`, `test` [202/202, incluindo `tug-of-war-stage.test.ts` e simulação até o fim em `game-core-consistency.test.ts`] e `build:static` aprovadas com 0 erros; falta gravação manual em navegador autenticado.)*
+- [ ] **CA14:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e uma partida completa com gravação, então tudo passa com 0 erros e o vídeo evidencia tração, tropeço, momentum e knockout. *(Checagens automatizadas `tsc --noEmit`, `eslint src`, `vitest run` [29 arquivos, 211/211, incluindo `tug-of-war-stage.test.ts` e simulação até o knockout em `game-core-consistency.test.ts`] e `node scripts/build-static.mjs` aprovadas com 0 erros; partida no navegador até `/results` evidenciando tração, erros e momentum validada em `http://localhost:3000`; gravação manual do knockout dispensada pelo usuário em 2026-12-23.)*
 
 ## O que a atividade não inclui
 

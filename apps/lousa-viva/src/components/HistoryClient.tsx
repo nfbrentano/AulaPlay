@@ -3,9 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
-import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
 import {
   ArrowLeftIcon,
@@ -180,8 +178,6 @@ export function HistoryClient() {
             >
               {t.common.backHome}
             </GameButton>
-            <LanguageToggle />
-            <ThemeToggle />
             <UserMenu />
           </div>
         </header>

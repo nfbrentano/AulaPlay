@@ -240,6 +240,21 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
     expect(enDate).toMatch(/Dec.*22.*2026/);
   });
 
+  it("formats date and time styles without mixing in the default date fields", () => {
+    const sampleIso = "2026-12-22T15:30:00.000Z";
+    const style = {
+      dateStyle: "short",
+      timeStyle: "short",
+      timeZone: "UTC",
+    } as const;
+
+    expect(formatAppDate(sampleIso, "pt-BR", style)).toMatch(
+      /22\/12\/2026.*15:30/,
+    );
+    expect(formatAppDate(sampleIso, "en-US", style)).toMatch(/12\/22\/26.*3:30/);
+    expect(formatAppDate("sem data", "pt-BR", style)).toBe("sem data");
+  });
+
   it("CT01 & CT04: renders Lobby & LanguageToggle cleanly while keeping question content untranslated", () => {
     const session = makeSampleSession();
     const html = renderToString(

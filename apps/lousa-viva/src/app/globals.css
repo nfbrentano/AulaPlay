@@ -746,6 +746,16 @@ li {
   scale: 1;
 }
 
+.memory-card-perspective[data-zoomable="true"] {
+  cursor: zoom-in;
+}
+
+dialog.memory-zoom-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(15, 23, 42, 0.72);
+}
+
 .memory-card-inner {
   display: grid;
   grid-template: 1fr / 1fr;

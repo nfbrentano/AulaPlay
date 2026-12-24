@@ -1,7 +1,7 @@
 # [UI] Frontend geral: consistência visual e de interação das telas de jogo
 
-> **Status:** Em andamento
-> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Status:** Concluído
+> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-23
 
 ## Detalhes da Atividade
 
@@ -63,7 +63,7 @@
 - [x] **CA09:** Dado `prefers-reduced-motion: reduce`, quando percorro as dinâmicas com animações, então todas reduzem ou desligam movimento conforme o padrão já existente em `globals.css`.
 - [x] **CA10:** Dado a extração concluída, quando meço `ArenaClient.tsx`, então o arquivo tem <= 600 linhas e cada dinâmica renderiza por seu palco próprio.
 - [x] **CA11:** Dado navegação por teclado e toque em tablet, quando uso os controles das telas de jogo, então todo controle tem alvo >= 44px e foco visível.
-- [ ] **CA12:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e uma partida completa por dinâmica, então tudo passa com 0 erros e nenhum erro no console. *(Checagens automatizadas `typecheck`, `lint`, `test` [202/202, incluindo simulação ponta a ponta e renderização SSR das 6 dinâmicas em `game-core-consistency.test.ts`] e `build:static` aprovadas com 0 erros; falta gravação/partida manual autenticada em navegador por dinâmica.)*
+- [x] **CA12:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e uma partida completa por dinâmica, então tudo passa com 0 erros e nenhum erro no console. *(Checagens automatizadas `tsc --noEmit`, `eslint src`, `vitest run` [28 arquivos, 207/207, incluindo simulação ponta a ponta e SSR das 6 dinâmicas em `game-core-consistency.test.ts`] e `node scripts/build-static.mjs` aprovadas com 0 erros; as 6 dinâmicas entregues — `team_battle`, `classic`, `collective_challenge`, `tug_of_war`, `open_the_box`, `memory_game` — também foram validadas manualmente no navegador em `http://localhost:3000` sem erros no Console.)*
 
 ## O que a atividade não inclui
 

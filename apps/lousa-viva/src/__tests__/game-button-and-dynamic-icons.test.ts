@@ -358,5 +358,13 @@ describe("GameButton & 12 Dynamic SVG Icons (SDD 2026-12-22)", () => {
       expect(src).not.toContain("rgb(");
       expect(src).not.toContain("rgba(");
     }
+
+    const arenaHeaderSource = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/arena/ArenaHeader.tsx"),
+      "utf8",
+    );
+    expect(arenaHeaderSource).toContain(
+      "w-full sm:w-auto sm:min-w-[220px] sm:flex-1",
+    );
   });
 });

@@ -23,5 +23,6 @@ export {
   PrinterIcon,
   RotateCcwIcon,
   StarIcon,
+  ZoomInIcon,
   type UiIconProps,
 } from "./UiIcons";

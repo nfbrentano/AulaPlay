@@ -8,15 +8,16 @@ import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
+  CompleteSignupDomainError,
   resolveCompleteSignupLink,
   submitCompleteSignup,
+  type InvalidInviteLinkReason,
 } from "@/lib/complete-signup";
 import { translateFirebaseAuthError } from "@/lib/firebase-auth-shared";
 import { isFirebaseClientConfigured } from "@/lib/firebase-client";
 import { getTeacherOnboardingStatus } from "@/lib/teacher-firestore";
 
 type PageStatus = "checking" | "ready" | "invalid_link" | "config_missing";
-type InvalidReason = "missing_link" | "expired" | "invalid" | "network";
 
 export function CompleteSignupClient() {
   const router = useRouter();
@@ -28,8 +29,9 @@ export function CompleteSignupClient() {
     firebaseReady ? "checking" : "config_missing",
   );
   const [invalidReason, setInvalidReason] =
-    useState<InvalidReason>("missing_link");
+    useState<InvalidInviteLinkReason>("missing_link");
   const [linkHref, setLinkHref] = useState("");
+  const [inviteToken, setInviteToken] = useState("");
   const [profileOnlyMode, setProfileOnlyMode] = useState(false);
 
   const [email, setEmail] = useState("");
@@ -58,6 +60,9 @@ export function CompleteSignupClient() {
 
       if (linkResolution.status === "ready") {
         setProfileOnlyMode(false);
+        setInviteToken(
+          linkResolution.mode === "token_24h" ? linkResolution.token : "",
+        );
         if (linkResolution.emailHint) {
           setEmail((prev) => prev || linkResolution.emailHint);
         }
@@ -65,11 +70,12 @@ export function CompleteSignupClient() {
         return;
       }
 
-      if (user?.uid) {
+      if (linkResolution.reason === "missing_link" && user?.uid) {
         const completed = await getTeacherOnboardingStatus(user.uid);
         if (cancelled) return;
         if (!completed) {
           setProfileOnlyMode(true);
+          setInviteToken("");
           setEmail(user.email ?? "");
           setDisplayName(user.displayName ?? "");
           setStatus("ready");
@@ -77,6 +83,7 @@ export function CompleteSignupClient() {
         }
       }
 
+      setInviteToken("");
       setInvalidReason(linkResolution.reason);
       setStatus("invalid_link");
     })();
@@ -96,6 +103,13 @@ export function CompleteSignupClient() {
         return t.completeSignup.errWeakPassword;
       case "password_mismatch":
         return t.completeSignup.errPasswordMismatch;
+      case "invite_expired":
+      case "invite_consumed":
+        return t.completeSignup.errExpiredToken;
+      case "invite_invalid":
+        return t.completeSignup.errInvalidToken;
+      case "teacher_disabled":
+        return t.completeSignup.disabledAccountMessage;
       default:
         return t.completeSignup.errGeneric;
     }
@@ -115,6 +129,7 @@ export function CompleteSignupClient() {
         password,
         confirmPassword,
         href: linkHref,
+        token: inviteToken || undefined,
         existingUser: profileOnlyMode ? user : null,
       });
       const synced = await syncServerSession(signedInUser);
@@ -124,10 +139,18 @@ export function CompleteSignupClient() {
       }
       router.replace("/");
     } catch (err) {
-      if (err instanceof Error && err.name === "CompleteSignupValidationError") {
+      if (err instanceof CompleteSignupDomainError) {
+        setErrorMessage(resolveValidationMessage(err.reason));
+      } else if (
+        err instanceof Error &&
+        err.name === "CompleteSignupValidationError"
+      ) {
         setErrorMessage(resolveValidationMessage(err.message));
-      } else if (err instanceof Error && err.name === "TeacherAccountDisabledError") {
-        setErrorMessage(err.message);
+      } else if (
+        err instanceof Error &&
+        err.name === "TeacherAccountDisabledError"
+      ) {
+        setErrorMessage(t.completeSignup.disabledAccountMessage);
       } else {
         setErrorMessage(translateFirebaseAuthError(err));
       }
@@ -137,11 +160,13 @@ export function CompleteSignupClient() {
   }
 
   const invalidDescription =
-    invalidReason === "expired"
+    invalidReason === "expired" || invalidReason === "consumed"
       ? t.completeSignup.expiredLinkMessage
-      : invalidReason === "network"
-        ? t.completeSignup.networkErrorMessage
-        : t.completeSignup.invalidLinkMessage;
+      : invalidReason === "disabled"
+        ? t.completeSignup.disabledAccountMessage
+        : invalidReason === "network"
+          ? t.completeSignup.networkErrorMessage
+          : t.completeSignup.invalidLinkMessage;
 
   return (
     <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-center">

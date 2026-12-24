@@ -119,7 +119,11 @@ export function ArenaStageContent({
     !isFlashCards;
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-3 py-3 sm:px-6 sm:py-4 min-h-0">
+    <main
+      className={`mx-auto flex w-full flex-1 flex-col gap-3 px-3 py-3 sm:px-6 sm:py-4 min-h-0 ${
+        isMemoryGame ? "max-w-[1600px]" : "max-w-7xl"
+      }`}
+    >
       {isGameshow && state.phase === "QUESTION_ACTIVE" && (
         <div
           aria-hidden="true"

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
 import {
   FIREBASE_SESSION_COOKIE_NAME,
   hasPlausibleJwtStructure,
@@ -12,6 +11,16 @@ import {
 } from "./lib/security-headers";
 
 const IS_STATIC_EXPORT = process.env.NEXT_STATIC_EXPORT === "true";
+
+function generateBase64Nonce(): string {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  let binary = "";
+  for (const b of bytes) {
+    binary += String.fromCharCode(b);
+  }
+  return btoa(binary);
+}
 
 export function applySecurityHeaders(
   pathname: string,
@@ -29,9 +38,7 @@ export function applySecurityHeaders(
   // The nonce is forwarded via x-nonce so layout.tsx can apply it to the
   // inline theme script, replacing 'unsafe-inline' with 'nonce-<value>'.
   const nonce =
-    !IS_STATIC_EXPORT && isProd
-      ? randomBytes(16).toString("base64")
-      : undefined;
+    !IS_STATIC_EXPORT && isProd ? generateBase64Nonce() : undefined;
 
   const headers = buildSecurityHeaders(isProd, nonce);
   for (const [key, value] of Object.entries(headers)) {

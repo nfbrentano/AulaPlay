@@ -245,7 +245,7 @@ export function SavedDecksOrganizer({
     return (
       <li
         key={menuKey}
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
+        className="flex flex-col sm:flex-row sm:items-center lg:flex-col lg:items-stretch justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
       >
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
           <GameButton
@@ -287,7 +287,8 @@ export function SavedDecksOrganizer({
 
         <div className="flex flex-wrap items-center gap-2">
           <GameButton
-            variant="primary"
+            variant="secondary"
+            accent="indigo"
             size="sm"
             disabled={isLoading}
             onClick={() => onReopenDeck(saved)}

@@ -52,7 +52,19 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     labelDark: "Dark Mode",
     labelGeneric: "Theme",
   },
+  appStates: {
+    notFoundTitle: "Page not found",
+    notFoundBody: "This address does not exist or has moved.",
+    errorTitle: "Something went wrong",
+    errorBody: "This screen could not be opened. Please try again.",
+    retryBtn: "Try again",
+    homeBtn: "Go to home",
+    loadingAria: "Loading",
+  },
   userMenu: {
+    menuBtn: "Menu",
+    openMenuAria: "Open account menu",
+    dashboard: "Dashboard",
     history: "History",
     admin: "Admin",
     signOut: "Sign Out",
@@ -60,13 +72,15 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     photoAlt: "Photo of {name}",
   },
   login: {
+    studentPinLink: "I'm a student: join with PIN",
     badge: "AulaPlay · Teacher Portal",
     title: "Sign in to your account",
     subtitle:
       "Access your saved decks and turn any lesson into an interactive game in seconds.",
     firebaseMissingPrefix: "Firebase configuration is missing. Set",
     firebaseMissingMiddle: "in",
-    accountDisabled: "This teacher account has been disabled by an administrator.",
+    accountDisabled:
+      "This account has no access to AulaPlay: it is disabled or not registered. Contact your administrator.",
     serverSyncFailed:
       "Signed in to Firebase, but server session validation failed. Please try again.",
     invalidEmail: "Please enter a valid email address.",
@@ -95,6 +109,8 @@ export const EN_US_MESSAGES: MessagesDictionary = {
       "This registration link has expired or has already been used.",
     invalidLinkMessage:
       "No valid registration link was found on this page.",
+    disabledAccountMessage:
+      "This account has no access to AulaPlay: it is disabled or not registered. Contact your administrator.",
     networkErrorMessage:
       "Connection error while validating the link. Check your internet connection and reload the page.",
     invalidLinkGuidance:
@@ -115,29 +131,103 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     errInvalidName: "Please enter your full name (2 to 120 characters).",
     errWeakPassword: "Your new password must be at least 6 characters long.",
     errPasswordMismatch: "The passwords do not match.",
+    errExpiredToken:
+      "This registration link has expired or has already been used.",
+    errInvalidToken:
+      "This invite link is invalid or has already been used. Ask your administrator to resend the invitation.",
     errGeneric: "Could not complete your registration. Please try again.",
   },
   adminInvite: {
+    panelBadge: "AulaPlay · Administration",
+    panelTitle: "Admin Panel",
+    panelSubtitle:
+      "Manage teacher accounts and AI access keys (Gemini).",
+    backToBoard: "← Back to Board",
+    checkingPermissions: "Checking administrator permissions...",
+    restrictedTitle: "Administrator access required",
+    restrictedDesc:
+      "Your current account does not have administrator permissions in Firestore.",
+    backHome: "Back to home",
+    loadError: "Could not load admin panel data.",
+    tabsAria: "Admin panel sections",
+    tabTeachers: "Teachers ({count})",
+    tabAiKeys: "AI Keys ({count})",
+    modeTabsAria: "Teacher provisioning mode",
     modeInviteTab: "Invite by email",
     modeManualTab: "Create with manual password",
     inviteTitle: "Invite Teacher by Email",
     inviteDescription:
-      "Pre-creates the account without sharing any temporary password and emails an official link for the teacher to set their name and password.",
+      "Pre-creates the account without sharing any temporary password and sends a single-use link valid for 24 hours for the teacher to set their name and password.",
+    inviteDescription1h:
+      "Pre-creates the account without sharing any temporary password and sends the official Firebase email link (valid for 1 hour) for the teacher to set their name and password.",
     inviteEmailLabel: "Teacher email",
     inviteEmailPlaceholder: "ana@school.edu",
     inviteSubmitIdle: "Send email invite",
     inviteSubmitBusy: "Sending invite...",
     inviteSuccess:
-      "Invitation sent to {email}. The teacher will receive a link to complete their registration.",
+      "24-hour invitation sent to {email}. The teacher will receive a link to complete their registration.",
+    inviteSuccessManualNotice:
+      "24-hour invite created for {email}. Automatic email delivery is inactive — copy the link below and share it manually:",
+    inviteSuccessFallback:
+      "Invitation sent to {email} via Firebase Auth (link valid for 1 hour). Ask the teacher to check spam if it does not arrive shortly.",
     inviteAlreadyPending:
       "This email ({email}) already has a pending invite. You can resend the link without duplicating the account.",
     inviteAlreadyCompleted:
       "This email ({email}) has already completed registration in AulaPlay. No data was modified.",
     resendBtn: "Resend signup link",
     resendingBtn: "Resending...",
-    resendSuccess: "New registration link sent to {email}.",
+    resendSuccess: "New 24-hour registration link sent to {email}.",
+    resendSuccess1h: "New registration link sent to {email} (valid for 1 hour).",
+    resendSuccessManualNotice:
+      "New 24-hour link generated for {email}. Copy the link below to share with the teacher:",
+    copyLinkLabel: "Signup link (single-use · 24h)",
+    copyLinkBtn: "Copy link",
+    copyLinkCopied: "Link copied!",
     pendingBadge: "Pending invite",
     pendingNameFallback: "Awaiting teacher completion",
+    manualTitle: "Create Teacher",
+    manualDescription:
+      "Creates the Firebase Auth account and grants Firestore access without signing you out.",
+    manualNameLabel: "Teacher name",
+    manualNamePlaceholder: "Prof. Ana Silva",
+    manualEmailLabel: "Email",
+    manualEmailPlaceholder: "ana@school.edu",
+    manualPasswordLabel: "Initial password",
+    manualPasswordPlaceholder: "At least 6 characters",
+    manualSubmitIdle: "Create teacher account",
+    manualSubmitBusy: "Creating...",
+    manualSuccess: "Teacher \"{name}\" ({email}) created successfully.",
+    listTitle: "Registered Teachers",
+    refreshBtn: "Refresh",
+    loadingList: "Loading...",
+    emptyList: "No teachers registered yet.",
+    statusActive: "Active",
+    statusInactive: "Inactive",
+    statusCompleted: "Completed",
+    statusExpired: "Expired",
+    expiresInHours: "Expires in {hours}h",
+    expiresInMinutes: "Expires in {minutes} min",
+    resetPasswordBtn: "Reset password",
+    resetPasswordSuccess: "Password reset email sent to {email}.",
+    activateBtn: "Activate",
+    deactivateBtn: "Deactivate",
+    toggleStatusError: "Could not update teacher status.",
+    deleteBtn: "Delete",
+    confirmDeleteBtn: "Confirm delete",
+    cancelDeleteBtn: "Cancel",
+    deletingBtn: "Deleting...",
+    deleteSuccess: "Teacher ({email}) deleted successfully.",
+    deleteError: "Could not delete the teacher.",
+    errInvalidEmail: "Please enter a valid email address for the teacher.",
+    errResendRateLimited:
+      "Please wait {minutes} min before resending the invite to this email.",
+    errAlreadyCompleted:
+      "This teacher has already completed registration and does not need a resend.",
+    errPermissionDenied: "Only administrators can perform this action.",
+    errCannotDeleteSelf:
+      "You cannot delete your own active administrator account.",
+    errFunctionsRequiredForDelete:
+      "Permanently deleting a teacher requires Cloud Functions to be deployed and active.",
   },
   dashboard: {
     badge: "Pedagogical Progress",
@@ -627,12 +717,17 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     heroTitle: "Turn your lesson into a game in 1 click",
     heroSubtitle:
       "Import slide screenshots, PDF or PowerPoint, or connect live browser slides (Google Slides, Canva, PowerPoint Online, PDFs and web).",
+    heroImportCta: "Import and build game",
     dashboardBtn: "Dashboard",
+    joinWithPinShort: "PIN",
+    chooseFileBtn: "Choose file",
+    noFileChosen: "No file chosen",
     joinWithPinBtn: "Join with Code (PIN)",
     simulatorBtn: "Integration Simulator (Dev)",
+    devAreaLabel: "Developer tools",
     loadingAria: "Preparing game in AulaPlay",
     errorPrefix: "Unable to proceed:",
-    section1Title: "1. Import Lesson (Screenshots, PDF, PPTX, Text or JSON)",
+    section1Title: "Import Lesson (Screenshots, PDF, PPTX, Text or JSON)",
     section1Subtitle:
       "Upload up to {max} slide images, pick a file (.pdf, .pptx, .txt, .json), or paste content below.",
     imagesLabel: "Slide images or screenshots (up to {max})",
@@ -664,10 +759,10 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     activeRoomsPlayers: "{count} student(s)",
     openRoomBtn: "Open Room",
     closeRoomBtn: "Close",
-    section2Title: "2. Connect Browser Slides",
+    section2Title: "Connect browser slides (optional)",
     section2Subtitle:
       "On desktop, capture straight from Google Slides, Canva, PowerPoint Online, a Chrome PDF, or any web lesson.",
-    extensionSummary: "Use Desktop Extension (Chrome Desktop)",
+    extensionSummary: "Connect browser slides (optional) — Chrome Desktop Extension",
     extensionMobileNote:
       "Available for Google Chrome on desktop (Windows, Mac or Chromebook). On mobile, upload photos or files above.",
     extensionBadge: "Chrome Extension · AulaPlay",
@@ -687,8 +782,11 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     errMalformedJson: "Pasted JSON is malformed.",
     errImportFailed: "Could not import the submitted material.",
     errNetwork: "Network error while importing lesson.",
-    emptyDecksTitle: "Your decks will appear here",
-    emptyDecksHint: "Import a lesson above to create your first deck.",
+    emptyRoomsTitle: "Active shared rooms",
+    emptyRoomsHint:
+      "When you open a room with a PIN code or QR Code for your class, it will appear here so you can resume or close it.",
+    emptyDecksTitle: "My recent decks",
+    emptyDecksHint: "Import a lesson above to create your first saved deck.",
   },
   decks: {
     title: "My recent decks",
@@ -1163,7 +1261,14 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     memoryFlipTitle: "Flip card",
     memoryQuestionLabel: "Question",
     memoryAnswerLabel: "Answer",
-    memoryFaceDownAria: "Face-down card",
+    memoryFaceDownAria: "Card {coord}, face down",
+    memoryRevealedAria: "Card {coord} — {face}: {text}",
+    memoryMatchedAria: "Card {coord} — {matched} — {face}: {text}",
+    memoryZoomCardAria: "Enlarge text for card {coord}",
+    memoryZoomCardTitle: "Enlarge text",
+    memoryZoomDialogTitle: "Card {coord} · {face}",
+    memoryZoomCloseEsc: "Close (Esc)",
+    memoryZoomMatchedBadge: "Pair matched",
     memoryFlipTag: "Flip",
     memoryMatchedTag: "✓ Pair matched",
     tugStageAria: "Tug of War stage",

@@ -111,12 +111,14 @@ export function formatAppDate(
   if (Number.isNaN(date.getTime())) {
     return String(dateInput);
   }
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    ...options,
-  }).format(date);
+  // Intl rejects dateStyle/timeStyle combined with individual date fields.
+  const usesStyles = Boolean(options?.dateStyle || options?.timeStyle);
+  return new Intl.DateTimeFormat(
+    locale,
+    usesStyles
+      ? options
+      : { month: "short", day: "numeric", year: "numeric", ...options },
+  ).format(date);
 }
 
 /**

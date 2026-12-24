@@ -14,6 +14,7 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
+  type Firestore,
 } from "firebase/firestore";
 import {
   createEmptyTeacherPreferences,
@@ -23,7 +24,11 @@ import {
   type TeacherFolder,
   type TeacherPreferences,
 } from "@lousa-viva/contracts";
-import { getFirebaseDb, isFirebaseClientConfigured } from "./firebase-client";
+import {
+  getFirebaseAuth,
+  getFirebaseDb,
+  isFirebaseClientConfigured,
+} from "./firebase-client";
 import { normalizeTeacherPreferences } from "./teacher-preferences";
 
 export type { TeacherFolder, TeacherPreferences };
@@ -36,13 +41,24 @@ const DEFAULT_HISTORY_SESSIONS_LIMIT = 20;
 
 export class TeacherAccountDisabledError extends Error {
   constructor(
-    message = "Esta conta de professor foi desativada pelo administrador.",
+    message = "Esta conta não tem acesso ao AulaPlay: está desativada ou não foi cadastrada. Fale com o administrador.",
   ) {
     super(message);
     this.name = "TeacherAccountDisabledError";
   }
 }
 
+// Mirrors isAdmin() in firestore.rules: custom claim or /admins/{uid}.
+async function isAdminAccount(db: Firestore, uid: string): Promise<boolean> {
+  const current = getFirebaseAuth().currentUser;
+  if (current?.uid === uid) {
+    const { claims } = await current.getIdTokenResult();
+    if (claims.role === "admin") return true;
+  }
+  return (await getDoc(doc(db, "admins", uid))).exists();
+}
+
+/** False for deactivated or never-provisioned accounts; true if the check itself fails. */
 export async function checkTeacherAccountActive(uid: string): Promise<boolean> {
   if (!isFirebaseClientConfigured() || !uid) {
     return true;
@@ -51,7 +67,7 @@ export async function checkTeacherAccountActive(uid: string): Promise<boolean> {
     const db = getFirebaseDb();
     const snap = await getDoc(doc(db, "teachers", uid));
     if (!snap.exists()) {
-      return true;
+      return await isAdminAccount(db, uid);
     }
     const data = snap.data() as { active?: unknown } | undefined;
     return data?.active !== false;
@@ -145,6 +161,10 @@ export async function syncTeacherProfile(
     }
     await updateDoc(teacherRef, profileFields);
   } else {
+    // Teachers are provisioned by an admin; only admins create their own profile.
+    if (!(await isAdminAccount(db, user.uid))) {
+      throw new TeacherAccountDisabledError();
+    }
     await setDoc(teacherRef, {
       uid: user.uid,
       ...profileFields,

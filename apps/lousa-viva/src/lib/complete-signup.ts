@@ -4,6 +4,7 @@ import {
   checkActionCode,
   isSignInWithEmailLink,
   parseActionCodeURL,
+  signInWithCustomToken,
   signInWithEmailLink,
   signOut,
   updatePassword,
@@ -11,9 +12,11 @@ import {
   type Auth,
   type User,
 } from "firebase/auth";
-import { getFirebaseAuth } from "./firebase-client";
+import { httpsCallable } from "firebase/functions";
+import { getFirebaseAuth, getFirebaseFunctions } from "./firebase-client";
 import {
   EMAIL_FOR_SIGN_IN_STORAGE_KEY,
+  extractFirebaseFunctionErrorInfo,
   validateCompleteSignupInput,
 } from "./firebase-auth-shared";
 import {
@@ -22,9 +25,39 @@ import {
   TeacherAccountDisabledError,
 } from "./teacher-firestore";
 
+export type InvalidInviteLinkReason =
+  | "missing_link"
+  | "expired"
+  | "consumed"
+  | "disabled"
+  | "invalid"
+  | "network";
+
 export type ActionLinkResolution =
-  | { status: "ready"; oobCode: string; emailHint: string }
-  | { status: "invalid"; reason: "missing_link" | "expired" | "invalid" | "network" };
+  | {
+      status: "ready";
+      mode: "token_24h";
+      token: string;
+      emailHint: string;
+      expiresAtIso: string;
+    }
+  | {
+      status: "ready";
+      mode: "oob_code";
+      oobCode: string;
+      emailHint: string;
+    }
+  | { status: "invalid"; reason: InvalidInviteLinkReason };
+
+export class CompleteSignupDomainError extends Error {
+  readonly reason: string;
+
+  constructor(reason: string, message?: string) {
+    super(message || reason);
+    this.name = "CompleteSignupDomainError";
+    this.reason = reason;
+  }
+}
 
 export interface CompleteSignupDeps {
   auth?: Auth;
@@ -32,11 +65,28 @@ export interface CompleteSignupDeps {
   parseActionCodeURLFn?: typeof parseActionCodeURL;
   checkActionCodeFn?: typeof checkActionCode;
   signInWithEmailLinkFn?: typeof signInWithEmailLink;
+  signInWithCustomTokenFn?: typeof signInWithCustomToken;
   updateProfileFn?: typeof updateProfile;
   updatePasswordFn?: typeof updatePassword;
   signOutFn?: typeof signOut;
   checkTeacherActiveFn?: typeof checkTeacherAccountActive;
   syncTeacherProfileFn?: typeof syncTeacherProfile;
+  validateInviteTokenFn?: (input: { email: string; token: string }) => Promise<
+    | { valid: true; emailHint: string; expiresAtIso: string }
+    | { valid: false; reason: "invalid" | "expired" | "consumed" | "disabled" }
+  >;
+  completeInviteSignupFn?: (input: {
+    email: string;
+    token: string;
+    displayName: string;
+    password: string;
+    confirmPassword: string;
+  }) => Promise<{
+    uid: string;
+    email: string;
+    displayName: string;
+    customToken: string;
+  }>;
   readStoredEmail?: () => string;
   clearStoredEmail?: () => void;
 }
@@ -71,19 +121,86 @@ function extractAuthErrorCode(err: unknown): string {
   return "";
 }
 
+function extractTokenParamsFromHref(href: string): {
+  token: string;
+  email: string;
+} {
+  if (!href) return { token: "", email: "" };
+  try {
+    const parsed = new URL(href);
+    return {
+      token: parsed.searchParams.get("token")?.trim() ?? "",
+      email: parsed.searchParams.get("email")?.trim() ?? "",
+    };
+  } catch {
+    return { token: "", email: "" };
+  }
+}
+
+function defaultValidateInviteToken(input: { email: string; token: string }) {
+  const fn = httpsCallable<
+    { email: string; token: string },
+    | { valid: true; emailHint: string; expiresAtIso: string }
+    | { valid: false; reason: "invalid" | "expired" | "consumed" | "disabled" }
+  >(getFirebaseFunctions(), "validateTeacherInviteToken");
+  return fn(input).then((res) => res.data);
+}
+
+function defaultCompleteInviteSignup(input: {
+  email: string;
+  token: string;
+  displayName: string;
+  password: string;
+  confirmPassword: string;
+}) {
+  const fn = httpsCallable<
+    typeof input,
+    { uid: string; email: string; displayName: string; customToken: string }
+  >(getFirebaseFunctions(), "completeTeacherInviteSignup");
+  return fn(input).then((res) => res.data);
+}
+
 /**
- * Validates the incoming email sign-in link using Firebase Auth without consuming the oobCode.
+ * Validates the incoming invite link (24h opaque token first, Firebase Email Link oobCode fallback)
+ * without consuming it.
  */
 export async function resolveCompleteSignupLink(
   href: string,
   deps: CompleteSignupDeps = {},
 ): Promise<ActionLinkResolution> {
+  if (!href) {
+    return { status: "invalid", reason: "missing_link" };
+  }
+
+  const tokenParams = extractTokenParamsFromHref(href);
+  if (tokenParams.token) {
+    const validateFn = deps.validateInviteTokenFn ?? defaultValidateInviteToken;
+    try {
+      const res = await validateFn({
+        email: tokenParams.email,
+        token: tokenParams.token,
+      });
+      if (res.valid) {
+        return {
+          status: "ready",
+          mode: "token_24h",
+          token: tokenParams.token,
+          emailHint: res.emailHint || tokenParams.email,
+          expiresAtIso: res.expiresAtIso,
+        };
+      }
+      return { status: "invalid", reason: res.reason };
+    } catch {
+      return { status: "invalid", reason: "network" };
+    }
+  }
+
   const auth = deps.auth ?? getFirebaseAuth();
   const isEmailLink = deps.isSignInWithEmailLinkFn ?? isSignInWithEmailLink;
   const parseCode = deps.parseActionCodeURLFn ?? parseActionCodeURL;
   const verifyCode = deps.checkActionCodeFn ?? checkActionCode;
 
-  if (!href || !isEmailLink(auth, href)) {
+  if (!isEmailLink(auth, href)) {
     return { status: "invalid", reason: "missing_link" };
   }
 
@@ -106,7 +223,7 @@ export async function resolveCompleteSignupLink(
       typeof info?.data?.email === "string" ? info.data.email.trim() : "";
     const emailHint =
       emailFromCode || (deps.readStoredEmail ?? readEmailFromBrowserStorage)();
-    return { status: "ready", oobCode, emailHint };
+    return { status: "ready", mode: "oob_code", oobCode, emailHint };
   } catch (err) {
     const code = extractAuthErrorCode(err);
     if (code === "auth/expired-action-code") {
@@ -120,8 +237,8 @@ export async function resolveCompleteSignupLink(
 }
 
 /**
- * Signs the invited teacher in with the email link (or uses an existing pending session),
- * sets displayName and password in Firebase Auth, and marks onboardingCompleted in Firestore.
+ * Completes invited teacher signup via 24h Cloud Function token (default) or
+ * Firebase Email Link fallback / existing pending session, returning the signed-in User.
  */
 export async function submitCompleteSignup(
   input: {
@@ -130,6 +247,7 @@ export async function submitCompleteSignup(
     password: string;
     confirmPassword: string;
     href: string;
+    token?: string;
     existingUser?: User | null;
   },
   deps: CompleteSignupDeps = {},
@@ -147,13 +265,51 @@ export async function submitCompleteSignup(
   }
 
   const auth = deps.auth ?? getFirebaseAuth();
+  const clearEmail = deps.clearStoredEmail ?? clearEmailFromBrowserStorage;
+  const token =
+    input.token?.trim() || extractTokenParamsFromHref(input.href).token;
+
+  if (token && !input.existingUser) {
+    const completeFn =
+      deps.completeInviteSignupFn ?? defaultCompleteInviteSignup;
+    const signInCustom = deps.signInWithCustomTokenFn ?? signInWithCustomToken;
+
+    let completed: {
+      uid: string;
+      email: string;
+      displayName: string;
+      customToken: string;
+    };
+    try {
+      completed = await completeFn({
+        email: validation.email,
+        token,
+        displayName: validation.displayName,
+        password: validation.password,
+        confirmPassword: input.confirmPassword,
+      });
+    } catch (err) {
+      const info = extractFirebaseFunctionErrorInfo(err);
+      if (info.reason === "teacher_disabled") {
+        throw new TeacherAccountDisabledError();
+      }
+      if (info.reason) {
+        throw new CompleteSignupDomainError(info.reason, info.message);
+      }
+      throw err;
+    }
+
+    const cred = await signInCustom(auth, completed.customToken);
+    clearEmail();
+    return cred.user;
+  }
+
   const signInLink = deps.signInWithEmailLinkFn ?? signInWithEmailLink;
   const doUpdateProfile = deps.updateProfileFn ?? updateProfile;
   const doUpdatePassword = deps.updatePasswordFn ?? updatePassword;
   const doSignOut = deps.signOutFn ?? signOut;
   const checkActive = deps.checkTeacherActiveFn ?? checkTeacherAccountActive;
   const syncProfile = deps.syncTeacherProfileFn ?? syncTeacherProfile;
-  const clearEmail = deps.clearStoredEmail ?? clearEmailFromBrowserStorage;
 
   let signedInUser = input.existingUser ?? null;
   if (!signedInUser) {

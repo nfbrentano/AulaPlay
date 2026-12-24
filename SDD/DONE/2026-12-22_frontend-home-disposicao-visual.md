@@ -1,7 +1,7 @@
 # [UI] Frontend da home: disposição visual clara e hierarquia de entrada
 
-> **Status:** Rascunho
-> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Status:** Concluído
+> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-23
 
 ## Detalhes da Atividade
 
@@ -61,19 +61,19 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado a home aberta em 1366x768 e depois em 360x640, quando observo a primeira tela sem rolar, então a chamada primária (importar/gerar) está visível nas duas, e a dobra contém no máximo essa ação mais o atalho de PIN/Dashboard.
-- [ ] **CA02:** Dado o cabeçalho renderizado com simulador desabilitado, quando comparo com a versão anterior, então "Simulador de Integração (Dev)" não aparece na faixa de ações do professor; com a flag ligada, aparece apenas em área própria de dev.
-- [ ] **CA03:** Dado o formulário de importação na nova disposição, quando preencho e envio com imagens, arquivo e texto como hoje, então o comportamento é idêntico (mesmas validações e limites), com o formulário em coluna confortável no desktop.
-- [ ] **CA04:** Dado o bloco da extensão na home carregada, quando a página termina de abrir, então o `<details>` está fechado por padrão e sua altura visível é apenas a linha de título; ao abrir, instruções e download aparecem como hoje.
-- [ ] **CA05:** Dado professor sem salas ativas e sem baralhos, quando a home carrega, então os cartões dessas áreas mostram estado vazio orientando o que aparecerá ali; com itens existentes, listam/retomam como hoje.
-- [ ] **CA06:** Dado os títulos das seções, quando leio a home do topo ao fim em desktop e celular, então a numeração (se mantida) corresponde à ordem visual real de importar antes de conectar.
-- [ ] **CA07:** Dado viewport de 360px, quando percorro a home, então a ordem é hero, ações curtas, formulário, listas/estados vazios e extensão por último; sem rolagem horizontal; alvos >= 44px.
-- [ ] **CA08:** Dado o início do trabalho, quando as opções de mockup são apresentadas, então existem ao menos 2 opções distintas (desktop e celular) e a escolhida fica registrada nesta SDD antes do código.
-- [ ] **CA09:** Dado os dois temas ativos, quando inspeciono a home, então hierarquia e cores vêm dos tokens com contraste AA e nenhuma ação secundária usa estilo de primária.
-- [ ] **CA10:** Dado uma importação ponta a ponta após a entrega, quando o jogo é gerado, então o fluxo funciona como antes (CA03) e nenhum campo/limite mudou.
-- [ ] **CA11:** Dado idioma en-US ativo, quando percorro hero, estados vazios e extensão, então todos os textos vêm do dicionário, sem string crua.
-- [ ] **CA12:** Dado navegação por teclado/leitor na home, quando percorro de cima a baixo, então a ordem de leitura é coerente, há um único `h1`, `h2` por seção e foco visível.
-- [ ] **CA13:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e abro a home nos dois temas e larguras, então tudo passa com 0 erros, console limpo e capturas anexadas como evidência.
+- [x] **CA01:** Dado a home aberta em 1366x768 e depois em 360x640, quando observo a primeira tela sem rolar, então a chamada primária (importar/gerar) está visível nas duas, e a dobra contém no máximo essa ação mais o atalho de PIN/Dashboard. *(Validado por SSR em `home-layout-hierarchy.test.ts` e capturas no navegador em desktop e mobile.)*
+- [x] **CA02:** Dado o cabeçalho renderizado com simulador desabilitado, quando comparo com a versão anterior, então "Simulador de Integração (Dev)" não aparece na faixa de ações do professor; com a flag ligada, aparece apenas em área própria de dev.
+- [x] **CA03:** Dado o formulário de importação na nova disposição, quando preencho e envio com imagens, arquivo e texto como hoje, então o comportamento é idêntico (mesmas validações e limites), com o formulário em coluna confortável no desktop.
+- [x] **CA04:** Dado o bloco da extensão na home carregada, quando a página termina de abrir, então o `<details>` está fechado por padrão e sua altura visível é apenas a linha de título; ao abrir, instruções e download aparecem como hoje.
+- [x] **CA05:** Dado professor sem salas ativas e sem baralhos, quando a home carrega, então os cartões dessas áreas mostram estado vazio orientando o que aparecerá ali; com itens existentes, listam/retomam como hoje.
+- [x] **CA06:** Dado os títulos das seções, quando leio a home do topo ao fim em desktop e celular, então a numeração (se mantida) corresponde à ordem visual real de importar antes de conectar.
+- [x] **CA07:** Dado viewport de 360px, quando percorro a home, então a ordem é hero, ações curtas, formulário, listas/estados vazios e extensão por último; sem rolagem horizontal; alvos >= 44px. *(Ordem DOM, `GameButton` >= 44px e captura mobile em `http://localhost:3000/` validados sem overflow horizontal.)*
+- [x] **CA08:** Dado o início do trabalho, quando as opções de mockup são apresentadas, então existem ao menos 2 opções distintas (desktop e celular) e a escolhida fica registrada nesta SDD antes do código. *(3 opções documentadas em `docs/mockups/home-disposicao-visual.md`; Opção A escolhida pelo PO em D01.)*
+- [x] **CA09:** Dado os dois temas ativos, quando inspeciono a home, então hierarquia e cores vêm dos tokens com contraste AA e nenhuma ação secundária usa estilo de primária.
+- [x] **CA10:** Dado uma importação ponta a ponta após a entrega, quando o jogo é gerado, então o fluxo funciona como antes (CA03) e nenhum campo/limite mudou.
+- [x] **CA11:** Dado idioma en-US ativo, quando percorro hero, estados vazios e extensão, então todos os textos vêm do dicionário, sem string crua.
+- [x] **CA12:** Dado navegação por teclado/leitor na home, quando percorro de cima a baixo, então a ordem de leitura é coerente, há um único `h1`, `h2` por seção e foco visível.
+- [x] **CA13:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e abro a home nos dois temas e larguras, então tudo passa com 0 erros, console limpo e capturas anexadas como evidência. *(Checagens automatizadas `tsc --noEmit`, `eslint src`, `vitest run` [29 arquivos, 211/211] e `node scripts/build-static.mjs` aprovadas com 0 erros; capturas desktop e mobile validadas no navegador.)*
 
 ## O que a atividade não inclui
 
@@ -92,8 +92,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-------------|-------------|----------|---------------|
-| D01 | Qual das opções de mockup da home é a escolhida? | PO | Sim | | |
-| D02 | A entrada por PIN fica como cartão próprio na dobra ou apenas link discreto no cabeçalho? | PO | Não | | |
+| D01 | Qual das opções de mockup da home é a escolhida? | PO | Sim | **Opção A — Topo enxuto com CTA no hero + PIN/Dashboard na barra superior** (`docs/mockups/home-disposicao-visual.md`). | 2026-12-23 |
+| D02 | A entrada por PIN fica como cartão próprio na dobra ou apenas link discreto no cabeçalho? | PO | Não | **Botão secundário de destaque (`accent="indigo"`) na barra superior**, deixando o CTA de importar como ação primária na dobra. | 2026-12-23 |
 
 ## Sugestões de casos de teste
 
@@ -120,7 +120,7 @@
   - `apps/lousa-viva/src/lib/i18n/pt-br.ts`
   - `apps/lousa-viva/src/lib/env.ts`
   - `apps/lousa-viva/out/index.html`
-- Protótipo / mockup: registrar aqui a opção escolhida (D01) e o caminho do arquivo do mockup no repositório.
+- Protótipo / mockup: **Opção A — Topo enxuto com CTA no hero + PIN/Dashboard na barra superior** (D01) e **PIN como botão secundário índigo na barra superior** (D02) — especificação visual em [home-disposicao-visual.md](file:///Users/natanaelfernandogattibrentano/stacy-addons/docs/mockups/home-disposicao-visual.md).
 - Discussões relacionadas: `SDD/2026-12-22_frontend-botoes-padronizados-e-icones-por-jogo.md`, `SDD/2026-12-22_frontend-consistencia-telas-de-jogo.md`, `SDD/2026-12-22_seletor-idioma-pt-br-en-us.md`
 - Referências de design: `SDD/DONE/2026-12-15_paleta-cores-foco-engajamento.md`, `SDD/DONE/2026-12-15_otimizacao-dispositivos-moveis-frontend.md`, `SDD/DONE/2026-12-14_melhorias-interacao-touch-e-mouse.md`
 - Requisitos originais: pedido de 2026-12-22 — navegar pelo app e melhorar a disposição visual da home.
