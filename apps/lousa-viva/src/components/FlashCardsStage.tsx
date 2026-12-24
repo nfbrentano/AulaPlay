@@ -139,7 +139,7 @@ export function FlashCardsStage({
             }
             onClick={onFlip}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 onFlip();
               }
@@ -221,7 +221,7 @@ export function FlashCardsStage({
             aria-label={t.boards.flashBackAria}
             onClick={onFlip}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 onFlip();
               }

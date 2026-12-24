@@ -45,6 +45,7 @@ import { ArenaScoreboardView } from "./arena/ArenaScoreboardView";
 import { ArenaStageContent } from "./arena/ArenaStageContent";
 import { ArenaFooter } from "./arena/ArenaFooter";
 import { ArenaDialogs } from "./arena/ArenaDialogs";
+import { trackClickedControl } from "@/lib/focused-control";
 
 interface ArenaClientProps {
   sessionId: string;
@@ -304,6 +305,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       void document.exitFullscreen?.().catch(() => undefined);
     }
   }
+
+  useEffect(() => trackClickedControl(window), []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

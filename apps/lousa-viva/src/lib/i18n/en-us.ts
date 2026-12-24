@@ -1070,6 +1070,7 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     deleteAria: "Delete question {index}",
     deleteBtn: "Delete",
     promptLabel: "Prompt",
+    optionTextAria: "Text of option {option}",
     markCorrectAria: "Mark option {option} as correct",
     explanationLabel: "Explanation / Answer Key Note",
     explanationPlaceholder: "Optional: shown when revealing the answer",

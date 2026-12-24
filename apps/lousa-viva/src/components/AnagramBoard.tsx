@@ -9,6 +9,7 @@ import {
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n";
+import { keyBelongsToFocusedControl } from "@/lib/focused-control";
 
 interface AnagramBoardProps {
   anagram: AnagramState;
@@ -123,6 +124,7 @@ export function AnagramBoard({
       }
 
       if (event.key === "Enter") {
+        if (keyBelongsToFocusedControl(event)) return;
         if (allFilled) {
           event.preventDefault();
           onCheck();
