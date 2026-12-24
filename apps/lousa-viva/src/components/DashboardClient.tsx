@@ -4,9 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { BnccEvolutionChart } from "@/components/BnccEvolutionChart";
-import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
 import { ArrowLeftIcon, ArrowRightIcon, GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
@@ -163,15 +161,6 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
             >
               {t.common.backHome}
             </GameButton>
-            <GameButton
-              variant="secondary"
-              accent="indigo"
-              href="/history"
-            >
-              {t.dashboard.historyBtn}
-            </GameButton>
-            <LanguageToggle />
-            <ThemeToggle />
             <UserMenu />
           </div>
         </header>

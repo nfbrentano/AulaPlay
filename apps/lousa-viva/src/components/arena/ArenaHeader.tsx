@@ -72,7 +72,7 @@ export function ArenaHeader({
       className="shrink-0 border-b px-3 sm:px-5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
     >
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 sm:gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        <div className="flex w-full sm:w-auto sm:min-w-[220px] sm:flex-1 items-center gap-2 sm:gap-3">
           <span className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold text-white">
             {isOpenTheBox && openBoxBoard
               ? formatMessage(t.arena.openBoxCounter, {
@@ -100,7 +100,7 @@ export function ArenaHeader({
               {t.arena.gameshowTag}
             </span>
           )}
-          <h1 className="truncate text-sm sm:text-base font-bold lg:text-lg">
+          <h1 className="min-w-0 flex-1 truncate text-sm sm:text-base font-bold lg:text-lg">
             {state.lessonTitle}
           </h1>
           {!isMemoryGame && !isOpenBoxGrid && currentBnccCode && (
@@ -148,7 +148,7 @@ export function ArenaHeader({
           )}
 
           {showTimer && (
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span
                 aria-label={t.arena.timeRemainingAria}
                 className={`rounded-lg px-2.5 sm:px-3.5 py-1 font-mono text-base sm:text-lg font-extrabold ${

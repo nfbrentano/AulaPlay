@@ -17,28 +17,32 @@ rules_version = '2';
 //
 // Collection: /teachers/{uid}
 // Document ID: Firebase Auth UID (string, 1..128 chars)
-// Access: Owner or Admin get; Owner (only while active != false, cannot set active/createdBy/invitedAt,
-//         cannot downgrade onboardingCompleted to false)
-//         or Admin create/update; Admin paginated list (limit <= 50) and delete.
+// Access: Owner or Admin get; Admin create; Admin update, or Owner update (only while
+//         active != false, cannot change active/createdBy/invitedAt nor downgrade
+//         onboardingCompleted to false); Admin paginated list (limit <= 50) and delete.
 // Fields:
 //   - uid: string (required, immutable, must equal path {uid})
-//   - email: string (required, valid email format, 1..320 chars)
+//   - email: string (required, valid email format, 1..320 chars; on non-admin update
+//       must match the auth token email)
 //   - displayName: string (required, 0..120 chars)
 //   - photoURL: string | null (optional/nullable, valid http(s) URL, <= 1000 chars)
 //   - provider: string (required, enum: 'google.com' | 'password')
-//   - active: bool (optional, admin-only on update; non-admin create may omit or set true)
-//   - createdBy: string (optional, admin-only, 1..128 chars, immutable for non-admin)
+//   - active: bool (optional, admin-only on update; only admins create profiles)
+//   - createdBy: string | null (optional/nullable, admin-only, 1..128 chars, immutable for non-admin)
 //   - onboardingCompleted: bool (optional, non-admin owner cannot downgrade to false on update)
-//   - invitedAt: timestamp (optional, admin-only, must equal request.time when set/modified)
+//   - invitedAt: timestamp | null (optional/nullable, admin-only, must equal request.time when set/modified)
+//   - expiresAt: timestamp | null (optional/nullable, admin/Cloud Functions-only, immutable for non-admin)
+//   - inviteTokenHash: string | null (optional/nullable, admin/Cloud Functions-only, immutable for non-admin)
+//   - inviteTokenConsumedAt: timestamp | null (optional/nullable, admin/Cloud Functions-only, immutable for non-admin)
+//   - inviteLastSentAt: timestamp | null (optional/nullable, admin/Cloud Functions-only, immutable for non-admin)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - lastLoginAt: timestamp (required, must equal request.time on create and update; admins may preserve existing value on update)
 //
 // Subcollection: /teachers/{uid}/decks/{deckId}
 // Document ID: Deck identifier (string, 1..80 chars)
 // Access: Active owner-only (active != false) get, list (capped at limit <= 50), create, update, delete.
-// Note: If /teachers/{uid} does not exist yet, access is allowed for the owner to
-//       preserve Spark free-tier compatibility and pre-sync Google logins / unit tests;
-//       once /teachers/{uid} exists, active == false denies all access via isActiveTeacher().
+// Note: the owner needs an existing /teachers/{uid} (or to be an admin); active == false
+//       denies all access via isActiveTeacher().
 // Fields:
 //   - deckId: string (required, immutable, must equal path {deckId}, 1..80 chars)
 //   - title: string (required, non-empty, 1..180 chars)
@@ -241,14 +245,14 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
-    // Check that the authenticated caller is not deactivated in /teachers/{uid}
-    // Preserves access if /teachers/{uid} has not been created yet (pre-sync Google
-    // login, admins without a teacher doc, or isolated unit tests), while blocking
-    // any caller whose /teachers/{uid} document has active == false.
+    // Check that the caller was provisioned: /teachers/{uid} exists (only admins and
+    // Cloud Functions create it) and is not deactivated. Signing up in Firebase Auth
+    // alone grants nothing. Admins without a teacher doc keep access.
     function isActiveTeacher() {
       return isAuthenticated() &&
-        (!exists(/databases/$(database)/documents/teachers/$(request.auth.uid)) ||
-          get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.get('active', true) == true);
+        (exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
+          ? get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.get('active', true) == true
+          : isAdmin());
     }
 
     // Validate pagination cap (1..50) on list queries
@@ -358,6 +362,10 @@ service cloud.firestore {
           'createdBy',
           'onboardingCompleted',
           'invitedAt',
+          'expiresAt',
+          'inviteTokenHash',
+          'inviteTokenConsumedAt',
+          'inviteLastSentAt',
           'createdAt',
           'lastLoginAt'
         ]) &&
@@ -375,9 +383,13 @@ service cloud.firestore {
         isNullableUrlWithin(data, 'photoURL', 1000) &&
         data.provider is string && data.provider in ['google.com', 'password'] &&
         (!('active' in data) || data.active is bool) &&
-        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128)) &&
+        (!('createdBy' in data) || data.createdBy == null || (data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128)) &&
         (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
-        (!('invitedAt' in data) || data.invitedAt is timestamp) &&
+        (!('invitedAt' in data) || data.invitedAt == null || data.invitedAt is timestamp) &&
+        (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+        (!('inviteTokenHash' in data) || data.inviteTokenHash == null || (data.inviteTokenHash is string && data.inviteTokenHash.size() <= 128)) &&
+        (!('inviteTokenConsumedAt' in data) || data.inviteTokenConsumedAt == null || data.inviteTokenConsumedAt is timestamp) &&
+        (!('inviteLastSentAt' in data) || data.inviteLastSentAt == null || data.inviteLastSentAt is timestamp) &&
         data.createdAt is timestamp &&
         data.lastLoginAt is timestamp;
     }
@@ -807,12 +819,9 @@ service cloud.firestore {
       allow get: if isOwner(uid) || isAdmin();
       allow list: if isAdmin() && isValidPaginationQuery();
 
-      allow create: if (isOwner(uid) || isAdmin()) &&
+      // Only admins provision profiles; self sign-up must never create one.
+      allow create: if isAdmin() &&
         isValidTeacher(request.resource.data, uid) &&
-        (isAdmin() ||
-          ((!('active' in request.resource.data) || request.resource.data.active == true) &&
-            !('createdBy' in request.resource.data) &&
-            !('invitedAt' in request.resource.data))) &&
         (!('invitedAt' in request.resource.data) || request.resource.data.invitedAt == request.time) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.lastLoginAt == request.time;
@@ -828,7 +837,8 @@ service cloud.firestore {
           ('invitedAt' in request.resource.data && request.resource.data.invitedAt == request.time)) &&
         (isAdmin() ||
           (resource.data.get('active', true) == true &&
-            areImmutableFieldsUnchanged(['active', 'createdBy', 'invitedAt']) &&
+            request.resource.data.email.lower() == request.auth.token.email.lower() &&
+            areImmutableFieldsUnchanged(['active', 'createdBy', 'invitedAt', 'expiresAt', 'inviteTokenHash', 'inviteTokenConsumedAt', 'inviteLastSentAt']) &&
             (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['onboardingCompleted']) ||
               ('onboardingCompleted' in request.resource.data &&
                 request.resource.data.onboardingCompleted == true))));

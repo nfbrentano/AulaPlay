@@ -150,6 +150,73 @@ export function hasPlausibleJwtStructure(
   return token.length <= 8192 && JWT_SEGMENT_PATTERN.test(token.trim());
 }
 
+export interface FirebaseFunctionErrorInfo {
+  code: string;
+  reason: string | null;
+  retryMinutes: number | null;
+  message: string;
+}
+
+export function extractFirebaseFunctionErrorInfo(
+  error: unknown,
+): FirebaseFunctionErrorInfo {
+  const obj =
+    error && typeof error === "object"
+      ? (error as {
+          code?: unknown;
+          message?: unknown;
+          details?: unknown;
+        })
+      : null;
+  const code = typeof obj?.code === "string" ? obj.code : "";
+  const message =
+    typeof obj?.message === "string"
+      ? obj.message
+      : error instanceof Error
+        ? error.message
+        : "";
+  const details =
+    obj?.details && typeof obj.details === "object"
+      ? (obj.details as { reason?: unknown; retryMinutes?: unknown })
+      : null;
+  const reason = typeof details?.reason === "string" ? details.reason : null;
+  const retryMinutes =
+    typeof details?.retryMinutes === "number" &&
+    Number.isFinite(details.retryMinutes)
+      ? details.retryMinutes
+      : null;
+
+  return { code, reason, retryMinutes, message };
+}
+
+/**
+ * Returns true only when Cloud Functions is unreachable / not deployed,
+ * never when the function returned an authoritative domain error.
+ */
+export function isFunctionsUnavailableError(error: unknown): boolean {
+  const info = extractFirebaseFunctionErrorInfo(error);
+  if (info.reason) {
+    return false;
+  }
+  if (
+    info.code === "functions/not-found" ||
+    info.code === "functions/unavailable" ||
+    info.code === "functions/unimplemented"
+  ) {
+    return true;
+  }
+  if (info.code === "functions/internal") {
+    return true;
+  }
+  if (
+    error instanceof TypeError &&
+    /fetch|network|cors/i.test(error.message || "")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function translateFirebaseAuthError(error: unknown): string {
   const code =
     typeof error === "string"

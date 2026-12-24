@@ -47,7 +47,19 @@ export const PT_BR_MESSAGES = {
     labelDark: "Modo Escuro",
     labelGeneric: "Tema",
   },
+  appStates: {
+    notFoundTitle: "Página não encontrada",
+    notFoundBody: "O endereço não existe ou mudou de lugar.",
+    errorTitle: "Algo deu errado",
+    errorBody: "Não foi possível abrir esta tela. Tente novamente.",
+    retryBtn: "Tentar novamente",
+    homeBtn: "Ir para o início",
+    loadingAria: "Carregando",
+  },
   userMenu: {
+    menuBtn: "Menu",
+    openMenuAria: "Abrir menu da conta",
+    dashboard: "Dashboard",
     history: "Histórico",
     admin: "Admin",
     signOut: "Sair",
@@ -55,13 +67,15 @@ export const PT_BR_MESSAGES = {
     photoAlt: "Foto de {name}",
   },
   login: {
+    studentPinLink: "Sou aluno: entrar com PIN",
     badge: "AulaPlay · Área do Professor",
     title: "Entrar na sua conta",
     subtitle:
       "Acesse seus baralhos salvos e transforme qualquer aula em jogo em segundos.",
     firebaseMissingPrefix: "Configuração do Firebase ausente. Preencha as variáveis",
     firebaseMissingMiddle: "em",
-    accountDisabled: "Esta conta de professor foi desativada pelo administrador.",
+    accountDisabled:
+      "Esta conta não tem acesso ao AulaPlay: está desativada ou não foi cadastrada. Fale com o administrador.",
     serverSyncFailed:
       "Login confirmado no Firebase, mas não foi possível validar a sessão no servidor. Tente novamente.",
     invalidEmail: "Informe um endereço de e-mail válido.",
@@ -90,6 +104,8 @@ export const PT_BR_MESSAGES = {
       "Este link de conclusão de cadastro expirou ou já foi utilizado.",
     invalidLinkMessage:
       "Não encontramos um link de convite válido nesta página.",
+    disabledAccountMessage:
+      "Esta conta não tem acesso ao AulaPlay: está desativada ou não foi cadastrada. Fale com o administrador.",
     networkErrorMessage:
       "Falha de conexão ao validar o link. Verifique sua internet e recarregue a página.",
     invalidLinkGuidance:
@@ -110,29 +126,107 @@ export const PT_BR_MESSAGES = {
     errInvalidName: "Informe seu nome completo (entre 2 e 120 caracteres).",
     errWeakPassword: "A nova senha precisa ter pelo menos 6 caracteres.",
     errPasswordMismatch: "As senhas informadas não coincidem.",
+    errExpiredToken:
+      "Este link de conclusão de cadastro expirou ou já foi utilizado.",
+    errInvalidToken:
+      "Este link de convite é inválido ou já foi utilizado. Peça ao administrador para reenviar o convite.",
     errGeneric: "Não foi possível concluir seu cadastro. Tente novamente.",
   },
   adminInvite: {
+    panelBadge: "AulaPlay · Administração",
+    panelTitle: "Painel do Administrador",
+    panelSubtitle:
+      "Cadastre professores e gerencie chaves de acesso à IA (Gemini).",
+    backToBoard: "← Voltar para Lousa",
+    checkingPermissions: "Verificando permissões de administrador...",
+    restrictedTitle: "Acesso restrito a administradores",
+    restrictedDesc:
+      "Sua conta atual não possui permissão de administrador no Firestore.",
+    backHome: "Voltar ao início",
+    loadError: "Não foi possível carregar os dados do painel admin.",
+    tabsAria: "Seções do painel administrativo",
+    tabTeachers: "Professores ({count})",
+    tabAiKeys: "Chaves de IA ({count})",
+    modeTabsAria: "Modo de cadastro de professor",
     modeInviteTab: "Convidar por e-mail",
     modeManualTab: "Criar com senha manual",
     inviteTitle: "Convidar Professor por E-mail",
     inviteDescription:
-      "Cria a conta sem definir senha provisória e envia um link oficial para o professor preencher nome e senha.",
+      "Cria a conta sem definir senha provisória e envia um link de uso único válido por 24 horas para o professor preencher nome e senha.",
+    inviteDescription1h:
+      "Cria a conta sem definir senha provisória e envia o link oficial do Firebase por e-mail (válido por 1 hora) para o professor preencher nome e senha.",
     inviteEmailLabel: "E-mail do professor",
     inviteEmailPlaceholder: "ana@escola.edu.br",
     inviteSubmitIdle: "Enviar convite por e-mail",
     inviteSubmitBusy: "Enviando convite...",
     inviteSuccess:
-      "Convite enviado para {email}. O professor receberá o link para concluir o cadastro.",
+      "Convite válido por 24h enviado para {email}. O professor receberá o link para concluir o cadastro.",
+    inviteSuccessManualNotice:
+      "Convite válido por 24h criado para {email}. O envio automático de e-mail não está ativo — copie o link abaixo e envie manualmente:",
+    inviteSuccessFallback:
+      "Convite enviado para {email} pelo Firebase Auth (link válido por 1 hora). Se não aparecer na caixa de entrada, peça ao professor para conferir o spam.",
     inviteAlreadyPending:
       "Este e-mail ({email}) já possui um convite pendente. Você pode reenviar o link sem duplicar a conta.",
     inviteAlreadyCompleted:
       "Este e-mail ({email}) já concluiu o cadastro no AulaPlay. Nenhum dado foi alterado.",
     resendBtn: "Reenviar link de cadastro",
     resendingBtn: "Reenviando...",
-    resendSuccess: "Novo link de conclusão de cadastro enviado para {email}.",
+    resendSuccess:
+      "Novo link de cadastro válido por 24h enviado para {email}.",
+    resendSuccess1h:
+      "Novo link de cadastro enviado para {email} (válido por 1 hora).",
+    resendSuccessManualNotice:
+      "Novo link válido por 24h gerado para {email}. Copie o link abaixo para enviar ao professor:",
+    copyLinkLabel: "Link de cadastro (uso único · 24h)",
+    copyLinkBtn: "Copiar link",
+    copyLinkCopied: "Link copiado!",
     pendingBadge: "Convite pendente",
     pendingNameFallback: "Aguardando conclusão do professor",
+    manualTitle: "Cadastrar Professor",
+    manualDescription:
+      "Cria a conta no Firebase Auth e libera o acesso no Firestore sem desconectar sua sessão.",
+    manualNameLabel: "Nome do professor",
+    manualNamePlaceholder: "Prof. Ana Silva",
+    manualEmailLabel: "E-mail",
+    manualEmailPlaceholder: "ana@escola.edu.br",
+    manualPasswordLabel: "Senha inicial",
+    manualPasswordPlaceholder: "Mínimo 6 caracteres",
+    manualSubmitIdle: "Criar conta de professor",
+    manualSubmitBusy: "Cadastrando...",
+    manualSuccess: "Professor \"{name}\" ({email}) criado com sucesso.",
+    listTitle: "Professores Cadastrados",
+    refreshBtn: "Atualizar",
+    loadingList: "Carregando...",
+    emptyList: "Nenhum professor cadastrado ainda.",
+    statusActive: "Ativo",
+    statusInactive: "Inativo",
+    statusCompleted: "Concluído",
+    statusExpired: "Expirado",
+    expiresInHours: "Expira em {hours}h",
+    expiresInMinutes: "Expira em {minutes} min",
+    resetPasswordBtn: "Redefinir senha",
+    resetPasswordSuccess:
+      "E-mail de redefinição de senha enviado para {email}.",
+    activateBtn: "Ativar",
+    deactivateBtn: "Desativar",
+    toggleStatusError: "Não foi possível atualizar o status do professor.",
+    deleteBtn: "Excluir",
+    confirmDeleteBtn: "Confirmar exclusão",
+    cancelDeleteBtn: "Cancelar",
+    deletingBtn: "Excluindo...",
+    deleteSuccess: "Professor ({email}) excluído com sucesso.",
+    deleteError: "Não foi possível excluir o professor.",
+    errInvalidEmail: "Informe um e-mail válido para o professor.",
+    errResendRateLimited:
+      "Aguarde {minutes} min antes de reenviar o convite para este e-mail.",
+    errAlreadyCompleted:
+      "Este professor já concluiu o cadastro e não precisa de reenvio.",
+    errPermissionDenied:
+      "Apenas administradores podem executar esta operação.",
+    errCannotDeleteSelf:
+      "Você não pode excluir a própria conta administrativa em uso.",
+    errFunctionsRequiredForDelete:
+      "A exclusão definitiva de professor requer o Cloud Functions publicado e ativo.",
   },
   dashboard: {
     badge: "Evolução Pedagógica",
@@ -624,12 +718,17 @@ export const PT_BR_MESSAGES = {
     heroTitle: "Transforme sua aula em jogo em 1 clique",
     heroSubtitle:
       "Importe imagens/prints, PDF ou PowerPoint, ou conecte slides direto do navegador (Google Slides, Canva, PowerPoint Online, PDFs e web).",
+    heroImportCta: "Importar e gerar jogo",
     dashboardBtn: "Dashboard",
+    joinWithPinShort: "PIN",
+    chooseFileBtn: "Escolher arquivo",
+    noFileChosen: "Nenhum arquivo escolhido",
     joinWithPinBtn: "Entrar com Código (PIN)",
     simulatorBtn: "Simulador de Integração (Dev)",
+    devAreaLabel: "Área de desenvolvimento",
     loadingAria: "Preparando jogo no AulaPlay",
     errorPrefix: "Não foi possível continuar:",
-    section1Title: "1. Importar Aula (Imagens/Prints, PDF, PPTX, Texto ou JSON)",
+    section1Title: "Importar Aula (Imagens/Prints, PDF, PPTX, Texto ou JSON)",
     section1Subtitle:
       "Envie fotos/prints dos slides (até {max} imagens), suba um arquivo (.pdf, .pptx, .txt, .json) ou cole o texto abaixo.",
     imagesLabel: "Imagens ou prints de slides (até {max})",
@@ -661,10 +760,10 @@ export const PT_BR_MESSAGES = {
     activeRoomsPlayers: "{count} aluno(s)",
     openRoomBtn: "Abrir Sala",
     closeRoomBtn: "Encerrar",
-    section2Title: "2. Conectar Slides do Navegador",
+    section2Title: "Conectar slides do navegador (opcional)",
     section2Subtitle:
       "No computador, capture direto do Google Slides, Canva, PowerPoint Online, PDF aberto no Chrome ou qualquer página de aula.",
-    extensionSummary: "Usar Extensão no Computador (Chrome Desktop)",
+    extensionSummary: "Conectar slides do navegador (opcional) — Extensão Chrome Desktop",
     extensionMobileNote:
       "Disponível para Google Chrome em computadores (Windows, Mac ou Chromebook). No celular, use fotos/arquivos acima.",
     extensionBadge: "Extensão Chrome · AulaPlay",
@@ -684,8 +783,11 @@ export const PT_BR_MESSAGES = {
     errMalformedJson: "O JSON colado está malformado.",
     errImportFailed: "Não foi possível importar o material enviado.",
     errNetwork: "Erro de rede ao importar a aula.",
-    emptyDecksTitle: "Seus baralhos aparecerão aqui",
-    emptyDecksHint: "Importe uma aula acima para criar o primeiro baralho.",
+    emptyRoomsTitle: "Salas compartilhadas ativas",
+    emptyRoomsHint:
+      "Quando você abrir uma sala com código PIN ou QR Code para a turma, ela aparecerá aqui para retomar ou encerrar.",
+    emptyDecksTitle: "Meus baralhos recentes",
+    emptyDecksHint: "Importe uma aula acima para criar seu primeiro baralho salvo.",
   },
   decks: {
     title: "Meus baralhos recentes",
@@ -1160,7 +1262,14 @@ export const PT_BR_MESSAGES = {
     memoryFlipTitle: "Virar card",
     memoryQuestionLabel: "Pergunta",
     memoryAnswerLabel: "Resposta",
-    memoryFaceDownAria: "Card virado para baixo",
+    memoryFaceDownAria: "Card {coord}, virado para baixo",
+    memoryRevealedAria: "Card {coord} — {face}: {text}",
+    memoryMatchedAria: "Card {coord} — {matched} — {face}: {text}",
+    memoryZoomCardAria: "Ampliar leitura do card {coord}",
+    memoryZoomCardTitle: "Ampliar texto",
+    memoryZoomDialogTitle: "Card {coord} · {face}",
+    memoryZoomCloseEsc: "Fechar (Esc)",
+    memoryZoomMatchedBadge: "Par encontrado",
     memoryFlipTag: "Virar",
     memoryMatchedTag: "✓ Par encontrado",
     tugStageAria: "Palco do Cabo de Guerra",

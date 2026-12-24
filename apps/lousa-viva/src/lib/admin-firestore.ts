@@ -26,20 +26,28 @@ import {
   type DocumentData,
   type Timestamp,
 } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 import {
   getDefaultModelForProvider,
   type AiProviderId,
 } from "./ai-providers";
 import {
   buildCompleteSignupUrl,
+  extractFirebaseFunctionErrorInfo,
+  isFunctionsUnavailableError,
   isValidBasicEmail,
 } from "./firebase-auth-shared";
 import {
   getFirebaseApp,
   getFirebaseAuth,
   getFirebaseDb,
+  getFirebaseFunctions,
   isFirebaseClientConfigured,
 } from "./firebase-client";
+
+export function isInvite24hFunctionsEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_ENABLE_INVITE_24H_FUNCTIONS === "true";
+}
 
 export interface AdminTeacherRecord {
   uid: string;
@@ -49,13 +57,88 @@ export interface AdminTeacherRecord {
   provider: string;
   onboardingCompleted: boolean;
   invitedAtIso: string | null;
+  expiresAtIso: string | null;
+  inviteLastSentAtIso: string | null;
   createdAtIso: string;
 }
 
+export type TeacherInviteStatus =
+  | { kind: "completed" }
+  | { kind: "expired" }
+  | { kind: "expiring_hours"; hours: number }
+  | { kind: "expiring_minutes"; minutes: number }
+  | { kind: "pending" };
+
+export type InviteEmailProvider = "resend" | "smtp" | "none" | "firebase_link";
+
 export type InviteTeacherResult =
-  | { status: "invited"; teacher: AdminTeacherRecord }
+  | {
+      status: "invited";
+      teacher: AdminTeacherRecord;
+      inviteLink?: string;
+      emailSent: boolean;
+      emailProvider: InviteEmailProvider;
+      usedFallback: boolean;
+    }
   | { status: "already_pending"; teacher: AdminTeacherRecord }
   | { status: "already_completed"; teacher: AdminTeacherRecord | null };
+
+export interface ResendInviteResult {
+  teacher?: AdminTeacherRecord;
+  inviteLink?: string;
+  emailSent: boolean;
+  emailProvider: InviteEmailProvider;
+  usedFallback: boolean;
+}
+
+export class AdminInviteDomainError extends Error {
+  readonly reason: string;
+  readonly code: string;
+  readonly retryMinutes: number | null;
+
+  constructor(
+    reason: string,
+    message: string,
+    code = "functions/failed-precondition",
+    retryMinutes: number | null = null,
+  ) {
+    super(message);
+    this.name = "AdminInviteDomainError";
+    this.reason = reason;
+    this.code = code;
+    this.retryMinutes = retryMinutes;
+  }
+}
+
+export function getTeacherInviteStatus(
+  teacher: Pick<AdminTeacherRecord, "onboardingCompleted" | "expiresAtIso">,
+  nowMs: number = Date.now(),
+): TeacherInviteStatus {
+  if (teacher.onboardingCompleted) {
+    return { kind: "completed" };
+  }
+  if (!teacher.expiresAtIso) {
+    return { kind: "pending" };
+  }
+  const expiresAtMs = Date.parse(teacher.expiresAtIso);
+  if (Number.isNaN(expiresAtMs)) {
+    return { kind: "pending" };
+  }
+  const remainingMs = expiresAtMs - nowMs;
+  if (remainingMs <= 0) {
+    return { kind: "expired" };
+  }
+  if (remainingMs >= 60 * 60 * 1000) {
+    return {
+      kind: "expiring_hours",
+      hours: Math.ceil(remainingMs / (60 * 60 * 1000)),
+    };
+  }
+  return {
+    kind: "expiring_minutes",
+    minutes: Math.max(1, Math.ceil(remainingMs / (60 * 1000))),
+  };
+}
 
 export interface AdminAiKeyRecord {
   keyId: string;
@@ -120,6 +203,8 @@ function mapTeacherDocToRecord(
     provider?: string;
     onboardingCompleted?: boolean;
     invitedAt?: Timestamp;
+    expiresAt?: Timestamp;
+    inviteLastSentAt?: Timestamp;
     createdAt?: Timestamp;
   };
   const onboardingCompleted = typed.onboardingCompleted !== false;
@@ -139,11 +224,71 @@ function mapTeacherDocToRecord(
       typed.invitedAt && typeof typed.invitedAt.toDate === "function"
         ? typed.invitedAt.toDate().toISOString()
         : null,
+    expiresAtIso:
+      typed.expiresAt && typeof typed.expiresAt.toDate === "function"
+        ? typed.expiresAt.toDate().toISOString()
+        : null,
+    inviteLastSentAtIso:
+      typed.inviteLastSentAt &&
+      typeof typed.inviteLastSentAt.toDate === "function"
+        ? typed.inviteLastSentAt.toDate().toISOString()
+        : null,
     createdAtIso:
       typed.createdAt && typeof typed.createdAt.toDate === "function"
         ? typed.createdAt.toDate().toISOString()
         : new Date().toISOString(),
   };
+}
+
+interface CloudTeacherSummaryPayload {
+  uid: string;
+  email: string;
+  displayName: string;
+  active: boolean;
+  provider: string;
+  onboardingCompleted: boolean;
+  invitedAtIso: string | null;
+  expiresAtIso: string | null;
+  inviteLastSentAtIso: string | null;
+  createdAtIso: string;
+}
+
+function mapCloudSummaryToRecord(
+  summary: CloudTeacherSummaryPayload,
+): AdminTeacherRecord {
+  return {
+    uid: summary.uid,
+    email: summary.email,
+    displayName: summary.displayName,
+    active: summary.active,
+    provider: summary.provider,
+    onboardingCompleted: summary.onboardingCompleted,
+    invitedAtIso: summary.invitedAtIso,
+    expiresAtIso: summary.expiresAtIso,
+    inviteLastSentAtIso: summary.inviteLastSentAtIso,
+    createdAtIso: summary.createdAtIso,
+  };
+}
+
+function callAdminFunction<TReq, TRes>(
+  name: string,
+  payload: TReq,
+): Promise<TRes> {
+  const fn = httpsCallable<TReq, TRes>(getFirebaseFunctions(), name);
+  return fn(payload).then((res) => res.data);
+}
+
+function rethrowDomainOrOriginalError(err: unknown): never {
+  const info = extractFirebaseFunctionErrorInfo(err);
+  if (info.reason) {
+    throw new AdminInviteDomainError(
+      info.reason,
+      info.message || info.reason,
+      info.code || "functions/failed-precondition",
+      info.retryMinutes,
+    );
+  }
+  throw err;
 }
 
 export async function checkIsAdmin(uid: string): Promise<boolean> {
@@ -212,6 +357,8 @@ export async function createTeacherAccountAsAdmin(
     provider: "password",
     onboardingCompleted: true,
     invitedAtIso: null,
+    expiresAtIso: null,
+    inviteLastSentAtIso: null,
     createdAtIso: new Date().toISOString(),
   };
 }
@@ -231,18 +378,15 @@ async function findTeacherByEmailForAdmin(
   return first ? mapTeacherDocToRecord(first.id, first.data()) : null;
 }
 
-export async function inviteTeacherByEmailAsAdmin(
-  adminUid: string,
-  input: {
-    email: string;
-    origin?: string;
-  },
-): Promise<InviteTeacherResult> {
-  const cleanEmail = input.email.trim().toLowerCase();
-  if (!isValidBasicEmail(cleanEmail)) {
-    throw new Error("Informe um e-mail válido para o professor.");
-  }
+export interface AdminInviteCallDeps {
+  callFunctionFn?: <TReq, TRes>(name: string, payload: TReq) => Promise<TRes>;
+}
 
+async function inviteTeacherViaEmailLinkFallback(
+  adminUid: string,
+  cleanEmail: string,
+  origin?: string,
+): Promise<InviteTeacherResult> {
   const existingTeacher = await findTeacherByEmailForAdmin(cleanEmail);
   if (existingTeacher) {
     return existingTeacher.onboardingCompleted
@@ -297,7 +441,7 @@ export async function inviteTeacherByEmailAsAdmin(
   await sendSignInLinkToEmail(
     getFirebaseAuth(),
     cleanEmail,
-    buildCompleteSignupActionCodeSettings(input.origin),
+    buildCompleteSignupActionCodeSettings(origin),
   );
 
   const nowIso = new Date().toISOString();
@@ -311,33 +455,191 @@ export async function inviteTeacherByEmailAsAdmin(
       provider: "password",
       onboardingCompleted: false,
       invitedAtIso: nowIso,
+      expiresAtIso: null,
+      inviteLastSentAtIso: nowIso,
       createdAtIso: nowIso,
     },
+    emailSent: true,
+    emailProvider: "firebase_link",
+    usedFallback: true,
   };
+}
+
+export async function inviteTeacherByEmailAsAdmin(
+  adminUid: string,
+  input: {
+    email: string;
+    origin?: string;
+    locale?: string;
+  },
+  deps: AdminInviteCallDeps = {},
+): Promise<InviteTeacherResult> {
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!isValidBasicEmail(cleanEmail)) {
+    throw new AdminInviteDomainError(
+      "invalid_email",
+      "Informe um e-mail válido para o professor.",
+      "functions/invalid-argument",
+    );
+  }
+
+  const resolvedOrigin =
+    input.origin?.trim() ||
+    (typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : undefined);
+
+  const invokeFn = deps.callFunctionFn;
+  if (!invokeFn && !isInvite24hFunctionsEnabled()) {
+    return inviteTeacherViaEmailLinkFallback(adminUid, cleanEmail, resolvedOrigin);
+  }
+  const callable = invokeFn ?? callAdminFunction;
+
+  try {
+    const res = await callable<
+      { email: string; origin?: string; locale?: string },
+      | {
+          status: "invited";
+          teacher: CloudTeacherSummaryPayload;
+          inviteLink: string;
+          emailSent: boolean;
+          emailProvider: "resend" | "smtp" | "none";
+        }
+      | { status: "already_pending"; teacher: CloudTeacherSummaryPayload }
+      | {
+          status: "already_completed";
+          teacher: CloudTeacherSummaryPayload | null;
+        }
+    >("inviteTeacher24h", {
+      email: cleanEmail,
+      origin: resolvedOrigin,
+      locale: input.locale,
+    });
+
+    if (res.status === "invited") {
+      return {
+        status: "invited",
+        teacher: mapCloudSummaryToRecord(res.teacher),
+        inviteLink: res.inviteLink,
+        emailSent: res.emailSent,
+        emailProvider: res.emailProvider,
+        usedFallback: false,
+      };
+    }
+    if (res.status === "already_pending") {
+      return {
+        status: "already_pending",
+        teacher: mapCloudSummaryToRecord(res.teacher),
+      };
+    }
+    return {
+      status: "already_completed",
+      teacher: res.teacher ? mapCloudSummaryToRecord(res.teacher) : null,
+    };
+  } catch (err) {
+    if (!isFunctionsUnavailableError(err)) {
+      rethrowDomainOrOriginalError(err);
+    }
+    return inviteTeacherViaEmailLinkFallback(adminUid, cleanEmail, resolvedOrigin);
+  }
 }
 
 export async function resendTeacherInviteLink(
   teacher: Pick<AdminTeacherRecord, "uid" | "email" | "onboardingCompleted">,
-  origin?: string,
-): Promise<void> {
+  originOrOptions?: string | { origin?: string; locale?: string },
+  deps: AdminInviteCallDeps = {},
+): Promise<ResendInviteResult> {
   if (teacher.onboardingCompleted) {
-    throw new Error("Este professor já concluiu o cadastro.");
+    throw new AdminInviteDomainError(
+      "already_completed",
+      "Este professor já concluiu o cadastro.",
+      "functions/failed-precondition",
+    );
   }
   const cleanEmail = teacher.email.trim().toLowerCase();
   if (!isValidBasicEmail(cleanEmail)) {
-    throw new Error("Informe um e-mail válido para reenviar o convite.");
+    throw new AdminInviteDomainError(
+      "invalid_email",
+      "Informe um e-mail válido para reenviar o convite.",
+      "functions/invalid-argument",
+    );
   }
 
-  await sendSignInLinkToEmail(
-    getFirebaseAuth(),
-    cleanEmail,
-    buildCompleteSignupActionCodeSettings(origin),
-  );
+  const options =
+    typeof originOrOptions === "string"
+      ? { origin: originOrOptions }
+      : (originOrOptions ?? {});
+  const resolvedOrigin =
+    options.origin?.trim() ||
+    (typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : undefined);
 
-  const db = getFirebaseDb();
-  await updateDoc(doc(db, "teachers", teacher.uid), {
-    invitedAt: serverTimestamp(),
-  });
+  const invokeFn = deps.callFunctionFn;
+  if (!invokeFn && !isInvite24hFunctionsEnabled()) {
+    await sendSignInLinkToEmail(
+      getFirebaseAuth(),
+      cleanEmail,
+      buildCompleteSignupActionCodeSettings(resolvedOrigin),
+    );
+
+    const db = getFirebaseDb();
+    await updateDoc(doc(db, "teachers", teacher.uid), {
+      invitedAt: serverTimestamp(),
+    });
+
+    return {
+      emailSent: true,
+      emailProvider: "firebase_link",
+      usedFallback: true,
+    };
+  }
+  const callable = invokeFn ?? callAdminFunction;
+
+  try {
+    const res = await callable<
+      { uid: string; origin?: string; locale?: string },
+      {
+        teacher: CloudTeacherSummaryPayload;
+        inviteLink: string;
+        emailSent: boolean;
+        emailProvider: "resend" | "smtp" | "none";
+      }
+    >("resendTeacherInvite24h", {
+      uid: teacher.uid,
+      origin: resolvedOrigin,
+      locale: options.locale,
+    });
+
+    return {
+      teacher: mapCloudSummaryToRecord(res.teacher),
+      inviteLink: res.inviteLink,
+      emailSent: res.emailSent,
+      emailProvider: res.emailProvider,
+      usedFallback: false,
+    };
+  } catch (err) {
+    if (!isFunctionsUnavailableError(err)) {
+      rethrowDomainOrOriginalError(err);
+    }
+
+    await sendSignInLinkToEmail(
+      getFirebaseAuth(),
+      cleanEmail,
+      buildCompleteSignupActionCodeSettings(resolvedOrigin),
+    );
+
+    const db = getFirebaseDb();
+    await updateDoc(doc(db, "teachers", teacher.uid), {
+      invitedAt: serverTimestamp(),
+    });
+
+    return {
+      emailSent: true,
+      emailProvider: "firebase_link",
+      usedFallback: true,
+    };
+  }
 }
 
 export async function listTeachersForAdmin(
@@ -362,12 +664,49 @@ export async function listTeachersForAdmin(
 export async function setTeacherActiveStatus(
   uid: string,
   active: boolean,
+  deps: AdminInviteCallDeps = {},
 ): Promise<void> {
+  const invokeFn = deps.callFunctionFn;
+  if (invokeFn || isInvite24hFunctionsEnabled()) {
+    const callable = invokeFn ?? callAdminFunction;
+    try {
+      await callable<{ uid: string; active: boolean }, { ok: boolean }>(
+        "setTeacherActive24h",
+        { uid, active },
+      );
+      return;
+    } catch (err) {
+      if (!isFunctionsUnavailableError(err)) {
+        rethrowDomainOrOriginalError(err);
+      }
+    }
+  }
   const db = getFirebaseDb();
   await updateDoc(doc(db, "teachers", uid), {
     active,
     lastLoginAt: serverTimestamp(),
   });
+}
+
+export async function deleteTeacherAccountAsAdmin(
+  uid: string,
+  deps: AdminInviteCallDeps = {},
+): Promise<void> {
+  const invokeFn = deps.callFunctionFn ?? callAdminFunction;
+  try {
+    await invokeFn<{ uid: string }, { ok: boolean }>("deleteTeacherAccount", {
+      uid,
+    });
+  } catch (err) {
+    if (isFunctionsUnavailableError(err)) {
+      throw new AdminInviteDomainError(
+        "functions_required_for_delete",
+        "A exclusão definitiva de professor requer Cloud Functions ativo.",
+        "functions/unavailable",
+      );
+    }
+    rethrowDomainOrOriginalError(err);
+  }
 }
 
 export async function sendTeacherPasswordReset(email: string): Promise<void> {

@@ -11,10 +11,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const firebaseMocks = vi.hoisted(() => ({
   createUserWithEmailAndPassword: vi.fn(),
   sendSignInLinkToEmail: vi.fn(),
+  signInWithCustomToken: vi.fn(),
   signOut: vi.fn(),
   getAuth: vi.fn(() => ({ name: "mock-auth" })),
   getApps: vi.fn(() => [{ name: "[DEFAULT]", options: {} }]),
   initializeApp: vi.fn(() => ({ name: "admin-provisioning", options: {} })),
+  httpsCallable: vi.fn(() =>
+    vi.fn().mockRejectedValue({
+      code: "functions/not-found",
+      message: "Function not deployed in unit mock",
+    }),
+  ),
   getDocs: vi.fn(),
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
@@ -28,6 +35,7 @@ const firebaseMocks = vi.hoisted(() => ({
   getFirebaseApp: vi.fn(() => ({ name: "[DEFAULT]", options: {} })),
   getFirebaseAuth: vi.fn(() => ({ name: "primary-auth" })),
   getFirebaseDb: vi.fn(() => ({ name: "mock-db" })),
+  getFirebaseFunctions: vi.fn(() => ({ name: "mock-functions" })),
   isFirebaseClientConfigured: vi.fn(() => true),
 }));
 
@@ -52,6 +60,7 @@ vi.mock("firebase/auth", () => ({
   getAuth: firebaseMocks.getAuth,
   sendPasswordResetEmail: vi.fn(),
   sendSignInLinkToEmail: firebaseMocks.sendSignInLinkToEmail,
+  signInWithCustomToken: firebaseMocks.signInWithCustomToken,
   signOut: firebaseMocks.signOut,
   updateProfile: vi.fn(),
   updatePassword: vi.fn(),
@@ -61,6 +70,12 @@ vi.mock("firebase/auth", () => ({
   signInWithEmailLink: vi.fn(),
   onIdTokenChanged: vi.fn(() => () => {}),
   connectAuthEmulator: vi.fn(),
+}));
+
+vi.mock("firebase/functions", () => ({
+  httpsCallable: firebaseMocks.httpsCallable,
+  getFunctions: vi.fn(() => ({ name: "mock-functions" })),
+  connectFunctionsEmulator: vi.fn(),
 }));
 
 vi.mock("firebase/firestore", () => ({
@@ -84,15 +99,21 @@ vi.mock("@/lib/firebase-client", () => ({
   getFirebaseApp: firebaseMocks.getFirebaseApp,
   getFirebaseAuth: firebaseMocks.getFirebaseAuth,
   getFirebaseDb: firebaseMocks.getFirebaseDb,
+  getFirebaseFunctions: firebaseMocks.getFirebaseFunctions,
   isFirebaseClientConfigured: firebaseMocks.isFirebaseClientConfigured,
 }));
 
 import {
+  AdminInviteDomainError,
+  deleteTeacherAccountAsAdmin,
   generateTemporaryProvisioningSecret,
+  getTeacherInviteStatus,
   inviteTeacherByEmailAsAdmin,
   resendTeacherInviteLink,
+  setTeacherActiveStatus,
 } from "@/lib/admin-firestore";
 import {
+  CompleteSignupDomainError,
   resolveCompleteSignupLink,
   submitCompleteSignup,
 } from "@/lib/complete-signup";
@@ -228,6 +249,7 @@ describe("Teacher email-invite & signup completion flow", () => {
     );
     expect(linkState).toEqual({
       status: "ready",
+      mode: "oob_code",
       oobCode: "valid-oob-123",
       emailHint: "prof.maria@escola.edu.br",
     });
@@ -438,16 +460,216 @@ describe("Teacher email-invite & signup completion flow", () => {
     expect(isProtectedTeacherPage("/concluir-cadastro")).toBe(false);
     expect(sanitizeNextPath("/concluir-cadastro?mode=signIn")).toBe("/");
 
-    // firestore.rules enforces onboardingCompleted & invitedAt restrictions
+    // firestore.rules enforces onboardingCompleted, invitedAt, and 24h invite fields restrictions
     const rules = readFileSync(
       resolve(process.cwd(), "../../firestore.rules"),
       "utf8",
     );
     expect(rules).toContain("'onboardingCompleted'");
     expect(rules).toContain("'invitedAt'");
+    expect(rules).toContain("'expiresAt'");
+    expect(rules).toContain("'inviteTokenHash'");
+    expect(rules).toContain("'inviteTokenConsumedAt'");
+    expect(rules).toContain("'inviteLastSentAt'");
     expect(rules).toContain("!('invitedAt' in request.resource.data)");
-    expect(rules).toContain(
-      "areImmutableFieldsUnchanged(['active', 'createdBy', 'invitedAt'])",
+    // Only admins create profiles, so nobody can self-assign invite fields
+    expect(rules).toMatch(
+      /allow create: if isAdmin\(\) &&\s+isValidTeacher\(request\.resource\.data, uid\)/,
     );
+    expect(rules).toContain(
+      "areImmutableFieldsUnchanged(['active', 'createdBy', 'invitedAt', 'expiresAt', 'inviteTokenHash', 'inviteTokenConsumedAt', 'inviteLastSentAt'])",
+    );
+  });
+
+  it("CT06-CT12: uses 24h Cloud Functions invite, countdown status, token validation/completion, resend rate limit, and delete", async () => {
+    const invitedAtIso = "2026-12-22T12:00:00.000Z";
+    const expiresAtIso = "2026-12-23T12:00:00.000Z";
+    const inviteLink =
+      "https://aulaplay-web.web.app/concluir-cadastro?email=novo%40escola.br&token=opaque-256-bit-token";
+
+    const callFunctionFn = vi.fn(async (name: string) => {
+      if (name === "inviteTeacher24h") {
+        return {
+          status: "invited",
+          teacher: {
+            uid: "uid_24h",
+            email: "novo@escola.br",
+            displayName: "",
+            active: true,
+            provider: "password",
+            onboardingCompleted: false,
+            invitedAtIso,
+            expiresAtIso,
+            inviteLastSentAtIso: invitedAtIso,
+            createdAtIso: invitedAtIso,
+          },
+          inviteLink,
+          emailSent: true,
+          emailProvider: "resend",
+        };
+      }
+      if (name === "resendTeacherInvite24h") {
+        throw {
+          code: "functions/resource-exhausted",
+          message: "Rate limited",
+          details: { reason: "resend_rate_limited", retryMinutes: 4 },
+        };
+      }
+      if (name === "setTeacherActive24h" || name === "deleteTeacherAccount") {
+        return { ok: true };
+      }
+      throw new Error(`Unexpected function ${name}`);
+    });
+
+    const invited = await inviteTeacherByEmailAsAdmin(
+      "admin_1",
+      {
+        email: "novo@escola.br",
+        origin: "https://aulaplay-web.web.app",
+        locale: "en-US",
+      },
+      { callFunctionFn: callFunctionFn as never },
+    );
+
+    expect(invited.status).toBe("invited");
+    if (invited.status === "invited") {
+      expect(invited.usedFallback).toBe(false);
+      expect(invited.emailSent).toBe(true);
+      expect(invited.inviteLink).toBe(inviteLink);
+      expect(invited.teacher.expiresAtIso).toBe(expiresAtIso);
+    }
+
+    // Countdown status helper (CA08)
+    const expiresMs = Date.parse(expiresAtIso);
+    expect(
+      getTeacherInviteStatus(
+        { onboardingCompleted: false, expiresAtIso },
+        expiresMs - 60 * 60 * 1000,
+      ),
+    ).toEqual({ kind: "expiring_hours", hours: 1 });
+    expect(
+      getTeacherInviteStatus(
+        { onboardingCompleted: false, expiresAtIso },
+        expiresMs - 45 * 60 * 1000,
+      ),
+    ).toEqual({ kind: "expiring_minutes", minutes: 45 });
+    expect(
+      getTeacherInviteStatus(
+        { onboardingCompleted: false, expiresAtIso },
+        expiresMs + 1000,
+      ),
+    ).toEqual({ kind: "expired" });
+    expect(
+      getTeacherInviteStatus({ onboardingCompleted: true, expiresAtIso }),
+    ).toEqual({ kind: "completed" });
+
+    // Authoritative domain error on resend does NOT fall back to 1h Firebase link
+    await expect(
+      resendTeacherInviteLink(
+        {
+          uid: "uid_24h",
+          email: "novo@escola.br",
+          onboardingCompleted: false,
+        },
+        { locale: "pt-BR" },
+        { callFunctionFn: callFunctionFn as never },
+      ),
+    ).rejects.toBeInstanceOf(AdminInviteDomainError);
+    expect(firebaseMocks.sendSignInLinkToEmail).not.toHaveBeenCalled();
+
+    // Toggle active and delete via Cloud Functions
+    await setTeacherActiveStatus("uid_24h", false, {
+      callFunctionFn: callFunctionFn as never,
+    });
+    await deleteTeacherAccountAsAdmin("uid_24h", {
+      callFunctionFn: callFunctionFn as never,
+    });
+    expect(callFunctionFn).toHaveBeenCalledWith("setTeacherActive24h", {
+      uid: "uid_24h",
+      active: false,
+    });
+    expect(callFunctionFn).toHaveBeenCalledWith("deleteTeacherAccount", {
+      uid: "uid_24h",
+    });
+
+    // Delete fails cleanly when Cloud Functions is unavailable
+    await expect(
+      deleteTeacherAccountAsAdmin("uid_24h"),
+    ).rejects.toMatchObject({ reason: "functions_required_for_delete" });
+
+    // 24h link resolution & completion on /concluir-cadastro
+    const resolved24h = await resolveCompleteSignupLink(inviteLink, {
+      validateInviteTokenFn: vi.fn().mockResolvedValue({
+        valid: true,
+        emailHint: "novo@escola.br",
+        expiresAtIso,
+      }),
+    });
+    expect(resolved24h).toEqual({
+      status: "ready",
+      mode: "token_24h",
+      token: "opaque-256-bit-token",
+      emailHint: "novo@escola.br",
+      expiresAtIso,
+    });
+
+    const expired24h = await resolveCompleteSignupLink(inviteLink, {
+      validateInviteTokenFn: vi.fn().mockResolvedValue({
+        valid: false,
+        reason: "expired",
+      }),
+    });
+    expect(expired24h).toEqual({ status: "invalid", reason: "expired" });
+
+    const fakeSignedUser = { uid: "uid_24h", email: "novo@escola.br" };
+    const signInCustomSpy = vi
+      .fn()
+      .mockResolvedValue({ user: fakeSignedUser });
+    const completeFnSpy = vi.fn().mockResolvedValue({
+      uid: "uid_24h",
+      email: "novo@escola.br",
+      displayName: "Prof. Novo",
+      customToken: "custom-jwt-token",
+    });
+
+    const completedUser = await submitCompleteSignup(
+      {
+        email: "novo@escola.br",
+        displayName: "Prof. Novo",
+        password: "Password123",
+        confirmPassword: "Password123",
+        href: inviteLink,
+      },
+      {
+        auth: {} as never,
+        completeInviteSignupFn: completeFnSpy,
+        signInWithCustomTokenFn: signInCustomSpy as never,
+        clearStoredEmail: vi.fn(),
+      },
+    );
+    expect(completedUser).toEqual(fakeSignedUser);
+    expect(signInCustomSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      "custom-jwt-token",
+    );
+
+    await expect(
+      submitCompleteSignup(
+        {
+          email: "novo@escola.br",
+          displayName: "Prof. Novo",
+          password: "Password123",
+          confirmPassword: "Password123",
+          href: inviteLink,
+        },
+        {
+          auth: {} as never,
+          completeInviteSignupFn: vi.fn().mockRejectedValue({
+            code: "functions/deadline-exceeded",
+            details: { reason: "invite_expired" },
+          }),
+        },
+      ),
+    ).rejects.toBeInstanceOf(CompleteSignupDomainError);
   });
 });

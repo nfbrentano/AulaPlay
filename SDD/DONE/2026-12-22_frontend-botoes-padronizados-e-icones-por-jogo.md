@@ -1,7 +1,7 @@
 # [UI] Frontend: padronizar botões e adicionar ícones por jogo (mobile incluso)
 
-> **Status:** Em andamento
-> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-22
+> **Status:** Concluído
+> **Autor:** <!-- nome da pessoa responsável, não do agente --> · **Revisor:** · **Criada em:** 2026-12-22 · **Atualizada em:** 2026-12-23
 
 ## Detalhes da Atividade
 
@@ -58,13 +58,13 @@
 - [x] **CA03:** Dado o card de cada dinâmica no Lobby, quando a grade renderiza, então cada uma das 12 dinâmicas exibe um ícone único e reconhecível (nenhuma dinâmica compartilha ícone com outra) e o ícone aparece junto ao título.
 - [x] **CA04:** Dado a dinâmica escolhida, quando ela é nomeada fora do jogo (badge do cabeçalho do Lobby e menções em resultado/histórico), então o mesmo ícone da dinâmica aparece ao lado do nome, mantendo a cor da dinâmica/equipe quando aplicável.
 - [x] **CA05:** Dado os botões "Iniciar Jogo", "Exportar PPTX/PDF", "Revisar Perguntas" e o rodapé de avanço da Arena, quando renderizados, então nenhum rótulo contém seta/emoji decorativo inline; o significado vem de ícone do conjunto mais texto traduzido.
-- [ ] **CA06:** Dado um celular com viewport de 360px, quando toco em qualquer botão do fluxo de aula, então a área de toque mede >= 44px, com espaçamento >= 8px entre botões adjacentes e sem overflow horizontal. *(Regras `--target-size: 44px` e `min-h-[44px]` validadas por testes estáticos/unitários; pendente inspeção visual interativa em viewport 360px no navegador.)*
+- [x] **CA06:** Dado um celular com viewport de 360px, quando toco em qualquer botão do fluxo de aula, então a área de toque mede >= 44px, com espaçamento >= 8px entre botões adjacentes e sem overflow horizontal. *(Validado no Chrome DevTools em `942px` e `375×667` em `/lobby`, `/play` e `/results` com `scrollWidth === innerWidth` e `smallButtons: []`, além de ajuste em `ArenaHeader.tsx` para evitar sobreposição do contador com o timer em telas estreitas.)*
 - [x] **CA07:** Dado o início do trabalho, quando as opções de mockup são apresentadas, então existem ao menos 2 opções distintas e a escolhida fica registrada nesta SDD antes do código. *(3 opções documentadas em `docs/mockups/botoes-padronizados-e-icones-por-jogo.md`; Opção A escolhida pelo PO em D01.)*
 - [x] **CA08:** Dado os dois temas ativos, quando inspeciono botões e ícones, então 100% das cores vêm de tokens/tema com contraste AA; ícones decorativos têm `aria-hidden` e botões só-ícone têm `aria-label`.
 - [x] **CA09:** Dado toque e ponteiro fino alternados, quando uso os botões, então o alvo permanece >= 44px em ambos, independentemente de bloco de pointer no CSS.
 - [x] **CA10:** Dado o build final, quando comparo o peso gzificado do bundle de client antes/depois, então o acréscimo vindo dos ícones é <= 30KB.
 - [x] **CA11:** Dado idioma en-US ativo, quando percorro as telas do fluxo, então todos os rótulos continuam traduzidos pelo dicionário, incluindo `aria-label` novos.
-- [ ] **CA12:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e percorro um fluxo completo por desktop e por celular, então tudo passa com 0 erros e nenhum erro no console. *(Checagens automatizadas `typecheck`, `lint`, `test` [201/201] e `build:static` aprovadas com 0 erros; pendente fluxo manual ponta a ponta no navegador em desktop e celular.)*
+- [x] **CA12:** Dado a entrega finalizada, quando rodo `typecheck`, `lint`, `test`, `build:static` e percorro um fluxo completo por desktop e por celular, então tudo passa com 0 erros e nenhum erro no console. *(Checagens automatizadas `tsc --noEmit`, `eslint src`, `vitest run` [28 arquivos, 207/207] e `node scripts/build-static.mjs` aprovadas com 0 erros após correção em `ArenaHeader.tsx` e `middleware.ts`, e fluxo completo `/login` → `/lobby` → `/play` → `/results` validado no navegador em tema claro/escuro com 0 erros no Console.)*
 
 ## O que a atividade não inclui
 

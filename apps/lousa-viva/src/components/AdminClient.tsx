@@ -4,14 +4,17 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
 import {
+  AdminInviteDomainError,
   checkIsAdmin,
   createAiKey,
   createTeacherAccountAsAdmin,
   deleteAiKey,
+  deleteTeacherAccountAsAdmin,
+  getTeacherInviteStatus,
   inviteTeacherByEmailAsAdmin,
+  isInvite24hFunctionsEnabled,
   listAiKeysForAdmin,
   listTeachersForAdmin,
   resendTeacherInviteLink,
@@ -42,7 +45,8 @@ function maskApiKey(key: string): string {
 
 export function AdminClient() {
   const { user, loading } = useAuth();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const invite24hEnabled = isInvite24hFunctionsEnabled();
   const [checkingAdmin, setCheckingAdmin] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [tab, setTab] = useState<AdminTab>("teachers");
@@ -55,6 +59,14 @@ export function AdminClient() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [pendingResendTarget, setPendingResendTarget] =
     useState<AdminTeacherRecord | null>(null);
+  const [generatedInviteLink, setGeneratedInviteLink] = useState<{
+    email: string;
+    url: string;
+    emailSent: boolean;
+  } | null>(null);
+  const [copiedInviteLink, setCopiedInviteLink] = useState(false);
+  const [confirmDeleteUid, setConfirmDeleteUid] = useState<string | null>(null);
+  const [deletingUid, setDeletingUid] = useState<string | null>(null);
 
   // Teacher invite / manual create form
   const [teacherMode, setTeacherMode] =
@@ -81,6 +93,37 @@ export function AdminClient() {
   const [creatingKey, setCreatingKey] = useState(false);
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
 
+  const resolveAdminErrorMessage = useCallback(
+    (err: unknown): string => {
+      if (err instanceof AdminInviteDomainError) {
+        switch (err.reason) {
+          case "invalid_email":
+            return t.adminInvite.errInvalidEmail;
+          case "resend_rate_limited":
+            return formatMessage(t.adminInvite.errResendRateLimited, {
+              minutes: err.retryMinutes ?? 5,
+            });
+          case "already_completed":
+            return t.adminInvite.errAlreadyCompleted;
+          case "permission_denied":
+          case "unauthenticated":
+            return t.adminInvite.errPermissionDenied;
+          case "cannot_delete_self":
+            return t.adminInvite.errCannotDeleteSelf;
+          case "functions_required_for_delete":
+            return t.adminInvite.errFunctionsRequiredForDelete;
+          default:
+            return err.message;
+        }
+      }
+      if (err instanceof Error && !("code" in err)) {
+        return err.message;
+      }
+      return translateFirebaseAuthError(err);
+    },
+    [t.adminInvite],
+  );
+
   const loadAdminData = useCallback(async () => {
     setLoadingData(true);
     try {
@@ -91,11 +134,11 @@ export function AdminClient() {
       setTeachers(teacherList);
       setAiKeys(keyList);
     } catch {
-      setErrorMsg("Não foi possível carregar os dados do painel admin.");
+      setErrorMsg(t.adminInvite.loadError);
     } finally {
       setLoadingData(false);
     }
-  }, []);
+  }, [t.adminInvite.loadError]);
 
   useEffect(() => {
     if (loading) return;
@@ -135,18 +178,36 @@ export function AdminClient() {
     setErrorMsg(null);
     setSuccessMsg(null);
     setPendingResendTarget(null);
+    setGeneratedInviteLink(null);
+    setCopiedInviteLink(false);
     setInvitingTeacher(true);
     try {
       const result = await inviteTeacherByEmailAsAdmin(user.uid, {
         email: inviteEmail,
+        locale,
       });
       if (result.status === "invited") {
         setTeachers((prev) => [result.teacher, ...prev]);
         setInviteEmail("");
-        setSuccessMsg(
-          formatMessage(t.adminInvite.inviteSuccess, {
+        if (result.inviteLink) {
+          setGeneratedInviteLink({
             email: result.teacher.email,
-          }),
+            url: result.inviteLink,
+            emailSent: result.emailSent,
+          });
+        }
+        setSuccessMsg(
+          result.usedFallback
+            ? formatMessage(t.adminInvite.inviteSuccessFallback, {
+                email: result.teacher.email,
+              })
+            : result.emailSent
+              ? formatMessage(t.adminInvite.inviteSuccess, {
+                  email: result.teacher.email,
+                })
+              : formatMessage(t.adminInvite.inviteSuccessManualNotice, {
+                  email: result.teacher.email,
+                }),
         );
       } else if (result.status === "already_pending") {
         setPendingResendTarget(result.teacher);
@@ -163,11 +224,7 @@ export function AdminClient() {
         );
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error && !("code" in err)
-          ? err.message
-          : translateFirebaseAuthError(err),
-      );
+      setErrorMsg(resolveAdminErrorMessage(err));
     } finally {
       setInvitingTeacher(false);
     }
@@ -177,21 +234,61 @@ export function AdminClient() {
     if (resendingUid) return;
     setErrorMsg(null);
     setSuccessMsg(null);
+    setGeneratedInviteLink(null);
+    setCopiedInviteLink(false);
     setResendingUid(teacher.uid);
     try {
-      await resendTeacherInviteLink(teacher);
+      const res = await resendTeacherInviteLink(teacher, { locale });
       setPendingResendTarget(null);
+      if (res.teacher) {
+        const updatedTeacher = res.teacher;
+        setTeachers((prev) =>
+          prev.map((item) =>
+            item.uid === teacher.uid ? updatedTeacher : item,
+          ),
+        );
+      } else if (res.usedFallback) {
+        const nowIso = new Date().toISOString();
+        setTeachers((prev) =>
+          prev.map((item) =>
+            item.uid === teacher.uid ? { ...item, invitedAtIso: nowIso } : item,
+          ),
+        );
+      }
+      if (res.inviteLink) {
+        setGeneratedInviteLink({
+          email: teacher.email,
+          url: res.inviteLink,
+          emailSent: res.emailSent,
+        });
+      }
       setSuccessMsg(
-        formatMessage(t.adminInvite.resendSuccess, { email: teacher.email }),
+        res.usedFallback
+          ? formatMessage(t.adminInvite.resendSuccess1h, {
+              email: teacher.email,
+            })
+          : res.emailSent
+            ? formatMessage(t.adminInvite.resendSuccess, {
+                email: teacher.email,
+              })
+            : formatMessage(t.adminInvite.resendSuccessManualNotice, {
+                email: teacher.email,
+              }),
       );
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error && !("code" in err)
-          ? err.message
-          : translateFirebaseAuthError(err),
-      );
+      setErrorMsg(resolveAdminErrorMessage(err));
     } finally {
       setResendingUid(null);
+    }
+  }
+
+  async function handleCopyInviteLink() {
+    if (!generatedInviteLink?.url) return;
+    try {
+      await navigator.clipboard?.writeText(generatedInviteLink.url);
+      setCopiedInviteLink(true);
+    } catch {
+      setCopiedInviteLink(false);
     }
   }
 
@@ -202,6 +299,7 @@ export function AdminClient() {
     setErrorMsg(null);
     setSuccessMsg(null);
     setPendingResendTarget(null);
+    setGeneratedInviteLink(null);
     setCreatingTeacher(true);
     try {
       const created = await createTeacherAccountAsAdmin(user.uid, {
@@ -214,14 +312,13 @@ export function AdminClient() {
       setTeacherEmail("");
       setTeacherPassword("");
       setSuccessMsg(
-        `Professor "${created.displayName}" (${created.email}) criado com sucesso.`,
+        formatMessage(t.adminInvite.manualSuccess, {
+          name: created.displayName,
+          email: created.email,
+        }),
       );
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error && !("code" in err)
-          ? err.message
-          : translateFirebaseAuthError(err),
-      );
+      setErrorMsg(resolveAdminErrorMessage(err));
     } finally {
       setCreatingTeacher(false);
     }
@@ -234,10 +331,45 @@ export function AdminClient() {
       const next = !teacher.active;
       await setTeacherActiveStatus(teacher.uid, next);
       setTeachers((prev) =>
-        prev.map((t) => (t.uid === teacher.uid ? { ...t, active: next } : t)),
+        prev.map((item) =>
+          item.uid === teacher.uid ? { ...item, active: next } : item,
+        ),
       );
-    } catch {
-      setErrorMsg("Não foi possível atualizar o status do professor.");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof AdminInviteDomainError
+          ? resolveAdminErrorMessage(err)
+          : t.adminInvite.toggleStatusError,
+      );
+    }
+  }
+
+  async function handleDeleteTeacher(teacher: AdminTeacherRecord) {
+    if (deletingUid) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setDeletingUid(teacher.uid);
+    try {
+      await deleteTeacherAccountAsAdmin(teacher.uid);
+      setTeachers((prev) => prev.filter((item) => item.uid !== teacher.uid));
+      setConfirmDeleteUid(null);
+      if (pendingResendTarget?.uid === teacher.uid) {
+        setPendingResendTarget(null);
+      }
+      if (generatedInviteLink?.email === teacher.email) {
+        setGeneratedInviteLink(null);
+      }
+      setSuccessMsg(
+        formatMessage(t.adminInvite.deleteSuccess, { email: teacher.email }),
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof AdminInviteDomainError
+          ? resolveAdminErrorMessage(err)
+          : t.adminInvite.deleteError,
+      );
+    } finally {
+      setDeletingUid(null);
     }
   }
 
@@ -246,7 +378,9 @@ export function AdminClient() {
     setSuccessMsg(null);
     try {
       await sendTeacherPasswordReset(email);
-      setSuccessMsg(`E-mail de redefinição de senha enviado para ${email}.`);
+      setSuccessMsg(
+        formatMessage(t.adminInvite.resetPasswordSuccess, { email }),
+      );
     } catch (err) {
       setErrorMsg(translateFirebaseAuthError(err));
     }
@@ -324,7 +458,7 @@ export function AdminClient() {
     return (
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-4xl items-center justify-center">
         <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
-          Verificando permissões de administrador...
+          {t.adminInvite.checkingPermissions}
         </p>
       </main>
     );
@@ -335,10 +469,10 @@ export function AdminClient() {
       <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
         <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            Acesso restrito a administradores
+            {t.adminInvite.restrictedTitle}
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            Sua conta atual não possui permissão de administrador no Firestore.
+            {t.adminInvite.restrictedDesc}
           </p>
           {user?.uid && (
             <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -349,7 +483,7 @@ export function AdminClient() {
             href="/"
             className="touch-target mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
           >
-            Voltar ao início
+            {t.adminInvite.backHome}
           </Link>
         </div>
       </main>
@@ -361,13 +495,13 @@ export function AdminClient() {
       <header className="mb-6 sm:mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-            AulaPlay · Administração
+            {t.adminInvite.panelBadge}
           </span>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100">
-            Painel do Administrador
+            {t.adminInvite.panelTitle}
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Cadastre professores e gerencie chaves de acesso à IA (Gemini).
+            {t.adminInvite.panelSubtitle}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -375,9 +509,8 @@ export function AdminClient() {
             href="/"
             className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
-            ← Voltar para Lousa
+            {t.adminInvite.backToBoard}
           </Link>
-          <ThemeToggle />
           <UserMenu />
         </div>
       </header>
@@ -408,13 +541,39 @@ export function AdminClient() {
           role="status"
           className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
         >
-          {successMsg}
+          <p>{successMsg}</p>
+          {generatedInviteLink && (
+            <div className="mt-3 rounded-lg border border-emerald-300/70 bg-white/80 p-3 dark:border-emerald-800 dark:bg-slate-950/60">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {t.adminInvite.copyLinkLabel}
+              </p>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                  type="text"
+                  readOnly
+                  value={generatedInviteLink.url}
+                  aria-label={t.adminInvite.copyLinkLabel}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-mono text-base sm:text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleCopyInviteLink()}
+                  className="touch-target shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  {copiedInviteLink
+                    ? t.adminInvite.copyLinkCopied
+                    : t.adminInvite.copyLinkBtn}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       <div
         role="tablist"
-        aria-label="Seções do painel administrativo"
+        aria-label={t.adminInvite.tabsAria}
         className="mb-6 flex w-full sm:w-auto sm:inline-flex rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
       >
         <button
@@ -428,7 +587,7 @@ export function AdminClient() {
               : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
           }`}
         >
-          Professores ({teachers.length})
+          {formatMessage(t.adminInvite.tabTeachers, { count: teachers.length })}
         </button>
         <button
           type="button"
@@ -441,7 +600,7 @@ export function AdminClient() {
               : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
           }`}
         >
-          Chaves de IA ({aiKeys.length})
+          {formatMessage(t.adminInvite.tabAiKeys, { count: aiKeys.length })}
         </button>
       </div>
 
@@ -450,7 +609,7 @@ export function AdminClient() {
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
             <div
               role="tablist"
-              aria-label="Modo de cadastro de professor"
+              aria-label={t.adminInvite.modeTabsAria}
               className="mb-4 flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
             >
               <button
@@ -461,6 +620,7 @@ export function AdminClient() {
                   setTeacherMode("invite");
                   setErrorMsg(null);
                   setPendingResendTarget(null);
+                  setGeneratedInviteLink(null);
                 }}
                 className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   teacherMode === "invite"
@@ -478,6 +638,7 @@ export function AdminClient() {
                   setTeacherMode("manual");
                   setErrorMsg(null);
                   setPendingResendTarget(null);
+                  setGeneratedInviteLink(null);
                 }}
                 className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   teacherMode === "manual"
@@ -495,7 +656,9 @@ export function AdminClient() {
                   {t.adminInvite.inviteTitle}
                 </h2>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                  {t.adminInvite.inviteDescription}
+                  {invite24hEnabled
+                    ? t.adminInvite.inviteDescription
+                    : t.adminInvite.inviteDescription1h}
                 </p>
                 <form onSubmit={handleInviteTeacher} className="mt-5 space-y-4">
                   <div>
@@ -530,11 +693,10 @@ export function AdminClient() {
             ) : (
               <>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  Cadastrar Professor
+                  {t.adminInvite.manualTitle}
                 </h2>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                  Cria a conta no Firebase Auth e libera o acesso no Firestore sem
-                  desconectar sua sessão.
+                  {t.adminInvite.manualDescription}
                 </p>
                 <form onSubmit={handleCreateTeacher} className="mt-5 space-y-4">
                   <div>
@@ -542,7 +704,7 @@ export function AdminClient() {
                       htmlFor="new-teacher-name"
                       className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                     >
-                      Nome do professor
+                      {t.adminInvite.manualNameLabel}
                     </label>
                     <input
                       id="new-teacher-name"
@@ -551,7 +713,7 @@ export function AdminClient() {
                       maxLength={120}
                       value={teacherName}
                       onChange={(e) => setTeacherName(e.target.value)}
-                      placeholder="Prof. Ana Silva"
+                      placeholder={t.adminInvite.manualNamePlaceholder}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
                   </div>
@@ -561,7 +723,7 @@ export function AdminClient() {
                       htmlFor="new-teacher-email"
                       className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                     >
-                      E-mail
+                      {t.adminInvite.manualEmailLabel}
                     </label>
                     <input
                       id="new-teacher-email"
@@ -569,7 +731,7 @@ export function AdminClient() {
                       required
                       value={teacherEmail}
                       onChange={(e) => setTeacherEmail(e.target.value)}
-                      placeholder="ana@escola.edu.br"
+                      placeholder={t.adminInvite.manualEmailPlaceholder}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
                   </div>
@@ -579,7 +741,7 @@ export function AdminClient() {
                       htmlFor="new-teacher-password"
                       className="block text-sm font-medium text-slate-700 dark:text-slate-300"
                     >
-                      Senha inicial
+                      {t.adminInvite.manualPasswordLabel}
                     </label>
                     <input
                       id="new-teacher-password"
@@ -588,7 +750,7 @@ export function AdminClient() {
                       minLength={6}
                       value={teacherPassword}
                       onChange={(e) => setTeacherPassword(e.target.value)}
-                      placeholder="Mínimo 6 caracteres"
+                      placeholder={t.adminInvite.manualPasswordPlaceholder}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
                   </div>
@@ -598,7 +760,9 @@ export function AdminClient() {
                     disabled={creatingTeacher}
                     className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
                   >
-                    {creatingTeacher ? "Cadastrando..." : "Criar conta de professor"}
+                    {creatingTeacher
+                      ? t.adminInvite.manualSubmitBusy
+                      : t.adminInvite.manualSubmitIdle}
                   </button>
                 </form>
               </>
@@ -608,88 +772,161 @@ export function AdminClient() {
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                Professores Cadastrados
+                {t.adminInvite.listTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => void loadAdminData()}
                 className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-400"
               >
-                Atualizar
+                {t.adminInvite.refreshBtn}
               </button>
             </div>
 
             {loadingData ? (
-              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Carregando...</p>
+              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                {t.adminInvite.loadingList}
+              </p>
             ) : teachers.length === 0 ? (
               <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-                Nenhum professor cadastrado ainda.
+                {t.adminInvite.emptyList}
               </p>
             ) : (
               <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
-                {teachers.map((teacher) => (
-                  <li
-                    key={teacher.uid}
-                    className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {teacher.displayName || teacher.email || t.adminInvite.pendingNameFallback}
-                        </p>
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            teacher.active
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
-                              : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                          }`}
-                        >
-                          {teacher.active ? "Ativo" : "Inativo"}
-                        </span>
-                        {!teacher.onboardingCompleted && (
-                          <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                            {t.adminInvite.pendingBadge}
+                {teachers.map((teacher) => {
+                  const inviteStatus = getTeacherInviteStatus(teacher);
+                  const isSelf = teacher.uid === user.uid;
+                  const confirmingDelete = confirmDeleteUid === teacher.uid;
+                  return (
+                    <li
+                      key={teacher.uid}
+                      className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {teacher.displayName ||
+                              teacher.email ||
+                              t.adminInvite.pendingNameFallback}
+                          </p>
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              teacher.active
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                                : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                            }`}
+                          >
+                            {teacher.active
+                              ? t.adminInvite.statusActive
+                              : t.adminInvite.statusInactive}
                           </span>
-                        )}
+                          {inviteStatus.kind === "completed" ? (
+                            <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                              {t.adminInvite.statusCompleted}
+                            </span>
+                          ) : (
+                            <>
+                              <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                                {t.adminInvite.pendingBadge}
+                              </span>
+                              {inviteStatus.kind === "expired" && (
+                                <span className="inline-flex rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
+                                  {t.adminInvite.statusExpired}
+                                </span>
+                              )}
+                              {inviteStatus.kind === "expiring_hours" && (
+                                <span className="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+                                  {formatMessage(t.adminInvite.expiresInHours, {
+                                    hours: inviteStatus.hours,
+                                  })}
+                                </span>
+                              )}
+                              {inviteStatus.kind === "expiring_minutes" && (
+                                <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                                  {formatMessage(
+                                    t.adminInvite.expiresInMinutes,
+                                    { minutes: inviteStatus.minutes },
+                                  )}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                        <p className="truncate text-xs text-slate-600 dark:text-slate-400">
+                          {teacher.email}
+                        </p>
                       </div>
-                      <p className="truncate text-xs text-slate-600 dark:text-slate-400">
-                        {teacher.email}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap shrink-0 items-center gap-2">
-                      {teacher.email && !teacher.onboardingCompleted && (
+                      <div className="flex flex-wrap shrink-0 items-center gap-2">
+                        {teacher.email && !teacher.onboardingCompleted && (
+                          <button
+                            type="button"
+                            disabled={resendingUid === teacher.uid}
+                            onClick={() => void handleResendInvite(teacher)}
+                            className="rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+                          >
+                            {resendingUid === teacher.uid
+                              ? t.adminInvite.resendingBtn
+                              : t.adminInvite.resendBtn}
+                          </button>
+                        )}
+                        {teacher.email && teacher.onboardingCompleted && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleResetTeacherPassword(teacher.email)
+                            }
+                            className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                          >
+                            {t.adminInvite.resetPasswordBtn}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          disabled={resendingUid === teacher.uid}
-                          onClick={() => void handleResendInvite(teacher)}
-                          className="rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
-                        >
-                          {resendingUid === teacher.uid
-                            ? t.adminInvite.resendingBtn
-                            : t.adminInvite.resendBtn}
-                        </button>
-                      )}
-                      {teacher.email && teacher.onboardingCompleted && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleResetTeacherPassword(teacher.email)
-                          }
+                          onClick={() => void handleToggleTeacher(teacher)}
                           className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         >
-                          Redefinir senha
+                          {teacher.active
+                            ? t.adminInvite.deactivateBtn
+                            : t.adminInvite.activateBtn}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleTeacher(teacher)}
-                        className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                      >
-                        {teacher.active ? "Desativar" : "Ativar"}
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                        {invite24hEnabled &&
+                          !isSelf &&
+                          (confirmingDelete ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={deletingUid === teacher.uid}
+                                onClick={() =>
+                                  void handleDeleteTeacher(teacher)
+                                }
+                                className="rounded-lg border border-red-300 bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-60"
+                              >
+                                {deletingUid === teacher.uid
+                                  ? t.adminInvite.deletingBtn
+                                  : t.adminInvite.confirmDeleteBtn}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingUid === teacher.uid}
+                                onClick={() => setConfirmDeleteUid(null)}
+                                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                              >
+                                {t.adminInvite.cancelDeleteBtn}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteUid(teacher.uid)}
+                              className="rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
+                            >
+                              {t.adminInvite.deleteBtn}
+                            </button>
+                          ))}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>

@@ -44,8 +44,8 @@ Opções:
   --dry-run         Valida argumentos e configuração sem criar usuário nem enviar e-mail
   --help, -h        Exibe esta ajuda
 
-Variáveis de ambiente opcionais para modo admin:
-  AULAPLAY_ADMIN_EMAIL / AULAPLAY_ADMIN_PASSWORD (preenchem createdBy e invitedAt no Firestore)
+Variáveis de ambiente obrigatórias (só administradores criam perfis):
+  AULAPLAY_ADMIN_EMAIL / AULAPLAY_ADMIN_PASSWORD
 `);
 }
 
@@ -89,6 +89,15 @@ async function main() {
     return;
   }
 
+  const adminEmail = (loaded.env.AULAPLAY_ADMIN_EMAIL || "").trim();
+  const adminPassword = loaded.env.AULAPLAY_ADMIN_PASSWORD || "";
+  if (!adminEmail || !adminPassword) {
+    console.error(
+      "[invite-teacher] Defina AULAPLAY_ADMIN_EMAIL e AULAPLAY_ADMIN_PASSWORD: só administradores criam perfis de professor.",
+    );
+    process.exit(1);
+  }
+
   const primaryApp = initializeApp(loaded.firebaseConfig, "cli-primary");
   const secondaryApp = initializeApp(loaded.firebaseConfig, "cli-secondary");
   const primaryAuth = getAuth(primaryApp);
@@ -105,68 +114,60 @@ async function main() {
     connectFirestoreEmulator(db, "127.0.0.1", 8080);
   }
 
-  const adminEmail = (loaded.env.AULAPLAY_ADMIN_EMAIL || "").trim();
-  const adminPassword = loaded.env.AULAPLAY_ADMIN_PASSWORD || "";
-  const hasAdminCreds = Boolean(adminEmail && adminPassword);
-
   const actionCodeSettings = {
     url: args.continueUrl,
     handleCodeInApp: true,
   };
 
   try {
-    let adminUid = "";
-    if (hasAdminCreds) {
-      const adminCred = await signInWithEmailAndPassword(
-        primaryAuth,
-        adminEmail,
-        adminPassword,
-      );
-      adminUid = adminCred.user.uid;
+    const adminCred = await signInWithEmailAndPassword(
+      primaryAuth,
+      adminEmail,
+      adminPassword,
+    );
+    const adminUid = adminCred.user.uid;
 
-      const existingSnap = await getDocs(
-        query(
-          collection(db, "teachers"),
-          where("email", "==", args.email),
-          limit(1),
-        ),
-      );
-      const existingDoc = existingSnap.docs[0];
-      if (existingDoc) {
-        const data = existingDoc.data();
-        if (data.onboardingCompleted !== false) {
-          console.error(
-            `[invite-teacher] O e-mail ${args.email} já concluiu o cadastro no AulaPlay. Nenhum dado foi alterado.`,
-          );
-          process.exitCode = 1;
-          return;
-        }
-        if (!args.resend) {
-          console.error(
-            `[invite-teacher] O e-mail ${args.email} já possui convite pendente. Execute novamente com --resend para reenviar o link.`,
-          );
-          process.exitCode = 1;
-          return;
-        }
-        await sendSignInLinkToEmail(primaryAuth, args.email, actionCodeSettings);
-        await updateDoc(doc(db, "teachers", existingDoc.id), {
-          invitedAt: serverTimestamp(),
-        });
-        console.log(
-          `[invite-teacher] Link de conclusão reenviado para ${args.email} -> ${args.continueUrl}`,
+    const existingSnap = await getDocs(
+      query(
+        collection(db, "teachers"),
+        where("email", "==", args.email),
+        limit(1),
+      ),
+    );
+    const existingDoc = existingSnap.docs[0];
+    if (existingDoc) {
+      const data = existingDoc.data();
+      if (data.onboardingCompleted !== false) {
+        console.error(
+          `[invite-teacher] O e-mail ${args.email} já concluiu o cadastro no AulaPlay. Nenhum dado foi alterado.`,
         );
+        process.exitCode = 1;
         return;
       }
+      if (!args.resend) {
+        console.error(
+          `[invite-teacher] O e-mail ${args.email} já possui convite pendente. Execute novamente com --resend para reenviar o link.`,
+        );
+        process.exitCode = 1;
+        return;
+      }
+      await sendSignInLinkToEmail(primaryAuth, args.email, actionCodeSettings);
+      await updateDoc(doc(db, "teachers", existingDoc.id), {
+        invitedAt: serverTimestamp(),
+      });
+      console.log(
+        `[invite-teacher] Link de conclusão reenviado para ${args.email} -> ${args.continueUrl}`,
+      );
+      return;
     }
 
-    const provisioningAuth = hasAdminCreds ? secondaryAuth : primaryAuth;
     const tempSecret = generateEphemeralPassword();
     let newUid = "";
     let alreadyInAuth = false;
 
     try {
       const cred = await createUserWithEmailAndPassword(
-        provisioningAuth,
+        secondaryAuth,
         args.email,
         tempSecret,
       );
@@ -208,12 +209,8 @@ async function main() {
       onboardingCompleted: false,
       createdAt: serverTimestamp(),
       lastLoginAt: serverTimestamp(),
-      ...(hasAdminCreds
-        ? {
-            createdBy: adminUid,
-            invitedAt: serverTimestamp(),
-          }
-        : {}),
+      createdBy: adminUid,
+      invitedAt: serverTimestamp(),
     };
 
     await setDoc(doc(db, "teachers", newUid), teacherPayload);
