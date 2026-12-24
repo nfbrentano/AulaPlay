@@ -2,7 +2,7 @@
 
 > **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
-> **Nota de conclusão:** `pnpm audit` sem vulnerabilidades; typecheck, lint, testes e builds passaram em Node 24. **Falta:** CA05 no CI (Node 22), que roda no PR. Nada foi publicado.
+> **Nota de conclusão:** `pnpm audit` sem vulnerabilidades; typecheck, lint, testes e builds passaram em Node 24 e, no CI do PR 19, em Node 22. Nada foi publicado em produção.
 
 ## Detalhes da Atividade
 
@@ -46,7 +46,7 @@
 - [x] **CA02:** Dado um servidor SMTP, quando o convite é enviado, então chega um e-mail ao destinatário informado, com assunto, texto, HTML e link.
 - [x] **CA03:** Dado um baralho, quando a exportação PPTX é executada, então um arquivo `.pptx` é gerado. _(testes automáticos; o `image-size` não vai para o pacote do navegador)_
 - [x] **CA04:** Dado as bibliotecas do Google usadas pelo `firebase-admin`, quando carregam o `uuid` por `require`, então geram identificadores sem erro.
-- [ ] **CA05:** Dado o CI com Node 22, quando roda typecheck, lint, testes e build, então tudo passa.
+- [x] **CA05:** Dado o CI com Node 22, quando roda typecheck, lint, testes e build, então tudo passa.
 
 ## O que a atividade não inclui
 
@@ -81,4 +81,4 @@
 - **Discussões relacionadas:** Aviso do GitHub no push do PR 14
 - **Referências de design:** N/A
 - **Requisitos originais:** Pedido para corrigir as falhas listadas
-- **Issue / PR relacionado:** a preencher
+- **Issue / PR relacionado:** https://github.com/nfbrentano/AulaPlay/pull/19
