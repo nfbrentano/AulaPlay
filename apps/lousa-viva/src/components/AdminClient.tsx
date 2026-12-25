@@ -19,6 +19,8 @@ import {
   GameButton,
   LoadingState,
   RotateCcwIcon,
+  PageHeader,
+  PageShell,
 } from "@/components/ui";
 import {
   AdminInviteDomainError,
@@ -582,26 +584,23 @@ export function AdminClient() {
   );
 
   return (
-    <main id="main" className="mobile-safe-shell mx-auto max-w-5xl lg:py-10">
-      <header className="mb-6 sm:mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+    <PageShell>
+      <PageHeader
+        className="mb-6 sm:mb-8"
+        eyebrow={
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-            {t.adminInvite.panelBadge}
-          </span>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-content sm:text-3xl">
-            {t.adminInvite.panelTitle}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {t.adminInvite.panelSubtitle}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <GameButton variant="secondary" href="/" leftIcon={<ArrowLeftIcon />}>
-            {t.adminInvite.backToBoard}
-          </GameButton>
-          <UserMenu />
-        </div>
-      </header>
+              {t.adminInvite.panelBadge}
+            </span>
+        }
+        title={t.adminInvite.panelTitle}
+        subtitle={t.adminInvite.panelSubtitle}
+        back={{
+          href: "/",
+          label: t.adminInvite.backToBoard,
+          shortLabel: t.common.homeShort,
+        }}
+        menu={<UserMenu />}
+      />
 
       {errorMsg && (
         <div
@@ -1459,6 +1458,6 @@ export function AdminClient() {
       >
         {t.confirm.deleteKeyBody}
       </ConfirmDialog>
-    </main>
+    </PageShell>
   );
 }

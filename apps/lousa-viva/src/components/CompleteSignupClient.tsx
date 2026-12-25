@@ -5,7 +5,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
-import { ErrorState, Field, GameButton, LoadingState } from "@/components/ui";
+import {
+  ErrorState,
+  Field,
+  GameButton,
+  LoadingState,
+  PageHeader,
+  PageShell,
+} from "@/components/ui";
 import {
   CompleteSignupDomainError,
   resolveCompleteSignupLink,
@@ -196,23 +203,18 @@ export function CompleteSignupClient() {
           : t.completeSignup.invalidLinkMessage;
 
   return (
-    <main id="main" className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-center">
-      <div className="mb-3 flex items-center justify-end gap-2">
-        <PreferencesButton />
-      </div>
-
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <header className="text-center">
+    <PageShell width="focus" center>
+      <PageHeader
+        eyebrow={
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
             {t.completeSignup.badge}
           </span>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-content">
-            {t.completeSignup.title}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {t.completeSignup.subtitle}
-          </p>
-        </header>
+        }
+        title={t.completeSignup.title}
+        subtitle={t.completeSignup.subtitle}
+        menu={<PreferencesButton />}
+      />
+      <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm dark:border-slate-800 dark:bg-slate-900">
 
         {status === "config_missing" && (
           <div
@@ -362,6 +364,6 @@ export function CompleteSignupClient() {
           </>
         )}
       </div>
-    </main>
+    </PageShell>
   );
 }

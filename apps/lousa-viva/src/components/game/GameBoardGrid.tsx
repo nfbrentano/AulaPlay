@@ -20,7 +20,7 @@ export interface GameBoardGridProps {
 
 const MAX_WIDTH_CLASSES: Record<NonNullable<GameBoardGridProps["maxWidth"]>, string> = {
   "4xl": "max-w-4xl",
-  "7xl": "max-w-7xl",
+  "7xl": "max-w-7xl 2xl:max-w-page-stage",
   full: "max-w-none",
 };
 

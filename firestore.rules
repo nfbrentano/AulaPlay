@@ -629,6 +629,8 @@ service cloud.firestore {
           'cryptoConfigJson',
           'locale',
           'allowCustomName',
+          'studentReadAloud',
+          'studentOnlineVoice',
           'phase',
           'currentQuestionIndex',
           'totalQuestions',
@@ -640,6 +642,9 @@ service cloud.firestore {
           'playerCount',
           'currentQuestionJson',
           'rankingsJson',
+          'teamCount',
+          'teamSizes',
+          'teamStandingsJson',
           'createdAt',
           'updatedAt',
           'expiresAt'
@@ -674,6 +679,8 @@ service cloud.firestore {
         isNullableStringWithin(data, 'cryptoConfigJson', 2000) &&
         (!('locale' in data) || (data.locale is string && data.locale in ['pt-BR', 'en-US'])) &&
         data.allowCustomName is bool &&
+        (!('studentReadAloud' in data) || data.studentReadAloud is bool) &&
+        (!('studentOnlineVoice' in data) || data.studentOnlineVoice is bool) &&
         data.phase is string && data.phase in ['LOBBY', 'QUESTION_ACTIVE', 'REVEAL_ANSWER', 'SCOREBOARD', 'FINISHED'] &&
         data.currentQuestionIndex is int && data.currentQuestionIndex >= 0 && data.currentQuestionIndex <= 500 &&
         data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 500 &&
@@ -685,6 +692,13 @@ service cloud.firestore {
         data.playerCount is int && data.playerCount >= 0 && data.playerCount <= 500 &&
         isNullableStringWithin(data, 'currentQuestionJson', 25000) &&
         isNullableStringWithin(data, 'rankingsJson', 60000) &&
+        // Team rooms never carry the individual standings, which phones can read.
+        (!('teamCount' in data) ||
+          (data.teamCount is int && data.teamCount >= 2 && data.teamCount <= 6 &&
+            data.get('dynamic', 'classic') != 'crypto_hack' &&
+            data.get('rankingsJson', null) == null)) &&
+        (!('teamSizes' in data) || (data.teamSizes is list && data.teamSizes.size() <= 6)) &&
+        isNullableStringWithin(data, 'teamStandingsJson', 2000) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.expiresAt is timestamp && data.expiresAt > request.time;
@@ -707,6 +721,8 @@ service cloud.firestore {
           'passwordOptionsJson',
           'shieldActive',
           'hackFeedbackJson',
+          'teamId',
+          'teamReleased',
           'joinedAt',
           'lastActiveAt'
         ]) &&
@@ -736,6 +752,9 @@ service cloud.firestore {
         isNullableStringWithin(data, 'passwordOptionsJson', 500) &&
         (!('shieldActive' in data) || data.shieldActive is bool) &&
         isNullableStringWithin(data, 'hackFeedbackJson', 2000) &&
+        (!('teamId' in data) || (data.teamId is string &&
+          data.teamId in ['team_1', 'team_2', 'team_3', 'team_4', 'team_5', 'team_6'])) &&
+        (!('teamReleased' in data) || data.teamReleased is bool) &&
         data.joinedAt is timestamp &&
         data.lastActiveAt is timestamp;
     }
@@ -1262,6 +1281,8 @@ service cloud.firestore {
         (!('locale' in resource.data) ||
           ('locale' in request.resource.data &&
             request.resource.data.locale == resource.data.locale)) &&
+        // Individual or teams is decided when the room is opened.
+        request.resource.data.get('teamCount', 0) == resource.data.get('teamCount', 0) &&
         request.resource.data.updatedAt == request.time &&
         request.resource.data.expiresAt > request.time;
 
@@ -1295,13 +1316,18 @@ service cloud.firestore {
           request.resource.data.lastActiveAt == request.time &&
           (!('lastFeedbackJson' in request.resource.data) || request.resource.data.lastFeedbackJson == null) &&
           (!('shieldActive' in request.resource.data) || request.resource.data.shieldActive == false) &&
-          (!('hackFeedbackJson' in request.resource.data) || request.resource.data.hackFeedbackJson == null);
+          (!('hackFeedbackJson' in request.resource.data) || request.resource.data.hackFeedbackJson == null) &&
+          // The team is drawn by the teacher screen, never chosen by the student.
+          !('teamId' in request.resource.data) &&
+          !('teamReleased' in request.resource.data);
 
         allow update: if (isLiveRoomOwner(pin) &&
           isValidLiveRoomPlayer(request.resource.data, playerId) &&
           areImmutableFieldsUnchanged(['playerId', 'joinedAt']) &&
           request.resource.data.playerId == resource.data.playerId &&
-          request.resource.data.joinedAt == resource.data.joinedAt) ||
+          request.resource.data.joinedAt == resource.data.joinedAt &&
+          (!('teamId' in request.resource.data) ||
+            parentLiveRoom(pin).data.get('teamCount', 0) > 0)) ||
           (pin.matches('^[0-9]{6}$') &&
           parentLiveRoomExists(pin) &&
           parentLiveRoom(pin).data.expiresAt > request.time &&

@@ -70,7 +70,14 @@ export const GameQuestionSchema = z
 
 export type GameQuestion = z.infer<typeof GameQuestionSchema>;
 
+/** Language of the deck content, which decides the read-aloud voice. */
+export const ContentLanguageSchema = z.enum(["pt", "en", "es", "fr"]);
+export type ContentLanguage = z.infer<typeof ContentLanguageSchema>;
+
 export const GameDeckMetadataSchema = z.object({
+  language: ContentLanguageSchema.optional(),
+  /** Set only when the answers are in another language than the questions. */
+  optionsLanguage: ContentLanguageSchema.optional(),
   subject: z.string().optional(),
   grade: z.string().optional(),
   bnccCodes: z.array(z.string().trim().min(1)),
@@ -146,6 +153,8 @@ export type GameSessionQuestionStat = z.infer<typeof GameSessionQuestionStatSche
 
 export const GameSessionTeamRankingSchema = z.object({
   rank: z.number().int().min(1),
+  /** Set in QR Code team rooms. */
+  teamId: z.string().trim().min(1).optional(),
   teamName: z.string().trim().min(1),
   score: z.number().int().min(0),
   correctCount: z.number().int().min(0),
@@ -161,6 +170,8 @@ export const GameSessionPlayerRankingSchema = z.object({
   correctCount: z.number().int().min(0),
   answeredCount: z.number().int().min(0),
   avgResponseMs: z.number().int().min(0).optional(),
+  /** Set in QR Code team rooms. */
+  teamId: z.string().trim().min(1).optional(),
 });
 
 export type GameSessionPlayerRanking = z.infer<
@@ -210,6 +221,8 @@ export const GameSessionSummarySchema = z.object({
   lessonId: z.string().trim().min(1),
   lessonTitle: z.string().trim().min(1),
   subject: z.string().optional(),
+  language: ContentLanguageSchema.optional(),
+  optionsLanguage: ContentLanguageSchema.optional(),
   grade: z.string().optional(),
   bnccCodes: z.array(z.string().trim().min(1)),
   mode: z.enum(["teams_board", "qr_live"]),

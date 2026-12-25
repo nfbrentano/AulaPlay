@@ -371,7 +371,7 @@ export function TugOfWarStage({
         backgroundColor: "var(--arena-surface)",
         borderColor: "var(--arena-border)",
       }}
-      className="relative mx-auto w-full max-w-7xl shrink-0 overflow-hidden rounded-2xl border p-3 sm:p-4 shadow-sm"
+      className="relative mx-auto w-full max-w-7xl 2xl:max-w-page-stage shrink-0 overflow-hidden rounded-2xl border p-3 sm:p-4 shadow-sm"
     >
       {/* Shared duel scoreboard strip */}
       <GameScoreBoard
@@ -734,7 +734,7 @@ export function TugOfWarDualPanels({
   return (
     <section
       aria-label={t.boards.tugDualPanelsAria}
-      className="mx-auto flex w-full max-w-7xl lg:flex-1 lg:shrink-0"
+      className="mx-auto flex w-full max-w-7xl 2xl:max-w-page-stage lg:flex-1 lg:shrink-0"
     >
       <GameBoardGrid
         maxWidth="full"

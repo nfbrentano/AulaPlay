@@ -7,7 +7,7 @@ import {
 
 /** Every key the game engine may answer to. */
 const CANDIDATE_KEYS = [
-  ..."1234567890qwerpfm",
+  ..."1234567890qwerpfml",
   " ",
   "Enter",
   "ArrowLeft",

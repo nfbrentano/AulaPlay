@@ -7,7 +7,6 @@ import { BnccEvolutionChart } from "@/components/BnccEvolutionChart";
 import { useLocale } from "@/components/LocaleProvider";
 import { UserMenu } from "@/components/UserMenu";
 import {
-  ArrowLeftIcon,
   ArrowRightIcon,
   BarChartIcon,
   EmptyState,
@@ -16,6 +15,8 @@ import {
   GameButton,
   LoadingState,
   RotateCcwIcon,
+  PageHeader,
+  PageShell,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
@@ -150,31 +151,22 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
   }
 
   return (
-    <main id="main" className="mobile-safe-shell min-h-dvh bg-page">
-      <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div>
+    <PageShell className="space-y-6 sm:space-y-8">
+        <PageHeader
+          eyebrow={
             <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
               {t.dashboard.badge}
             </span>
-            <h1 className="mt-2 text-2xl font-bold text-content sm:text-3xl">
-              {t.dashboard.title}
-            </h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              {t.dashboard.subtitle}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <GameButton
-              variant="secondary"
-              href="/"
-              leftIcon={<ArrowLeftIcon />}
-            >
-              {t.common.backHome}
-            </GameButton>
-            <UserMenu />
-          </div>
-        </header>
+          }
+          title={t.dashboard.title}
+          subtitle={t.dashboard.subtitle}
+          back={{
+            href: "/",
+            label: t.lobby.headerBackHomeBtn,
+            shortLabel: t.common.homeShort,
+          }}
+          menu={<UserMenu />}
+        />
 
         {loading || (isConfigured && authLoading) ? (
           <LoadingState label={t.dashboard.loadingText} />
@@ -437,7 +429,6 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
             )}
           </>
         )}
-      </div>
-    </main>
+    </PageShell>
   );
 }
