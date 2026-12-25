@@ -1385,19 +1385,21 @@ export function QrLiveArenaClient({
         </div>
       </header>
 
-      {answersNotice && room.phase !== "FINISHED" && (
-        <div className="shrink-0 px-4 pt-2">
-          <ConnectionNotice state={answersNotice}>
-            {answersNotice === "lost"
-              ? t.liveRoom.answersDelayedWarning
-              : t.liveRoom.answersRestored}
-          </ConnectionNotice>
-        </div>
-      )}
+      <div aria-live="polite" className="shrink-0">
+        {answersNotice && room.phase !== "FINISHED" && (
+          <div className="px-4 pt-2">
+            <ConnectionNotice state={answersNotice} live={false}>
+              {answersNotice === "lost"
+                ? t.liveRoom.answersDelayedWarning
+                : t.liveRoom.answersRestored}
+            </ConnectionNotice>
+          </div>
+        )}
+      </div>
 
       {/* Main Content */}
       {isLobby ? (
-        <main className="mx-auto grid w-full max-w-6xl flex-1 gap-6 p-4 sm:p-6 lg:grid-cols-5 overflow-auto">
+        <main id="main" className="mx-auto grid w-full max-w-6xl flex-1 gap-6 p-4 sm:p-6 lg:grid-cols-5 overflow-auto">
           {/* QR Code + Code Projection Card */}
           <section className={`flex flex-col items-center justify-center rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-sm lg:col-span-2 ${
             // A long team list must not push the QR code and the start button away.
@@ -1543,7 +1545,7 @@ export function QrLiveArenaClient({
         </main>
       ) : isCryptoHack ? (
         /* Crypto Hack live host leaderboard + activity feed */
-        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 sm:p-6 overflow-auto">
+        <main id="main" className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 sm:p-6 overflow-auto">
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-arena-surface p-5 shadow-sm dark:border-emerald-800/70">
             <div>
               <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wider text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
@@ -1720,7 +1722,7 @@ export function QrLiveArenaClient({
         </main>
       ) : isSelfPaced ? (
         /* Self-paced live leaderboard monitor for teacher */
-        <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 p-4 sm:p-6 overflow-auto">
+        <main id="main" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 p-4 sm:p-6 overflow-auto">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-arena-surface p-5 shadow-sm">
             <div>
               <h2 className="text-xl font-extrabold">
@@ -1800,7 +1802,7 @@ export function QrLiveArenaClient({
         </main>
       ) : isScoreboard ? (
         /* Live sync intermediate Top 5 scoreboard */
-        <main className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-6">
+        <main id="main" className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-6">
           <h2 className="text-3xl font-extrabold">
             {teamCount ? t.teams.standingsTitle : t.liveRoom.top5ClassTitle}
           </h2>
@@ -1831,7 +1833,7 @@ export function QrLiveArenaClient({
         </main>
       ) : hostQuestion ? (
         /* Live sync active / reveal stage */
-        <main className="flex flex-1 flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5 min-h-0">
+        <main id="main" className="flex flex-1 flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5 min-h-0">
           <section className="flex flex-1 flex-col justify-center rounded-2xl border border-line bg-arena-surface p-5 sm:p-6 shadow-sm">
             <p className="text-xl sm:text-2xl font-extrabold leading-snug lg:text-[32px]">
               {hostQuestion.prompt}

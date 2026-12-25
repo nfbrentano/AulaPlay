@@ -79,6 +79,14 @@ export const GameDeckMetadataSchema = z.object({
 
 export type GameDeckMetadata = z.infer<typeof GameDeckMetadataSchema>;
 
+/** Credit for a deck copied from a school library. `name: null` = removed account. */
+export const OriginalAuthorSchema = z.object({
+  uid: z.string().trim().min(1).max(128),
+  name: z.string().trim().min(1).max(120).nullable(),
+});
+
+export type OriginalAuthor = z.infer<typeof OriginalAuthorSchema>;
+
 export const GameDeckSchema = z.object({
   deckId: z.string().trim().min(1),
   lessonId: z.string().trim().min(1),
@@ -87,6 +95,7 @@ export const GameDeckSchema = z.object({
   metadata: GameDeckMetadataSchema,
   questions: z.array(GameQuestionSchema).min(1),
   createdAt: z.string().datetime(),
+  originalAuthor: OriginalAuthorSchema.optional(),
 });
 
 export type GameDeck = z.infer<typeof GameDeckSchema>;

@@ -39,7 +39,7 @@ export function StacySimulatorClient({ demo }: StacySimulatorClientProps) {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12">
+    <main id="main" className="mx-auto max-w-3xl px-6 py-12">
       <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
           Simulador de Player E-Stacy (Somente Dev)
