@@ -20,7 +20,7 @@ export function DeckPreview({ deck }: { deck: GameDeck }) {
               <li key={option.id}>
                 {option.id}) {option.text}
                 {option.id === question.correctOptionId && (
-                  <strong> ✓ {t.library.correct}</strong>
+                  <strong> ({t.library.correct})</strong>
                 )}
               </li>
             ))}
