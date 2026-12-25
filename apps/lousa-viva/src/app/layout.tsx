@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { AuthProvider } from "@/components/AuthProvider";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { PreferencesProvider } from "@/components/PreferencesProvider";
+import { RouteTitle } from "@/components/RouteTitle";
+import { SkipLink } from "@/components/SkipLink";
 import { ServiceWorkerCleanup } from "@/components/ServiceWorkerCleanup";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { THEME_PRE_HYDRATION_SCRIPT } from "@/lib/theme-storage";
@@ -19,7 +21,6 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "AulaPlay — Slides em Jogos Interativos",
   description:
     "Transforme qualquer apresentação (Google Slides, Canva, PowerPoint, PDF ou páginas web) em jogos interativos para a sala de aula.",
   manifest: "/manifest.webmanifest",
@@ -72,6 +73,8 @@ export default async function RootLayout({
         />
         <ServiceWorkerCleanup />
         <LocaleProvider>
+          <RouteTitle />
+          <SkipLink />
           <ThemeProvider>
             <PreferencesProvider>
               <AuthProvider>{children}</AuthProvider>

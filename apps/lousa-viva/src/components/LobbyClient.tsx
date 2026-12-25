@@ -1,5 +1,7 @@
 "use client";
 
+import { DeckLanguageFields } from "@/components/DeckLanguageFields";
+import { toContentLanguage } from "@/lib/content-language";
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -668,12 +670,19 @@ function LobbyScreen({
         type: "REPLACE_TRANSLATED_DECK",
         title: translated.title,
         questions: translated.questions,
+        language: toContentLanguage(targetLanguage),
       });
 
       if (user?.uid) {
         const updatedDeck = buildGameDeckFromMatchState({
           ...current,
           lessonTitle: translated.title,
+          ...(toContentLanguage(targetLanguage)
+            ? {
+                language: toContentLanguage(targetLanguage),
+                optionsLanguage: undefined,
+              }
+            : {}),
           questions: mergedQuestions,
         });
         await saveTeacherDeck(user.uid, updatedDeck, current.source);
@@ -745,7 +754,7 @@ function LobbyScreen({
     current.dynamic !== "collective_challenge";
 
   return (
-    <main className="flex min-h-dvh flex-col bg-page">
+    <main id="main" className="flex min-h-dvh flex-col bg-page">
       <div className="mobile-safe-shell mx-auto w-full max-w-6xl flex-1">
         {/* Cabeçalho da Aula */}
         <header className="mb-6 sm:mb-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -865,6 +874,13 @@ function LobbyScreen({
                 count: activeQuestions.length,
               })}
             </p>
+            <DeckLanguageFields
+              language={current.language}
+              optionsLanguage={current.optionsLanguage}
+              onChange={(next) =>
+                safeDispatch({ type: "SET_DECK_LANGUAGE", ...next })
+              }
+            />
           </div>
 
             <div className="flex flex-wrap items-center gap-2.5">

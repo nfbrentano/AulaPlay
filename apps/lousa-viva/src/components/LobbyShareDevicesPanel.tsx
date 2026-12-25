@@ -1,5 +1,6 @@
 "use client";
 
+import { pickDeckLanguages } from "@/lib/content-language";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRightIcon, ConfirmDialog, GameButton } from "@/components/ui";
 import type {
@@ -53,6 +54,8 @@ export function LobbyShareDevicesPanel({
   const [pacingMode, setPacingMode] =
     useState<LiveRoomPacingMode>("live_sync");
   const [allowCustomName, setAllowCustomName] = useState(false);
+  const [studentReadAloud, setStudentReadAloud] = useState(true);
+  const [studentOnlineVoice, setStudentOnlineVoice] = useState(false);
   const [savedDecks, setSavedDecks] = useState<SavedTeacherDeck[]>([]);
   const [extraDeckIds, setExtraDeckIds] = useState<string[]>([]);
   const [activeRooms, setActiveRooms] = useState<LiveRoomDoc[]>([]);
@@ -111,6 +114,7 @@ export function LobbyShareDevicesPanel({
           delete (copy as { enabled?: unknown }).enabled;
           return {
             ...copy,
+            ...pickDeckLanguages(current),
             gameTitle: current.lessonTitle,
           };
         },
@@ -124,6 +128,7 @@ export function LobbyShareDevicesPanel({
         for (const q of deck.gameDeck.questions) {
           mergedQuestions.push({
             ...q,
+            ...pickDeckLanguages(deck.gameDeck.metadata),
             id: `${deck.deckId}_${q.id}`,
             gameTitle: deck.title,
           });
@@ -169,6 +174,8 @@ export function LobbyShareDevicesPanel({
               ? "self_paced"
               : pacingMode,
         allowCustomName,
+        studentReadAloud,
+        studentOnlineVoice: studentReadAloud && studentOnlineVoice,
         questions: mergedQuestions,
         totalGames,
         origin,
@@ -458,6 +465,39 @@ export function LobbyShareDevicesPanel({
             </GameButton>
           </div>
         </div>
+      </div>
+
+      <div className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
+        <label className="flex min-h-[44px] items-center gap-3 text-xs font-bold text-slate-800 dark:text-slate-200">
+          <input
+            type="checkbox"
+            checked={studentReadAloud}
+            onChange={(event) => setStudentReadAloud(event.target.checked)}
+            className="h-5 w-5 shrink-0"
+          />
+          <span>
+            {t.readAloud.roomStudentsLabel}
+            <span className="block font-normal text-content-muted">
+              {t.readAloud.roomStudentsHint}
+            </span>
+          </span>
+        </label>
+        {studentReadAloud && (
+          <label className="flex min-h-[44px] items-center gap-3 text-xs font-bold text-slate-800 dark:text-slate-200">
+            <input
+              type="checkbox"
+              checked={studentOnlineVoice}
+              onChange={(event) => setStudentOnlineVoice(event.target.checked)}
+              className="h-5 w-5 shrink-0"
+            />
+            <span>
+              {t.readAloud.roomOnlineLabel}
+              <span className="block font-normal text-content-muted">
+                {t.readAloud.roomOnlineHint}
+              </span>
+            </span>
+          </label>
+        )}
       </div>
 
       {/* Multi-game playlist */}

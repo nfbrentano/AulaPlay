@@ -6,11 +6,14 @@ import {
 export type MotionPreference = "auto" | "reduced";
 
 export const MOTION_STORAGE_KEY = "lousa:motion";
+export const SINGLE_KEYS_STORAGE_KEY = "lousa:single-key-shortcuts";
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 // Session values: they win over storage, so a blocked localStorage still works.
 let sessionMotion: MotionPreference | null = null;
 let sessionMuted: boolean | null = null;
+let sessionSingleKeys: boolean | null = null;
+const singleKeyListeners = new Set<() => void>();
 const soundListeners = new Set<() => void>();
 
 export function loadMotionPreference(): MotionPreference {
@@ -65,5 +68,39 @@ export function subscribeSound(listener: () => void): () => void {
   soundListeners.add(listener);
   return () => {
     soundListeners.delete(listener);
+  };
+}
+
+/** Letters, numbers and punctuation; Space, Enter and arrows are not. */
+export function isSingleCharacterKey(key: string): boolean {
+  return key.length === 1 && key !== " ";
+}
+
+export function areSingleKeyShortcutsEnabled(): boolean {
+  if (sessionSingleKeys !== null) return sessionSingleKeys;
+  try {
+    return window.localStorage.getItem(SINGLE_KEYS_STORAGE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setSingleKeyShortcuts(enabled: boolean): void {
+  sessionSingleKeys = enabled;
+  try {
+    window.localStorage.setItem(
+      SINGLE_KEYS_STORAGE_KEY,
+      enabled ? "on" : "off",
+    );
+  } catch {
+    // Kept in memory for this session
+  }
+  singleKeyListeners.forEach((listener) => listener());
+}
+
+export function subscribeSingleKeyShortcuts(listener: () => void): () => void {
+  singleKeyListeners.add(listener);
+  return () => {
+    singleKeyListeners.delete(listener);
   };
 }

@@ -1,4 +1,5 @@
 import type { GameSessionSummary, PublicGameSession } from "@lousa-viva/contracts";
+import { pickDeckLanguages } from "./content-language";
 import type { MatchState } from "./game-engine";
 import { deleteMatchSourceRoom } from "./live-room-firestore";
 import {
@@ -43,6 +44,7 @@ export function sessionFromMatchState(state: MatchState): PublicGameSession {
       metadata: {
         subject: state.subject,
         grade: state.grade,
+        ...pickDeckLanguages(state),
         bnccCodes: state.bnccCodes,
         extractionMode: "deterministic",
       },

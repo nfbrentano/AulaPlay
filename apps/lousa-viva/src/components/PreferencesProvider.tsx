@@ -15,6 +15,9 @@ import { useAppTheme } from "@/components/ThemeProvider";
 import { Dialog, GameButton } from "@/components/ui";
 import {
   applyMotionToDom,
+  areSingleKeyShortcutsEnabled,
+  setSingleKeyShortcuts,
+  subscribeSingleKeyShortcuts,
   isSoundMuted,
   loadMotionPreference,
   REDUCED_MOTION_QUERY,
@@ -23,6 +26,14 @@ import {
   subscribeSound,
   type MotionPreference,
 } from "@/lib/display-preferences";
+import { isSpeechSupported, type SpeechRate } from "@/lib/speech";
+import {
+  isAutoReadOn,
+  loadSpeechRate,
+  saveSpeechRate,
+  setAutoRead,
+  subscribeSpeechPreferences,
+} from "@/lib/speech-preferences";
 
 interface PreferencesContextValue {
   openPreferences: () => void;
@@ -40,6 +51,14 @@ export function usePreferences(): PreferencesContextValue {
 
 export function useSoundMuted(): boolean {
   return useSyncExternalStore(subscribeSound, isSoundMuted, () => false);
+}
+
+export function useSingleKeyShortcuts(): boolean {
+  return useSyncExternalStore(
+    subscribeSingleKeyShortcuts,
+    areSingleKeyShortcutsEnabled,
+    () => true,
+  );
 }
 
 /** One dialog for the whole app, so it survives menus and screen changes. */
@@ -118,7 +137,18 @@ function PreferencesDialog({
   const { t, locale, setLocale } = useLocale();
   const { preference, setPreference } = useAppTheme();
   const muted = useSoundMuted();
+  const singleKeys = useSingleKeyShortcuts();
   const [motion, setMotion] = useState<MotionPreference>("auto");
+  const autoRead = useSyncExternalStore(
+    subscribeSpeechPreferences,
+    isAutoReadOn,
+    () => false,
+  );
+  const rate = useSyncExternalStore<SpeechRate>(
+    subscribeSpeechPreferences,
+    loadSpeechRate,
+    () => "normal",
+  );
   useEffect(() => {
     if (open) setMotion(loadMotionPreference());
   }, [open]);
@@ -168,6 +198,40 @@ function PreferencesDialog({
               ["off", t.preferences.soundOff],
             ]}
             onChange={(next) => setSoundMuted(next === "off")}
+          />
+          {isSpeechSupported() && (
+            <>
+              <ChoiceGroup
+                name="pref-auto-read"
+                legend={t.readAloud.autoLegend}
+                value={autoRead ? "on" : "off"}
+                options={[
+                  ["off", t.readAloud.autoOff],
+                  ["on", t.readAloud.autoOn],
+                ]}
+                onChange={(next) => setAutoRead(next === "on")}
+              />
+              <ChoiceGroup
+                name="pref-speech-rate"
+                legend={t.readAloud.rateLegend}
+                value={rate}
+                options={[
+                  ["normal", t.readAloud.rateNormal],
+                  ["slow", t.readAloud.rateSlow],
+                ]}
+                onChange={saveSpeechRate}
+              />
+            </>
+          )}
+          <ChoiceGroup
+            name="pref-single-keys"
+            legend={t.preferences.shortcutsLegend}
+            value={singleKeys ? "on" : "off"}
+            options={[
+              ["on", t.preferences.shortcutsOn],
+              ["off", t.preferences.shortcutsOff],
+            ]}
+            onChange={(next) => setSingleKeyShortcuts(next === "on")}
           />
           <ChoiceGroup
             name="pref-motion"

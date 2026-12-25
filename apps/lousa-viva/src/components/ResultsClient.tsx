@@ -1,5 +1,6 @@
 "use client";
 
+import { pickDeckLanguages } from "@/lib/content-language";
 import { PreferencesButton } from "@/components/PreferencesButton";
 import {
   createSingleFlight,
@@ -344,6 +345,7 @@ function ResultsScreen({
             metadata: {
               ...(localMatch.subject ? { subject: localMatch.subject } : {}),
               ...(localMatch.grade ? { grade: localMatch.grade } : {}),
+              ...pickDeckLanguages(localMatch),
               bnccCodes: localMatch.bnccCodes,
               extractionMode: "deterministic",
             },
@@ -535,7 +537,7 @@ function ResultsScreen({
   const hasMissed = analysis.allAttentionQuestions.length > 0;
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-page text-content">
+    <main id="main" className="mobile-safe-shell min-h-dvh bg-page text-content">
       <div className="mx-auto max-w-6xl space-y-6">
         <div role="status" className="no-print">
           {saving ? (

@@ -1,6 +1,11 @@
 "use client";
 
-import { useSoundMuted } from "@/components/PreferencesProvider";
+import { boardReadAloudContent } from "@/lib/read-aloud-content";
+import { useReadAloud } from "@/lib/use-read-aloud";
+import {
+  useSingleKeyShortcuts,
+  useSoundMuted,
+} from "@/components/PreferencesProvider";
 import { useAppTheme } from "@/components/ThemeProvider";
 import { isSoundMuted, setSoundMuted } from "@/lib/display-preferences";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -53,6 +58,9 @@ import { ArenaScoreboardView } from "./arena/ArenaScoreboardView";
 import { ArenaStageContent } from "./arena/ArenaStageContent";
 import { ArenaFooter } from "./arena/ArenaFooter";
 import { ArenaDialogs } from "./arena/ArenaDialogs";
+import { ShortcutsDialog } from "./arena/ShortcutsDialog";
+import { LiveRegion } from "@/components/ui/LiveRegion";
+import { getArenaAnnouncement } from "@/lib/arena-announcement";
 import { trackClickedControl } from "@/lib/focused-control";
 
 interface ArenaClientProps {
@@ -76,11 +84,14 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const [backToLobbyConfirmOpen, setBackToLobbyConfirmOpen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const singleKeys = useSingleKeyShortcuts();
   useEscapeKey(controlsOpen, () => setControlsOpen(false));
 
   const { locale, t } = useLocale();
   const exitText = useMemo(() => getExitFlowMessages(locale), [locale]);
 
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
   const closeImageZoom = useCallback(() => setImageZoomOpen(false), []);
   const closeEndConfirm = useCallback(() => setEndConfirmOpen(false), []);
   const closeBackToLobbyConfirm = useCallback(
@@ -173,6 +184,32 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   }, [initialSession, sessionId, user?.uid]);
 
   const currentQuestion = state ? getCurrentQuestion(state) : undefined;
+  const readingView =
+    state && currentQuestion
+      ? computeArenaViewModel(state, imageFailed)
+      : null;
+  const readingContent =
+    state && currentQuestion && readingView
+      ? boardReadAloudContent(state, currentQuestion, {
+          isOpenBoxGrid: readingView.isOpenBoxGrid,
+          isWheelSpinScreen: readingView.isWheelSpinScreen,
+          ...(readingView.hideUnjumbleLiteralPrompt
+            ? {
+                // The instruction is interface text, in the app's language.
+                instruction: {
+                  text: t.arena.unjumbleOrderPrompt,
+                  language: locale === "en-US" ? "en" : "pt",
+                } as const,
+              }
+            : {}),
+        })
+      : null;
+  const reading = useReadAloud({
+    segments: readingContent?.segments ?? [],
+    contentKey: readingContent?.contentKey ?? "none",
+    autoKey: readingContent?.autoKey ?? null,
+    onlineVoice: "teacher",
+  });
 
   useEffect(() => {
     setImageFailed(false);
@@ -223,6 +260,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       !state ||
       state.phase !== "QUESTION_ACTIVE" ||
       state.paused ||
+      // The clock waits for the voice; never persisted, unlike `paused`.
+      reading.speaking ||
       state.dynamic === "memory_game" ||
       (state.dynamic === "speaking_cards" && !state.speakingState?.useTimer) ||
       (state.dynamic === "open_the_box" &&
@@ -243,6 +282,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   }, [
     state?.phase,
     state?.paused,
+    reading.speaking,
     state?.dynamic,
     state?.openBoxBoard?.activeBoxNumber,
     state?.speakingState?.useTimer,
@@ -268,6 +308,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       gameshowDynamic !== "gameshow_quiz" ||
       gameshowPhase !== "QUESTION_ACTIVE" ||
       gameshowPaused ||
+      reading.speaking ||
       gameshowTimeLeft === undefined ||
       gameshowTimeLeft <= 0 ||
       gameshowTimeLeft > 10
@@ -281,6 +322,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     gameshowPaused,
     gameshowPhase,
     gameshowTimeLeft,
+    reading.speaking,
   ]);
 
   function dispatchAction(action: GameAction) {
@@ -315,6 +357,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         dispatchAction,
         toggleMute,
         toggleFullscreen,
+        toggleReadAloud: reading.toggle,
+        openShortcuts: () => setShortcutsOpen(true),
       });
     };
 
@@ -355,6 +399,18 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       }}
       className="flex min-h-dvh w-full flex-col lg:h-dvh lg:overflow-hidden select-none"
     >
+      <LiveRegion
+        message={getArenaAnnouncement(
+          state,
+          {
+            question: currentQuestion,
+            totalQuestions: vm.activeQuestions.length,
+            isOpenBoxGrid: vm.isOpenBoxGrid,
+            isWheelSpinScreen: vm.isWheelSpinScreen,
+          },
+          t,
+        )}
+      />
       <ArenaHeader
         state={state}
         theme={theme}
@@ -370,6 +426,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         exitText={exitText}
         onAddTime={() => dispatchAction({ type: "ADD_TIME", seconds: 15 })}
         onTogglePause={() => dispatchAction({ type: "TOGGLE_PAUSE" })}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         onToggleControls={() => setControlsOpen((prev) => !prev)}
         onCloseControls={() => setControlsOpen(false)}
         onToggleMute={toggleMute}
@@ -422,6 +479,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             onImageError={() => setImageFailed(true)}
             onOpenEndConfirm={() => setEndConfirmOpen(true)}
             dispatchAction={dispatchAction}
+            reading={reading}
           />
           <ArenaFooter
             state={state}
@@ -436,9 +494,16 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             collectiveSelectedOption={vm.collectiveSelectedOption}
             theme={theme}
             dispatchAction={dispatchAction}
+        singleKeys={singleKeys}
           />
         </>
       )}
+
+      <ShortcutsDialog
+        open={shortcutsOpen}
+        state={state}
+        onClose={closeShortcuts}
+      />
 
       <ArenaDialogs
         showImage={vm.showImage}

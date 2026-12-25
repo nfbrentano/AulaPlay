@@ -70,7 +70,14 @@ export const GameQuestionSchema = z
 
 export type GameQuestion = z.infer<typeof GameQuestionSchema>;
 
+/** Language of the deck content, which decides the read-aloud voice. */
+export const ContentLanguageSchema = z.enum(["pt", "en", "es", "fr"]);
+export type ContentLanguage = z.infer<typeof ContentLanguageSchema>;
+
 export const GameDeckMetadataSchema = z.object({
+  language: ContentLanguageSchema.optional(),
+  /** Set only when the answers are in another language than the questions. */
+  optionsLanguage: ContentLanguageSchema.optional(),
   subject: z.string().optional(),
   grade: z.string().optional(),
   bnccCodes: z.array(z.string().trim().min(1)),
@@ -78,6 +85,14 @@ export const GameDeckMetadataSchema = z.object({
 });
 
 export type GameDeckMetadata = z.infer<typeof GameDeckMetadataSchema>;
+
+/** Credit for a deck copied from a school library. `name: null` = removed account. */
+export const OriginalAuthorSchema = z.object({
+  uid: z.string().trim().min(1).max(128),
+  name: z.string().trim().min(1).max(120).nullable(),
+});
+
+export type OriginalAuthor = z.infer<typeof OriginalAuthorSchema>;
 
 export const GameDeckSchema = z.object({
   deckId: z.string().trim().min(1),
@@ -87,6 +102,7 @@ export const GameDeckSchema = z.object({
   metadata: GameDeckMetadataSchema,
   questions: z.array(GameQuestionSchema).min(1),
   createdAt: z.string().datetime(),
+  originalAuthor: OriginalAuthorSchema.optional(),
 });
 
 export type GameDeck = z.infer<typeof GameDeckSchema>;
@@ -201,6 +217,8 @@ export const GameSessionSummarySchema = z.object({
   lessonId: z.string().trim().min(1),
   lessonTitle: z.string().trim().min(1),
   subject: z.string().optional(),
+  language: ContentLanguageSchema.optional(),
+  optionsLanguage: ContentLanguageSchema.optional(),
   grade: z.string().optional(),
   bnccCodes: z.array(z.string().trim().min(1)),
   mode: z.enum(["teams_board", "qr_live"]),

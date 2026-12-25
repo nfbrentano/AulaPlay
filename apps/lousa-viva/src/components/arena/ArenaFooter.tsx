@@ -20,6 +20,7 @@ interface ArenaFooterProps {
   collectiveSelectedOption?: OptionId;
   theme: "light" | "dark";
   dispatchAction: (action: GameAction) => void;
+  singleKeys?: boolean;
 }
 
 export function ArenaFooter({
@@ -34,6 +35,7 @@ export function ArenaFooter({
   gameshowBonusInterval,
   collectiveSelectedOption,
   dispatchAction,
+  singleKeys = true,
 }: ArenaFooterProps) {
   const { t } = useLocale();
   const isMemoryGame = state.dynamic === "memory_game";
@@ -66,7 +68,9 @@ export function ArenaFooter({
           style={{ color: "var(--arena-muted)" }}
           className="pointer-fine-only text-xs font-medium"
         >
-          {isMemoryGame
+          {!singleKeys
+            ? t.a11y.singleKeysOffNote
+            : isMemoryGame
             ? t.arena.hintMemory
             : isOpenBoxGrid
               ? t.arena.hintOpenBox
