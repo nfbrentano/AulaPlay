@@ -7,6 +7,7 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   MAX_FOLDER_NAME_LENGTH,
@@ -50,6 +51,7 @@ interface SavedDecksOrganizerProps {
   ) => Promise<boolean>;
   onReopenDeck: (saved: SavedTeacherDeck) => void;
   onDeleteDeck: (deckId: string) => void;
+  renderDeckExtra?: (saved: SavedTeacherDeck) => ReactNode;
 }
 
 export function SavedDecksOrganizer({
@@ -62,6 +64,7 @@ export function SavedDecksOrganizer({
   onApplyPreferences,
   onReopenDeck,
   onDeleteDeck,
+  renderDeckExtra,
 }: SavedDecksOrganizerProps) {
   const { t } = useLocale();
   const [pendingDelete, setPendingDelete] = useState<{
@@ -311,6 +314,7 @@ export function SavedDecksOrganizer({
           >
             {t.decks.openInLobby}
           </GameButton>
+          {renderDeckExtra?.(saved)}
           <GameButton
             variant="danger"
             size="sm"

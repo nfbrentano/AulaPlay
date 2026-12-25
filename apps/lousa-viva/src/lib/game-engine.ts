@@ -4,6 +4,7 @@ import {
   type GameQuestion,
   type GameSessionSummary,
   type OptionId,
+  type OriginalAuthor,
   type PublicGameSession,
   type TimeLimitSeconds,
 } from "@lousa-viva/contracts/schemas";
@@ -284,6 +285,7 @@ export interface MatchState {
   subject?: string;
   grade?: string;
   bnccCodes: string[];
+  originalAuthor?: OriginalAuthor;
   source: CanonicalLessonSource;
   returnUrl?: string;
   mode: GameMode;
@@ -1247,6 +1249,9 @@ export function createInitialMatchState(session: PublicGameSession): MatchState 
       ? { grade: session.gameDeck.metadata.grade }
       : {}),
     bnccCodes: session.gameDeck.metadata.bnccCodes,
+    ...(session.gameDeck.originalAuthor
+      ? { originalAuthor: session.gameDeck.originalAuthor }
+      : {}),
     source: session.source,
     ...(session.returnUrl ? { returnUrl: session.returnUrl } : {}),
     mode: "teams_board",
