@@ -202,6 +202,7 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
   }
 
   async function copy(card: PublicationCard) {
+    if (busy) return;
     setBusy(true);
     setNotice("");
     try {
@@ -223,6 +224,7 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
 
   /** Opens the lobby without creating a deck; only the match goes to history. */
   async function play(card: PublicationCard) {
+    if (busy) return;
     setBusy(true);
     setNotice("");
     try {
@@ -437,7 +439,7 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
               <GameButton
                 variant="primary"
                 size="sm"
-                disabled={busy}
+                aria-disabled={busy || undefined}
                 aria-label={formatMessage(t.library.playAria, { title: card.title })}
                 onClick={() => void play(card)}
               >
@@ -448,7 +450,7 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
                   variant="secondary"
                   accent="indigo"
                   size="sm"
-                  disabled={busy}
+                  aria-disabled={busy || undefined}
                   aria-label={formatMessage(t.library.copyAria, { title: card.title })}
                   onClick={() => void copy(card)}
                 >

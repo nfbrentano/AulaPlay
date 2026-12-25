@@ -131,7 +131,7 @@ export function resolveGameButtonPresentation({
   solidDanger?: boolean;
 }): { className: string; style?: CSSProperties } {
   const base =
-    "touch-target inline-flex items-center justify-center rounded-control font-bold transition select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+    "touch-target inline-flex items-center justify-center rounded-control font-bold transition select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
   const spacing =
     variant === "icon" ? ICON_SIZE_CLASSES[size] : SIZE_CLASSES[size];
 

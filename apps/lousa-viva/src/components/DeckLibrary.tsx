@@ -11,6 +11,7 @@ import {
   type PublishIssue,
 } from "@/lib/library-publication";
 import {
+  isAuthorRemoved,
   isLibraryEnabled,
   listMyPublications,
   loadLibraryContext,
@@ -139,6 +140,24 @@ function PublishDialog({
     deck.originalAuthor && deck.originalAuthor.uid !== uid
       ? deck.originalAuthor
       : null;
+
+  // Show what will be published: a removed account goes without its name.
+  const originalUid = original?.uid;
+  const [originalRemoved, setOriginalRemoved] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    if (originalUid) {
+      void isAuthorRemoved(originalUid)
+        .then((removed) => {
+          if (!cancelled) setOriginalRemoved(removed);
+        })
+        // Publishing checks again, so a failed read only affects this text.
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [originalUid]);
 
   const describe = (issue: PublishIssue) =>
     formatMessage(t.library.issues[issue.reason], {
@@ -320,7 +339,9 @@ function PublishDialog({
         {original && (
           <p>
             {formatMessage(t.library.originalBy, {
-              name: original.name ?? t.library.removedAuthor,
+              name:
+                (originalRemoved ? null : original.name) ??
+                t.library.removedAuthor,
             })}
           </p>
         )}
