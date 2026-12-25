@@ -9,78 +9,66 @@ import {
   type ReactNode,
 } from "react";
 import {
-  APP_THEME_STORAGE_KEY,
   applyAppThemeToDom,
-  resolveInitialAppTheme,
+  loadAppThemePreference,
+  resolveAppTheme,
   saveAppThemePreference,
   type AppTheme,
+  type AppThemePreference,
 } from "@/lib/theme-storage";
 
 interface ThemeContextValue {
+  /** Effective theme on screen. */
   theme: AppTheme;
+  /** What the user chose; "auto" follows the system. */
+  preference: AppThemePreference;
   mounted: boolean;
-  setTheme: (next: AppTheme) => void;
-  toggleTheme: () => void;
+  setPreference: (next: AppThemePreference) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: "light",
+  preference: "auto",
   mounted: false,
-  setTheme: () => {},
-  toggleTheme: () => {},
+  setPreference: () => {},
 });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<AppTheme>("light");
+  const [preference, setPreferenceState] = useState<AppThemePreference>("auto");
+  const [theme, setTheme] = useState<AppTheme>("light");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const initial = resolveInitialAppTheme();
-    setThemeState(initial);
-    applyAppThemeToDom(initial);
+    setPreferenceState(loadAppThemePreference());
     setMounted(true);
+  }, []);
 
-    if (typeof window.matchMedia !== "function") {
+  useEffect(() => {
+    if (!mounted) return;
+    const apply = () => {
+      const next = resolveAppTheme(preference);
+      setTheme(next);
+      applyAppThemeToDom(next);
+    };
+    apply();
+
+    if (preference !== "auto" || typeof window.matchMedia !== "function") {
       return;
     }
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onSystemChange = (event: MediaQueryListEvent) => {
-      try {
-        const stored = window.localStorage.getItem(APP_THEME_STORAGE_KEY);
-        if (stored === "light" || stored === "dark") {
-          return;
-        }
-      } catch {
-        // Ignore storage read errors
-      }
-      const next: AppTheme = event.matches ? "dark" : "light";
-      setThemeState(next);
-      applyAppThemeToDom(next);
-    };
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [mounted, preference]);
 
-    mq.addEventListener("change", onSystemChange);
-    return () => {
-      mq.removeEventListener("change", onSystemChange);
-    };
-  }, []);
-
-  const setTheme = useCallback((next: AppTheme) => {
-    setThemeState(next);
+  const setPreference = useCallback((next: AppThemePreference) => {
     saveAppThemePreference(next);
-    applyAppThemeToDom(next);
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => {
-      const next: AppTheme = prev === "dark" ? "light" : "dark";
-      saveAppThemePreference(next);
-      applyAppThemeToDom(next);
-      return next;
-    });
+    setPreferenceState(next);
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, mounted, setTheme, toggleTheme }}>
+    <ThemeContext.Provider
+      value={{ theme, preference, mounted, setPreference }}
+    >
       {children}
     </ThemeContext.Provider>
   );

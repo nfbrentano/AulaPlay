@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "@/components/AuthProvider";
 import { LocaleProvider } from "@/components/LocaleProvider";
+import { PreferencesProvider } from "@/components/PreferencesProvider";
 import { ServiceWorkerCleanup } from "@/components/ServiceWorkerCleanup";
 import { ThemeProvider } from "@/components/ThemeProvider";
-import { COLOR_TOKENS } from "@/lib/design-tokens";
 import { THEME_PRE_HYDRATION_SCRIPT } from "@/lib/theme-storage";
 import "./globals.css";
 
@@ -14,8 +14,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  colorScheme: "light",
-  themeColor: COLOR_TOKENS.light.primary,
+  // theme-color is written by the theme script, to follow the chosen theme.
+  colorScheme: "light dark",
 };
 
 export const metadata: Metadata = {
@@ -73,7 +73,9 @@ export default async function RootLayout({
         <ServiceWorkerCleanup />
         <LocaleProvider>
           <ThemeProvider>
-            <AuthProvider>{children}</AuthProvider>
+            <PreferencesProvider>
+              <AuthProvider>{children}</AuthProvider>
+            </PreferencesProvider>
           </ThemeProvider>
         </LocaleProvider>
       </body>

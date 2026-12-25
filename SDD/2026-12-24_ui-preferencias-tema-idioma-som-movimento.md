@@ -1,6 +1,6 @@
 # [UI] Preferências de exibição: tema automático, idioma, som e movimento
 
-> **Status:** Rascunho
+> **Status:** Em validação (implementada; faltam testes manuais com sala real e celular físico)
 > **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
 
 ## Detalhes da Atividade
@@ -42,14 +42,14 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que o tema é automático, quando o sistema muda de claro para escuro, então o app muda sem recarregar.
-- [ ] **CA02:** Dado que o usuário já tinha claro ou escuro salvo, quando a versão nova carrega, então a escolha é mantida.
+- [x] **CA01:** Dado que o tema é automático, quando o sistema muda de claro para escuro, então o app muda sem recarregar.
+- [x] **CA02:** Dado que o usuário já tinha claro ou escuro salvo, quando a versão nova carrega, então a escolha é mantida.
 - [ ] **CA03:** Dado que o aluno está em `/j` ou aguardando o início, quando abre as preferências, então consegue mudar tema, idioma, som e movimento.
 - [ ] **CA04:** Dado que a aula é em en-US e o aluno escolheu pt-BR, quando o jogo começa, então os textos do sistema ficam em pt-BR e o conteúdo do baralho não é traduzido.
 - [ ] **CA05:** Dado que o movimento é reduzido, quando um jogo anima cartas, roleta, corda ou carregamento, então a informação aparece sem movimento amplo (hoje `animate-spin` e `animate-pulse` não são cobertos).
 - [ ] **CA06:** Dado que o tema efetivo é escuro, quando a página carrega no celular ou instalada, então a barra do navegador e os controles nativos usam cores escuras.
-- [ ] **CA07:** Dado que o armazenamento local está bloqueado, quando o usuário muda uma preferência, então ela vale na sessão e nenhum erro aparece.
-- [ ] **CA08:** Dado que o tema salvo difere do padrão, quando a página carrega, então não há flash nem erro de hidratação no console.
+- [x] **CA07:** Dado que o armazenamento local está bloqueado, quando o usuário muda uma preferência, então ela vale na sessão e nenhum erro aparece.
+- [x] **CA08:** Dado que o tema salvo difere do padrão, quando a página carrega, então não há flash nem erro de hidratação no console.
 
 ## O que a atividade não inclui
 
@@ -66,8 +66,8 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|---|---|---|---|---|
-| D01 | Durante uma pergunta ativa o aluno pode abrir as preferências? | PO | Não (ocultar para não distrair) | Em aberto | — |
-| D02 | A SDD de idioma de 2026-12-22 faz o aluno herdar o idioma da aula. O aluno pode sobrepor essa escolha (RF03)? | PO | Sim, para o RF03 | Sim, a escolha explícita do aluno vale sobre o idioma da aula; o conteúdo do baralho não é traduzido | 2026-12-24 |
+| D01 | Durante uma pergunta ativa o aluno pode abrir as preferências? | PO | Não (ocultar para não distrair) | Não: o botão some durante a pergunta e o painel aberto fecha quando ela começa (padrão sugerido, confirmar com o PO) | 2026-12-24 |
+| D02 | A SDD de idioma de 2026-12-22 faz o aluno herdar o idioma da aula. O aluno pode sobrepor essa escolha (RF03)? | PO | Sim, para o RF03 | Sim: a escolha explícita vale sobre o idioma da aula; o baralho não é traduzido | 2026-12-24 |
 
 ## Sugestões de casos de teste
 
@@ -81,6 +81,20 @@
 | CT06 | Cores do navegador | manual | CA06 | Celular no escuro | Barra e controles escuros |
 | CT07 | Armazenamento bloqueado | unit | CA07 | `setItem` lança erro | Sem exceção |
 | CT08 | Hidratação | integração | CA08 | Recarregar com cada tema | Console sem #418 |
+
+## Notas de implementação (2026-12-24)
+
+- O painel usa o componente `Dialog` e os tokens de cor do guia de interface.
+- A arena passou a seguir o tema do app; a chave `lousa:arena-theme` e o botão de tema da arena saíram.
+- O manifesto continua com cores fixas (não há variação por tema), então a tela de abertura do app instalado segue clara. A barra do navegador usa o `theme-color` atualizado pelo script.
+- A tela do aluno não toca som hoje; a opção de som vale para os jogos abertos neste aparelho.
+- Depois de escolher um idioma, o aluno não tem como voltar a "seguir a aula".
+
+### Validação
+
+- `typecheck`, `lint`, `test` e `build:static`: sem erros.
+- No navegador local: `/j` em 375px (CT03, sem sala), tema automático e claro (CT01), painel na arena com teclas de atalho ignoradas, sem erro no console ao recarregar (CT08).
+- Pendente: painel na espera de uma sala real (CA03), idioma com aula em andamento (CA04, sem teste automático), movimento reduzido em cada dinâmica (CT05) e cores em celular físico (CT06).
 
 ## URL Complementar
 

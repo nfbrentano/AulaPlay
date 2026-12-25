@@ -1,12 +1,11 @@
 "use client";
 
+import { PreferencesButton } from "./PreferencesButton";
 import { useEffect, useRef, useState } from "react";
 import { GameButton } from "@/components/ui";
 import { checkIsAdmin } from "@/lib/admin-firestore";
 import { formatMessage } from "@/lib/i18n";
 import { useAuth } from "./AuthProvider";
-import { LanguageToggle } from "./LanguageToggle";
-import { ThemeToggle } from "./ThemeToggle";
 import { useLocale } from "./LocaleProvider";
 
 function getInitials(nameOrEmail: string): string {
@@ -30,12 +29,15 @@ export function UserMenu() {
   useEffect(() => {
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
+      // Esc that closes the preferences dialog must not close the menu too.
+      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
       setOpen(false);
       rootRef.current?.querySelector("button")?.focus();
     }
     function onPointerDown(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Element;
+      if (target.closest?.("dialog")) return;
+      if (!rootRef.current?.contains(target)) setOpen(false);
     }
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("pointerdown", onPointerDown);
@@ -63,7 +65,7 @@ export function UserMenu() {
     };
   }, [isConfigured, user?.uid]);
 
-  // Language and theme stay reachable even without a signed-in teacher.
+  // Preferences stay reachable even without a signed-in teacher.
   const teacher = isConfigured && !loading ? user : null;
   const label =
     teacher?.displayName?.trim() ||
@@ -158,8 +160,7 @@ export function UserMenu() {
               : ""
           }`}
         >
-          <LanguageToggle />
-          <ThemeToggle />
+          <PreferencesButton />
         </div>
         {teacher && (
           <GameButton

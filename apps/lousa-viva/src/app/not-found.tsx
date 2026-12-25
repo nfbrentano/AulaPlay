@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { useLocale } from "@/components/LocaleProvider";
 import { GameButton } from "@/components/ui";
 
@@ -22,6 +23,7 @@ export default function NotFound() {
           {t.login.studentPinLink}
         </GameButton>
       </div>
+      <PreferencesButton appearance="discreet" className="mt-4 self-center" />
     </main>
   );
 }

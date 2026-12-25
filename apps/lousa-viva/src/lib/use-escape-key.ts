@@ -10,7 +10,9 @@ export function useEscapeKey(active: boolean, onEscape: () => void): void {
   useEffect(() => {
     if (!active) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") handlerRef.current();
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
+        handlerRef.current();
+      }
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);

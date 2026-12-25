@@ -1,5 +1,8 @@
 "use client";
 
+import { useSoundMuted } from "@/components/PreferencesProvider";
+import { useAppTheme } from "@/components/ThemeProvider";
+import { isSoundMuted, setSoundMuted } from "@/lib/display-preferences";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon, GameButton } from "@/components/ui";
@@ -15,11 +18,7 @@ import {
   type MatchState,
 } from "@/lib/game-engine";
 import {
-  loadArenaThemePreference,
-  loadAudioMutedPreference,
   loadMatchState,
-  saveArenaThemePreference,
-  saveAudioMutedPreference,
   saveMatchState,
   saveMatchSummary,
 } from "@/lib/match-storage";
@@ -37,7 +36,6 @@ import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { buildApiUrl, shouldUseClientSideIngest } from "@/lib/client-ingest";
 import { loadTeacherSession } from "@/lib/teacher-firestore";
-import { resolveInitialAppTheme } from "@/lib/theme-storage";
 import { GameshowBonusStage } from "./GameshowBonusStage";
 import { ArenaHeader } from "./arena/ArenaHeader";
 import { ArenaScoreboardView } from "./arena/ArenaScoreboardView";
@@ -58,8 +56,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
 
   const [state, setState] = useState<MatchState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const muted = useSoundMuted();
+  const { theme } = useAppTheme();
   const [imageFailed, setImageFailed] = useState(false);
   const [imageZoomOpen, setImageZoomOpen] = useState(false);
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
@@ -90,21 +88,6 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     setCanFullscreen(
       typeof document !== "undefined" && Boolean(document.fullscreenEnabled),
     );
-    setMuted(loadAudioMutedPreference());
-    let hasExplicitArenaTheme = false;
-    try {
-      const rawArenaTheme = window.localStorage.getItem("lousa:arena-theme");
-      hasExplicitArenaTheme =
-        rawArenaTheme === "light" || rawArenaTheme === "dark";
-    } catch {
-      hasExplicitArenaTheme = false;
-    }
-    setTheme(
-      hasExplicitArenaTheme
-        ? loadArenaThemePreference()
-        : resolveInitialAppTheme(),
-    );
-
     const existing = loadMatchState(sessionId);
     if (existing) {
       const normalized =
@@ -177,19 +160,6 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     setImageFailed(false);
     setImageZoomOpen(false);
   }, [currentQuestion?.id]);
-
-  useEffect(() => {
-    const meta = document.querySelector('meta[name="color-scheme"]');
-    if (meta) {
-      meta.setAttribute("content", theme);
-    }
-    saveArenaThemePreference(theme);
-    return () => {
-      if (meta) {
-        meta.setAttribute("content", resolveInitialAppTheme());
-      }
-    };
-  }, [theme]);
 
   useEffect(() => {
     if (!state) return;
@@ -278,11 +248,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   }
 
   function toggleMute() {
-    setMuted((prev) => {
-      const next = !prev;
-      saveAudioMutedPreference(next);
-      return next;
-    });
+    setSoundMuted(!isSoundMuted());
   }
 
   function toggleFullscreen() {
@@ -298,7 +264,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!state || endConfirmOpen || imageZoomOpen) return;
+      // Any open dialog (preferences included) keeps the keys to itself.
+      if (!state || document.querySelector("dialog[open]")) return;
       handleArenaKeyPress(event, state, {
         dispatchAction,
         toggleMute,
@@ -367,9 +334,6 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         onTogglePause={() => dispatchAction({ type: "TOGGLE_PAUSE" })}
         onToggleControls={() => setControlsOpen((prev) => !prev)}
         onCloseControls={() => setControlsOpen(false)}
-        onToggleTheme={() =>
-          setTheme((prevTheme) => (prevTheme === "light" ? "dark" : "light"))
-        }
         onToggleMute={toggleMute}
         onToggleFullscreen={toggleFullscreen}
         onOpenBackToLobby={() => setBackToLobbyConfirmOpen(true)}

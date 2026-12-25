@@ -1,5 +1,7 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
+import { isSoundMuted } from "@/lib/display-preferences";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,7 +14,6 @@ import type {
   PublicGameSession,
 } from "@lousa-viva/contracts/schemas";
 import { useAuth } from "@/components/AuthProvider";
-import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { ConfirmDialog, Dialog, GameButton } from "@/components/ui";
 import {
@@ -673,7 +674,7 @@ export function QrLiveArenaClient({
         rankings,
       });
 
-      playRevealSound(false, hadCorrect);
+      playRevealSound(isSoundMuted(), hadCorrect);
     } finally {
       setBusyAction(false);
     }
@@ -886,7 +887,7 @@ export function QrLiveArenaClient({
       }
 
       showIncompleteDialog(false);
-      playFinishSound(false);
+      playFinishSound(isSoundMuted());
       router.replace(`/results/${hostPayload.sessionId}`);
     } finally {
       setBusyAction(false);
@@ -1139,7 +1140,7 @@ export function QrLiveArenaClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
-          <LanguageToggle />
+          <PreferencesButton />
           <GameButton
             variant="secondary"
             accent="indigo"
