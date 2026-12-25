@@ -124,6 +124,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [roomToClose, setRoomToClose] = useState<string | null>(null);
   const [activeRooms, setActiveRooms] = useState<LiveRoomDoc[]>([]);
+  const [roomError, setRoomError] = useState<string | null>(null);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [savedLoadFailed, setSavedLoadFailed] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
@@ -333,9 +334,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   }
 
   function handleCloseRoom(pin: string) {
-    void deleteLiveRoom(pin).then(() => {
-      setActiveRooms((prev) => prev.filter((r) => r.pin !== pin));
-    });
+    setRoomError(null);
+    void deleteLiveRoom(pin)
+      .then(() => {
+        setActiveRooms((prev) => prev.filter((r) => r.pin !== pin));
+      })
+      // The room stays listed so that the teacher can try again.
+      .catch(() => setRoomError(t.liveRoom.closeRoomError));
   }
 
   async function handleDeleteSavedDeck(deckId: string) {
@@ -1198,6 +1203,11 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           </section>
 
         <div className="min-w-0 space-y-6 sm:space-y-8">
+          {roomError && (
+            <p role="alert" className="mb-3 text-sm font-medium text-red-700 dark:text-red-300">
+              {roomError}
+            </p>
+          )}
           {user && activeRooms.length > 0 ? (
             <section className="rounded-2xl border border-indigo-200 bg-white p-4 sm:p-6 shadow-sm dark:border-indigo-900/70 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-2">

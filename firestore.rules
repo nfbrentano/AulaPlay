@@ -543,6 +543,9 @@ service cloud.firestore {
           'status',
           'gameSessionJson',
           'summaryJson',
+          'classGroup',
+          'roomPin',
+          'roomCreatedAtMs',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -569,6 +572,11 @@ service cloud.firestore {
             data.gameSessionJson.size() + data.summaryJson.size() <= 150000
           )
         ) &&
+        (!('classGroup' in data) ||
+          (data.classGroup is string && data.classGroup.size() > 0 && data.classGroup.size() <= 40)) &&
+        (!('roomPin' in data) ||
+          (data.roomPin is string && data.roomPin.matches('^[0-9]{6}$'))) &&
+        (!('roomCreatedAtMs' in data) || data.roomCreatedAtMs is int) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }

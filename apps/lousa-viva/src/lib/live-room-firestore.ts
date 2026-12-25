@@ -20,6 +20,7 @@ import {
   where,
   writeBatch,
   type QueryDocumentSnapshot,
+  getDocFromServer,
 } from "firebase/firestore";
 import QRCode from "qrcode";
 import {
@@ -802,10 +803,57 @@ export async function updateLiveRoomHostState(
   await updateDoc(roomRef, payload);
 }
 
+// Page sizes stay within the list limits of firestore.rules.
+const ROOM_SUBCOLLECTIONS = [
+  ["players", 200],
+  ["answers", 400],
+  ["secrets", 200],
+  ["hackRequests", 200],
+  ["events", 50],
+] as const;
+
+/**
+ * Removes a room with everything in it. The room document goes last because the
+ * rules check the owner through it: if anything fails the room stays and the
+ * teacher can try again.
+ */
 export async function deleteLiveRoom(pin: string): Promise<void> {
   if (!isFirebaseClientConfigured()) return;
   const db = getFirebaseDb();
-  await deleteDoc(doc(db, "liveRooms", pin));
+  const roomRef = doc(db, "liveRooms", pin);
+  // Fails when offline, instead of queueing writes that never settle.
+  const room = await getDocFromServer(roomRef);
+  if (!room.exists()) return;
+  // Stops students from writing while the room is being emptied.
+  await updateLiveRoomHostState(pin, { phase: "FINISHED" });
+
+  for (const [name, pageSize] of ROOM_SUBCOLLECTIONS) {
+    const page = query(collection(db, "liveRooms", pin, name), limit(pageSize));
+    for (;;) {
+      const snap = await getDocsFromServer(page);
+      if (snap.empty) break;
+      const batch = writeBatch(db);
+      for (const item of snap.docs) batch.delete(item.ref);
+      await batch.commit();
+    }
+  }
+  await deleteDoc(roomRef);
+}
+
+/**
+ * Deletes the room a match came from. A newer room that reused the PIN is left
+ * alone.
+ */
+export async function deleteMatchSourceRoom(
+  ownerUid: string,
+  source: { pin: string; createdAtMs: number },
+): Promise<void> {
+  if (!isFirebaseClientConfigured()) return;
+  const snap = await getDocFromServer(doc(getFirebaseDb(), "liveRooms", source.pin));
+  if (!snap.exists()) return;
+  const room = parseLiveRoomDoc(source.pin, snap.data() as Record<string, unknown>);
+  if (room?.ownerUid !== ownerUid || room.createdAtMs !== source.createdAtMs) return;
+  await deleteLiveRoom(source.pin);
 }
 
 export function subscribeToLiveRoom(

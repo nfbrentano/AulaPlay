@@ -205,9 +205,14 @@ export function LobbyShareDevicesPanel({
   }
 
   async function handleCloseRoom(pin: string) {
-    await deleteLiveRoom(pin).catch(() => {});
-    if (createdRoom?.pin === pin) {
-      setCreatedRoom(null);
+    setErrorMsg(null);
+    try {
+      await deleteLiveRoom(pin);
+      if (createdRoom?.pin === pin) {
+        setCreatedRoom(null);
+      }
+    } catch {
+      setErrorMsg(t.liveRoom.closeRoomError);
     }
     await refreshRoomsAndDecks();
   }

@@ -86,6 +86,7 @@ import {
   saveTeacherDeck,
 } from "@/lib/teacher-firestore";
 import { DeckTranslationModal } from "./DeckTranslationModal";
+import { LobbyClassField } from "./LobbyClassField";
 import { LobbyShareDevicesPanel } from "./LobbyShareDevicesPanel";
 import { QuestionReviewDrawer } from "./QuestionReviewDrawer";
 import {
@@ -1241,6 +1242,18 @@ function LobbyScreen({
               <CloseIcon />
             </GameButton>
           </div>
+        )}
+
+        {user?.uid && (
+          <LobbyClassField
+            uid={user.uid}
+            value={current.classGroup ?? ""}
+            onChange={(classGroup) => {
+              const next = { ...current, classGroup };
+              setCurrent(next);
+              saveMatchState(next);
+            }}
+          />
         )}
 
         <div className="grid gap-6 lg:grid-cols-3">

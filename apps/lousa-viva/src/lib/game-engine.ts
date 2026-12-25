@@ -292,6 +292,10 @@ export interface QuestionOutcomeRecord {
 
 export interface MatchState {
   sessionId: string;
+  /** Set once when the game finishes; cleared when it goes back to the lobby. */
+  matchId?: string;
+  /** Never sent to students. */
+  classGroup?: string;
   /** Account that edited or created this game on this device; null when signed out. */
   ownerUid?: string | null;
   /** True while there are edits that were not saved to an account. */
@@ -1357,6 +1361,7 @@ export function resetMatchStateToLobby(state: MatchState): MatchState {
 
   return {
     ...state,
+    matchId: undefined,
     phase: "LOBBY",
     teams: resetTeams,
     currentQuestionIndex: 0,

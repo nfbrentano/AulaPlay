@@ -30,7 +30,6 @@ import {
 import {
   loadMatchState,
   saveMatchState,
-  saveMatchSummary,
 } from "@/lib/match-storage";
 import {
   playFinishSound,
@@ -45,6 +44,13 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { buildApiUrl, shouldUseClientSideIngest } from "@/lib/client-ingest";
+import {
+  createMatchId,
+  matchReportPath,
+  pendingMatchSave,
+  recordFinishedMatch,
+  sessionFromMatchState,
+} from "@/lib/finish-match";
 import { loadTeacherSession } from "@/lib/teacher-firestore";
 import { GameshowBonusStage } from "./GameshowBonusStage";
 import { ArenaHeader } from "./arena/ArenaHeader";
@@ -64,8 +70,9 @@ interface ArenaClientProps {
 
 export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const rootRef = useRef<HTMLDivElement>(null);
+  const recordingRef = useRef(false);
 
   const [state, setState] = useState<MatchState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -104,7 +111,13 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     setCanFullscreen(
       typeof document !== "undefined" && Boolean(document.fullscreenEnabled),
     );
-    const existing = loadMatchState(sessionId);
+    const stored = loadMatchState(sessionId);
+    // A finished game without an id was recorded by the previous version under
+    // the lobby code: mark it, so it is not recorded a second time.
+    const existing =
+      stored?.phase === "FINISHED" && !stored.matchId
+        ? { ...stored, matchId: stored.sessionId }
+        : stored;
     if (existing) {
       const normalized =
         existing.phase === "LOBBY"
@@ -213,11 +226,38 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     saveMatchState(state);
 
     if (state.phase === "FINISHED") {
-      saveMatchSummary(buildGameSessionSummary(state));
-      playFinishSound(muted);
-      router.replace(`/results/${state.sessionId}`);
+      if (authLoading) return;
+      // A match that already has an id was recorded: never record it again,
+      // or a deleted match would come back.
+      let matchId = state.matchId;
+      if (!matchId) {
+        if (recordingRef.current) return;
+        recordingRef.current = true;
+        matchId = createMatchId();
+        saveMatchState({ ...state, matchId });
+        void recordFinishedMatch(user?.uid ?? null, {
+          matchId,
+          session: sessionFromMatchState(state),
+          summary: buildGameSessionSummary(state),
+          ...(state.classGroup ? { classGroup: state.classGroup } : {}),
+        });
+        setState({ ...state, matchId });
+        return;
+      }
+      // Leaving only after the save: the page change would cut it off.
+      let active = true;
+      const code = state.sessionId;
+      const id = matchId;
+      void (pendingMatchSave(id) ?? Promise.resolve()).finally(() => {
+        if (!active) return;
+        playFinishSound(muted);
+        router.replace(matchReportPath(code, id));
+      });
+      return () => {
+        active = false;
+      };
     }
-  }, [muted, router, state]);
+  }, [authLoading, muted, router, state, user?.uid]);
 
   // 1-second question countdown timer (not used in memory_game or untimed speaking_cards)
   useEffect(() => {

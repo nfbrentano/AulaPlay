@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
     back: vi.fn(),
   }),
   usePathname: () => "/lobby/sess_btn_test",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 import { LocaleProvider } from "@/components/LocaleProvider";
