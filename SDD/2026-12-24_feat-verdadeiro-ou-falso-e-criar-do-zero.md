@@ -1,7 +1,7 @@
 # [FEAT] Criar jogo do zero e perguntas de Verdadeiro ou Falso
 
 > **Status:** Em revisão
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
 
 ## Detalhes da Atividade
 
@@ -28,18 +28,20 @@
 | RF01 | Botão "Criar do zero" na tela inicial, com ou sem login. Pede título (obrigatório) e ano de ensino (opcional), cria o jogo e abre o lobby com o editor de perguntas já aberto | P0 | CA01, CA02 |
 | RF02 | O jogo criado do zero começa com uma pergunta vazia. Os campos mostram exemplos só como dica, nunca como conteúdo | P0 | CA01, CA03 |
 | RF03 | No editor, o professor escolhe entre adicionar múltipla escolha e adicionar V/F | P0 | CA04 |
-| RF04 | V/F tem sempre as opções "Verdadeiro" e "Falso", nessa ordem e sem edição, no idioma em que a pergunta foi criada. O professor escreve a afirmação e marca a certa | P0 | CA04, CA05 |
+| RF04 | V/F tem sempre as opções "Verdadeiro" e "Falso", nessa ordem e sem edição, no idioma em que a pergunta foi criada. O professor escreve a afirmação e marca a certa. Na tradução, as opções recebem o par fixo do idioma de destino (Verdadeiro/Falso, True/False, Verdadero/Falso ou Vrai/Faux), sem passar pela IA, e a pergunta continua V/F | P0 | CA04, CA05, CA25 |
 | RF05 | Converter múltipla escolha em V/F e o contrário, mantendo enunciado, explicação, BNCC e tempo. Se alternativas escritas forem perdidas, pede confirmação antes | P0 | CA06, CA07 |
 | RF06 | Na múltipla escolha, adicionar e remover alternativas, de 2 a 4. As letras são refeitas em sequência. Ao remover a certa, o professor precisa marcar outra | P0 | CA08, CA09 |
 | RF07 | Múltipla escolha com 2 alternativas continua múltipla escolha ao salvar, exportar e reabrir | P0 | CA10 |
-| RF08 | Pergunta ativa incompleta (sem enunciado, com alternativa vazia ou sem resposta certa) impede iniciar o jogo, abrir sala por QR Code, exportar, traduzir e salvar o baralho. O editor mostra quais são e o que falta | P0 | CA03, CA11 |
+| RF08 | Pergunta ativa incompleta (sem enunciado, com alternativa vazia ou sem resposta certa) impede iniciar o jogo, abrir sala por QR Code, exportar, traduzir e salvar o baralho. O editor mostra quais são e o que falta. A pergunta pode ficar sem resposta certa enquanto é editada, e o app nunca escolhe uma no lugar do professor | P0 | CA03, CA06, CA09, CA11 |
 | RF09 | Memória, Anagrama e Desembaralhar Frases usam só as perguntas que não são V/F. O lobby informa quantas ficaram de fora. Se não sobrar nenhuma, o jogo não pode ser escolhido, e o motivo aparece | P0 | CA12, CA13 |
-| RF10 | Na importação com IA, o professor escolhe "Múltipla escolha" (padrão), "Verdadeiro ou Falso" ou "Misturado". Vale para texto, arquivo e imagens | P1 | CA14, CA15 |
+| RF10 | Na importação com IA, o professor escolhe "Múltipla escolha" (padrão), "Verdadeiro ou Falso" ou "Misturado". Vale para texto, arquivo e imagens. Nas V/F, o ano de ensino continua valendo para linguagem, tamanho do enunciado e tempo, mas não para a quantidade e o tamanho das alternativas | P1 | CA14, CA15, CA26 |
 | RF11 | A escolha do RF10 vale só para perguntas geradas. As que já vêm prontas no material mantêm o tipo. Sem IA disponível, a tela avisa que a escolha não foi aplicada | P1 | CA16 |
 | RF12 | "Regenerar com IA" mantém o tipo da pergunta | P1 | CA17 |
-| RF13 | A tela inicial mostra os jogos com edições ainda não salvas na conta, com "Continuar" e "Descartar" | P1 | CA18, CA19 |
+| RF13 | A tela inicial mostra os jogos com edições ainda não salvas na conta, com "Continuar" e "Descartar". Para isso, a sessão guardada registra o dono e se foi editada. Sessões anteriores a esta atividade não entram na lista | P1 | CA18, CA19, CA27 |
 | RF14 | O rascunho de uma conta não aparece para outra conta no mesmo aparelho. O criado sem login aparece só sem login | P0 | CA20 |
 | RF15 | Limite de 50 perguntas por jogo. Se o baralho não puder ser salvo, por tamanho ou falha, o editor avisa e nunca mostra "salvo" | P0 | CA21, CA22 |
+| RF16 | Antes de salvar na conta, ou como cópia, um jogo com perguntas desativadas, o app informa quantas não serão salvas e pede confirmação. Se o professor cancela, nada é salvo e o rascunho continua | P0 | CA28 |
+| RF17 | Rascunhos têm limite próprio de 15 e não são apagados por partidas jogadas nem por resultados guardados | P1 | CA29 |
 
 ### Requisitos não-funcionais
 
@@ -56,12 +58,12 @@
 - `packages/contracts/src/game.ts`: o contrato já aceita V/F e múltipla escolha com 2 a 4 alternativas. Não deve mudar
 - `apps/lousa-viva/src/components/LauncherClient.tsx`: criar do zero, tipo de pergunta na importação e rascunhos
 - `apps/lousa-viva/src/components/QuestionReviewDrawer.tsx` e `LobbyClient.tsx`: editor, avisos e escolha do jogo
-- `apps/lousa-viva/src/lib/game-engine.ts`: pergunta nova, conversão e seleção de perguntas de Memória, Anagrama e Desembaralhar Frases
-- `apps/lousa-viva/src/lib/deck-portability.ts`: hoje define o tipo pela quantidade de alternativas (2 vira V/F) e troca texto vazio por exemplo
+- `apps/lousa-viva/src/lib/game-engine.ts`: pergunta nova, resposta certa ainda não marcada no estado do editor, conversão e seleção de perguntas de Memória, Anagrama e Desembaralhar Frases
+- `apps/lousa-viva/src/lib/deck-portability.ts`: hoje define o tipo pela quantidade de alternativas (2 vira V/F), troca texto vazio por exemplo, marca a primeira alternativa quando falta a certa e salva só as perguntas ativas
 - `apps/lousa-viva/src/lib/teacher-firestore.ts`: falha silenciosa por tamanho e limite de 50
-- `apps/lousa-viva/src/lib/match-storage.ts`: guarda até 15 sessões por 7 dias neste aparelho. O rascunho deve usar esse armazenamento, sem criar outro
-- `apps/lousa-viva/src/lib/client-ingest.ts`, `lib/grade-levels.ts`, `lib/ingest-service.ts` e `packages/quiz-extractor/src`: pedidos à IA, no navegador e no servidor. O validador de respostas da IA hoje descarta perguntas com 2 alternativas
-- **Baralhos antigos:** uma pergunta gravada como V/F cujas opções não sejam Verdadeiro/Falso (ou True/False), como "Sim/Não", deve ser tratada como múltipla escolha de 2 alternativas, sem alterar os textos
+- `apps/lousa-viva/src/lib/match-storage.ts`: guarda até 15 entradas por 7 dias neste aparelho, somando sessões e resultados, e não registra dono nem edição. O rascunho deve usar esse armazenamento, sem criar outro, com os dois registros e limite próprio
+- `apps/lousa-viva/src/lib/client-ingest.ts`, `lib/grade-levels.ts`, `lib/ingest-service.ts` e `packages/quiz-extractor/src`: pedidos à IA, no navegador e no servidor. O validador de respostas da IA hoje descarta perguntas com 2 alternativas, e as instruções do ano pedem 3 ou 4 alternativas. A tradução fica em `client-ingest.ts`
+- **Baralhos antigos:** uma pergunta gravada como V/F cujas opções não sejam um dos pares fixos do RF04, como "Sim/Não", deve ser tratada como múltipla escolha de 2 alternativas, sem alterar os textos
 - **Conflito possível:** SDDs de interface pendentes (`ui-componentes-formulario-e-dialogo`, `ui-estados-de-tela-e-voz-e-tom`) citam as mesmas telas
 
 ### Recursos necessários
@@ -95,6 +97,11 @@
 - [ ] **CA22:** Dado um baralho acima do tamanho permitido, ou uma falha de rede, quando salvo, então vejo o erro, a mensagem de "salvo" não aparece, e o rascunho continua no aparelho.
 - [ ] **CA23:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando crio um jogo com uma V/F e uma múltipla escolha, então concluo todas as etapas e ouço os erros.
 - [ ] **CA24:** Dado um baralho salvo antes desta atividade, inclusive com V/F importada ou "Sim/Não", quando o reabro, então os textos e as respostas certas são os mesmos.
+- [ ] **CA25:** Dado uma V/F, quando traduzo o jogo para inglês, espanhol ou francês, salvo e reabro, então ela continua V/F, com o par fixo do idioma e a mesma resposta certa.
+- [ ] **CA26:** Dado um ano de ensino escolhido e o tipo "Verdadeiro ou Falso", quando importo, então recebo V/F com duas opções e o enunciado no limite do ano.
+- [ ] **CA27:** Dado uma sessão guardada antes desta atividade, quando abro a tela inicial, então ela não aparece nos rascunhos e continua abrindo pelo endereço.
+- [ ] **CA28:** Dado um jogo com 2 perguntas desativadas, quando salvo na conta ou como cópia, então sou avisado de que as 2 não serão salvas. Se cancelo, nada é salvo, e as perguntas continuam no rascunho.
+- [ ] **CA29:** Dado um rascunho, quando jogo 15 partidas no mesmo aparelho dentro do prazo, então ele continua na lista.
 
 ## O que a atividade não inclui
 
@@ -120,7 +127,9 @@
 | D03 | O texto das opções de V/F é editável? | PO | Sim | Não, texto fixo | 2026-12-24 |
 | D04 | O que mais entra além do essencial? | PO | Sim | Converter tipo, 2 a 4 alternativas, V/F com IA e rascunho automático | 2026-12-24 |
 | D05 | No "Misturado", qual a proporção? A proposta é metade de cada, com a pergunta ímpar em múltipla escolha | PO | Não | | |
-| D06 | Por quanto tempo o rascunho fica no aparelho? A proposta é manter o limite atual: 7 dias e 15 sessões, com o prazo visível na lista | PO | Não | | |
+| D06 | Por quanto tempo o rascunho fica no aparelho? A proposta é manter 7 dias e até 15 rascunhos, contados à parte das partidas (RF17), com o prazo visível na lista | PO | Não | | |
+| D07 | Basta avisar que as perguntas desativadas não são salvas na conta, como no RF16? Salvá-las exigiria mudar o contrato. A proposta é avisar | PO | Não | | |
+| D08 | Flash Cards e Speaking Cards mostram o texto da resposta certa. Com V/F, a proposta é mantê-los assim, mostrando "Verdadeiro" ou "Falso" | PO | Não | | |
 
 ## Sugestões de casos de teste
 
@@ -142,6 +151,10 @@
 | CT14 | Limites ao salvar | unit + integração | CA21, CA22 | Tentar a 51ª pergunta; salvar acima de 145.000 caracteres e com a rede desligada | Aviso claro, sem "salvo", e rascunho mantido |
 | CT15 | Acessibilidade | manual | CA23 | Percorrer a criação só com teclado e com leitor de tela, nos dois idiomas | Todas as etapas concluídas |
 | CT16 | Baralhos antigos | unit | CA24 | Abrir baralhos com múltipla escolha, V/F importada e "Sim/Não" marcada como V/F | Textos e respostas iguais |
+| CT17 | Traduzir V/F | unit + integração | CA25 | Com IA simulada, traduzir para inglês, espanhol e francês, salvar e reabrir | Continua V/F, com o par fixo e a mesma resposta certa |
+| CT18 | V/F com ano de ensino | integração | CA26 | Importar V/F com o 1º ano e com a 3ª série, com IA simulada | Pedido sem regra de 3 ou 4 alternativas; duas opções em todas |
+| CT19 | Salvar com desativadas | unit + e2e | CA28 | Desativar 2 perguntas e salvar, cancelando e confirmando; repetir em "Salvar cópia" | Aviso com a quantidade; nada salvo ao cancelar |
+| CT20 | Sessões e limite de rascunhos | unit | CA27, CA29 | Carregar uma sessão no formato antigo; criar um rascunho e registrar 15 partidas | Sessão antiga fora da lista; rascunho mantido |
 
 ## URL Complementar
 

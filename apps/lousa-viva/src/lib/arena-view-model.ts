@@ -1,5 +1,5 @@
 import {
-  getActiveQuestions,
+  getPlayableQuestions,
   getCollectiveSelectedOption,
   getCurrentQuestion,
   getGameshowState,
@@ -21,7 +21,7 @@ import {
 
 export function computeArenaViewModel(state: MatchState, imageFailed: boolean) {
   const currentQuestion = getCurrentQuestion(state);
-  const activeQuestions = getActiveQuestions(state.questions);
+  const activeQuestions = getPlayableQuestions(state);
   const isCollective = state.dynamic === "collective_challenge";
   const isTugOfWar = state.dynamic === "tug_of_war";
   const isMemoryGame = state.dynamic === "memory_game";

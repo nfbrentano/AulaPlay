@@ -9,6 +9,11 @@ import {
   type GradeLevel,
 } from "./grade-levels";
 import {
+  TRUE_FALSE_LABELS,
+  trueFalseOptions,
+  type TrueFalseLanguage,
+} from "./question-rules";
+import {
   dropRepeatedQuestions,
   SINGLE_MISS_NEW_QUESTIONS,
 } from "./reinforcement";
@@ -38,6 +43,10 @@ import {
   computeContentHash,
   estimatePayloadContextChars,
   extractLayer1Structured,
+  isTrueFalseOptions,
+  selectByStyle,
+  splitByStyle,
+  type QuestionStyle,
   extractLayer2Heuristic,
   hasExtractablePedagogicalContent,
 } from "@lousa-viva/quiz-extractor";
@@ -194,6 +203,8 @@ export async function ingestUnknownJsonClient(
     grade?: string;
     /** The questions already follow the grade (generated from images). */
     gradeAdapted?: boolean;
+    /** Kind of question to generate; ready-made ones keep theirs. */
+    questionStyle?: QuestionStyle;
   } = {},
 ): Promise<ClientIngestResult> {
   if (isPortableGameDeckShape(rawInput)) {
@@ -215,9 +226,13 @@ export async function ingestUnknownJsonClient(
       source: options.source ?? "manual_import",
       returnUrl: options.returnUrl,
     });
-    return grade
-      ? { ...result, aiWarning: gradeNotAdaptedWarning(grade) }
-      : result;
+    const warning = [
+      grade ? gradeNotAdaptedWarning(grade) : "",
+      isCustomStyle(options.questionStyle) ? styleNotAppliedMessage() : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return warning ? { ...result, aiWarning: warning } : result;
   }
 
   return ingestCanonicalPayloadClient(rawInput, options);
@@ -236,6 +251,8 @@ export async function ingestCanonicalPayloadClient(
     grade?: string;
     /** The questions already follow the grade (generated from images). */
     gradeAdapted?: boolean;
+    /** Kind of question to generate; ready-made ones keep theirs. */
+    questionStyle?: QuestionStyle;
   } = {},
 ): Promise<ClientIngestResult> {
   const coerced = coerceFlexibleLessonInput(rawInput);
@@ -281,6 +298,7 @@ export async function ingestCanonicalPayloadClient(
   let questions: GameQuestion[] = combined;
   let extractionMode: GameDeck["metadata"]["extractionMode"] = "deterministic";
   let aiWarning: string | undefined;
+  let generatedByAi = Boolean(options.gradeAdapted);
   let factBankStats: FactBankSummary | undefined;
 
   const estimatedChars = estimatePayloadContextChars(sanitized);
@@ -350,9 +368,11 @@ export async function ingestCanonicalPayloadClient(
           factBankContext,
           onProgress: options.onProgress,
           grade,
+          questionStyle: options.questionStyle,
         },
       );
       if (aiQuestions.length > 0) {
+        generatedByAi = true;
         questions = [...combined, ...aiQuestions].slice(0, targetCount);
         extractionMode = combined.length > 0 ? "ai_assisted" : "ai_generated";
       }
@@ -387,6 +407,10 @@ export async function ingestCanonicalPayloadClient(
         .filter(Boolean)
         .join(" ");
     }
+  }
+
+  if (isCustomStyle(options.questionStyle) && !generatedByAi) {
+    aiWarning = [aiWarning, styleNotAppliedMessage()].filter(Boolean).join(" ");
   }
 
   const gameDeck: GameDeck = {
@@ -501,6 +525,8 @@ export async function ingestPlainTextClient(
     grade?: string;
     /** The questions already follow the grade (generated from images). */
     gradeAdapted?: boolean;
+    /** Kind of question to generate; ready-made ones keep theirs. */
+    questionStyle?: QuestionStyle;
   } = {},
 ): Promise<ClientIngestResult> {
   const payload = buildPayloadFromPlainText(text, options.titleOverride);
@@ -510,6 +536,7 @@ export async function ingestPlainTextClient(
     source: options.source ?? "manual_import",
     returnUrl: options.returnUrl,
     grade: options.grade,
+    questionStyle: options.questionStyle,
     aiKey: options.aiKey,
     onProgress: options.onProgress,
   });
@@ -656,6 +683,8 @@ export async function ingestDocumentFileClient(
     grade?: string;
     /** The questions already follow the grade (generated from images). */
     gradeAdapted?: boolean;
+    /** Kind of question to generate; ready-made ones keep theirs. */
+    questionStyle?: QuestionStyle;
   } = {},
 ): Promise<ClientIngestResult> {
   if (file.size > MAX_DOCUMENT_BYTES) {
@@ -683,6 +712,7 @@ export async function ingestDocumentFileClient(
       source: resolvedSource,
       returnUrl: options.returnUrl,
       grade: options.grade,
+      questionStyle: options.questionStyle,
       aiKey: options.aiKey,
       onProgress: options.onProgress,
     });
@@ -696,6 +726,7 @@ export async function ingestDocumentFileClient(
       source: resolvedSource,
       returnUrl: options.returnUrl,
       grade: options.grade,
+      questionStyle: options.questionStyle,
       aiKey: options.aiKey,
       onProgress: options.onProgress,
     });
@@ -710,6 +741,7 @@ export async function ingestDocumentFileClient(
       source: resolvedSource,
       returnUrl: options.returnUrl,
       grade: options.grade,
+      questionStyle: options.questionStyle,
       aiKey: options.aiKey,
       onProgress: options.onProgress,
     });
@@ -764,6 +796,7 @@ export async function ingestDocumentFileClient(
         source: resolvedSource,
         returnUrl: options.returnUrl,
         grade: options.grade,
+        questionStyle: options.questionStyle,
         aiKey: options.aiKey,
         onProgress: options.onProgress,
       });
@@ -1137,6 +1170,7 @@ async function generateQuestionsFromSlidesWithKeyClient(
     factBankContext?: string;
     onProgress?: (message: string) => void;
     grade?: GradeLevel | null;
+    questionStyle?: QuestionStyle;
   },
 ): Promise<GameQuestion[]> {
   let contextText = options.factBankContext?.trim() ?? "";
@@ -1183,13 +1217,15 @@ async function generateQuestionsFromSlidesWithKeyClient(
       ? `\nEvite repetir perguntas já extraídas:\n- ${options.existingPrompts.slice(0, 6).join("\n- ")}`
       : "";
 
+  const style = options.questionStyle ?? "multiple_choice";
   const promptText = [
-    `Analise os fatos/slides da aula "${payload.lesson.title}" abaixo e gere exatamente ${options.targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
+    `Analise os fatos/slides da aula "${payload.lesson.title}" abaixo e gere exatamente ${describeRequest(style, options.targetCount)} em português (Brasil) para um quiz interativo em sala de aula.`,
+    trueFalseRule(style),
     `Distribua as perguntas entre diferentes seções/slides apresentados abaixo e informe "sourceSlideIndex" correspondente ao fato usado.`,
     existingSection,
-    buildGradeInstructions(options.grade ?? null),
+    buildGradeInstructions(options.grade ?? null, style),
     `Responda APENAS com um JSON válido no formato:`,
-    `{"title":"${payload.lesson.title}","questions":[{"sourceSlideIndex":1,"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
+    `{"title":"${payload.lesson.title}","questions":[${responseExamples(style, '"sourceSlideIndex":1,')}]}`,
     "",
     contextText,
   ]
@@ -1203,9 +1239,14 @@ async function generateQuestionsFromSlidesWithKeyClient(
     onProgress: options.onProgress,
   });
 
-  const valid = filterValidAiRawQuestions(parsed.questions, options.grade);
+  const valid = selectByStyle(
+    filterValidAiRawQuestions(parsed.questions, options.grade),
+    style,
+    options.targetCount,
+    isRawTrueFalse,
+  );
 
-  return valid.slice(0, options.targetCount).map((q, idx) =>
+  return valid.map((q, idx) =>
     mapAiRawToGameQuestion(q, {
       grade: options.grade,
       id: `q_ai_doc_${idx + 1}`,
@@ -1225,6 +1266,59 @@ interface RawAiQuestionShape {
   correctIndex?: number;
   explanation?: string;
   bnccCode?: string;
+  type?: string;
+  /** Right answer of a True/False statement. */
+  answer?: boolean;
+}
+
+const STYLE_EXAMPLES = {
+  multiple_choice:
+    '"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"',
+  true_false:
+    '"type":"true_false","prompt":"Afirmação","answer":false,"explanation":"Breve explicação"',
+};
+
+function responseExamples(style: QuestionStyle, prefix = ""): string {
+  const kinds =
+    style === "mixed"
+      ? (["multiple_choice", "true_false"] as const)
+      : ([style] as const);
+  return kinds.map((kind) => `{${prefix}${STYLE_EXAMPLES[kind]}}`).join(",");
+}
+
+function describeRequest(style: QuestionStyle, count: number): string {
+  if (style === "true_false") return `${count} perguntas de Verdadeiro ou Falso`;
+  if (style === "multiple_choice") return `${count} perguntas de múltipla escolha`;
+  const split = splitByStyle(style, count);
+  return `${count} perguntas, sendo ${split.multipleChoice} de múltipla escolha e ${split.trueFalse} de Verdadeiro ou Falso,`;
+}
+
+function trueFalseRule(style: QuestionStyle): string {
+  return style === "multiple_choice"
+    ? ""
+    : 'Cada Verdadeiro ou Falso tem "type":"true_false", em "prompt" uma afirmação (não uma pergunta) e em "answer" true ou false, sem "options". Misture afirmações verdadeiras e falsas.';
+}
+
+/** The answer of a True/False item, or null when it is not one. */
+function readTrueFalseAnswer(q: RawAiQuestionShape): boolean | null {
+  if (typeof q.answer === "boolean") return q.answer;
+  if (q.type !== "true_false" || !Array.isArray(q.options)) return null;
+  const options = q.options.map(String);
+  const chosen = options[q.correctIndex ?? -1]?.trim().toLowerCase();
+  if (!chosen || !isTrueFalseOptions(options)) return null;
+  return ["verdadeiro", "true", "verdadero", "vrai", "v"].includes(chosen);
+}
+
+function isRawTrueFalse(q: RawAiQuestionShape): boolean {
+  return readTrueFalseAnswer(q) !== null;
+}
+
+function isCustomStyle(style: QuestionStyle | undefined): boolean {
+  return Boolean(style) && style !== "multiple_choice";
+}
+
+function styleNotAppliedMessage(): string {
+  return getMessages(resolveInitialAppLocale()).errors.styleNotApplied;
 }
 
 function filterValidAiRawQuestions(
@@ -1235,8 +1329,10 @@ function filterValidAiRawQuestions(
     (q) =>
       typeof q.prompt === "string" &&
       q.prompt.trim().length > 0 &&
-      Array.isArray(q.options) &&
-      (q.options.length === 4 || q.options.length === grade?.optionCount),
+      (isRawTrueFalse(q) ||
+        (q.type !== "true_false" &&
+          Array.isArray(q.options) &&
+          (q.options.length === 4 || q.options.length === grade?.optionCount))),
   );
 }
 
@@ -1251,17 +1347,24 @@ function mapAiRawToGameQuestion(
     grade?: GradeLevel | null;
   },
 ): GameQuestion {
+  const trueFalse = readTrueFalseAnswer(q);
   const rawCorrectIdx =
     typeof q.correctIndex === "number" &&
     q.correctIndex >= 0 &&
     q.correctIndex <= 3
       ? q.correctIndex
       : 0;
-  const fitted = fitOptionsToGrade(
-    q.options!.slice(0, 4),
-    rawCorrectIdx,
-    meta.grade ?? null,
-  );
+  const fitted =
+    trueFalse === null
+      ? fitOptionsToGrade(
+          q.options!.slice(0, 4),
+          rawCorrectIdx,
+          meta.grade ?? null,
+        )
+      : {
+          options: trueFalseOptions("pt-BR").map((o) => o.text),
+          correctIndex: trueFalse ? 0 : 1,
+        };
   const safeCorrectIdx = Math.min(fitted.correctIndex, fitted.options.length - 1);
   const resolvedBncc = (q.bnccCode?.trim() || meta.bnccFallback || "")
     .toUpperCase()
@@ -1270,7 +1373,7 @@ function mapAiRawToGameQuestion(
   return GameQuestionSchema.parse({
     id: meta.id,
     ...(meta.sourceSlideIndex ? { sourceSlideIndex: meta.sourceSlideIndex } : {}),
-    type: "multiple_choice",
+    type: trueFalse === null ? "multiple_choice" : "true_false",
     prompt: q.prompt!.trim(),
     options: fitted.options.map((text, optIdx) => ({
       id: OPTION_IDS[optIdx]!,
@@ -1311,14 +1414,16 @@ export async function regenerateSingleQuestionWithKeyClient(
     ? `\nFatos de referência do material original (use-os para manter total fidelidade):\n${retrievedFacts}`
     : "";
 
+  const style = question.type;
   const promptText = [
-    `Crie 1 questão INÉDITA de múltipla escolha em português (Brasil) para substituir a questão abaixo na aula "${lessonTitle}".`,
-    `Mantenha o mesmo nível escolar e o mesmo conceito pedagógico${question.bnccCode ? ` (BNCC ${question.bnccCode})` : ""}, mas com enunciado e alternativas novos.`,
+    `Crie 1 questão INÉDITA ${style === "true_false" ? "de Verdadeiro ou Falso" : "de múltipla escolha"} em português (Brasil) para substituir a questão abaixo na aula "${lessonTitle}".`,
+    `Mantenha o mesmo nível escolar e o mesmo conceito pedagógico${question.bnccCode ? ` (BNCC ${question.bnccCode})` : ""}, mas com enunciado${style === "true_false" ? " novo" : " e alternativas novos"}.`,
+    trueFalseRule(style),
     `Questão atual (não copie): ${question.prompt}`,
     factsSection,
-    buildGradeInstructions(grade),
+    buildGradeInstructions(grade, style),
     `Responda APENAS com um JSON válido:`,
-    `{"title":"${lessonTitle}","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
+    `{"title":"${lessonTitle}","questions":[${responseExamples(style)}]}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -1329,7 +1434,9 @@ export async function regenerateSingleQuestionWithKeyClient(
     provider: aiKey.provider,
   });
 
-  const valid = filterValidAiRawQuestions(parsed.questions, grade);
+  const valid = filterValidAiRawQuestions(parsed.questions, grade).filter(
+    (raw) => isRawTrueFalse(raw) === (style === "true_false"),
+  );
   if (valid.length === 0) {
     throw new Error("A IA não retornou uma pergunta válida para substituir.");
   }
@@ -1451,6 +1558,7 @@ export async function ingestSlideImagesWithKeyClient(
     source?: CanonicalLessonSource;
     returnUrl?: string;
     grade?: string;
+    questionStyle?: QuestionStyle;
   },
 ): Promise<ClientIngestResult> {
   if (options.provider === "nvidia_nim") {
@@ -1460,16 +1568,20 @@ export async function ingestSlideImagesWithKeyClient(
   }
   const targetCount = clampAiTargetCount(options.targetCount ?? 6);
   const grade = parseGradeLevel(options.grade);
+  const style = options.questionStyle ?? "multiple_choice";
   const parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
   > = [
       {
         text: [
-          `Analise as ${images.length} imagens de slides abaixo e gere exatamente ${targetCount} perguntas de múltipla escolha em português (Brasil) para um quiz interativo em sala de aula.`,
-          ...(grade ? [buildGradeInstructions(grade)] : []),
+          `Analise as ${images.length} imagens de slides abaixo e gere exatamente ${describeRequest(style, targetCount)} em português (Brasil) para um quiz interativo em sala de aula.`,
+          trueFalseRule(style),
+          ...(grade ? [buildGradeInstructions(grade, style)] : []),
           `Responda APENAS com um JSON válido no formato:`,
-          `{"title":"Título da aula","questions":[{"prompt":"Pergunta","options":["A","B","C","D"],"correctIndex":0,"explanation":"Breve explicação"}]}`,
-        ].join("\n"),
+          `{"title":"Título da aula","questions":[${responseExamples(style)}]}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
       },
     ];
 
@@ -1495,22 +1607,34 @@ export async function ingestSlideImagesWithKeyClient(
     model: options.model,
   });
 
-  const validQuestions = filterValidAiRawQuestions(parsed.questions, grade);
+  const validQuestions = selectByStyle(
+    filterValidAiRawQuestions(parsed.questions, grade),
+    style,
+    targetCount,
+    isRawTrueFalse,
+  );
 
   if (validQuestions.length === 0) {
     throw new Error("A IA não conseguiu extrair perguntas válidas das imagens.");
   }
 
   const slides: CanonicalSlide[] = validQuestions.map((q, idx) => {
-    const fitted = fitOptionsToGrade(
-      q.options!.slice(0, 4).map((o) => String(o).trim() || "Opção"),
-      typeof q.correctIndex === "number" &&
-        q.correctIndex >= 0 &&
-        q.correctIndex <= 3
-        ? q.correctIndex
-        : 0,
-      grade,
-    );
+    const trueFalse = readTrueFalseAnswer(q);
+    const fitted =
+      trueFalse === null
+        ? fitOptionsToGrade(
+            q.options!.slice(0, 4).map((o) => String(o).trim() || "Opção"),
+            typeof q.correctIndex === "number" &&
+              q.correctIndex >= 0 &&
+              q.correctIndex <= 3
+              ? q.correctIndex
+              : 0,
+            grade,
+          )
+        : {
+            options: trueFalseOptions("pt-BR").map((o) => o.text),
+            correctIndex: trueFalse ? 0 : 1,
+          };
     return {
       index: idx + 1,
       kind: "quiz",
@@ -1548,6 +1672,7 @@ export async function ingestSlideImagesWithKeyClient(
     returnUrl: options.returnUrl,
     grade: options.grade,
     gradeAdapted: true,
+    questionStyle: options.questionStyle,
   });
 }
 
@@ -1833,6 +1958,25 @@ export function buildTranslatedDeckCopy(
   });
 }
 
+/** Fixed pair of the target language, each option keeping its meaning. */
+function translateTrueFalseOptions(
+  orig: GameQuestion,
+  languageCode: string,
+): GameQuestion["options"] {
+  if (!(languageCode in TRUE_FALSE_LABELS)) {
+    return orig.options.map((o) => ({ ...o }));
+  }
+  const [yes, no] = TRUE_FALSE_LABELS[languageCode as TrueFalseLanguage];
+  return orig.options.map((option) => ({
+    id: option.id,
+    text: ["verdadeiro", "true", "verdadero", "vrai", "v"].includes(
+      option.text.trim().toLowerCase(),
+    )
+      ? yes
+      : no,
+  }));
+}
+
 export async function translateDeckClient(
   deck: GameDeck,
   targetLanguage: string,
@@ -1891,7 +2035,10 @@ export async function translateDeckClient(
       questions: batch.map((q) => ({
         id: q.id,
         prompt: q.prompt,
-        options: q.options.map((opt) => ({ id: opt.id, text: opt.text })),
+        // True/False texts are fixed per language: the AI does not see them.
+        ...(q.type === "true_false"
+          ? {}
+          : { options: q.options.map((opt) => ({ id: opt.id, text: opt.text })) }),
         correctOptionId: q.correctOptionId,
         ...(q.explanation ? { explanation: q.explanation } : {}),
         ...(q.targetAnswer ? { targetAnswer: q.targetAnswer } : {}),
@@ -1945,7 +2092,12 @@ export async function translateDeckClient(
     }
 
     const chunkCandidates = pairs.map(({ orig, raw }) =>
-      mergeTranslatedQuestionCandidate(orig, raw),
+      mergeTranslatedQuestionCandidate(
+        orig,
+        orig.type === "true_false"
+          ? { ...raw, options: translateTrueFalseOptions(orig, lang.code) }
+          : raw,
+      ),
     );
 
     const validatedChunkDeck = GameDeckSchema.parse({

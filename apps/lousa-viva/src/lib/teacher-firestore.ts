@@ -36,7 +36,9 @@ import {
   isFirebaseClientConfigured,
 } from "./firebase-client";
 import { normalizeClassGroup } from "./match-filters";
+import { MAX_QUESTIONS_PER_GAME } from "./question-rules";
 import { normalizeTeacherPreferences } from "./teacher-preferences";
+import { DeckSaveError } from "./user-message";
 
 export type { TeacherFolder, TeacherPreferences };
 
@@ -180,6 +182,22 @@ export async function syncTeacherProfile(
   }
 }
 
+const SAVE_TIMEOUT_MS = 15_000;
+
+/** Offline, Firestore queues the write and never answers: fail instead. */
+function withSaveTimeout<T>(pending: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    pending,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new DeckSaveError("network")),
+        SAVE_TIMEOUT_MS,
+      );
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 export async function saveTeacherDeck(
   uid: string,
   deck: GameDeck,
@@ -193,31 +211,39 @@ export async function saveTeacherDeck(
 
   const gameDeckJson = JSON.stringify(deck);
   if (gameDeckJson.length > MAX_SERIALIZED_DECK_CHARS) {
-    return false;
+    throw new DeckSaveError("size");
+  }
+  if (deck.questions.length > MAX_QUESTIONS_PER_GAME) {
+    throw new DeckSaveError("count");
+  }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new DeckSaveError("network");
   }
 
   const db = getFirebaseDb();
   const deckRef = doc(db, "teachers", uid, "decks", safeDeckId);
-  const existing = await getDoc(deckRef);
+  const existing = await withSaveTimeout(getDoc(deckRef));
 
   const baseFields = {
     title: deck.title.trim().slice(0, 180) || "Aula sem título",
     subject: deck.metadata.subject?.trim().slice(0, 80) || null,
     grade: deck.metadata.grade?.trim().slice(0, 80) || null,
-    questionCount: Math.max(1, Math.min(50, deck.questions.length)),
+    questionCount: Math.max(1, deck.questions.length),
     source: source.trim().slice(0, 40) || "manual_import",
     gameDeckJson,
     updatedAt: serverTimestamp(),
   };
 
   if (existing.exists()) {
-    await updateDoc(deckRef, baseFields);
+    await withSaveTimeout(updateDoc(deckRef, baseFields));
   } else {
-    await setDoc(deckRef, {
-      deckId: safeDeckId,
-      ...baseFields,
-      createdAt: serverTimestamp(),
-    });
+    await withSaveTimeout(
+      setDoc(deckRef, {
+        deckId: safeDeckId,
+        ...baseFields,
+        createdAt: serverTimestamp(),
+      }),
+    );
   }
   return true;
 }
@@ -546,9 +572,6 @@ export async function loadTeacherMatch(
 }
 
 export type SaveMatchResult = { ok: true } | { ok: false; reason: "too_large" | "network" };
-
-// Offline writes never settle in Firestore, so the teacher would get no answer.
-const SAVE_TIMEOUT_MS = 15_000;
 
 /** Creates the record of one finished match. Never overwrites an existing one. */
 export async function createMatchRecord(

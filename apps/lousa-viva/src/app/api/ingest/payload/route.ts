@@ -32,11 +32,13 @@ export async function POST(request: Request): Promise<Response> {
     );
 
     const grade = url.searchParams.get("grade") ?? undefined;
+    const questionStyle = url.searchParams.get("questionStyle") ?? undefined;
 
     const rawBody = await readJsonBodyWithByteLimit(request);
     const result = await ingestCanonicalPayload(rawBody, {
       ...(targetCount !== undefined ? { targetCount } : {}),
       ...(grade ? { grade } : {}),
+      ...(questionStyle ? { questionStyle } : {}),
     });
 
     return Response.json(

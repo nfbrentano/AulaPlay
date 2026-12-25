@@ -4,6 +4,9 @@
 //   java -jar ~/.cache/firebase/emulators/cloud-firestore-emulator-v*.jar \
 //     --host 127.0.0.1 --port 8089 --rules firestore.rules     # repo root
 //   node apps/lousa-viva/scripts/test-firestore-rules.mjs
+//
+// With the emulator running, the team transactions can be tested too:
+//   (cd apps/lousa-viva && RULES_EMULATOR_PORT=8089 npx vitest run live-room-teams-emulator)
 import { deleteApp, initializeApp } from "firebase/app";
 import {
   arrayRemove,
@@ -486,6 +489,108 @@ await expectRule("atualiza e retira no mesmo limite", true, async () => {
 
 await setDoc(doc(seed, "schools", "lib1"), { active: false }, { merge: true });
 await expectRule("escola desativada esconde a biblioteca", false, listPubs(bia, "lib1"));
+
+{
+// Equipes na sala por QR Code
+await setDoc(doc(seed, "teachers", "t4"), profile("t4", "t4@escola.test"));
+await setDoc(doc(seed, "teachers", "t5"), profile("t5", "t5@escola.test"));
+const host = dbAs("t4", "t4@escola.test");
+const otherTeacher = dbAs("t5", "t5@escola.test");
+const liveRoom = (pin, extra = {}) => ({
+  pin,
+  ownerUid: "t4",
+  sessionId: "s1",
+  title: "Aula",
+  dynamic: "classic",
+  pacingMode: "live_sync",
+  allowCustomName: false,
+  phase: "LOBBY",
+  currentQuestionIndex: 0,
+  totalQuestions: 1,
+  totalGames: 1,
+  activeGameTitle: "Aula",
+  questionsPublicJson: "[]",
+  currentQuestionJson: null,
+  distributionJson: "{}",
+  answeredCount: 0,
+  playerCount: 0,
+  rankingsJson: null,
+  createdAt: serverTimestamp(),
+  updatedAt: serverTimestamp(),
+  expiresAt: Timestamp.fromMillis(Date.now() + 3_600_000),
+  ...extra,
+});
+const teams = { teamCount: 4, teamSizes: [0, 0, 0, 0], teamStandingsJson: null };
+const student = (id, extra = {}) => ({
+  playerId: id,
+  nickname: "Aluno",
+  score: 0,
+  correctCount: 0,
+  answeredCount: 0,
+  streak: 0,
+  totalResponseMs: 0,
+  kicked: false,
+  left: false,
+  joinedAt: serverTimestamp(),
+  lastActiveAt: serverTimestamp(),
+  ...extra,
+});
+const roomRef = (db, pin) => doc(db, "liveRooms", pin);
+const studentRef = (db, pin, id) => doc(db, "liveRooms", pin, "players", id);
+const patchRoom = (db, pin, data) => () =>
+  updateDoc(roomRef(db, pin), {
+    ...data,
+    updatedAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + 3_600_000),
+  });
+
+await expectRule("professor abre sala em equipes", true, () =>
+  setDoc(roomRef(host, "500001"), liveRoom("500001", teams)));
+await expectRule("professor abre sala individual", true, () =>
+  setDoc(roomRef(host, "500002"), liveRoom("500002")));
+await expectRule("sala com 7 equipes", false, () =>
+  setDoc(roomRef(host, "500003"), liveRoom("500003", { teamCount: 7 })));
+await expectRule("Crypto Hack com equipes", false, () =>
+  setDoc(roomRef(host, "500004"),
+    liveRoom("500004", { ...teams, dynamic: "crypto_hack", pacingMode: "self_paced" })));
+await expectRule("classificação individual em sala de equipes", false,
+  patchRoom(host, "500001", { rankingsJson: "[]" }));
+await expectRule("placar das equipes", true,
+  patchRoom(host, "500001", { teamStandingsJson: "[]" }));
+await expectRule("mudar sala de equipes para individual", false,
+  patchRoom(host, "500001", { teamCount: 3 }));
+await expectRule("mudar sala individual para equipes", false,
+  patchRoom(host, "500002", { teamCount: 4 }));
+await expectRule("sala individual segue com classificação", true,
+  patchRoom(host, "500002", { rankingsJson: "[]" }));
+
+await expectRule("aluno entra escolhendo a equipe", false, () =>
+  setDoc(studentRef(anonymous, "500001", "p1"), student("p1", { teamId: "team_1" })));
+await expectRule("aluno entra na sala em equipes", true, () =>
+  setDoc(studentRef(anonymous, "500001", "p1"), student("p1")));
+await expectRule("aluno escolhe a equipe depois", false, () =>
+  updateDoc(studentRef(anonymous, "500001", "p1"), { teamId: "team_2" }));
+await expectRule("aluno escolhe a equipe ao sair", false, () =>
+  updateDoc(studentRef(anonymous, "500001", "p1"), {
+    teamId: "team_2", left: true, leftAt: serverTimestamp(), lastActiveAt: serverTimestamp(),
+  }));
+await expectRule("outro professor grava a equipe", false, () =>
+  updateDoc(studentRef(otherTeacher, "500001", "p1"), { teamId: "team_2" }));
+await expectRule("outro professor muda a contagem", false,
+  patchRoom(otherTeacher, "500001", { teamSizes: [9, 0, 0, 0] }));
+await expectRule("dono grava a equipe", true, () =>
+  updateDoc(studentRef(host, "500001", "p1"), { teamId: "team_2", teamReleased: false }));
+await expectRule("dono grava equipe que não existe", false, () =>
+  updateDoc(studentRef(host, "500001", "p1"), { teamId: "team_9" }));
+await expectRule("aluno sai mantendo a equipe", true, () =>
+  updateDoc(studentRef(anonymous, "500001", "p1"), {
+    left: true, leftAt: serverTimestamp(), lastActiveAt: serverTimestamp(),
+  }));
+await setDoc(studentRef(anonymous, "500002", "p1"), student("p1"));
+await expectRule("equipe em sala individual", false, () =>
+  updateDoc(studentRef(host, "500002", "p1"), { teamId: "team_1" }));
+}
+
 
 await Promise.all(apps.map((app) => deleteApp(app)));
 console.log(failures ? `\n${failures} cenário(s) falharam` : "\nTodas as regras ok");

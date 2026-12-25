@@ -1,5 +1,6 @@
 export * from "./errors.js";
 export * from "./types.js";
+export * from "./question-style.js";
 export * from "./hash.js";
 export * from "./bncc.js";
 export * from "./layer1-structured.js";

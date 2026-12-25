@@ -6,6 +6,7 @@ import type {
 } from "@lousa-viva/contracts";
 import { resolveQuestionBnccCode } from "./bncc.js";
 import type { PartialQuizCandidate } from "./types.js";
+import { isTrueFalseOptions } from "./question-style.js";
 
 const OPTION_IDS: readonly OptionId[] = ["A", "B", "C", "D"];
 
@@ -13,18 +14,6 @@ export interface Layer1Result {
   completeQuestions: GameQuestion[];
   partialQuestions: PartialQuizCandidate[];
   consumedSlideIndexes: Set<number>;
-}
-
-function isTrueFalseOptions(options: string[]): boolean {
-  if (options.length !== 2) {
-    return false;
-  }
-  const normalized = options.map((opt) => opt.trim().toLowerCase());
-  return (
-    (normalized[0] === "verdadeiro" && normalized[1] === "falso") ||
-    (normalized[0] === "falso" && normalized[1] === "verdadeiro") ||
-    (normalized[0] === "v" && normalized[1] === "f")
-  );
 }
 
 export function extractLayer1Structured(

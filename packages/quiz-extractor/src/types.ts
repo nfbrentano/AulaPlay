@@ -40,6 +40,8 @@ export interface GradeCalibration {
 export interface QuizExtractCallOptions {
   targetCount?: number;
   grade?: GradeCalibration;
+  /** Left out keeps the usual multiple choice request. */
+  questionStyle?: QuestionStyle;
 }
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const MAX_AI_PROMPT_LENGTH = 180;
@@ -66,6 +68,7 @@ import type {
   EmbeddingProvider,
   VectorFactStore,
 } from "./vector-fact-store.js";
+import type { QuestionStyle } from "./question-style.js";
 
 export type AiGenerationMode = "ai_assisted" | "ai_generated";
 
@@ -77,6 +80,7 @@ export interface AiGenerationRequest {
   targetCount: number;
   retrievedFactsContext?: string;
   grade?: GradeCalibration;
+  questionStyle?: QuestionStyle;
 }
 
 export interface AiQuestionGenerator {

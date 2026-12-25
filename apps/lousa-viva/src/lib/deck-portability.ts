@@ -8,6 +8,7 @@ import {
   type GameSessionSummary,
 } from "@lousa-viva/contracts/schemas";
 import { getActiveQuestions, type MatchState } from "./game-engine";
+import { normalizeQuestionType } from "./question-rules";
 
 export const DEFAULT_QUESTION_PROMPT = "Pergunta sem título";
 export const defaultOptionText = (id: string) => `Opção ${id}`;
@@ -15,17 +16,17 @@ export const defaultOptionText = (id: string) => `Opção ${id}`;
 function sanitizeQuestion(q: GameQuestion): GameQuestion {
   const cleanOptions = q.options.map((opt) => ({
     id: opt.id,
-    text: opt.text.trim() || defaultOptionText(opt.id),
+    text: opt.text.trim(),
   }));
-  const hasCorrect = cleanOptions.some((opt) => opt.id === q.correctOptionId);
   return {
     id: q.id.trim() || `q_${Date.now().toString(36)}`,
     ...(q.sourceSlideIndex ? { sourceSlideIndex: q.sourceSlideIndex } : {}),
-    type: cleanOptions.length === 2 ? "true_false" : "multiple_choice",
-    prompt: q.prompt.trim() || DEFAULT_QUESTION_PROMPT,
+    type: normalizeQuestionType(q).type,
+    prompt: q.prompt.trim(),
     ...(q.imageUrl?.trim() ? { imageUrl: q.imageUrl.trim() } : {}),
     options: cleanOptions,
-    correctOptionId: hasCorrect ? q.correctOptionId : cleanOptions[0]!.id,
+    // Never picked on the teacher's behalf: the schema rejects a wrong id.
+    correctOptionId: q.correctOptionId,
     ...(q.explanation?.trim() ? { explanation: q.explanation.trim() } : {}),
     ...(q.bnccCode?.trim()
       ? { bnccCode: q.bnccCode.trim().toUpperCase().slice(0, 32) }
@@ -59,6 +60,9 @@ export function buildGameDeckFromMatchState(
 ): GameDeck {
   const active = getActiveQuestions(state.questions);
   const chosen = active.length > 0 ? active : state.questions;
+  if (chosen.some((q) => q.missingAnswer)) {
+    throw new Error("Há pergunta sem resposta certa marcada.");
+  }
   const cleanQuestions = chosen.map((q) => sanitizeQuestion(q));
   const newIdSuffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const deckId = options.asCopy ? `deck_${newIdSuffix}` : state.deckId;
@@ -81,6 +85,29 @@ export function buildGameDeckFromMatchState(
     createdAt: new Date(state.startedAtMs ?? Date.now()).toISOString(),
     originalAuthor: state.originalAuthor,
   });
+}
+
+/**
+ * The deck of a match kept on this device, as it was played. Unlike
+ * buildGameDeckFromMatchState it keeps every question and changes no text.
+ */
+export function deckFromMatchState(match: MatchState): GameDeck {
+  return {
+    deckId: match.deckId,
+    lessonId: match.lessonId,
+    contentHash: match.deckId,
+    title: match.lessonTitle,
+    metadata: {
+      ...(match.subject ? { subject: match.subject } : {}),
+      ...(match.grade ? { grade: match.grade } : {}),
+      ...pickDeckLanguages(match),
+      bnccCodes: match.bnccCodes,
+      extractionMode: "deterministic",
+    },
+    questions: match.questions,
+    createdAt: new Date(match.startedAtMs ?? Date.now()).toISOString(),
+    ...(match.originalAuthor ? { originalAuthor: match.originalAuthor } : {}),
+  };
 }
 
 export function exportGameDeckToJson(deck: GameDeck): string {

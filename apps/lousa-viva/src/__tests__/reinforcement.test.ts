@@ -6,8 +6,10 @@ import type {
   GameSessionSummary,
 } from "@lousa-viva/contracts/schemas";
 import { generateReinforcementQuestionsWithKeyClient } from "@/lib/client-ingest";
+import type { MatchState } from "@/lib/game-engine";
 import {
   buildReinforcementDeckFromSummary,
+  deckFromMatchState,
   OriginalQuestionUnavailableError,
 } from "@/lib/deck-portability";
 import {
@@ -227,5 +229,48 @@ describe("Reforço de uma pergunta só", () => {
     });
     expect(prompts.join("")).toContain("1 para cada conceito");
     expect(deck.questions.map((q) => q.prompt)).toEqual(["Nova 1?", "Nova 2?"]);
+  });
+});
+
+describe("reforço de um jogo da biblioteca", () => {
+  const match = {
+    deckId: "deck_lib",
+    lessonId: "lsn_lib",
+    lessonTitle: "Fotossíntese",
+    bnccCodes: [],
+    questions: [
+      {
+        id: "q1",
+        type: "multiple_choice",
+        prompt: "O que a planta usa para produzir alimento?",
+        options: [
+          { id: "A", text: "Luz" },
+          { id: "B", text: "Areia" },
+        ],
+        correctOptionId: "A",
+        timeLimitSeconds: 30,
+        points: 1000,
+        confidence: "high",
+      },
+    ],
+  } as unknown as MatchState;
+
+  const reinforce = (state: MatchState) =>
+    buildReinforcementDeckFromSummary({
+      summary: {
+        lessonTitle: state.lessonTitle,
+        bnccCodes: [],
+      } as unknown as GameSessionSummary,
+      attentionStats: [stat("q1", "O que a planta usa?")],
+      originalDeck: deckFromMatchState(state),
+    });
+
+  it("mantém o autor original", () => {
+    const originalAuthor = { uid: "ana", name: "Ana Autora" };
+    expect(reinforce({ ...match, originalAuthor }).originalAuthor).toEqual(originalAuthor);
+  });
+
+  it("não inventa autor em um jogo próprio", () => {
+    expect(reinforce(match).originalAuthor).toBeUndefined();
   });
 });

@@ -1,5 +1,5 @@
 import type { GameSessionSummary, PublicGameSession } from "@lousa-viva/contracts";
-import { pickDeckLanguages } from "./content-language";
+import { deckFromMatchState } from "./deck-portability";
 import type { MatchState } from "./game-engine";
 import { deleteMatchSourceRoom } from "./live-room-firestore";
 import {
@@ -36,21 +36,7 @@ export function sessionFromMatchState(state: MatchState): PublicGameSession {
   return {
     sessionId: state.sessionId,
     source: state.source,
-    gameDeck: {
-      deckId: state.deckId,
-      lessonId: state.lessonId,
-      contentHash: "local",
-      title: state.lessonTitle,
-      metadata: {
-        subject: state.subject,
-        grade: state.grade,
-        ...pickDeckLanguages(state),
-        bnccCodes: state.bnccCodes,
-        extractionMode: "deterministic",
-      },
-      questions: state.questions,
-      createdAt: startedAt,
-    },
+    gameDeck: deckFromMatchState(state),
     createdAt: startedAt,
     expiresAt: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),
     ...(state.returnUrl ? { returnUrl: state.returnUrl } : {}),

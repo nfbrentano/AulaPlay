@@ -6,13 +6,28 @@ import {
   ALLOWED_TIME_LIMITS,
   canDeleteQuestion,
   canDisableQuestion,
+  getIncompleteQuestions,
   type EditableDeckQuestion,
   type GameAction,
 } from "@/lib/game-engine";
-import { ConfirmDialog, Dialog, Field, GameButton } from "@/components/ui";
+import {
+  CloseIcon,
+  ConfirmDialog,
+  Dialog,
+  Field,
+  GameButton,
+} from "@/components/ui";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n";
 import { toUserMessage } from "@/lib/user-message";
+import {
+  MAX_OPTIONS,
+  MAX_QUESTIONS_PER_GAME,
+  MIN_OPTIONS,
+  getQuestionIssues,
+  hasWrittenOptions,
+  type QuestionIssue,
+} from "@/lib/question-rules";
 
 interface QuestionReviewDrawerProps {
   open: boolean;
@@ -22,6 +37,8 @@ interface QuestionReviewDrawerProps {
   canSaveDeck?: boolean;
   onSaveDeck?: (asCopy: boolean) => Promise<void>;
   onRegenerateQuestion?: (question: EditableDeckQuestion) => Promise<void>;
+  /** Why an action of the lobby was refused; also turns on the field errors. */
+  blockedReason?: string | null;
 }
 
 export function QuestionReviewDrawer({
@@ -32,12 +49,21 @@ export function QuestionReviewDrawer({
   canSaveDeck = false,
   onSaveDeck,
   onRegenerateQuestion,
+  blockedReason = null,
 }: QuestionReviewDrawerProps) {
   const { locale, t } = useLocale();
   const [guardWarning, setGuardWarning] = useState<string | null>(null);
   const [questionToDelete, setQuestionToDelete] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
+  const [questionToConvert, setQuestionToConvert] = useState<string | null>(
+    null,
+  );
+  /** Save waiting for the teacher to accept that disabled questions stay out. */
+  const [pendingSave, setPendingSave] = useState<{ asCopy: boolean } | null>(
+    null,
+  );
+  const [saveRefused, setSaveRefused] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -47,10 +73,52 @@ export function QuestionReviewDrawer({
     if (open) {
       setGuardWarning(null);
       setSaveFeedback(null);
+      setSaveRefused(false);
     }
   }, [open]);
 
   const activeCount = questions.filter((q) => q.enabled).length;
+  const disabledCount = questions.length - activeCount;
+  const incomplete = getIncompleteQuestions(questions);
+  const showErrors = Boolean(blockedReason) || saveRefused;
+  const isFull = questions.length >= MAX_QUESTIONS_PER_GAME;
+
+  function describeIssue(issue: QuestionIssue): string {
+    if (issue.kind === "prompt") return t.drawer.issuePrompt;
+    if (issue.kind === "correct") return t.drawer.issueCorrect;
+    return formatMessage(t.drawer.issueOption, { option: issue.optionId });
+  }
+
+  function refuseWhenFull(): boolean {
+    if (!isFull) return false;
+    setGuardWarning(
+      formatMessage(t.drawer.maxQuestionsErr, { max: MAX_QUESTIONS_PER_GAME }),
+    );
+    return true;
+  }
+
+  function handleAddQuestion(type: "multiple_choice" | "true_false") {
+    if (refuseWhenFull()) return;
+    setGuardWarning(null);
+    dispatch({ type: "ADD_QUESTION", question: { type }, locale });
+  }
+
+  function convert(question: EditableDeckQuestion) {
+    dispatch({
+      type: "CONVERT_QUESTION_TYPE",
+      questionId: question.id,
+      to: question.type === "true_false" ? "multiple_choice" : "true_false",
+      locale,
+    });
+  }
+
+  function handleConvert(question: EditableDeckQuestion) {
+    if (hasWrittenOptions(question)) {
+      setQuestionToConvert(question.id);
+    } else {
+      convert(question);
+    }
+  }
 
   function handleToggleQuestion(questionId: string) {
     if (!canDisableQuestion(questions, questionId)) {
@@ -75,6 +143,19 @@ export function QuestionReviewDrawer({
       dispatch({ type: "DELETE_QUESTION", questionId: questionToDelete });
     }
     setQuestionToDelete(null);
+  }
+
+  function handleSaveRequest(asCopy: boolean) {
+    if (incomplete.length > 0) {
+      setSaveRefused(true);
+      setSaveFeedback({ kind: "error", text: t.drawer.incompleteBlocked });
+      return;
+    }
+    if (disabledCount > 0) {
+      setPendingSave({ asCopy });
+      return;
+    }
+    void handleSaveClick(asCopy);
   }
 
   async function handleSaveClick(asCopy: boolean) {
@@ -137,12 +218,16 @@ export function QuestionReviewDrawer({
             <GameButton
               variant="primary"
               size="sm"
-              onClick={() => {
-                setGuardWarning(null);
-                dispatch({ type: "ADD_QUESTION" });
-              }}
+              onClick={() => handleAddQuestion("multiple_choice")}
             >
-              {t.drawer.addQuestionBtn}
+              {t.drawer.addMultipleChoiceBtn}
+            </GameButton>
+            <GameButton
+              variant="primary"
+              size="sm"
+              onClick={() => handleAddQuestion("true_false")}
+            >
+              {t.drawer.addTrueFalseBtn}
             </GameButton>
             <GameButton
               variant="secondary"
@@ -157,6 +242,18 @@ export function QuestionReviewDrawer({
         footer={
           onSaveDeck && (
             <div className="flex flex-wrap items-center justify-between gap-2">
+              {saveFeedback && (
+                <div
+                  role={saveFeedback.kind === "error" ? "alert" : "status"}
+                  className={`w-full rounded-lg border px-4 py-2.5 text-sm font-semibold ${
+                    saveFeedback.kind === "error"
+                      ? "border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+                  }`}
+                >
+                  {saveFeedback.text}
+                </div>
+              )}
               <span className="hidden sm:inline text-xs text-slate-600 dark:text-slate-400">
                 {canSaveDeck
                     ? t.drawer.savePromptAuthed
@@ -169,7 +266,7 @@ export function QuestionReviewDrawer({
                   size="sm"
                   disabled={!canSaveDeck || saving}
                   loading={saving}
-                  onClick={() => void handleSaveClick(false)}
+                  onClick={() => handleSaveRequest(false)}
                   className="flex-1 sm:flex-initial"
                 >
                   {saving ? t.drawer.savingBtn : t.drawer.saveChangesBtn}
@@ -178,7 +275,7 @@ export function QuestionReviewDrawer({
                   variant="secondary"
                   size="sm"
                   disabled={!canSaveDeck || saving}
-                  onClick={() => void handleSaveClick(true)}
+                  onClick={() => handleSaveRequest(true)}
                 >
                   {t.drawer.saveCopyBtn}
                 </GameButton>
@@ -197,16 +294,22 @@ export function QuestionReviewDrawer({
             </div>
           )}
 
-          {saveFeedback && (
+          {blockedReason && (
             <div
-              role={saveFeedback.kind === "error" ? "alert" : "status"}
-              className={`rounded-lg border px-4 py-2.5 text-xs font-semibold ${
-                saveFeedback.kind === "error"
-                  ? "border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
-              }`}
+              role="alert"
+              className="rounded-lg border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
             >
-              {saveFeedback.text}
+              {blockedReason}
+              <ul className="mt-1 list-disc pl-5 font-medium">
+                {incomplete.map((q) => (
+                  <li key={q.id}>
+                    {formatMessage(t.drawer.issueSummary, {
+                      index: questions.indexOf(q) + 1,
+                      issues: getQuestionIssues(q).map(describeIssue).join(", "),
+                    })}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -288,6 +391,7 @@ export function QuestionReviewDrawer({
                     variant="secondary"
                     size="sm"
                     onClick={() => {
+                      if (refuseWhenFull()) return;
                       setGuardWarning(null);
                       dispatch({
                         type: "DUPLICATE_QUESTION",
@@ -321,12 +425,57 @@ export function QuestionReviewDrawer({
                 </div>
               </div>
 
-              <Field label={t.drawer.promptLabel}>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-content">
+                  {question.type === "true_false"
+                    ? t.drawer.typeTrueFalse
+                    : t.drawer.typeMultipleChoice}
+                </span>
+                <GameButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleConvert(question)}
+                  aria-label={formatMessage(
+                    question.type === "true_false"
+                      ? t.drawer.toMultipleChoiceAria
+                      : t.drawer.toTrueFalseAria,
+                    { index: idx + 1 },
+                  )}
+                >
+                  {question.type === "true_false"
+                    ? t.drawer.toMultipleChoiceBtn
+                    : t.drawer.toTrueFalseBtn}
+                </GameButton>
+              </div>
+
+              {question.enabled && getQuestionIssues(question).length > 0 && (
+                <p className="mb-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
+                  {formatMessage(t.drawer.issueMissing, {
+                    issues: getQuestionIssues(question)
+                      .map(describeIssue)
+                      .join(", "),
+                  })}
+                </p>
+              )}
+
+              <Field
+                label={t.drawer.promptLabel}
+                error={
+                  showErrors && question.enabled && !question.prompt.trim()
+                    ? t.drawer.promptError
+                    : undefined
+                }
+              >
                 {(control) => (
                   <textarea
                     {...control}
                     rows={2}
                     value={question.prompt}
+                    placeholder={
+                      question.type === "true_false"
+                        ? t.drawer.promptHintTrueFalse
+                        : t.drawer.promptHint
+                    }
                     onChange={(e) =>
                       dispatch({
                         type: "UPDATE_QUESTION",
@@ -338,57 +487,123 @@ export function QuestionReviewDrawer({
                 )}
               </Field>
 
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {question.options.map((option) => (
-                  <div key={option.id} className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name={`correct-${question.id}`}
-                      checked={question.correctOptionId === option.id}
-                      aria-label={formatMessage(t.drawer.markCorrectAria, {
-                        option: option.id,
-                      })}
-                      onChange={() =>
-                        dispatch({
-                          type: "UPDATE_QUESTION",
-                          questionId: question.id,
-                          patch: { correctOptionId: option.id as OptionId },
-                        })
-                      }
-                      className="h-4 w-4 accent-indigo-600"
-                    />
-                    <span className="w-5 text-xs font-bold text-slate-700 dark:text-slate-300">
-                      {option.id})
-                    </span>
-                    <Field
-                      label={formatMessage(t.drawer.optionTextAria, { option: option.id })}
-                      labelHidden
-                      className="min-w-0 flex-1"
-                    >
-                      {(control) => (
+              <fieldset className="mt-3">
+                <legend className="sr-only">
+                  {formatMessage(t.drawer.answersLegend, { index: idx + 1 })}
+                </legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {question.options.map((option) => (
+                    <div key={option.id} className="flex items-center gap-1">
+                      <label className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1">
                         <input
-                          {...control}
-                          type="text"
-                          value={option.text}
-                          onChange={(e) =>
+                          type="radio"
+                          name={`correct-${question.id}`}
+                          checked={
+                            !question.missingAnswer &&
+                            question.correctOptionId === option.id
+                          }
+                          aria-label={formatMessage(t.drawer.markCorrectAria, {
+                            option:
+                              question.type === "true_false"
+                                ? option.text
+                                : option.id,
+                          })}
+                          onChange={() =>
                             dispatch({
                               type: "UPDATE_QUESTION",
                               questionId: question.id,
-                              patch: {
-                                options: question.options.map((opt) =>
-                                  opt.id === option.id
-                                    ? { ...opt, text: e.target.value }
-                                    : opt,
-                                ),
-                              },
+                              patch: { correctOptionId: option.id as OptionId },
                             })
                           }
+                          className="h-5 w-5 accent-indigo-600"
                         />
+                        <span className="w-5 text-xs font-bold text-slate-700 dark:text-slate-300">
+                          {option.id})
+                        </span>
+                      </label>
+                      {question.type === "true_false" ? (
+                        <span className="min-w-0 flex-1 text-base font-semibold text-content">
+                          {option.text}
+                        </span>
+                      ) : (
+                        <>
+                          <Field
+                            label={formatMessage(t.drawer.optionTextAria, {
+                              option: option.id,
+                            })}
+                            labelHidden
+                            className="min-w-0 flex-1"
+                            error={
+                              showErrors &&
+                              question.enabled &&
+                              !option.text.trim()
+                                ? formatMessage(t.drawer.optionError, {
+                                    option: option.id,
+                                  })
+                                : undefined
+                            }
+                          >
+                            {(control) => (
+                              <input
+                                {...control}
+                                type="text"
+                                value={option.text}
+                                placeholder={formatMessage(t.drawer.optionHint, {
+                                  option: option.id,
+                                })}
+                                onChange={(e) =>
+                                  dispatch({
+                                    type: "UPDATE_QUESTION",
+                                    questionId: question.id,
+                                    patch: {
+                                      options: question.options.map((opt) =>
+                                        opt.id === option.id
+                                          ? { ...opt, text: e.target.value }
+                                          : opt,
+                                      ),
+                                    },
+                                  })
+                                }
+                              />
+                            )}
+                          </Field>
+                          <GameButton
+                            variant="icon"
+                            size="sm"
+                            disabled={question.options.length <= MIN_OPTIONS}
+                            aria-label={formatMessage(
+                              t.drawer.removeOptionAria,
+                              { option: option.id, index: idx + 1 },
+                            )}
+                            onClick={() =>
+                              dispatch({
+                                type: "REMOVE_OPTION",
+                                questionId: question.id,
+                                optionId: option.id as OptionId,
+                              })
+                            }
+                          >
+                            <CloseIcon />
+                          </GameButton>
+                        </>
                       )}
-                    </Field>
-                  </div>
-                ))}
-              </div>
+                    </div>
+                  ))}
+                </div>
+                {question.type !== "true_false" && (
+                  <GameButton
+                    variant="secondary"
+                    size="sm"
+                    className="mt-2"
+                    disabled={question.options.length >= MAX_OPTIONS}
+                    onClick={() =>
+                      dispatch({ type: "ADD_OPTION", questionId: question.id })
+                    }
+                  >
+                    {t.drawer.addOptionBtn}
+                  </GameButton>
+                )}
+              </fieldset>
 
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <Field
@@ -436,6 +651,34 @@ export function QuestionReviewDrawer({
           ))}
         </div>
       </Dialog>
+      <ConfirmDialog
+        open={questionToConvert !== null}
+        title={t.drawer.convertTitle}
+        confirmLabel={t.drawer.convertConfirm}
+        cancelLabel={t.drawer.convertCancel}
+        onCancel={() => setQuestionToConvert(null)}
+        onConfirm={() => {
+          const target = questions.find((q) => q.id === questionToConvert);
+          if (target) convert(target);
+          setQuestionToConvert(null);
+        }}
+      >
+        {t.drawer.convertBody}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={pendingSave !== null}
+        title={t.drawer.disabledSaveTitle}
+        confirmLabel={t.drawer.disabledSaveConfirm}
+        cancelLabel={t.drawer.disabledSaveCancel}
+        onCancel={() => setPendingSave(null)}
+        onConfirm={() => {
+          const request = pendingSave;
+          setPendingSave(null);
+          if (request) void handleSaveClick(request.asCopy);
+        }}
+      >
+        {formatMessage(t.drawer.disabledSaveBody, { count: disabledCount })}
+      </ConfirmDialog>
       <ConfirmDialog
         open={questionToDelete !== null}
         title={formatMessage(t.confirm.deleteQuestionTitle, {

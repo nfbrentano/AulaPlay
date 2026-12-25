@@ -35,6 +35,14 @@ export class MissingAiKeyError extends Error {
   }
 }
 
+/** Saving the deck to the account did not happen. */
+export class DeckSaveError extends Error {
+  constructor(readonly reason: "size" | "count" | "network") {
+    super(`deck not saved: ${reason}`);
+    this.name = "DeckSaveError";
+  }
+}
+
 /**
  * Turns any failure into text that is safe to show: never a stack, a code, a
  * key or a provider name. The original goes to the console.
@@ -48,6 +56,12 @@ export function toUserMessage(
   locale: AppLocale,
 ): string {
   if (error instanceof UserMessageError) return error.message;
+  if (error instanceof DeckSaveError) {
+    const { deckTooLarge, deckTooManyQuestions, deckSaveOffline } =
+      getMessages(locale).errors;
+    if (error.reason === "size") return deckTooLarge;
+    return error.reason === "count" ? deckTooManyQuestions : deckSaveOffline;
+  }
   if (error instanceof MissingAiKeyError) {
     return getMessages(locale).errors.noAiKey;
   }
