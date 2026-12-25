@@ -24,6 +24,7 @@ const TextIngestSchema = z.object({
   title: z.string().optional(),
   targetCount: z.union([z.number(), z.string()]).optional(),
   grade: z.string().max(80).optional(),
+  questionStyle: z.string().max(20).optional(),
 });
 
 export interface DocumentIngestDependencies
@@ -60,6 +61,7 @@ export function createDocumentIngestHandler(
       let preGeneratedQuestions;
       let targetCount: number | undefined;
       let grade: string | undefined;
+      let questionStyle: string | undefined;
 
       if (contentType.includes("multipart/form-data")) {
         const contentLength = request.headers.get("content-length");
@@ -82,6 +84,8 @@ export function createDocumentIngestHandler(
         targetCount = parseOptionalTargetCount(formData.get("targetCount"));
         const gradeField = formData.get("grade");
         grade = typeof gradeField === "string" ? gradeField : undefined;
+        const styleField = formData.get("questionStyle");
+        questionStyle = typeof styleField === "string" ? styleField : undefined;
 
         if (fileEntry && typeof fileEntry !== "string") {
           const buffer = new Uint8Array(await fileEntry.arrayBuffer());
@@ -91,6 +95,7 @@ export function createDocumentIngestHandler(
             titleOverride,
             ...(targetCount !== undefined ? { targetCount } : {}),
             ...(grade ? { grade } : {}),
+            ...(questionStyle ? { questionStyle } : {}),
             multimodalPdfExtractor:
               deps.multimodalPdfExtractor ?? getMultimodalSlideExtractor(),
           });
@@ -139,6 +144,7 @@ export function createDocumentIngestHandler(
 
         targetCount = parseOptionalTargetCount(bodyCheck.data.targetCount);
         grade = bodyCheck.data.grade;
+        questionStyle = bodyCheck.data.questionStyle;
         payload = parsePlainTextToPayload(
           bodyCheck.data.text,
           bodyCheck.data.title,
@@ -157,6 +163,7 @@ export function createDocumentIngestHandler(
         ...(targetCount !== undefined ? { targetCount } : {}),
         ...(preGeneratedQuestions ? { preGeneratedQuestions } : {}),
         ...(grade ? { grade } : {}),
+        ...(questionStyle ? { questionStyle } : {}),
       });
       return Response.json(
         {

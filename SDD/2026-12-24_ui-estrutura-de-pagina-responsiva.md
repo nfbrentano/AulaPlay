@@ -1,7 +1,7 @@
 # [UI] Estrutura de página e navegação consistente no celular, tablet, desktop e projetor
 
-> **Status:** Rascunho
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
+> **Status:** Implementada, aguardando validação manual
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
 
 ## Detalhes da Atividade
 
@@ -68,7 +68,7 @@
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|---|---|---|---|---|
 | D01 | Quais aparelhos e resoluções a escola realmente usa (projetor, lousa, tablet)? | PO | Sim, para o CA05 | Celular, tablet, projetor/TV Full HD, projetor ou notebook HD e lousa interativa de toque | 2026-12-24 |
-| D02 | O `/admin` entra na mesma migração? | PO | Não (entra) | Em aberto | — |
+| D02 | O `/admin` entra na mesma migração? | PO | Não (entra) | Sim, entrou | 2026-12-25 |
 
 ## Sugestões de casos de teste
 
@@ -83,10 +83,17 @@
 | CT07 | Reflow e zoom | manual | CA07 | 320px e zoom 200% | Sem corte |
 | CT08 | Regressão projetor e impressão | manual | CA08 | 1366x768 e imprimir resultados | Igual ou melhor |
 
+## Registro da implementação (2026-12-25)
+
+- **Componentes:** `PageShell` e `PageHeader` em `apps/lousa-viva/src/components/ui/`; larguras em `tailwind.config.ts`; teste em `src/__tests__/page-structure.test.ts`.
+- **Conferido no navegador, sem Firebase e com dados de exemplo:** Início, Histórico, Login, Resultados, Lobby e Arena, em tamanhos entre 320px e 1920px (não todas as telas em todos os tamanhos).
+- **Falta conferir:** Dashboard, Admin e concluir cadastro no navegador; zoom de 200% (CA07); aparelho com notch (CA02); impressão dos resultados (CA08); leitura do fundo da sala no projetor (CA05); jogos além da Batalha de Equipes em 1920x1080.
+- **Tabelas (RF05):** só Resultados tem tabela; Histórico e Admin já usam listas.
+
 ## URL Complementar
 
 - Documentação técnica: `apps/lousa-viva/src/app/globals.css`, `apps/lousa-viva/src/components/`
-- Protótipo / mockup: a produzir na fase de revisão, quando a atividade mudar aparência; anexar aqui a opção aprovada
+- Protótipo / mockup: `docs/mockups/estrutura-de-pagina.html` (aprovado em 2026-12-25)
 - Discussões relacionadas: `SDD/DONE/2026-12-15_otimizacao-dispositivos-moveis-frontend.md`, `SDD/DONE/2026-12-23_ui-ux-cabecalho-home-e-caminho-do-aluno.md`, `SDD/DONE/2026-12-23_ui-lobby-e-arena.md`
 - Referências de design: [awesome-design-systems](https://github.com/alexpate/awesome-design-systems) (ex.: Atlassian, USWDS, DSFR para grades e cabeçalhos); [documentação do SearXNG](https://docs.searxng.org/) (opção `center_alignment`, que só altera o layout de desktop, a partir do ponto de quebra de tablet)
 - Requisitos originais: pedido de 2026-12-24 — melhoria e padronização da interface web (desktop e mobile)

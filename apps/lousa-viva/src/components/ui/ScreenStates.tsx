@@ -37,7 +37,7 @@ function StateShell({
   );
   if (layout === "card") return card;
   return (
-    <main id="main" className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center">
+    <main id="main" className="mobile-safe-shell mx-auto flex min-h-dvh max-w-page-focus flex-col items-center justify-center">
       {card}
       {footer && <div className="mt-4">{footer}</div>}
     </main>

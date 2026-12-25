@@ -125,7 +125,7 @@ export function SpinWheelStage({
       data-testid="spin-wheel-stage"
     >
       {/* Placar compacto das equipes + equipe da vez */}
-      <div className="flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
+      <div className="flex w-full max-w-4xl 2xl:max-w-6xl flex-wrap items-center justify-between gap-3">
         {teams.length > 1 ? (
           <div className="flex flex-wrap items-center gap-2">
             {teams.map((team) => {

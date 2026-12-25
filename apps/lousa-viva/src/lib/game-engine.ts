@@ -1,3 +1,4 @@
+import { pickDeckLanguages } from "./content-language";
 import {
   GameSessionSummarySchema,
   type CanonicalLessonSource,
@@ -7,7 +8,17 @@ import {
   type OriginalAuthor,
   type PublicGameSession,
   type TimeLimitSeconds,
+  type ContentLanguage,
 } from "@lousa-viva/contracts/schemas";
+import {
+  MAX_QUESTIONS_PER_GAME,
+  addOption,
+  convertQuestionType,
+  getQuestionIssues,
+  normalizeQuestionType,
+  removeOption,
+  trueFalseOptions,
+} from "./question-rules";
 
 export type GameMode = "teams_board" | "qr_live";
 export type GameDynamic =
@@ -265,6 +276,8 @@ export interface TeamState {
 
 export interface EditableDeckQuestion extends GameQuestion {
   enabled: boolean;
+  /** The teacher has not marked the right answer yet; `correctOptionId` is a placeholder. */
+  missingAnswer?: boolean;
 }
 
 export interface QuestionOutcomeRecord {
@@ -279,11 +292,17 @@ export interface QuestionOutcomeRecord {
 
 export interface MatchState {
   sessionId: string;
+  /** Account that edited or created this game on this device; null when signed out. */
+  ownerUid?: string | null;
+  /** True while there are edits that were not saved to an account. */
+  edited?: boolean;
   deckId: string;
   lessonId: string;
   lessonTitle: string;
   subject?: string;
   grade?: string;
+  language?: ContentLanguage;
+  optionsLanguage?: ContentLanguage;
   bnccCodes: string[];
   originalAuthor?: OriginalAuthor;
   source: CanonicalLessonSource;
@@ -366,7 +385,20 @@ export type GameAction =
         >
       >;
     }
-  | { type: "ADD_QUESTION"; question?: Partial<GameQuestion> }
+  | {
+      type: "ADD_QUESTION";
+      question?: Partial<GameQuestion>;
+      /** Language of the fixed True/False options. */
+      locale?: string;
+    }
+  | {
+      type: "CONVERT_QUESTION_TYPE";
+      questionId: string;
+      to: GameQuestion["type"];
+      locale?: string;
+    }
+  | { type: "ADD_OPTION"; questionId: string }
+  | { type: "REMOVE_OPTION"; questionId: string; optionId: OptionId }
   | { type: "DUPLICATE_QUESTION"; questionId: string }
   | { type: "DELETE_QUESTION"; questionId: string }
   | { type: "SHUFFLE_QUESTIONS"; seedRandom?: () => number }
@@ -374,6 +406,12 @@ export type GameAction =
       type: "REPLACE_TRANSLATED_DECK";
       title: string;
       questions: readonly GameQuestion[];
+      language?: ContentLanguage;
+    }
+  | {
+      type: "SET_DECK_LANGUAGE";
+      language: ContentLanguage;
+      optionsLanguage?: ContentLanguage;
     }
   | { type: "START_GAME"; nowMs?: number }
   | { type: "SET_ACTIVE_TEAM"; teamId: string }
@@ -499,7 +537,7 @@ export function getTugOfWarState(state: MatchState): TugOfWarState {
   if (state.tugOfWar) {
     return state.tugOfWar;
   }
-  const activeCount = getActiveQuestions(state.questions).length;
+  const activeCount = getPlayableQuestions(state).length;
   return {
     position: 0,
     targetPulls: resolveDefaultTargetPulls(activeCount),
@@ -813,7 +851,7 @@ function advanceSpeakingCard(
     return state;
   }
 
-  const active = getActiveQuestions(state.questions);
+  const active = getPlayableQuestions(state);
   const currentCardId = sp.deckOrder[sp.currentIndex];
   const question =
     (currentCardId
@@ -1233,7 +1271,7 @@ function evaluateUnjumbleSubmission(state: MatchState): MatchState {
 export function createInitialMatchState(session: PublicGameSession): MatchState {
   const teams = buildTeamList(4);
   const questions: EditableDeckQuestion[] = session.gameDeck.questions.map((q) => ({
-    ...q,
+    ...normalizeQuestionType(q),
     enabled: true,
   }));
 
@@ -1248,6 +1286,7 @@ export function createInitialMatchState(session: PublicGameSession): MatchState 
     ...(session.gameDeck.metadata.grade
       ? { grade: session.gameDeck.metadata.grade }
       : {}),
+    ...pickDeckLanguages(session.gameDeck.metadata),
     bnccCodes: session.gameDeck.metadata.bnccCodes,
     ...(session.gameDeck.originalAuthor
       ? { originalAuthor: session.gameDeck.originalAuthor }
@@ -1305,7 +1344,7 @@ export function getActiveQuestions(
 }
 
 export function resetMatchStateToLobby(state: MatchState): MatchState {
-  const active = getActiveQuestions(state.questions);
+  const active = getPlayableQuestions(state);
   const resetTeams = state.teams.map((team) => ({
     ...team,
     score: 0,
@@ -1358,6 +1397,37 @@ export function resetMatchStateToLobby(state: MatchState): MatchState {
   };
 }
 
+/** These games use the text of the right answer, which True/False repeats. */
+const DYNAMICS_WITHOUT_TRUE_FALSE: ReadonlySet<GameDynamic> = new Set([
+  "memory_game",
+  "anagram",
+  "unjumble",
+]);
+
+export function skipsTrueFalse(dynamic: GameDynamic): boolean {
+  return DYNAMICS_WITHOUT_TRUE_FALSE.has(dynamic);
+}
+
+/** Active questions the selected game can actually use. */
+export function getPlayableQuestions(state: {
+  dynamic: GameDynamic;
+  questions: readonly EditableDeckQuestion[];
+}): EditableDeckQuestion[] {
+  const active = getActiveQuestions(state.questions);
+  return skipsTrueFalse(state.dynamic)
+    ? active.filter((q) => q.type !== "true_false")
+    : active;
+}
+
+/** Active questions that block starting, sharing, exporting or saving. */
+export function getIncompleteQuestions(
+  questions: readonly EditableDeckQuestion[],
+): EditableDeckQuestion[] {
+  return getActiveQuestions(questions).filter(
+    (q) => getQuestionIssues(q).length > 0,
+  );
+}
+
 export function canDisableQuestion(
   questions: readonly EditableDeckQuestion[],
   questionId: string,
@@ -1400,7 +1470,7 @@ function buildNewCustomQuestionId(existingIds: readonly string[]): string {
 export function getCurrentQuestion(
   state: MatchState,
 ): EditableDeckQuestion | undefined {
-  const active = getActiveQuestions(state.questions);
+  const active = getPlayableQuestions(state);
   if (state.dynamic === "speaking_cards" && state.speakingState) {
     const cardId =
       state.speakingState.deckOrder[state.speakingState.currentIndex];
@@ -1772,7 +1842,10 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
   switch (action.type) {
     case "SET_DYNAMIC": {
       if (state.phase !== "LOBBY") return state;
-      const activeCount = getActiveQuestions(state.questions).length;
+      const activeCount = getPlayableQuestions({
+        dynamic: action.dynamic,
+        questions: state.questions,
+      }).length;
       const currentTug = getTugOfWarState(state);
       const nextTeams =
         action.dynamic === "tug_of_war"
@@ -1955,25 +2028,52 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       return {
         ...state,
         questions: state.questions.map((q) =>
-          q.id === action.questionId ? { ...q, ...action.patch } : q,
+          q.id === action.questionId
+            ? {
+                ...q,
+                ...action.patch,
+                ...(action.patch.correctOptionId
+                  ? { missingAnswer: false }
+                  : {}),
+              }
+            : q,
         ),
+      };
+    }
+
+    case "CONVERT_QUESTION_TYPE":
+    case "ADD_OPTION":
+    case "REMOVE_OPTION": {
+      if (state.phase !== "LOBBY") return state;
+      return {
+        ...state,
+        questions: state.questions.map((q) => {
+          if (q.id !== action.questionId) return q;
+          if (action.type === "ADD_OPTION") return addOption(q);
+          if (action.type === "REMOVE_OPTION") {
+            return removeOption(q, action.optionId);
+          }
+          return convertQuestionType(q, action.to, action.locale);
+        }),
       };
     }
 
     case "ADD_QUESTION": {
       if (state.phase !== "LOBBY") return state;
+      if (state.questions.length >= MAX_QUESTIONS_PER_GAME) return state;
       const newId = buildNewCustomQuestionId(state.questions.map((q) => q.id));
+      const type = action.question?.type ?? "multiple_choice";
       const newQuestion: EditableDeckQuestion = {
         id: newId,
-        type: action.question?.type ?? "multiple_choice",
-        prompt: action.question?.prompt ?? "Nova pergunta da aula",
-        options: action.question?.options ?? [
-          { id: "A", text: "Alternativa A" },
-          { id: "B", text: "Alternativa B" },
-          { id: "C", text: "Alternativa C" },
-          { id: "D", text: "Alternativa D" },
-        ],
+        type,
+        prompt: action.question?.prompt ?? "",
+        options:
+          action.question?.options ??
+          (type === "true_false"
+            ? trueFalseOptions(action.locale)
+            : (["A", "B", "C", "D"] as const).map((id) => ({ id, text: "" }))),
         correctOptionId: action.question?.correctOptionId ?? "A",
+        ...(action.question?.correctOptionId ? {} : { missingAnswer: true }),
         ...(action.question?.explanation
           ? { explanation: action.question.explanation }
           : {}),
@@ -1999,13 +2099,14 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         (q) => q.id === action.questionId,
       );
       if (targetIndex < 0) return state;
+      if (state.questions.length >= MAX_QUESTIONS_PER_GAME) return state;
       const source = state.questions[targetIndex]!;
       const cloneId = buildNewCustomQuestionId(state.questions.map((q) => q.id));
       const cloned: EditableDeckQuestion = {
         ...source,
         id: cloneId,
         options: source.options.map((opt) => ({ ...opt })),
-        prompt: `${source.prompt} (Cópia)`,
+        prompt: source.prompt.trim() ? `${source.prompt} (Cópia)` : "",
         enabled: true,
       };
       const next = [...state.questions];
@@ -2037,11 +2138,24 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       return { ...state, questions: copy };
     }
 
+    case "SET_DECK_LANGUAGE": {
+      if (state.phase !== "LOBBY") return state;
+      return {
+        ...state,
+        language: action.language,
+        optionsLanguage: action.optionsLanguage,
+      };
+    }
+
     case "REPLACE_TRANSLATED_DECK": {
       if (state.phase !== "LOBBY") return state;
       const byId = new Map(action.questions.map((q) => [q.id, q]));
       return {
         ...state,
+        // The translation covers the answers too.
+        ...(action.language
+          ? { language: action.language, optionsLanguage: undefined }
+          : {}),
         lessonTitle: action.title.trim() || state.lessonTitle,
         questions: state.questions.map((existing) => {
           const translated = byId.get(existing.id);
@@ -2066,8 +2180,11 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     }
 
     case "START_GAME": {
-      const active = getActiveQuestions(state.questions);
-      if (active.length === 0) {
+      const active = getPlayableQuestions(state);
+      if (
+        active.length === 0 ||
+        getIncompleteQuestions(state.questions).length > 0
+      ) {
         return state;
       }
       const resetTeams = (
@@ -2427,7 +2544,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
     }
 
     case "ADVANCE_STEP": {
-      const activeQuestions = getActiveQuestions(state.questions);
+      const activeQuestions = getPlayableQuestions(state);
       if (state.phase === "REVEAL_ANSWER") {
         if (state.dynamic === "spin_the_wheel") {
           const wheel = getWheelState(state);
@@ -2765,7 +2882,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       if (!box || box.opened) {
         return state;
       }
-      const active = getActiveQuestions(state.questions);
+      const active = getPlayableQuestions(state);
       const questionIndex = active.findIndex((q) => q.id === box.questionId);
       const question = active[questionIndex];
       if (!question) {
@@ -3225,7 +3342,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       const nextReturned = sp.returnedQuestionIds.includes(returnedId)
         ? sp.returnedQuestionIds
         : [...sp.returnedQuestionIds, returnedId];
-      const nextTopQuestion = getActiveQuestions(state.questions).find(
+      const nextTopQuestion = getPlayableQuestions(state).find(
         (q) => q.id === nextOrder[sp.currentIndex],
       );
 
@@ -3264,7 +3381,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
         action.seedRandom ?? Math.random,
       );
       const nextOrder = [...prefix, ...shuffledRemaining];
-      const nextTopQuestion = getActiveQuestions(state.questions).find(
+      const nextTopQuestion = getPlayableQuestions(state).find(
         (q) => q.id === nextOrder[sp.currentIndex],
       );
 
@@ -3605,7 +3722,7 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       ) {
         return state;
       }
-      const question = getActiveQuestions(state.questions).find(
+      const question = getPlayableQuestions(state).find(
         (q) => q.id === wheel.selectedQuestionId,
       );
       return {
@@ -3679,7 +3796,7 @@ export function buildMemoryBoard(
   pairCount: number,
   rand: () => number = Math.random,
 ): MemoryBoardState {
-  const active = questions.filter((q) => q.enabled);
+  const active = questions.filter((q) => q.enabled && q.type !== "true_false");
   const count = Math.min(pairCount, active.length);
   const selected = shuffleArray([...active], rand).slice(0, count);
 
@@ -3774,7 +3891,7 @@ export function buildGameSessionSummary(
   state: MatchState,
   completedAt: Date = new Date(),
 ): GameSessionSummary {
-  const activeQuestions = getActiveQuestions(state.questions);
+  const activeQuestions = getPlayableQuestions(state);
   const isMemory = state.dynamic === "memory_game";
   const isOpenBox = state.dynamic === "open_the_box";
   const isWheel = state.dynamic === "spin_the_wheel";
@@ -3894,6 +4011,7 @@ export function buildGameSessionSummary(
     lessonTitle: state.lessonTitle,
     ...(state.subject ? { subject: state.subject } : {}),
     ...(state.grade ? { grade: state.grade } : {}),
+    ...pickDeckLanguages(state),
     bnccCodes: state.bnccCodes,
     mode: state.mode,
     dynamic: state.dynamic,
@@ -3933,6 +4051,7 @@ export type ArenaKeyboardCommand =
   | { kind: "TOGGLE_PAUSE" }
   | { kind: "REVEAL_ANSWER" }
   | { kind: "ADVANCE_STEP" }
+  | { kind: "TOGGLE_READ_ALOUD" }
   | { kind: "TOGGLE_MUTE" }
   | { kind: "TOGGLE_FULLSCREEN" }
   | { kind: "SPEAKING_TOGGLE_HINT" }
@@ -3975,6 +4094,10 @@ export function mapArenaKeyToCommand(
   }
   if (normalized === "f") {
     return { kind: "TOGGLE_FULLSCREEN" };
+  }
+
+  if (normalized === "l") {
+    return { kind: "TOGGLE_READ_ALOUD" };
   }
 
   if (state.dynamic === "memory_game") {

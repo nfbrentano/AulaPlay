@@ -39,6 +39,7 @@ import {
   type QuizExtractCallOptions,
   type QuizExtractorOptions,
 } from "./types.js";
+import { selectByStyle } from "./question-style.js";
 
 function buildCacheKey(contentHash: string, targetCount: number): string {
   return targetCount === DEFAULT_AI_GENERATED_COUNT
@@ -138,7 +139,7 @@ export class QuizExtractor {
       this.aiGeneratedCount,
     );
     // A calibrated deck must not be served from an uncalibrated run of the same lesson.
-    const cacheKey = `${buildCacheKey(contentHash, resolvedTargetCount)}${callOptions.grade ? ":grade" : ""}`;
+    const cacheKey = `${buildCacheKey(contentHash, resolvedTargetCount)}${callOptions.grade ? ":grade" : ""}${callOptions.questionStyle ? `:${callOptions.questionStyle}` : ""}`;
 
     const cachedDeck = await this.sessionStore.get<GameDeck>(cacheKey);
     if (cachedDeck) {
@@ -271,6 +272,9 @@ export class QuizExtractor {
       targetCount,
       ...(retrievedFactsContext ? { retrievedFactsContext } : {}),
       ...(callOptions.grade ? { grade: callOptions.grade } : {}),
+      ...(callOptions.questionStyle
+        ? { questionStyle: callOptions.questionStyle }
+        : {}),
     };
 
     try {
@@ -279,7 +283,19 @@ export class QuizExtractor {
         request,
         this.aiTimeoutMs,
       );
-      const aiQuestions = validateAiQuestions(rawAiOutput, payload, request);
+      const validated = validateAiQuestions(rawAiOutput, payload, request);
+      const aiQuestions =
+        callOptions.questionStyle && mode === "ai_generated"
+          ? selectByStyle(
+              validated,
+              callOptions.questionStyle,
+              targetCount,
+              (q) => q.type === "true_false",
+            )
+          : validated;
+      if (aiQuestions.length === 0) {
+        throw new Error("AI returned no question of the requested kind");
+      }
       const combinedQuestions = [...completeQuestions, ...aiQuestions];
 
       const deck = this.buildGameDeck(

@@ -1,5 +1,9 @@
 "use client";
 
+import { ReadAloudControl } from "@/components/ReadAloudControl";
+import { liveReadAloudContent } from "@/lib/read-aloud-content";
+import { useReadAloud } from "@/lib/use-read-aloud";
+import { pickDeckLanguages, withDeckLanguages } from "@/lib/content-language";
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { isSoundMuted } from "@/lib/display-preferences";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -72,6 +76,21 @@ import { resolveQrLiveDeck } from "@/lib/realtime-client";
 import { playFinishSound, playRevealSound } from "@/lib/sound-effects";
 import { loadTeacherSession, saveTeacherSession } from "@/lib/teacher-firestore";
 import { OptionShapeIcon } from "./OptionShapeIcon";
+import { TeamRoster, TeamStandingsBoard } from "./TeamViews";
+import {
+  buildTeamStandings,
+  countsInTeam,
+  hasEnoughTeams,
+  LIVE_ROOM_PLAYER_LIMIT,
+  type LiveTeamStanding,
+} from "@/lib/live-room-teams";
+import {
+  assignLiveRoomTeams,
+  moveLiveRoomPlayer,
+  releaseLiveRoomTeamPlaces,
+  removeLiveRoomTeamPlayer,
+  shuffleLiveRoomTeams,
+} from "@/lib/live-room-teams-firestore";
 import { useConnectionNotice } from "@/lib/connection-status";
 
 /** Short drops are normal; the teacher is only warned when one lasts. */
@@ -191,7 +210,7 @@ export function QrLiveArenaClient({
           pacingMode: room?.pacingMode ?? "live_sync",
           allowCustomName: room?.allowCustomName ?? false,
           totalGames: room?.totalGames ?? 1,
-          questions: deck.questions,
+          questions: withDeckLanguages(deck.questions, deck.metadata),
           startedAtMs: Date.now(),
         };
         saveLiveRoomHostPayload(rebuilt);
@@ -286,6 +305,93 @@ export function QrLiveArenaClient({
     [activePlayers],
   );
 
+  const teamCount = room?.teamCount ?? null;
+  // In team rooms students who left keep counting, so they are graded too.
+  const gradedPlayers = teamCount ? reportPlayers : activePlayers;
+  const answeredIds = useMemo(
+    () => new Set(answers.map((a) => a.playerId)),
+    [answers],
+  );
+  const teamStandings = useMemo(
+    () =>
+      teamCount ? buildTeamStandings(players, teamCount, answeredIds) : [],
+    [answeredIds, players, teamCount],
+  );
+  const canStartTeams = !teamCount || hasEnoughTeams(players);
+
+  /** What phones receive: the team standings, or the individual ones. */
+  const standingsPatch = useCallback(
+    (
+      rankings: GameSessionPlayerRanking[],
+      standingPlayers: readonly LiveRoomPlayerDoc[],
+      ids: ReadonlySet<string>,
+    ) =>
+      teamCount
+        ? {
+            teamStandings: buildTeamStandings(standingPlayers, teamCount, ids),
+          }
+        : { rankings },
+    [teamCount],
+  );
+
+  const [teamBusy, setTeamBusy] = useState(false);
+  const [teamError, setTeamError] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const [assignRetry, setAssignRetry] = useState(0);
+  const assigningRef = useRef(false);
+
+  const runTeamAction = useCallback(async (action: () => Promise<void>) => {
+    setTeamBusy(true);
+    setTeamError(false);
+    try {
+      await action();
+    } catch {
+      setTeamError(true);
+    } finally {
+      setTeamBusy(false);
+    }
+  }, []);
+
+  // Draw a team for whoever has none. The next snapshot picks up late joiners.
+  useEffect(() => {
+    if (!teamCount || room?.phase === "FINISHED" || assigningRef.current) return;
+    const pending = activePlayers.filter((p) => !p.teamId);
+    if (pending.length === 0) return;
+    assigningRef.current = true;
+    let failed = false;
+    void assignLiveRoomTeams(pin, pending.map((p) => p.playerId))
+      .catch(() => {
+        failed = true;
+      })
+      .finally(() => {
+        setTimeout(
+          () => {
+            assigningRef.current = false;
+            setAssignRetry((n) => n + 1);
+          },
+          failed ? 2_000 : 300,
+        );
+      });
+  }, [activePlayers, assignRetry, pin, room?.phase, teamCount]);
+
+  // Students who left without answering stop counting in their team's size.
+  useEffect(() => {
+    if (!teamCount || !answersLive || room?.phase === "FINISHED") return;
+    const ids = players
+      .filter(
+        (p) =>
+          p.left &&
+          !p.kicked &&
+          p.teamId &&
+          !p.teamReleased &&
+          p.answeredCount === 0 &&
+          !answeredIds.has(p.playerId),
+      )
+      .map((p) => p.playerId);
+    if (ids.length === 0) return;
+    void releaseLiveRoomTeamPlaces(pin, ids).catch(() => {});
+  }, [answeredIds, answersLive, pin, players, room?.phase, teamCount]);
+
   // Sync playerCount in room document when players join/leave in LOBBY
   useEffect(() => {
     if (!room || room.phase === "FINISHED") return;
@@ -366,6 +472,15 @@ export function QrLiveArenaClient({
     [pin],
   );
 
+  const saveTeamStandings = useMemo(
+    () =>
+      createLatestWriter<LiveTeamStanding[]>(async (_key, standings) => {
+        if (finishingRef.current) throw new Error("live-room-finishing");
+        await updateLiveRoomHostState(pin, { teamStandings: standings });
+      }),
+    [pin],
+  );
+
   // Rebuild totals whenever answers arrive. Waits for the full list, so a page
   // reload never saves partial totals. In teacher-paced rooms the open question
   // is graded by the reveal; here only answers that arrived late are picked up.
@@ -382,7 +497,7 @@ export function QrLiveArenaClient({
     }
     void saveRegraded(
       regradePlayers({
-        players: room.pacingMode === "self_paced" ? reportPlayers : activePlayers,
+        players: room.pacingMode === "self_paced" ? reportPlayers : gradedPlayers,
         answers: answerFeed.answers,
         questions: hostPayload.questions,
         pacingMode: room.pacingMode,
@@ -391,7 +506,7 @@ export function QrLiveArenaClient({
         answersComplete: true,
       }),
     );
-  }, [activePlayers, answerFeed, hostPayload, reportPlayers, room, saveRegraded]);
+  }, [answerFeed, gradedPlayers, hostPayload, reportPlayers, room, saveRegraded]);
 
   // Process pending Crypto Hack terminal rewards & hack attempts sequentially on host
   useEffect(() => {
@@ -596,6 +711,24 @@ export function QrLiveArenaClient({
     })();
   }, [cryptoRequests, cryptoSecrets, isRoomCryptoHack, pin, players, room]);
 
+  // Team rooms: the board follows removals, departures and late answers.
+  useEffect(() => {
+    if (
+      !room ||
+      !teamCount ||
+      !answerFeed.ready ||
+      room.phase === "LOBBY" ||
+      room.phase === "FINISHED" ||
+      (room.pacingMode === "live_sync" && room.phase === "QUESTION_ACTIVE")
+    ) {
+      return;
+    }
+    if (JSON.stringify(room.teamStandings) === JSON.stringify(teamStandings)) {
+      return;
+    }
+    void saveTeamStandings("teams", teamStandings);
+  }, [answerFeed.ready, room, saveTeamStandings, teamCount, teamStandings]);
+
   // Keep live rankings synced in self_paced mode
   useEffect(() => {
     if (!room || room.pacingMode !== "self_paced" || room.phase === "FINISHED") {
@@ -647,7 +780,7 @@ export function QrLiveArenaClient({
       }
 
       const regraded = regradePlayers({
-        players: activePlayers,
+        players: gradedPlayers,
         answers: currentAnswers,
         questions: hostPayload.questions,
         pacingMode: "live_sync",
@@ -682,14 +815,14 @@ export function QrLiveArenaClient({
         currentQuestion: revealedQuestion,
         distribution: dist,
         answeredCount: answersByPlayer.size,
-        rankings,
+        ...standingsPatch(rankings, updatedPlayersForRanking, answeredIds),
       });
 
       playRevealSound(isSoundMuted(), hadCorrect);
     } finally {
       setBusyAction(false);
     }
-  }, [activePlayers, answers, answersLive, busyAction, hostPayload, pin, room, saveRegraded]);
+  }, [activePlayers, answeredIds, answers, answersLive, busyAction, gradedPlayers, hostPayload, pin, room, saveRegraded, standingsPatch]);
 
   // Live countdown timer in QUESTION_ACTIVE (live_sync)
   useEffect(() => {
@@ -727,7 +860,12 @@ export function QrLiveArenaClient({
   }, [busyAction, handleRevealCurrent, room]);
 
   async function handleStartGame() {
-    if (!hostPayload || hostPayload.questions.length === 0 || busyAction) {
+    if (
+      !hostPayload ||
+      hostPayload.questions.length === 0 ||
+      busyAction ||
+      !canStartTeams
+    ) {
       return;
     }
     setBusyAction(true);
@@ -769,7 +907,7 @@ export function QrLiveArenaClient({
         distribution: createEmptyDistribution(),
         answeredCount: 0,
         playerCount: activePlayers.length,
-        rankings: liveRankings,
+        ...standingsPatch(liveRankings, players, answeredIds),
       });
     } finally {
       setBusyAction(false);
@@ -836,12 +974,18 @@ export function QrLiveArenaClient({
 
       // Without a connection these wait for it: leaving the page before they are
       // saved would keep the room open for the students.
+      const finalStandings = (results: readonly RegradedPlayer[]) =>
+        standingsPatch(
+          rank(results),
+          results.map((r) => r.player),
+          new Set(finalAnswers.map((a) => a.playerId)),
+        );
       let regraded = gradeAll();
       await saveRegraded(regraded);
       await updateLiveRoomHostState(pin, {
         phase: "FINISHED",
         playerCount: activePlayers.length,
-        rankings: rank(regraded),
+        ...finalStandings(regraded),
       });
 
       // The room is closed now: pick up what was missing or accepted meanwhile.
@@ -855,7 +999,7 @@ export function QrLiveArenaClient({
           finalAnswers = merged;
           regraded = gradeAll();
           await saveRegraded(regraded);
-          await updateLiveRoomHostState(pin, { rankings: rank(regraded) });
+          await updateLiveRoomHostState(pin, finalStandings(regraded));
         }
       } catch {
         // Keep the result already saved.
@@ -866,6 +1010,8 @@ export function QrLiveArenaClient({
         players: regraded.map((r) => r.player),
         answers: finalAnswers,
         startedAtMs: hostPayload.startedAtMs ?? Date.now(),
+        teamCount: room.teamCount,
+        ...(room.locale ? { locale: room.locale } : {}),
       });
       saveMatchSummary(summary);
 
@@ -886,6 +1032,7 @@ export function QrLiveArenaClient({
               metadata: {
                 ...(hostPayload.subject ? { subject: hostPayload.subject } : {}),
                 ...(hostPayload.grade ? { grade: hostPayload.grade } : {}),
+                ...pickDeckLanguages(hostPayload.questions[0] ?? {}),
                 bnccCodes: hostPayload.bnccCodes,
                 extractionMode: "deterministic",
               },
@@ -905,7 +1052,7 @@ export function QrLiveArenaClient({
       setFinishWaiting(false);
       setEndConfirmOpen(false);
     }
-  }, [activePlayers.length, answers, answersLive, hostPayload, pin, reportPlayers, room, router, saveRegraded, showIncompleteDialog, user?.uid]);
+  }, [activePlayers.length, answers, answersLive, hostPayload, pin, reportPlayers, room, router, saveRegraded, standingsPatch, showIncompleteDialog, user?.uid]);
 
   // Crypto Hack time & target_crypto auto-finish watcher
   useEffect(() => {
@@ -1043,7 +1190,7 @@ export function QrLiveArenaClient({
         }
         await updateLiveRoomHostState(pin, {
           phase: "SCOREBOARD",
-          rankings: liveRankings,
+          ...standingsPatch(liveRankings, players, answeredIds),
         });
         return;
       }
@@ -1063,6 +1210,28 @@ export function QrLiveArenaClient({
       setTimeout(() => setCopiedLink(false), 2000);
     });
   }
+
+  const readingQuestion =
+    room && room.pacingMode !== "self_paced" && room.phase !== "SCOREBOARD"
+      ? hostPayload?.questions[room.currentQuestionIndex]
+      : undefined;
+  const readingContent = liveReadAloudContent({
+    question: readingQuestion,
+    open: room?.phase === "QUESTION_ACTIVE",
+    reveal:
+      room?.phase === "REVEAL_ANSWER" && readingQuestion
+        ? {
+            correctOptionId: readingQuestion.correctOptionId,
+            explanation: readingQuestion.explanation,
+          }
+        : null,
+  });
+  const reading = useReadAloud({
+    segments: readingContent.segments,
+    contentKey: readingContent.contentKey,
+    autoKey: readingContent.autoKey,
+    onlineVoice: "teacher",
+  });
 
   if (loadError || (roomLoaded && !room)) {
     return (
@@ -1110,6 +1279,47 @@ export function QrLiveArenaClient({
   const totalCirculatingCrypto = activePlayers.reduce(
     (sum, p) => sum + p.score,
     0,
+  );
+  // Teacher-paced: who answered this question. Self-paced: who answered any.
+  const answeredByTeam = new Map<string, number>();
+  if (teamCount) {
+    const ids = isSelfPaced
+      ? answeredIds
+      : new Set(
+          answers
+            .filter((a) => a.questionId === room.currentQuestion?.id)
+            .map((a) => a.playerId),
+        );
+    for (const player of players) {
+      if (countsInTeam(player, answeredIds) && ids.has(player.playerId)) {
+        const teamId = player.teamId!;
+        answeredByTeam.set(teamId, (answeredByTeam.get(teamId) ?? 0) + 1);
+      }
+    }
+  }
+  const removePlayer = (playerId: string) => {
+    if (!teamCount) {
+      void kickLiveRoomPlayer(pin, playerId);
+      return;
+    }
+    void runTeamAction(() => removeLiveRoomTeamPlayer(pin, playerId));
+  };
+  const teamNotices = (
+    <>
+      {teamCount && players.length >= LIVE_ROOM_PLAYER_LIMIT && (
+        <p role="status" className="mt-2 text-sm font-bold text-amber-800 dark:text-amber-200">
+          {formatMessage(t.teams.limitReached, { limit: LIVE_ROOM_PLAYER_LIMIT })}
+        </p>
+      )}
+      {teamError && (
+        <p role="alert" className="mt-2 text-sm font-bold text-red-700 dark:text-red-400">
+          {t.teams.actionError}
+        </p>
+      )}
+    </>
+  );
+  const teamBoard = (
+    <TeamStandingsBoard standings={teamStandings} answered={answeredByTeam} />
   );
   const cryptoIsPaused =
     typeof room.cryptoConfig?.pausedRemainingMs === "number";
@@ -1180,6 +1390,15 @@ export function QrLiveArenaClient({
               {secondsLeft}s
             </span>
           )}
+          {teamCount && !isLobby && room.phase !== "FINISHED" && (
+            <GameButton
+              variant="secondary"
+              size="sm"
+              onClick={() => setRosterOpen(true)}
+            >
+              {t.teams.participantsButton}
+            </GameButton>
+          )}
           {!isLobby && room.phase !== "FINISHED" && (
             <GameButton
               variant="danger"
@@ -1209,7 +1428,10 @@ export function QrLiveArenaClient({
       {isLobby ? (
         <main id="main" className="mx-auto grid w-full max-w-6xl flex-1 gap-6 p-4 sm:p-6 lg:grid-cols-5 overflow-auto">
           {/* QR Code + Code Projection Card */}
-          <section className="flex flex-col items-center justify-center rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-sm lg:col-span-2">
+          <section className={`flex flex-col items-center justify-center rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-sm lg:col-span-2 ${
+            // A long team list must not push the QR code and the start button away.
+            teamCount ? "lg:sticky lg:top-0 lg:self-start" : ""
+          }`}>
             <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
               {t.liveRoom.scanQrPill}
             </span>
@@ -1241,7 +1463,7 @@ export function QrLiveArenaClient({
               <GameButton
                 variant="primary"
                 loading={busyAction}
-                disabled={busyAction}
+                disabled={busyAction || !canStartTeams}
                 onClick={() => void handleStartGame()}
               >
                 {busyAction
@@ -1251,6 +1473,11 @@ export function QrLiveArenaClient({
                     : t.liveRoom.startOnBoard}
               </GameButton>
             </div>
+            {!canStartTeams && (
+              <p role="status" className="mt-3 text-sm font-semibold text-content-muted">
+                {t.teams.needTwoTeams}
+              </p>
+            )}
           </section>
 
           {/* Joined Students List */}
@@ -1268,6 +1495,24 @@ export function QrLiveArenaClient({
                     : t.liveRoom.participantsLiveHint}
                 </p>
               </div>
+              {teamCount && (
+                <GameButton
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-11"
+                  disabled={teamBusy || activePlayers.length === 0}
+                  onClick={() =>
+                    void runTeamAction(() =>
+                      shuffleLiveRoomTeams(
+                        pin,
+                        activePlayers.map((p) => p.playerId),
+                      ),
+                    )
+                  }
+                >
+                  {t.teams.shuffle}
+                </GameButton>
+              )}
               <Link
                 href={`/lobby/${sessionId}`}
                 className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -1276,7 +1521,23 @@ export function QrLiveArenaClient({
               </Link>
             </div>
 
-            {activePlayers.length === 0 ? (
+            {teamNotices}
+
+            {teamCount && activePlayers.length > 0 ? (
+              <div className="mt-4">
+                <TeamRoster
+                  players={players}
+                  teamCount={teamCount}
+                  disabled={teamBusy}
+                  onMove={(playerId, teamId) =>
+                    void runTeamAction(() =>
+                      moveLiveRoomPlayer(pin, playerId, teamId),
+                    )
+                  }
+                  onRemove={removePlayer}
+                />
+              </div>
+            ) : activePlayers.length === 0 ? (
               <div className="my-auto py-12 text-center">
                 <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
                   {formatMessage(t.liveRoom.waitingForStudents, { pin })}
@@ -1295,7 +1556,7 @@ export function QrLiveArenaClient({
                     <GameButton
                       variant="danger"
                       size="sm"
-                      onClick={() => void kickLiveRoomPlayer(pin, player.playerId)}
+                      onClick={() => removePlayer(player.playerId)}
                       title={formatMessage(t.liveRoom.removePlayerTitle, {
                         name: player.nickname,
                       })}
@@ -1492,9 +1753,11 @@ export function QrLiveArenaClient({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-arena-surface p-5 shadow-sm">
             <div>
               <h2 className="text-xl font-extrabold">
-                {formatMessage(t.liveRoom.selfPacedLiveRankingTitle, {
-                  title: room.title,
-                })}
+                {teamCount
+                  ? t.teams.standingsTitle
+                  : formatMessage(t.liveRoom.selfPacedLiveRankingTitle, {
+                      title: room.title,
+                    })}
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                 {formatMessage(t.liveRoom.selfPacedLiveRankingHint, {
@@ -1514,6 +1777,12 @@ export function QrLiveArenaClient({
             </GameButton>
           </div>
 
+          {teamCount ? (
+            <section className="flex-1">
+              {teamNotices}
+              {teamBoard}
+            </section>
+          ) : (
           <section className="flex-1 rounded-2xl border border-line bg-arena-surface p-5 shadow-sm">
             <h3 className="text-base font-bold">
               {formatMessage(t.liveRoom.realtimeStandingTitle, {
@@ -1556,15 +1825,16 @@ export function QrLiveArenaClient({
               </ul>
             )}
           </section>
+          )}
         </main>
       ) : isScoreboard ? (
         /* Live sync intermediate Top 5 scoreboard */
         <main id="main" className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-6">
           <h2 className="text-3xl font-extrabold">
-            {t.liveRoom.top5ClassTitle}
+            {teamCount ? t.teams.standingsTitle : t.liveRoom.top5ClassTitle}
           </h2>
           <div className="w-full max-w-2xl space-y-2.5">
-            {liveRankings.slice(0, 5).map((entry) => (
+            {teamCount ? teamBoard : liveRankings.slice(0, 5).map((entry) => (
               <div
                 key={entry.playerId}
                 className="flex items-center justify-between rounded-2xl border border-line bg-arena-surface px-6 py-3.5 shadow-sm"
@@ -1595,6 +1865,7 @@ export function QrLiveArenaClient({
             <p className="text-xl sm:text-2xl font-extrabold leading-snug lg:text-[32px]">
               {hostQuestion.prompt}
             </p>
+            <ReadAloudControl reading={reading} className="mt-3 self-start" />
             {isRevealed && (
               <div className="mt-4 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-3 text-emerald-950 dark:border-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-100">
                 <p className="text-sm font-extrabold">
@@ -1607,7 +1878,10 @@ export function QrLiveArenaClient({
                 </p>
               </div>
             )}
-            {isRevealed && isSpeedQuiz && top5Rankings.length > 0 && (
+            {isRevealed && isSpeedQuiz && teamCount && (
+              <div className="mt-4">{teamBoard}</div>
+            )}
+            {isRevealed && isSpeedQuiz && !teamCount && top5Rankings.length > 0 && (
               <div
                 aria-label={t.liveRoom.top5LiveAria}
                 className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-800 dark:bg-indigo-950/40"
@@ -1710,12 +1984,30 @@ export function QrLiveArenaClient({
                     ? t.liveRoom.viewFinalRankingBtn
                     : isSpeedQuiz
                     ? t.common.nextQuestion
+                    : teamCount
+                    ? t.teams.viewStandingsButton
                     : t.liveRoom.viewTop5Btn}
               </GameButton>
             )}
           </footer>
         </main>
       ) : null}
+
+      {teamCount && (
+        <Dialog
+          open={rosterOpen}
+          onClose={() => setRosterOpen(false)}
+          title={t.teams.participantsTitle}
+        >
+          {teamNotices}
+          <TeamRoster
+            players={players}
+            teamCount={teamCount}
+            disabled={teamBusy}
+            onRemove={removePlayer}
+          />
+        </Dialog>
+      )}
 
       {/* Quick QR / PIN Overlay */}
       <Dialog

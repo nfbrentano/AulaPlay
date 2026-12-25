@@ -1,5 +1,6 @@
 "use client";
 
+import { pickDeckLanguages } from "@/lib/content-language";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRightIcon, ConfirmDialog, GameButton } from "@/components/ui";
 import type {
@@ -8,6 +9,11 @@ import type {
   LiveRoomPacingMode,
 } from "@lousa-viva/contracts";
 import { useLocale } from "@/components/LocaleProvider";
+import {
+  DEFAULT_LIVE_TEAMS,
+  MAX_LIVE_TEAMS,
+  MIN_LIVE_TEAMS,
+} from "@/lib/live-room-teams";
 import { DEFAULT_CRYPTO_HACK_CONFIG } from "@/lib/crypto-hack";
 import type { EditableDeckQuestion, MatchState } from "@/lib/game-engine";
 import { formatMessage } from "@/lib/i18n";
@@ -30,12 +36,15 @@ interface LobbyShareDevicesPanelProps {
   current: MatchState;
   activeQuestions: EditableDeckQuestion[];
   userUid: string | undefined;
+  /** False when the lesson is not ready to be shared. */
+  onBeforeCreate: () => boolean;
 }
 
 export function LobbyShareDevicesPanel({
   current,
   activeQuestions,
   userUid,
+  onBeforeCreate,
 }: LobbyShareDevicesPanelProps) {
   const { t, locale, formatNumber } = useLocale();
   const [roomDynamic, setRoomDynamic] = useState<LiveRoomDynamic>("classic");
@@ -50,9 +59,13 @@ export function LobbyShareDevicesPanel({
   const [cryptoHacksEnabled, setCryptoHacksEnabled] = useState<boolean>(
     DEFAULT_CRYPTO_HACK_CONFIG.hacksEnabled,
   );
+  const [playInTeams, setPlayInTeams] = useState(false);
+  const [teamCount, setTeamCount] = useState(DEFAULT_LIVE_TEAMS);
   const [pacingMode, setPacingMode] =
     useState<LiveRoomPacingMode>("live_sync");
   const [allowCustomName, setAllowCustomName] = useState(false);
+  const [studentReadAloud, setStudentReadAloud] = useState(true);
+  const [studentOnlineVoice, setStudentOnlineVoice] = useState(false);
   const [savedDecks, setSavedDecks] = useState<SavedTeacherDeck[]>([]);
   const [extraDeckIds, setExtraDeckIds] = useState<string[]>([]);
   const [activeRooms, setActiveRooms] = useState<LiveRoomDoc[]>([]);
@@ -101,6 +114,7 @@ export function LobbyShareDevicesPanel({
       setErrorMsg(t.liveRoom.noQuestionsError);
       return;
     }
+    if (!onBeforeCreate()) return;
 
     setErrorMsg(null);
     setCreating(true);
@@ -111,6 +125,7 @@ export function LobbyShareDevicesPanel({
           delete (copy as { enabled?: unknown }).enabled;
           return {
             ...copy,
+            ...pickDeckLanguages(current),
             gameTitle: current.lessonTitle,
           };
         },
@@ -124,6 +139,7 @@ export function LobbyShareDevicesPanel({
         for (const q of deck.gameDeck.questions) {
           mergedQuestions.push({
             ...q,
+            ...pickDeckLanguages(deck.gameDeck.metadata),
             id: `${deck.deckId}_${q.id}`,
             gameTitle: deck.title,
           });
@@ -169,9 +185,12 @@ export function LobbyShareDevicesPanel({
               ? "self_paced"
               : pacingMode,
         allowCustomName,
+        studentReadAloud,
+        studentOnlineVoice: studentReadAloud && studentOnlineVoice,
         questions: mergedQuestions,
         totalGames,
         origin,
+        ...(playInTeams && roomDynamic !== "crypto_hack" ? { teamCount } : {}),
       });
 
       setCreatedRoom(result);
@@ -383,6 +402,54 @@ export function LobbyShareDevicesPanel({
         )}
       </div>
 
+      <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
+        <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+          {t.teams.modeTitle}
+        </p>
+        <div role="group" aria-label={t.teams.modeTitle} className="mt-2 flex flex-wrap gap-2">
+          {[false, true].map((inTeams) => (
+            <GameButton
+              key={String(inTeams)}
+              variant="secondary"
+              size="sm"
+              className="min-h-11"
+              disabled={inTeams && roomDynamic === "crypto_hack"}
+              pressed={(playInTeams && roomDynamic !== "crypto_hack") === inTeams}
+              onClick={() => setPlayInTeams(inTeams)}
+            >
+              {inTeams ? t.teams.teams : t.teams.individual}
+            </GameButton>
+          ))}
+        </div>
+        {roomDynamic === "crypto_hack" && (
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+            {t.teams.cryptoUnavailable}
+          </p>
+        )}
+        {playInTeams && roomDynamic !== "crypto_hack" && (
+          <div role="group" aria-label={t.teams.countTitle} className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {t.teams.countTitle}
+            </span>
+            {Array.from(
+              { length: MAX_LIVE_TEAMS - MIN_LIVE_TEAMS + 1 },
+              (_, i) => i + MIN_LIVE_TEAMS,
+            ).map((count) => (
+              <GameButton
+                key={count}
+                variant="secondary"
+                size="sm"
+                className="min-h-11 min-w-11"
+                pressed={teamCount === count}
+                onClick={() => setTeamCount(count)}
+              >
+                {count}
+              </GameButton>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="mt-3 grid gap-4 md:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
           <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -453,6 +520,39 @@ export function LobbyShareDevicesPanel({
             </GameButton>
           </div>
         </div>
+      </div>
+
+      <div className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
+        <label className="flex min-h-[44px] items-center gap-3 text-xs font-bold text-slate-800 dark:text-slate-200">
+          <input
+            type="checkbox"
+            checked={studentReadAloud}
+            onChange={(event) => setStudentReadAloud(event.target.checked)}
+            className="h-5 w-5 shrink-0"
+          />
+          <span>
+            {t.readAloud.roomStudentsLabel}
+            <span className="block font-normal text-content-muted">
+              {t.readAloud.roomStudentsHint}
+            </span>
+          </span>
+        </label>
+        {studentReadAloud && (
+          <label className="flex min-h-[44px] items-center gap-3 text-xs font-bold text-slate-800 dark:text-slate-200">
+            <input
+              type="checkbox"
+              checked={studentOnlineVoice}
+              onChange={(event) => setStudentOnlineVoice(event.target.checked)}
+              className="h-5 w-5 shrink-0"
+            />
+            <span>
+              {t.readAloud.roomOnlineLabel}
+              <span className="block font-normal text-content-muted">
+                {t.readAloud.roomOnlineHint}
+              </span>
+            </span>
+          </label>
+        )}
       </div>
 
       {/* Multi-game playlist */}

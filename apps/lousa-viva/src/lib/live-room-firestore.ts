@@ -1,5 +1,6 @@
 "use client";
 
+import { pickDeckLanguages } from "./content-language";
 import {
   collection,
   deleteDoc,
@@ -36,6 +37,7 @@ import {
   type LiveRoomPublicQuestion,
   type OptionId,
   type RealtimeRoomPhase,
+  type ContentLanguage,
 } from "@lousa-viva/contracts";
 import {
   DEFAULT_CRYPTO_HACK_CONFIG,
@@ -46,6 +48,14 @@ import {
   LIVE_ANSWERS_PAGE_SIZE,
   type LiveAnswersState,
 } from "./live-room-answer-feed";
+import {
+  buildTeamStandings,
+  findLiveTeam,
+  parseTeamCount,
+  toSessionTeamRankings,
+  LIVE_ROOM_PLAYER_LIMIT,
+  type LiveTeamStanding,
+} from "./live-room-teams";
 import {
   assertListReachedServer,
   getFirebaseDb,
@@ -64,6 +74,8 @@ export type LiveRoomLocale = "pt-BR" | "en-US";
 
 export interface LiveRoomHostQuestion extends GameQuestion {
   gameTitle?: string;
+  language?: ContentLanguage;
+  optionsLanguage?: ContentLanguage;
 }
 
 export interface LiveRoomHostPayload {
@@ -95,6 +107,9 @@ export interface LiveRoomDoc {
   locale: LiveRoomLocale | null;
   pacingMode: LiveRoomPacingMode;
   allowCustomName: boolean;
+  /** Missing in rooms opened before read aloud: listening is on. */
+  studentReadAloud?: boolean;
+  studentOnlineVoice?: boolean;
   phase: RealtimeRoomPhase;
   currentQuestionIndex: number;
   totalQuestions: number;
@@ -106,6 +121,10 @@ export interface LiveRoomDoc {
   answeredCount: number;
   playerCount: number;
   rankings: GameSessionPlayerRanking[];
+  /** Null in individual rooms. */
+  teamCount: number | null;
+  /** The only standings phones receive in team rooms. */
+  teamStandings: LiveTeamStanding[];
   createdAtMs: number;
   expiresAtMs: number;
 }
@@ -126,6 +145,10 @@ export interface LiveRoomPlayerDoc {
   shieldActive?: boolean;
   hackFeedback?: CryptoHackPlayerFeedback | null;
   joinedAtMs: number;
+  /** Written only by the teacher screen. */
+  teamId?: string | null;
+  /** The student no longer counts in the size of the team. */
+  teamReleased?: boolean;
 }
 
 export interface CryptoHackRequestDoc {
@@ -171,6 +194,7 @@ export function toLiveRoomPublicQuestions(
     questionNumber: idx + 1,
     totalQuestions: total,
     ...(q.gameTitle ? { gameTitle: q.gameTitle } : {}),
+    ...pickDeckLanguages(q),
     type: q.type,
     prompt: q.prompt,
     options: q.options.map((opt) => ({ id: opt.id, text: opt.text })),
@@ -192,6 +216,7 @@ export function toLiveRoomCurrentQuestion(
     questionNumber,
     totalQuestions,
     ...(question.gameTitle ? { gameTitle: question.gameTitle } : {}),
+    ...pickDeckLanguages(question),
     type: question.type,
     prompt: question.prompt,
     options: question.options.map((opt) => ({ id: opt.id, text: opt.text })),
@@ -270,6 +295,9 @@ export function buildLiveRoomSummary(params: {
   answers: readonly LiveRoomAnswerDoc[];
   startedAtMs: number | null;
   completedAt?: Date;
+  /** Set in team rooms. */
+  teamCount?: number | null;
+  locale?: string;
 }): GameSessionSummary {
   const completedAt = params.completedAt ?? new Date();
   const activePlayers = params.players.filter((p) => !p.kicked);
@@ -282,6 +310,21 @@ export function buildLiveRoomSummary(params: {
       answeredCount: p.answeredCount,
       totalResponseMs: p.totalResponseMs,
     })),
+  );
+
+  const teamLocale = params.locale ?? params.host.locale ?? "pt-BR";
+  const teamRankings = params.teamCount
+    ? toSessionTeamRankings(
+        buildTeamStandings(
+          activePlayers,
+          params.teamCount,
+          new Set(params.answers.map((a) => a.playerId)),
+        ),
+        teamLocale,
+      )
+    : null;
+  const teamByPlayer = new Map(
+    activePlayers.map((p) => [p.playerId, p.teamId]),
   );
 
   const answersByQuestion = new Map<string, LiveRoomAnswerDoc[]>();
@@ -346,7 +389,13 @@ export function buildLiveRoomSummary(params: {
     totalParticipants: activePlayers.length,
     overallAccuracy,
     questionStats,
-    playerRankings: rankings,
+    playerRankings: teamRankings
+      ? rankings.map((entry) => {
+          const team = findLiveTeam(teamByPlayer.get(entry.playerId), teamLocale);
+          return team ? { ...entry, teamId: team.id } : entry;
+        })
+      : rankings,
+    ...(teamRankings ? { teamRankings } : {}),
     completedAt: completedAt.toISOString(),
     durationSeconds,
   });
@@ -463,6 +512,8 @@ function parseLiveRoomDoc(
     pacingMode:
       data.pacingMode === "self_paced" ? "self_paced" : "live_sync",
     allowCustomName: Boolean(data.allowCustomName),
+    studentReadAloud: data.studentReadAloud !== false,
+    studentOnlineVoice: data.studentOnlineVoice === true,
     phase: (data.phase as RealtimeRoomPhase) ?? "LOBBY",
     currentQuestionIndex:
       typeof data.currentQuestionIndex === "number"
@@ -492,6 +543,11 @@ function parseLiveRoomDoc(
     playerCount: typeof data.playerCount === "number" ? data.playerCount : 0,
     rankings: parseJsonSafe<GameSessionPlayerRanking[]>(
       data.rankingsJson,
+      [],
+    ),
+    teamCount: parseTeamCount(data.teamCount),
+    teamStandings: parseJsonSafe<LiveTeamStanding[]>(
+      data.teamStandingsJson,
       [],
     ),
     createdAtMs: mapTimestampMs(data.createdAt),
@@ -561,9 +617,13 @@ export async function createLiveRoom(params: {
   locale?: LiveRoomLocale;
   pacingMode: LiveRoomPacingMode;
   allowCustomName: boolean;
+  studentReadAloud?: boolean;
+  studentOnlineVoice?: boolean;
   questions: readonly LiveRoomHostQuestion[];
   totalGames: number;
   origin: string;
+  /** Set to play in teams. Ignored in Crypto Hack. */
+  teamCount?: number;
 }): Promise<CreatedLiveRoomResult> {
   if (!isFirebaseClientConfigured()) {
     throw new Error("As salas não estão disponíveis neste ambiente.");
@@ -610,6 +670,8 @@ export async function createLiveRoom(params: {
   const db = getFirebaseDb();
   const roomRef = doc(db, "liveRooms", pin);
   const expiresAt = Timestamp.fromMillis(Date.now() + LIVE_ROOM_TTL_MS);
+  const teamCount =
+    roomDynamic === "crypto_hack" ? null : parseTeamCount(params.teamCount);
 
   await setDoc(roomRef, {
     pin,
@@ -623,6 +685,9 @@ export async function createLiveRoom(params: {
     ...(params.locale ? { locale: params.locale } : {}),
     pacingMode: effectivePacingMode,
     allowCustomName: params.allowCustomName,
+    // Written only when they differ from the default.
+    ...(params.studentReadAloud === false ? { studentReadAloud: false } : {}),
+    ...(params.studentOnlineVoice ? { studentOnlineVoice: true } : {}),
     phase: "LOBBY",
     currentQuestionIndex: 0,
     totalQuestions: params.questions.length,
@@ -634,6 +699,13 @@ export async function createLiveRoom(params: {
     answeredCount: 0,
     playerCount: 0,
     rankingsJson: null,
+    ...(teamCount
+      ? {
+          teamCount,
+          teamSizes: Array<number>(teamCount).fill(0),
+          teamStandingsJson: null,
+        }
+      : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     expiresAt,
@@ -679,6 +751,7 @@ export async function updateLiveRoomHostState(
     answeredCount?: number;
     playerCount?: number;
     rankings?: GameSessionPlayerRanking[] | null;
+    teamStandings?: LiveTeamStanding[];
   },
 ): Promise<void> {
   if (!isFirebaseClientConfigured()) return;
@@ -720,6 +793,10 @@ export async function updateLiveRoomHostState(
     payload.rankingsJson = patch.rankings
       ? JSON.stringify(patch.rankings)
       : null;
+  }
+
+  if (patch.teamStandings !== undefined) {
+    payload.teamStandingsJson = JSON.stringify(patch.teamStandings);
   }
 
   await updateDoc(roomRef, payload);
@@ -774,7 +851,12 @@ export function subscribeToLiveRoomPlayers(
     return () => {};
   }
   const db = getFirebaseDb();
-  const q = query(collection(db, "liveRooms", pin, "players"), limit(200));
+  // Oldest first: over the limit, the students already in the room stay listed.
+  const q = query(
+    collection(db, "liveRooms", pin, "players"),
+    orderBy("joinedAt"),
+    limit(LIVE_ROOM_PLAYER_LIMIT),
+  );
   return onSnapshot(
     q,
     (snap) => {
@@ -810,6 +892,8 @@ export function subscribeToLiveRoomPlayers(
             null,
           ),
           joinedAtMs: mapTimestampMs(d.joinedAt),
+          teamId: typeof d.teamId === "string" ? d.teamId : null,
+          teamReleased: Boolean(d.teamReleased),
         };
       });
       onData(players);
@@ -964,6 +1048,8 @@ export function subscribeToSinglePlayer(
           null,
         ),
         joinedAtMs: mapTimestampMs(d.joinedAt),
+        teamId: typeof d.teamId === "string" ? d.teamId : null,
+        teamReleased: Boolean(d.teamReleased),
       });
     },
     (err) => {

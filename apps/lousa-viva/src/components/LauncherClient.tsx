@@ -8,6 +8,7 @@ import {
   gradeNotAdaptedWarning,
   parseGradeLevel,
 } from "@/lib/grade-levels";
+import type { QuestionStyle } from "@lousa-viva/quiz-extractor";
 import {
   useCallback,
   useEffect,
@@ -31,6 +32,8 @@ import {
   PlayIcon,
   RotateCcwIcon,
   Spinner,
+  PageHeader,
+  PageShell,
 } from "@/components/ui";
 import {
   createEmptyTeacherPreferences,
@@ -38,6 +41,8 @@ import {
   type TeacherPreferences,
 } from "@lousa-viva/contracts";
 import { useAuth } from "@/components/AuthProvider";
+import { DraftGames } from "@/components/DraftGames";
+import { StartFromScratch } from "@/components/StartFromScratch";
 import { useLocale } from "@/components/LocaleProvider";
 import { useDeckLibrary } from "@/components/DeckLibrary";
 import { SavedDecksOrganizer } from "@/components/SavedDecksOrganizer";
@@ -129,6 +134,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const [selectedImages, setSelectedImages] = useState<SelectedSlideImage[]>([]);
   const [targetCount, setTargetCount] = useState<TargetCountOption>(6);
   const [grade, setGrade] = useState("");
+  const [questionStyle, setQuestionStyle] =
+    useState<QuestionStyle>("multiple_choice");
   const [imageStatusAnnouncement, setImageStatusAnnouncement] = useState("");
   const [imageRejectionError, setImageRejectionError] = useState<string | null>(
     null,
@@ -510,6 +517,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             targetCount,
             titleOverride: lessonTitle.trim() || undefined,
             grade: grade || undefined,
+            questionStyle,
           },
         );
         finishClientIngest(visionResult, "vision_upload");
@@ -537,6 +545,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           clientResult = await ingestDocumentFileClient(selectedFile, {
             targetCount,
             grade: grade || undefined,
+            questionStyle,
             titleOverride: lessonTitle.trim() || undefined,
             aiKey,
             onProgress: setLoadingMessage,
@@ -561,6 +570,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             clientResult = await ingestUnknownJsonClient(parsedJson, {
               targetCount,
               grade: grade || undefined,
+              questionStyle,
               titleOverride: lessonTitle.trim() || undefined,
               source: "manual_import",
               aiKey,
@@ -570,6 +580,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             clientResult = await ingestPlainTextClient(trimmed, {
               targetCount,
               grade: grade || undefined,
+              questionStyle,
               titleOverride: lessonTitle.trim() || undefined,
               aiKey,
               onProgress: setLoadingMessage,
@@ -613,6 +624,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           body: JSON.stringify({
             ...(lessonTitle.trim() ? { title: lessonTitle.trim() } : {}),
             targetCount,
+            questionStyle,
             ...(grade ? { grade } : {}),
             images: compressedImages,
           }),
@@ -625,6 +637,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         if (grade) {
           formData.set("grade", grade);
         }
+        formData.set("questionStyle", questionStyle);
         if (lessonTitle.trim()) {
           formData.set("title", lessonTitle.trim());
         }
@@ -676,6 +689,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               buildApiUrl(
                 `/api/ingest/payload?${new URLSearchParams({
                   targetCount: String(targetCount),
+                  questionStyle,
                   ...(grade ? { grade } : {}),
                 })}`,
               ),
@@ -693,6 +707,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             body: JSON.stringify({
               text: trimmed,
               targetCount,
+              questionStyle,
               ...(grade ? { grade } : {}),
               ...(lessonTitle.trim() ? { title: lessonTitle.trim() } : {}),
             }),
@@ -747,13 +762,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   }
 
   return (
-    <div className="mobile-safe-shell mx-auto max-w-6xl lg:py-10">
-      <header className="mb-5 sm:mb-8">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-            {t.common.appName}
-          </span>
-          <div className="flex items-center gap-2 sm:gap-3">
+    <PageShell>
+      <PageHeader
+        className="mb-5 sm:mb-8"
+        title={t.launcher.heroTitle}
+        subtitle={t.launcher.heroSubtitle}
+        menu={
+          <>
             <GameButton
               variant="secondary"
               accent="indigo"
@@ -761,7 +776,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               href="/j"
               aria-label={t.launcher.joinWithPinBtn}
             >
-              <span className="sm:hidden">{t.launcher.joinWithPinShort}</span>
+              <span className="whitespace-nowrap sm:hidden">
+                {t.launcher.joinWithPinShort}
+              </span>
               <span className="hidden sm:inline">
                 {t.launcher.joinWithPinBtn}
               </span>
@@ -786,15 +803,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               {t.launcher.dashboardBtn}
             </GameButton>
             <UserMenu />
-          </div>
-        </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-content sm:text-3xl">
-          {t.launcher.heroTitle}
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-sm sm:text-base text-slate-600 dark:text-slate-400">
-          {t.launcher.heroSubtitle}
-        </p>
-      </header>
+          </>
+        }
+      />
 
       {isLoading && (
         <div
@@ -818,6 +829,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           {ingestError}
         </div>
       )}
+
+      <DraftGames />
+      <StartFromScratch />
 
       <div className="grid items-start gap-6 sm:gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {/* Importar Aula (protagonista) */}
@@ -1057,6 +1071,39 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   </select>
                 )}
               </Field>
+
+              <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
+                <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
+                  {t.launcher.questionStyleLegend}
+                </legend>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  {(
+                    [
+                      ["multiple_choice", t.launcher.styleMultipleChoice],
+                      ["true_false", t.launcher.styleTrueFalse],
+                      ["mixed", t.launcher.styleMixed],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label
+                      key={value}
+                      className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${questionStyle === value
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-200"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                        }`}
+                    >
+                      <input
+                        type="radio"
+                        name="questionStyle"
+                        value={value}
+                        checked={questionStyle === value}
+                        onChange={() => setQuestionStyle(value)}
+                        className="accent-indigo-600"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
 
               {/* Seletor de quantidade de questões (IA) — radio buttons acessíveis (RF04 + RNF01) */}
               <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
@@ -1360,6 +1407,6 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         {t.confirm.closeRoomBody}
       </ConfirmDialog>
       {deckLibrary.dialog}
-    </div>
+    </PageShell>
   );
 }

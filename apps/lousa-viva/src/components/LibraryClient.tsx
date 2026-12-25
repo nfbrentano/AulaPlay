@@ -11,11 +11,12 @@ import { ReportDialog } from "@/components/ReportDialog";
 import { useLocale } from "@/components/LocaleProvider";
 import { UserMenu } from "@/components/UserMenu";
 import {
-  ArrowLeftIcon,
   ConfirmDialog,
   Dialog,
   Field,
   GameButton,
+  PageHeader,
+  PageShell,
 } from "@/components/ui";
 import {
   buildApiUrl,
@@ -103,22 +104,19 @@ export function LibraryClient() {
   const school = context?.schools.find((s) => s.schoolId === schoolId);
 
   return (
-    <main id="main" className="mobile-safe-shell min-h-dvh bg-page text-content">
-      <div className="mx-auto max-w-5xl space-y-4">
-        <header className={`flex flex-wrap items-center justify-between gap-4 ${BOX}`}>
-          <div>
-            <h1 className="text-2xl font-bold sm:text-3xl">{t.library.title}</h1>
-            <p className="mt-1 text-sm text-content-muted">
-              {school && context!.schools.length === 1 ? school.name : t.library.subtitle}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <GameButton variant="secondary" href="/" leftIcon={<ArrowLeftIcon />}>
-              {t.common.backHome}
-            </GameButton>
-            <UserMenu />
-          </div>
-        </header>
+    <PageShell className="space-y-4">
+        <PageHeader
+          title={t.library.title}
+          subtitle={
+            school && context!.schools.length === 1 ? school.name : t.library.subtitle
+          }
+          back={{
+            href: "/",
+            label: t.lobby.headerBackHomeBtn,
+            shortLabel: t.common.homeShort,
+          }}
+          menu={<UserMenu />}
+        />
 
         {failed ? (
           <LoadError onRetry={() => void load()} />
@@ -155,8 +153,7 @@ export function LibraryClient() {
             <SchoolGames key={school.schoolId} uid={uid} schoolId={school.schoolId} />
           </>
         )}
-      </div>
-    </main>
+    </PageShell>
   );
 }
 
