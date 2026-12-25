@@ -3,7 +3,6 @@
 import { TeamStandingsBoard } from "@/components/TeamViews";
 import { findLiveTeam } from "@/lib/live-room-teams";
 import { UserMenu } from "@/components/UserMenu";
-import { pickDeckLanguages } from "@/lib/content-language";
 import {
   createSingleFlight,
   ReinforcementTimeoutError,
@@ -47,6 +46,7 @@ import {
 } from "@/lib/client-ingest";
 import {
   buildReinforcementDeckFromSummary,
+  deckFromMatchState,
   OriginalQuestionUnavailableError,
 } from "@/lib/deck-portability";
 import {
@@ -160,23 +160,7 @@ function ResultsScreen({
             ? {
                 sessionId,
                 source: localMatch.source,
-                gameDeck: {
-                  deckId: localMatch.deckId,
-                  lessonId: localMatch.lessonId,
-                  contentHash: "local",
-                  title: localMatch.lessonTitle,
-                  metadata: {
-                    subject: localMatch.subject,
-                    grade: localMatch.grade,
-                    ...pickDeckLanguages(localMatch),
-                    bnccCodes: localMatch.bnccCodes,
-                    extractionMode: "deterministic",
-                  },
-                  questions: localMatch.questions,
-                  createdAt: new Date(
-                    localMatch.startedAtMs ?? Date.now(),
-                  ).toISOString(),
-                },
+                gameDeck: deckFromMatchState(localMatch),
                 createdAt: new Date(
                   localMatch.startedAtMs ?? Date.now(),
                 ).toISOString(),
@@ -320,23 +304,7 @@ function ResultsScreen({
       if (!originalDeck) {
         const localMatch = loadMatchState(sessionId);
         if (localMatch) {
-          originalDeck = {
-            deckId: localMatch.deckId,
-            lessonId: localMatch.lessonId,
-            contentHash: localMatch.deckId,
-            title: localMatch.lessonTitle,
-            metadata: {
-              ...(localMatch.subject ? { subject: localMatch.subject } : {}),
-              ...(localMatch.grade ? { grade: localMatch.grade } : {}),
-              ...pickDeckLanguages(localMatch),
-              bnccCodes: localMatch.bnccCodes,
-              extractionMode: "deterministic",
-            },
-            questions: localMatch.questions,
-            createdAt: new Date(
-              localMatch.startedAtMs ?? Date.now(),
-            ).toISOString(),
-          };
+          originalDeck = deckFromMatchState(localMatch);
         } else if (user?.uid) {
           const saved = await loadTeacherSession(user.uid, sessionId).catch(
             () => null,

@@ -87,6 +87,29 @@ export function buildGameDeckFromMatchState(
   });
 }
 
+/**
+ * The deck of a match kept on this device, as it was played. Unlike
+ * buildGameDeckFromMatchState it keeps every question and changes no text.
+ */
+export function deckFromMatchState(match: MatchState): GameDeck {
+  return {
+    deckId: match.deckId,
+    lessonId: match.lessonId,
+    contentHash: match.deckId,
+    title: match.lessonTitle,
+    metadata: {
+      ...(match.subject ? { subject: match.subject } : {}),
+      ...(match.grade ? { grade: match.grade } : {}),
+      ...pickDeckLanguages(match),
+      bnccCodes: match.bnccCodes,
+      extractionMode: "deterministic",
+    },
+    questions: match.questions,
+    createdAt: new Date(match.startedAtMs ?? Date.now()).toISOString(),
+    ...(match.originalAuthor ? { originalAuthor: match.originalAuthor } : {}),
+  };
+}
+
 export function exportGameDeckToJson(deck: GameDeck): string {
   const validated = GameDeckSchema.parse({
     deckId: deck.deckId,
