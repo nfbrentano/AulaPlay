@@ -56,7 +56,7 @@ import {
   analyzeThermometer,
   buildSummaryCsv,
 } from "@/lib/pedagogical-report";
-import { resolveDynamicRouteParam } from "@/lib/route-params";
+import { useDynamicRouteParam } from "@/lib/route-params";
 import {
   loadTeacherSession,
   saveTeacherDeck,
@@ -77,17 +77,21 @@ const RANK_STYLES: Record<number, string> = {
   3: "border-orange-300 bg-orange-50/70 dark:border-orange-700 dark:bg-orange-950/40",
 };
 
-export function ResultsClient({
-  sessionId: propSessionId,
+export function ResultsClient(props: ResultsClientProps) {
+  const sessionId = useDynamicRouteParam(
+    props.sessionId,
+    "session",
+    /^\/results\/([^/]+)/,
+  );
+  return <ResultsScreen key={sessionId} {...props} sessionId={sessionId} />;
+}
+
+function ResultsScreen({
+  sessionId,
   initialSummary,
   initialSession,
   safeReturnUrl,
 }: ResultsClientProps) {
-  const sessionId = resolveDynamicRouteParam(
-    propSessionId,
-    "session",
-    /^\/results\/([^/]+)/,
-  );
   const router = useRouter();
   const { user, loading: authLoading, isConfigured } = useAuth();
   const { locale, t, formatNumber } = useLocale();
@@ -109,6 +113,7 @@ export function ResultsClient({
   const [rankingQuery, setRankingQuery] = useState("");
 
   useEffect(() => {
+    if (!sessionId) return;
     let cancelled = false;
     void (async () => {
       let activeSummary = loadMatchSummary(sessionId) ?? initialSummary;

@@ -36,7 +36,7 @@ import { useScreenWakeLock } from "@/lib/screen-wake-lock";
 import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
 import { ARENA_THEME_TOKENS, OPTION_PALETTE } from "@/lib/option-palette";
 import { validatePin } from "@/lib/pin";
-import { resolveDynamicRouteParam } from "@/lib/route-params";
+import { useDynamicRouteParam } from "@/lib/route-params";
 import {
   CryptoHackFeedbackBanner,
   CryptoHackTerminalStage,
@@ -88,12 +88,14 @@ const UNCONFIRMED_ANSWER_MS = 5_000;
 const STUDENT_WARNING_CLASS =
   "rounded-xl border border-amber-300 bg-amber-100 px-3 py-2 text-center text-sm font-bold text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100";
 
-export function StudentControllerClient({
-  pin: propPin,
-}: StudentControllerClientProps) {
-  const { locale, t, setRoomLocale, formatNumber } = useLocale();
-  const rawPin = resolveDynamicRouteParam(propPin, "000000", /^\/j\/([^/]+)/);
+export function StudentControllerClient(props: StudentControllerClientProps) {
+  const rawPin = useDynamicRouteParam(props.pin, "000000", /^\/j\/([^/]+)/);
   const pin = validatePin(rawPin) ?? rawPin;
+  return <StudentControllerScreen key={pin} pin={pin} />;
+}
+
+function StudentControllerScreen({ pin }: StudentControllerClientProps) {
+  const { locale, t, setRoomLocale, formatNumber } = useLocale();
 
   const [room, setRoom] = useState<LiveRoomDoc | null>(null);
   const [roomLoaded, setRoomLoaded] = useState(false);
@@ -161,9 +163,11 @@ export function StudentControllerClient({
   }, [setRoomLocale]);
 
   useEffect(() => {
+    if (!pin) return;
     if (!validatePin(pin)) {
       setRoom(null);
       setRoomLoaded(true);
+      setPlayerLoaded(true);
       setErrorText(t.student.invalidRoomCode);
       return;
     }

@@ -231,14 +231,22 @@ describe("Static export client-side ingest & Firebase Hosting config", () => {
 
   it("resolves dynamic route params from static placeholder when pathname is absent", () => {
     expect(
-      resolveDynamicRouteParam("sess_123", "session", /^\/lobby\/([^/]+)/),
+      resolveDynamicRouteParam("sess_123", "session", /^\/lobby\/([^/]+)/, null),
     ).toBe("sess_123");
     expect(
-      resolveDynamicRouteParam("session", "session", /^\/lobby\/([^/]+)/),
+      resolveDynamicRouteParam("session", "session", /^\/lobby\/([^/]+)/, null),
     ).toBe("");
     expect(
-      resolveDynamicRouteParam("482910", "000000", /^\/j\/([^/]+)/),
+      resolveDynamicRouteParam("482910", "000000", /^\/j\/([^/]+)/, null),
     ).toBe("482910");
+    expect(
+      resolveDynamicRouteParam(
+        "session",
+        "session",
+        /^\/lobby\/([^/]+)/,
+        "/lobby/sess_123",
+      ),
+    ).toBe("sess_123");
   });
 
   it("CT07: validates firebase.json hosting rewrites/headers and extension manifest permissions", () => {
