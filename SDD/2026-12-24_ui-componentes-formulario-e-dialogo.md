@@ -1,7 +1,8 @@
 # [UI] Componentes padronizados de formulário, botão e diálogo
 
 > **Status:** Em andamento
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Teste no emulador (2026-12-25):** Build estático do código da `main` (sem o PR 26), Firebase emulado, navegador do computador; celular emulado em 375x812. CA07: nas telas medidas (PIN, login, conclusão de cadastro, início, lobby e administração), os campos de texto têm fonte de 16px e 44px de altura. Falta confirmar num iPhone que não há zoom ao focar.
 
 ## Detalhes da Atividade
 
