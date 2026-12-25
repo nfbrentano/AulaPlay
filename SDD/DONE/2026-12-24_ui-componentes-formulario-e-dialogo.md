@@ -1,8 +1,8 @@
 # [UI] Componentes padronizados de formulário, botão e diálogo
 
-> **Status:** Em andamento
+> **Status:** Concluída
 > **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
-> **Teste no emulador (2026-12-25):** Build estático do código da `main` (sem o PR 26), Firebase emulado, navegador do computador; celular emulado em 375x812. CA07: nas telas medidas (PIN, login, conclusão de cadastro, início, lobby e administração), os campos de texto têm fonte de 16px e 44px de altura. Falta confirmar num iPhone que não há zoom ao focar.
+> **Teste no emulador (2026-12-25):** Build estático do código da `main` (sem o PR 26), Firebase emulado, navegador do computador; celular emulado em 375x812. CA07: nas telas medidas (PIN, login, conclusão de cadastro, início, lobby e administração), os campos de texto têm fonte de 16px e 44px de altura. Ausência de zoom ao focar confirmada num iPhone em 2026-12-25.
 
 ## Detalhes da Atividade
 
@@ -49,7 +49,7 @@
 - [x] **CA04:** Dado que a tela tem 360px de largura, quando um modal com conteúdo longo abre, então ele sobe de baixo, o corpo rola e as ações ficam visíveis.
 - [x] **CA05:** Dado que a migração terminou, quando os `<button>` são listados, então cada um restante consta como exceção no guia.
 - [x] **CA06:** Dado que o usuário aciona uma ação destrutiva, quando cancela a confirmação, então nada é apagado nem encerrado.
-- [ ] **CA07:** Dado que o aparelho é de toque, quando o usuário foca um campo, então o navegador não aplica zoom automático e o alvo tem ao menos 44px.
+- [x] **CA07:** Dado que o aparelho é de toque, quando o usuário foca um campo, então o navegador não aplica zoom automático e o alvo tem ao menos 44px.
 - [x] **CA08:** Dado que o idioma é en-US, quando os formulários e modais são percorridos, então não há texto em português e as validações são as mesmas de antes.
 
 ### Validação (2026-12-24)
@@ -57,7 +57,7 @@
 - Comandos: `pnpm typecheck`, `pnpm lint`, `pnpm test` (360 testes no app) e `build:static` com 0 erros.
 - Navegador, com banco local de teste: login, cadastro por convite, tela inicial, lobby, revisão, admin, sala ao vivo com um aluno, resultados, histórico e dashboard. Contraste medido nos dois temas; textos em inglês percorridos na tela inicial, lobby, admin, lousa e aluno; larguras de 360, 375, 768 e 1280px.
 - Janelas testadas com abrir, fechar e volta do foco: tradução (idioma e prévia, com resposta de IA simulada), revisão, QR Code, encerrar partida, voltar ao lobby, respostas incompletas, sair do jogo, carta da memória, revisão de erros e as confirmações de exclusão e encerramento. Tab e Esc por teclado foram usados em parte delas; todas usam o mesmo componente.
-- **CA07 pendente:** campos medidos com 16px e 44px, mas o zoom ao focar não foi conferido em iPhone (sem aparelho nem Xcode neste computador).
+- **CA07:** campos medidos com 16px e 44px; em 2026-12-25 o autor testou num iPhone, na pré-visualização do PR 28, e não houve zoom ao focar. O PR 28 corrigiu o campo de nome da escola, que caía para 14px a partir de 640px de largura.
 - Não testado: leitor de tela real, lousa de toque, projetor e janela de imagem ampliada da pergunta com imagem.
 
 ## O que a atividade não inclui
@@ -96,4 +96,4 @@
 - Discussões relacionadas: `SDD/DONE/2026-12-22_frontend-botoes-padronizados-e-icones-por-jogo.md`, `SDD/DONE/2026-12-15_fix-fechar-drawer-revisao-dialog.md`
 - Referências de design: [awesome-design-systems](https://github.com/alexpate/awesome-design-systems) (ex.: GitLab Pajamas, AWS Cloudscape, USWDS para anatomia de campo e modal)
 - Requisitos originais: pedido de 2026-12-24 — melhoria e padronização da interface web (desktop e mobile)
-- Issue / PR relacionado: preencher após abrir o PR
+- Issue / PR relacionado: [PR 22](https://github.com/nfbrentano/AulaPlay/pull/22) (implementação) e [PR 28](https://github.com/nfbrentano/AulaPlay/pull/28) (correção do CA07)
