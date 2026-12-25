@@ -14,6 +14,10 @@ import {
   type MatchState,
 } from "@/lib/game-engine";
 import { keyBelongsToFocusedControl } from "@/lib/focused-control";
+import {
+  areSingleKeyShortcutsEnabled,
+  isSingleCharacterKey,
+} from "@/lib/display-preferences";
 
 export function computeArenaViewModel(state: MatchState, imageFailed: boolean) {
   const currentQuestion = getCurrentQuestion(state);
@@ -159,6 +163,7 @@ export function handleArenaKeyPress(
     toggleMute: () => void;
     toggleFullscreen: () => void;
     toggleReadAloud?: () => void;
+    openShortcuts?: () => void;
   },
 ): void {
   const target = event.target as HTMLElement | null;
@@ -166,11 +171,20 @@ export function handleArenaKeyPress(
     target &&
     (target.tagName === "INPUT" ||
       target.tagName === "TEXTAREA" ||
-      target.tagName === "SELECT")
+      target.tagName === "SELECT" ||
+      target.isContentEditable)
   ) {
     return;
   }
   if (event.defaultPrevented || keyBelongsToFocusedControl(event)) return;
+
+  if (isSingleCharacterKey(event.key) && !areSingleKeyShortcutsEnabled()) {
+    return;
+  }
+  if (event.key === "?") {
+    handlers.openShortcuts?.();
+    return;
+  }
 
   const cmd = mapArenaKeyToCommand(event.key, state);
   if (!cmd) return;

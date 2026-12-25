@@ -3,6 +3,8 @@
 import { ReadAloudControl } from "@/components/ReadAloudControl";
 import { liveReadAloudContent } from "@/lib/read-aloud-content";
 import { useReadAloud } from "@/lib/use-read-aloud";
+import { LiveRegion } from "@/components/ui/LiveRegion";
+
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -688,7 +690,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
   }
 
   return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-arena-page text-content">
+    <main id="main" className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-arena-page text-content">
       <header className="flex items-center justify-between gap-2 rounded-xl border border-line bg-arena-surface px-4 py-3 shadow-sm">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -750,16 +752,77 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
         }}
       />
 
+      <LiveRegion
+        message={
+          status === "WAITING"
+            ? t.student.waitingBadge
+            : status === "QUESTION_ACTIVE" && activeQuestion
+              ? feedbackForActive && room?.pacingMode === "self_paced"
+                ? feedbackForActive.isCorrect
+                  ? formatMessage(t.student.selfPacedRight, {
+                      points: feedbackForActive.pointsEarned,
+                    })
+                  : formatMessage(t.student.selfPacedWrong, {
+                      option: feedbackForActive.correctOptionId,
+                    })
+                : chosenOption
+                  ? formatMessage(t.a11y.studentAnswerSent, {
+                      option: chosenOption,
+                    })
+                  : speedTimer?.expired
+                    ? t.student.timeUpWaiting
+                    : formatMessage(t.a11y.studentQuestion, {
+                        number: activeQuestion.questionNumber,
+                        prompt: activeQuestion.prompt,
+                      })
+              : status === "REVEAL" && room
+                ? `${
+                    feedbackForActive?.isCorrect
+                      ? t.student.revealRight
+                      : chosenOption
+                        ? t.student.revealAlmost
+                        : t.student.revealTimeout
+                  } ${
+                    feedbackForActive?.isCorrect
+                      ? formatMessage(t.student.revealPointsEarned, {
+                          points: feedbackForActive.pointsEarned,
+                        })
+                      : formatMessage(t.student.revealCorrectOption, {
+                          option:
+                            room.currentQuestion?.correctOptionId ??
+                            feedbackForActive?.correctOptionId ??
+                            "—",
+                        })
+                  }`
+                : status === "SCOREBOARD"
+                  ? formatMessage(t.a11y.studentScoreboard, {
+                      rank: myRankingEntry?.rank ?? "-",
+                      score: formatMessage(t.student.scoreboardPoints, {
+                        score: formatNumber(player?.score ?? 0),
+                      }),
+                    })
+                  : status === "SELF_PACED_DONE"
+                    ? t.student.selfPacedDoneTitle
+                    : status === "FINISHED"
+                      ? player
+                        ? formatMessage(t.student.finishedCongrats, {
+                            name: player.nickname,
+                          })
+                        : t.student.finishedFallback
+                      : ""
+        }
+      />
+
       <div aria-live="polite" className="space-y-2">
         {connectionNotice && (
-          <ConnectionNotice state={connectionNotice}>
+          <ConnectionNotice state={connectionNotice} live={false}>
             {connectionNotice === "lost"
               ? t.student.connectionLost
               : t.student.connectionRestored}
           </ConnectionNotice>
         )}
         {pendingAnswer && (
-          <p role="status" className={STUDENT_WARNING_CLASS}>
+          <p className={STUDENT_WARNING_CLASS}>
             {answerUnconfirmed || connectionLost
               ? t.student.answerUnconfirmed
               : t.student.answerSending}
@@ -958,7 +1021,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
             </h1>
             <ReadAloudControl reading={reading} className="mt-2" />
             {speedTimer && (
-              <div className="mt-3 space-y-1.5" aria-live="polite">
+              <div className="mt-3 space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-extrabold">
                   <span className="text-slate-700 dark:text-slate-200">
                     {t.student.speedQuizBadge}
@@ -1050,7 +1113,6 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
 
           {!chosenOption && speedTimer?.expired && (
             <p
-              role="status"
               className="text-center text-sm font-bold text-red-700 dark:text-red-300"
             >
               {t.student.timeUpWaiting}

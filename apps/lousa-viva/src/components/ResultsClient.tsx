@@ -515,7 +515,7 @@ function ResultsScreen({
   const hasMissed = analysis.allAttentionQuestions.length > 0;
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-page text-content">
+    <main id="main" className="mobile-safe-shell min-h-dvh bg-page text-content">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Cabeçalho e Ações Finais */}
         <header className="print-card relative flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">

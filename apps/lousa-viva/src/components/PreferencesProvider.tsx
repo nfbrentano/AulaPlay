@@ -15,6 +15,9 @@ import { useAppTheme } from "@/components/ThemeProvider";
 import { Dialog, GameButton } from "@/components/ui";
 import {
   applyMotionToDom,
+  areSingleKeyShortcutsEnabled,
+  setSingleKeyShortcuts,
+  subscribeSingleKeyShortcuts,
   isSoundMuted,
   loadMotionPreference,
   REDUCED_MOTION_QUERY,
@@ -48,6 +51,14 @@ export function usePreferences(): PreferencesContextValue {
 
 export function useSoundMuted(): boolean {
   return useSyncExternalStore(subscribeSound, isSoundMuted, () => false);
+}
+
+export function useSingleKeyShortcuts(): boolean {
+  return useSyncExternalStore(
+    subscribeSingleKeyShortcuts,
+    areSingleKeyShortcutsEnabled,
+    () => true,
+  );
 }
 
 /** One dialog for the whole app, so it survives menus and screen changes. */
@@ -126,6 +137,7 @@ function PreferencesDialog({
   const { t, locale, setLocale } = useLocale();
   const { preference, setPreference } = useAppTheme();
   const muted = useSoundMuted();
+  const singleKeys = useSingleKeyShortcuts();
   const [motion, setMotion] = useState<MotionPreference>("auto");
   const autoRead = useSyncExternalStore(
     subscribeSpeechPreferences,
@@ -211,6 +223,16 @@ function PreferencesDialog({
               />
             </>
           )}
+          <ChoiceGroup
+            name="pref-single-keys"
+            legend={t.preferences.shortcutsLegend}
+            value={singleKeys ? "on" : "off"}
+            options={[
+              ["on", t.preferences.shortcutsOn],
+              ["off", t.preferences.shortcutsOff],
+            ]}
+            onChange={(next) => setSingleKeyShortcuts(next === "on")}
+          />
           <ChoiceGroup
             name="pref-motion"
             legend={t.preferences.motionLegend}

@@ -103,7 +103,7 @@ export function LibraryClient() {
   const school = context?.schools.find((s) => s.schoolId === schoolId);
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-page text-content">
+    <main id="main" className="mobile-safe-shell min-h-dvh bg-page text-content">
       <div className="mx-auto max-w-5xl space-y-4">
         <header className={`flex flex-wrap items-center justify-between gap-4 ${BOX}`}>
           <div>

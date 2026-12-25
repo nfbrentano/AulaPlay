@@ -1,7 +1,9 @@
 # [UI] Acessibilidade WCAG 2.2 AA e atalhos de teclado descobríveis
 
-> **Status:** Rascunho
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
+> **Status:** Em andamento
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+
+> **Nota de implementação (2026-12-25):** RF02–RF10 implementados e conferidos no navegador local, sem Firebase (ver "Reauditoria" no relatório). Faltam: leitor de tela (CA04, CA07, CA13), tela do aluno e sala ao vivo (CA01), importar só pelo teclado (CA08), contraste com o ponteiro sobre os botões (CA14) e descrição do conteúdo das imagens das perguntas (CA07). A ajuda de atalhos fica na Arena, única tela com atalhos próprios. O painel e o link "pular" usam componentes já aprovados; não houve mockup.
 
 ## Detalhes da Atividade
 
@@ -49,17 +51,17 @@
 ## Critérios de Aceitação / Entregas
 
 - [ ] **CA01:** Dado que a auditoria é executada nas rotas listadas no relatório, quando as correções terminam, então não há violação crítica ou séria.
-- [ ] **CA02:** Dado que o usuário carrega uma página e pressiona Tab, quando o primeiro item recebe foco, então é o link para pular ao conteúdo.
-- [ ] **CA03:** Dado que o usuário navega por teclado nos dois temas, quando qualquer controle recebe foco, então o anel é visível com contraste >= 3:1.
+- [x] **CA02:** Dado que o usuário carrega uma página e pressiona Tab, quando o primeiro item recebe foco, então é o link para pular ao conteúdo.
+- [x] **CA03:** Dado que o usuário navega por teclado nos dois temas, quando qualquer controle recebe foco, então o anel é visível com contraste >= 3:1.
 - [ ] **CA04:** Dado que um aluno usa leitor de tela, quando a fase muda ou a resposta é avaliada, então ouve a mensagem uma única vez, sem precisar mover o foco.
-- [ ] **CA05:** Dado que o professor está na Arena, quando pressiona `?`, então vê os atalhos válidos para a dinâmica atual e Esc fecha o painel.
-- [ ] **CA06:** Dado que o foco está em um campo de texto, quando o usuário digita `?`, `m` ou `f`, então o caractere é digitado e nenhum atalho dispara.
+- [x] **CA05:** Dado que o professor está na Arena, quando pressiona `?`, então vê os atalhos válidos para a dinâmica atual e Esc fecha o painel.
+- [x] **CA06:** Dado que o foco está em um campo de texto, quando o usuário digita `?`, `m` ou `f`, então o caractere é digitado e nenhum atalho dispara.
 - [ ] **CA07:** Dado que há ícone, imagem ou gráfico com informação, quando lido por leitor de tela, então há nome ou texto equivalente; decorativos são ignorados.
 - [ ] **CA08:** Dado que o professor usa só o teclado, quando percorre importar, lobby, partida e resultado, então conclui o fluxo sem ficar preso.
-- [ ] **CA09:** Dado que as correções foram feitas, quando os comandos de verificação rodam, então terminam com 0 erros e os atalhos atuais continuam iguais.
-- [ ] **CA10:** Dado que o foco está em um botão da Arena, quando o usuário pressiona Espaço ou Enter, então o botão é acionado e o jogo não pausa nem revela.
-- [ ] **CA11:** Dado que o usuário desligou os atalhos, quando pressiona M, F ou um número, então nada acontece e os botões continuam funcionando.
-- [ ] **CA12:** Dado que o usuário troca de rota, quando lê o título da aba, então ele identifica a tela (ex.: "Resultados — AulaPlay"), no idioma ativo.
+- [x] **CA09:** Dado que as correções foram feitas, quando os comandos de verificação rodam, então terminam com 0 erros e os atalhos atuais continuam iguais.
+- [x] **CA10:** Dado que o foco está em um botão da Arena, quando o usuário pressiona Espaço ou Enter, então o botão é acionado e o jogo não pausa nem revela.
+- [x] **CA11:** Dado que o usuário desligou os atalhos, quando pressiona M, F ou um número, então nada acontece e os botões continuam funcionando.
+- [x] **CA12:** Dado que o usuário troca de rota, quando lê o título da aba, então ele identifica a tela (ex.: "Resultados — AulaPlay"), no idioma ativo.
 - [ ] **CA13:** Dado que o leitor de tela percorre a revisão de perguntas e os Flash Cards, quando chega a cada controle, então ouve um nome próprio e não há controle dentro de controle.
 - [ ] **CA14:** Dado que o axe roda nas telas e estados do relatório, quando as correções terminam, então não há `color-contrast`, `label-content-name-mismatch` nem `aria-prohibited-attr`, inclusive com o ponteiro sobre os botões.
 
@@ -106,4 +108,4 @@
 - Discussões relacionadas: `SDD/DONE/2026-12-23_ui-cabo-de-guerra-e-dicas-de-teclado-no-toque.md`
 - Referências de design: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) (fonte própria; as três referências pedidas não detalham acessibilidade); [documentação do SearXNG](https://docs.searxng.org/) (opção `hotkeys`); [awesome-design-systems](https://github.com/alexpate/awesome-design-systems) (ex.: USWDS, GOV da França DSFR, NHS para padrões acessíveis)
 - Requisitos originais: pedido de 2026-12-24 — melhoria e padronização da interface web (desktop e mobile)
-- Issue / PR relacionado: preencher após abrir o PR
+- Issue / PR relacionado: [PR #33](https://github.com/nfbrentano/AulaPlay/pull/33)

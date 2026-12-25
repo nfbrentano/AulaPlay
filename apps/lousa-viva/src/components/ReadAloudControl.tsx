@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale } from "@/components/LocaleProvider";
+import { useSingleKeyShortcuts } from "@/components/PreferencesProvider";
 import { Dialog, GameButton, SpeakerIcon, StopIcon } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import type { ReadAloud } from "@/lib/use-read-aloud";
@@ -20,6 +21,7 @@ export function ReadAloudControl({
   className = "",
 }: ReadAloudControlProps) {
   const { t } = useLocale();
+  const singleKeys = useSingleKeyShortcuts();
   const { availability, speaking, blocked, missingLanguage } = reading;
 
   if (availability === "idle" || availability === "loading") return null;
@@ -47,7 +49,7 @@ export function ReadAloudControl({
         surface={surface}
         size="sm"
         leftIcon={speaking ? <StopIcon /> : <SpeakerIcon />}
-        aria-keyshortcuts={shortcut}
+        aria-keyshortcuts={singleKeys ? shortcut : undefined}
         aria-haspopup={
           availability === "needs_consent" ? "dialog" : undefined
         }

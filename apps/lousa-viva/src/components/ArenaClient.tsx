@@ -2,7 +2,10 @@
 
 import { boardReadAloudContent } from "@/lib/read-aloud-content";
 import { useReadAloud } from "@/lib/use-read-aloud";
-import { useSoundMuted } from "@/components/PreferencesProvider";
+import {
+  useSingleKeyShortcuts,
+  useSoundMuted,
+} from "@/components/PreferencesProvider";
 import { useAppTheme } from "@/components/ThemeProvider";
 import { isSoundMuted, setSoundMuted } from "@/lib/display-preferences";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -49,6 +52,9 @@ import { ArenaScoreboardView } from "./arena/ArenaScoreboardView";
 import { ArenaStageContent } from "./arena/ArenaStageContent";
 import { ArenaFooter } from "./arena/ArenaFooter";
 import { ArenaDialogs } from "./arena/ArenaDialogs";
+import { ShortcutsDialog } from "./arena/ShortcutsDialog";
+import { LiveRegion } from "@/components/ui/LiveRegion";
+import { getArenaAnnouncement } from "@/lib/arena-announcement";
 import { trackClickedControl } from "@/lib/focused-control";
 
 interface ArenaClientProps {
@@ -71,11 +77,14 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const [backToLobbyConfirmOpen, setBackToLobbyConfirmOpen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const singleKeys = useSingleKeyShortcuts();
   useEscapeKey(controlsOpen, () => setControlsOpen(false));
 
   const { locale, t } = useLocale();
   const exitText = useMemo(() => getExitFlowMessages(locale), [locale]);
 
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
   const closeImageZoom = useCallback(() => setImageZoomOpen(false), []);
   const closeEndConfirm = useCallback(() => setEndConfirmOpen(false), []);
   const closeBackToLobbyConfirm = useCallback(
@@ -309,6 +318,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         toggleMute,
         toggleFullscreen,
         toggleReadAloud: reading.toggle,
+        openShortcuts: () => setShortcutsOpen(true),
       });
     };
 
@@ -349,6 +359,18 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       }}
       className="flex min-h-dvh w-full flex-col lg:h-dvh lg:overflow-hidden select-none"
     >
+      <LiveRegion
+        message={getArenaAnnouncement(
+          state,
+          {
+            question: currentQuestion,
+            totalQuestions: vm.activeQuestions.length,
+            isOpenBoxGrid: vm.isOpenBoxGrid,
+            isWheelSpinScreen: vm.isWheelSpinScreen,
+          },
+          t,
+        )}
+      />
       <ArenaHeader
         state={state}
         theme={theme}
@@ -364,6 +386,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         exitText={exitText}
         onAddTime={() => dispatchAction({ type: "ADD_TIME", seconds: 15 })}
         onTogglePause={() => dispatchAction({ type: "TOGGLE_PAUSE" })}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         onToggleControls={() => setControlsOpen((prev) => !prev)}
         onCloseControls={() => setControlsOpen(false)}
         onToggleMute={toggleMute}
@@ -431,9 +454,16 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             collectiveSelectedOption={vm.collectiveSelectedOption}
             theme={theme}
             dispatchAction={dispatchAction}
+        singleKeys={singleKeys}
           />
         </>
       )}
+
+      <ShortcutsDialog
+        open={shortcutsOpen}
+        state={state}
+        onClose={closeShortcuts}
+      />
 
       <ArenaDialogs
         showImage={vm.showImage}
