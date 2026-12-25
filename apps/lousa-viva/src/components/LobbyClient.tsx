@@ -1095,7 +1095,9 @@ function LobbyScreen({
             className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
           >
             <div>
-              <p className="font-bold">{t.lobby.ingestWarningTitle}</p>
+              {ingestWarning !== t.library.historyNotSaved && (
+                <p className="font-bold">{t.lobby.ingestWarningTitle}</p>
+              )}
               <p className="mt-0.5 text-amber-900 dark:text-amber-200">{ingestWarning}</p>
             </div>
             <GameButton

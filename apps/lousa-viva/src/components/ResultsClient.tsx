@@ -166,6 +166,7 @@ function ResultsScreen({
                     extractionMode: "deterministic",
                   },
                   questions: localMatch.questions,
+                  originalAuthor: localMatch.originalAuthor,
                   createdAt: new Date(
                     localMatch.startedAtMs ?? Date.now(),
                   ).toISOString(),
@@ -325,6 +326,7 @@ function ResultsScreen({
               extractionMode: "deterministic",
             },
             questions: localMatch.questions,
+            originalAuthor: localMatch.originalAuthor,
             createdAt: new Date(
               localMatch.startedAtMs ?? Date.now(),
             ).toISOString(),
@@ -389,14 +391,21 @@ function ResultsScreen({
           ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
         });
         if (user?.uid) {
-          void saveTeacherDeck(
-            user.uid,
-            result.gameDeck,
-            useAi ? "reinforcement_ai" : "reinforcement_direct",
-          ).catch(() => {});
-          void saveTeacherSession(user.uid, result.publicSession, {
-            status: "lobby",
-          }).catch(() => {});
+          // Opening the lobby can reload the page, which would drop a write in
+          // flight. The limit keeps an offline class from getting stuck here.
+          await Promise.race([
+            Promise.allSettled([
+              saveTeacherDeck(
+                user.uid,
+                result.gameDeck,
+                useAi ? "reinforcement_ai" : "reinforcement_direct",
+              ),
+              saveTeacherSession(user.uid, result.publicSession, {
+                status: "lobby",
+              }),
+            ]),
+            new Promise((resolve) => setTimeout(resolve, 5000)),
+          ]);
         }
         setReviewOpen(false);
         router.push(`/lobby/${result.sessionId}`);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useLayoutEffect, type RefObject } from "react";
 
 /**
  * Coordinates native HTML `<dialog>` open/close state with `closedby="any"` and
@@ -13,6 +13,15 @@ export function useAccessibleDialog(
   onClose: () => void,
   dismissible = true,
 ): void {
+  // A window removed while open never gets `close()`, and the browser only
+  // returns focus to the opener on close. A layout effect runs before removal.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [dialogRef]);
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
