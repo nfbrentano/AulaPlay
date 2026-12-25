@@ -83,6 +83,7 @@ describe("estrutura de página", () => {
       "DashboardClient",
       "HistoryClient",
       "LauncherClient",
+      "LibraryClient",
       "LobbyClient",
       "LoginClient",
       "ResultsClient",
