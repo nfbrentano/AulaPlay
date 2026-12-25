@@ -6,7 +6,7 @@ import { useLocale } from "@/components/LocaleProvider";
 import { ConfirmDialog, Dialog, GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
-  countHiddenImages,
+  getHiddenImageQuestions,
   getPublishIssues,
   type PublishIssue,
 } from "@/lib/library-publication";
@@ -118,7 +118,7 @@ function PublishDialog({
   const { t } = useLocale();
   const deck = saved.gameDeck;
   const issues = getPublishIssues(deck);
-  const hiddenImages = countHiddenImages(deck);
+  const hiddenImages = getHiddenImageQuestions(deck);
   const [selected, setSelected] = useState<string[]>(
     published.length === 0 && context.schools.length === 1
       ? [context.schools[0]!.schoolId]
@@ -316,9 +316,12 @@ function PublishDialog({
         <p className="mb-2 rounded-lg border border-line p-3">
           {t.library.notice}
         </p>
-        {hiddenImages > 0 && (
+        {hiddenImages.length > 0 && (
           <p className="mb-2 rounded-lg border border-line p-3">
-            {formatMessage(t.library.hiddenImages, { count: hiddenImages })}
+            {formatMessage(t.library.hiddenImages, {
+              count: hiddenImages.length,
+              questions: hiddenImages.join(", "),
+            })}
           </p>
         )}
 

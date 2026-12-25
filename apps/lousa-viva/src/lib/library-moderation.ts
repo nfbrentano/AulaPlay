@@ -48,9 +48,16 @@ export async function reportProblem(
 ): Promise<void> {
   const { uid, ...report } = input;
   const reportId = `${report.schoolId}_${report.publicationId}_${uid}`;
+  const cardRef = doc(db, "schools", report.schoolId, "publications", report.publicationId);
   await runTransaction(db, async (tx) => {
+    const card = await tx.get(cardRef);
+    if (!card.exists()) {
+      throw new Error("publication not found");
+    }
     tx.set(doc(db, "libraryReports", reportId), {
       ...report,
+      // Always use the current title so re-reporting works after a rename.
+      title: String(card.data()!.title),
       reportId,
       reporterUid: uid,
       updatedAt: serverTimestamp(),
@@ -136,7 +143,17 @@ export async function removeAuthorName(
     const name = (await getDoc(doc(db, "teachers", authorUid))).data()?.displayName;
     await deleteDoc(marker);
     if (!name) return;
-    for (const { ref, field } of cleared) await updateDoc(ref, { [field]: name });
+    const failures: unknown[] = [];
+    for (const { ref, field } of cleared) {
+      try {
+        await updateDoc(ref, { [field]: name });
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length > 0) {
+      throw new Error(`failed to restore ${failures.length} publication name(s)`);
+    }
   };
 
   try {

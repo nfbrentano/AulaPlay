@@ -8,6 +8,8 @@ import {
 } from "@/lib/deck-portability";
 import { createInitialMatchState } from "@/lib/game-engine";
 import {
+  countHiddenImages,
+  getHiddenImageQuestions,
   getPublishIssues,
   serializeDeckForLibrary,
 } from "@/lib/library-publication";
@@ -86,6 +88,37 @@ describe("jogo publicável", () => {
       deck({ questions: [question(), question(patch as Partial<GameQuestion>)] }),
     );
     expect(issues).toEqual([{ reason, questionNumber: 2 }]);
+  });
+
+  it("não duplica aviso quando a pergunta tem mais de uma alternativa vazia", () => {
+    const issues = getPublishIssues(
+      deck({
+        questions: [
+          question({
+            options: [
+              { id: "A", text: " " },
+              { id: "B", text: "Opção B" },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(issues).toEqual([{ reason: "empty_option", questionNumber: 1 }]);
+  });
+
+  it("identifica quais perguntas têm imagem oculta para os colegas", () => {
+    const mixed = deck({
+      questions: [
+        question({ id: "q1", imageUrl: "data:image/png;base64,abc" }),
+        question({ id: "q2", imageUrl: "https://externo.example.com/a.png" }),
+        question({ id: "q3", imageUrl: "/images/local.png" }),
+        question({ id: "q4", imageUrl: "https://lh3.googleusercontent.com/abc" }),
+        question({ id: "q5", imageUrl: "blob:https://aulaplay.web.app/123" }),
+        question({ id: "q6" }),
+      ],
+    });
+    expect(getHiddenImageQuestions(mixed)).toEqual([2, 5]);
+    expect(countHiddenImages(mixed)).toBe(2);
   });
 
   it("recusa acima do tamanho e de 50 perguntas", () => {
