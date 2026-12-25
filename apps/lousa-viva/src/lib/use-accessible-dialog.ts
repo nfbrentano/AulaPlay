@@ -13,8 +13,8 @@ export function useAccessibleDialog(
   onClose: () => void,
   dismissible = true,
 ): void {
-  // A window removed while open never gets `close()`, and the browser only
-  // returns focus to the opener on close. A layout effect runs before removal.
+  // A window taken off the page without `close()` leaves focus nowhere. A
+  // layout effect cleans up while the dialog is still in the document.
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     return () => {

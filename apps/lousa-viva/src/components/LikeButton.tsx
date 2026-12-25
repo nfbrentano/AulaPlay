@@ -37,7 +37,7 @@ export function LikeButton({
   }, [schoolId, publicationId, publishedAt, uid]);
 
   async function toggle() {
-    if (busy || liked === null) return;
+    if (busy) return;
     setBusy(true);
     try {
       onTotal(await setLiked(schoolId, publicationId, uid, !liked));
@@ -55,8 +55,9 @@ export function LikeButton({
       size="sm"
       pressed={liked === true}
       aria-pressed={liked === true}
-      // Not `disabled`: that would drop keyboard focus while saving.
-      aria-disabled={busy || liked === null}
+      // Not `disabled` while saving: that would drop the keyboard focus.
+      disabled={liked === null}
+      aria-disabled={busy || undefined}
       aria-label={
         liked
           ? `${t.library.liked}: ${card.title}`

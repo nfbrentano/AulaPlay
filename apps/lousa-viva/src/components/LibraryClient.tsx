@@ -436,7 +436,7 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
               <GameButton
                 variant="primary"
                 size="sm"
-                aria-disabled={busy}
+                aria-disabled={busy || undefined}
                 aria-label={formatMessage(t.library.playAria, { title: card.title })}
                 onClick={() => void play(card)}
               >
@@ -447,7 +447,7 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
                   variant="secondary"
                   accent="indigo"
                   size="sm"
-                  aria-disabled={busy}
+                  aria-disabled={busy || undefined}
                   aria-label={formatMessage(t.library.copyAria, { title: card.title })}
                   onClick={() => void copy(card)}
                 >
