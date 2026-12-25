@@ -1,8 +1,8 @@
 # [FIX] Convite de professor no idioma usado pelo administrador
 
-> **Status:** Em andamento
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
-> **Nota de conclusão:** CT01 a CT03 passaram (CA01 a CA05). CT05 e CT06 cobrem a página de cadastro. Falta o CT04, com envio de e-mail real após o deploy.
+> **Status:** Concluída
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Nota de conclusão:** CT01 a CT03 passaram (CA01 a CA05). CT05 (CA06) e CT06 (CA07) passaram em 2026-12-25; o CT06 foi feito em ambiente local, sem preferência salva. CT04 passou em 2026-12-25, em produção: e-mail e página de cadastro em `pt-BR` e em `en-US`. O PR #15 foi integrado em 2026-12-24.
 
 ## Detalhes da Atividade
 
@@ -43,13 +43,13 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que o admin usa a interface em `en-US`, quando convida um professor, então o envio é feito com `languageCode = "en-US"`.
-- [ ] **CA02:** Dado que o admin usa a interface em `pt-BR`, quando convida um professor, então o envio é feito com `languageCode = "pt-BR"`.
-- [ ] **CA03:** Dado que o admin usa a interface em `en-US`, quando reenvia um convite pendente (com as functions desligadas ou indisponíveis), então o envio é feito com `languageCode = "en-US"`.
-- [ ] **CA04:** Dado que nenhum idioma suportado foi informado, quando o convite é enviado, então o envio é feito com `languageCode = "pt-BR"`.
-- [ ] **CA05:** Dado que um convite foi enviado, quando o documento do professor é gravado, então nenhum campo novo é adicionado.
-- [ ] **CA06:** Dado que o admin usa a interface em `en-US`, quando convida ou reenvia, então o link aponta para `/concluir-cadastro` com `lang=en-US`.
-- [ ] **CA07:** Dado que o link tem `lang=en-US`, quando o professor o abre sem preferência salva, então a página aparece em inglês.
+- [x] **CA01:** Dado que o admin usa a interface em `en-US`, quando convida um professor, então o envio é feito com `languageCode = "en-US"`.
+- [x] **CA02:** Dado que o admin usa a interface em `pt-BR`, quando convida um professor, então o envio é feito com `languageCode = "pt-BR"`.
+- [x] **CA03:** Dado que o admin usa a interface em `en-US`, quando reenvia um convite pendente (com as functions desligadas ou indisponíveis), então o envio é feito com `languageCode = "en-US"`.
+- [x] **CA04:** Dado que nenhum idioma suportado foi informado, quando o convite é enviado, então o envio é feito com `languageCode = "pt-BR"`.
+- [x] **CA05:** Dado que um convite foi enviado, quando o documento do professor é gravado, então nenhum campo novo é adicionado.
+- [x] **CA06:** Dado que o admin usa a interface em `en-US`, quando convida ou reenvia, então o link aponta para `/concluir-cadastro` com `lang=en-US`.
+- [x] **CA07:** Dado que o link tem `lang=en-US`, quando o professor o abre sem preferência salva, então a página aparece em inglês.
 
 ## O que a atividade não inclui
 
