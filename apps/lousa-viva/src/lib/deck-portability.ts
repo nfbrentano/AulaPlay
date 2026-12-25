@@ -7,21 +7,22 @@ import {
   type GameSessionSummary,
 } from "@lousa-viva/contracts/schemas";
 import { getActiveQuestions, type MatchState } from "./game-engine";
+import { normalizeQuestionType } from "./question-rules";
 
 function sanitizeQuestion(q: GameQuestion): GameQuestion {
   const cleanOptions = q.options.map((opt) => ({
     id: opt.id,
-    text: opt.text.trim() || `Opção ${opt.id}`,
+    text: opt.text.trim(),
   }));
-  const hasCorrect = cleanOptions.some((opt) => opt.id === q.correctOptionId);
   return {
     id: q.id.trim() || `q_${Date.now().toString(36)}`,
     ...(q.sourceSlideIndex ? { sourceSlideIndex: q.sourceSlideIndex } : {}),
-    type: cleanOptions.length === 2 ? "true_false" : "multiple_choice",
-    prompt: q.prompt.trim() || "Pergunta sem título",
+    type: normalizeQuestionType(q).type,
+    prompt: q.prompt.trim(),
     ...(q.imageUrl?.trim() ? { imageUrl: q.imageUrl.trim() } : {}),
     options: cleanOptions,
-    correctOptionId: hasCorrect ? q.correctOptionId : cleanOptions[0]!.id,
+    // Never picked on the teacher's behalf: the schema rejects a wrong id.
+    correctOptionId: q.correctOptionId,
     ...(q.explanation?.trim() ? { explanation: q.explanation.trim() } : {}),
     ...(q.bnccCode?.trim()
       ? { bnccCode: q.bnccCode.trim().toUpperCase().slice(0, 32) }
@@ -55,6 +56,9 @@ export function buildGameDeckFromMatchState(
 ): GameDeck {
   const active = getActiveQuestions(state.questions);
   const chosen = active.length > 0 ? active : state.questions;
+  if (chosen.some((q) => q.missingAnswer)) {
+    throw new Error("Há pergunta sem resposta certa marcada.");
+  }
   const cleanQuestions = chosen.map((q) => sanitizeQuestion(q));
   const newIdSuffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const deckId = options.asCopy ? `deck_${newIdSuffix}` : state.deckId;

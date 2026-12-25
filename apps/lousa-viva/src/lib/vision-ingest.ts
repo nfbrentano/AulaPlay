@@ -18,6 +18,7 @@ import {
   type IngestDependencies,
 } from "./ingest-service";
 import { getMultimodalSlideExtractor } from "./quiz-extractor";
+import { parseQuestionStyle } from "@lousa-viva/quiz-extractor";
 import { gradeCalibration, parseGradeLevel } from "./grade-levels";
 import {
   checkIngestRateLimit,
@@ -74,6 +75,7 @@ const VisionIngestRequestSchema = z.object({
   returnUrl: z.string().trim().optional(),
   targetCount: z.union([z.number(), z.string()]).optional(),
   grade: z.string().max(80).optional(),
+  questionStyle: z.string().max(20).optional(),
   images: z
     .array(VisionImageEntrySchema)
     .min(1, "Envie ao menos 1 imagem de slide.")
@@ -191,8 +193,11 @@ export function createVisionIngestHandler(deps: VisionIngestDependencies = {}) {
         parsedBody.data.targetCount,
       );
       const grade = parseGradeLevel(parsedBody.data.grade);
+      const parsedStyle = parseQuestionStyle(parsedBody.data.questionStyle);
+      const style = parsedStyle === "multiple_choice" ? undefined : parsedStyle;
       const extraction = await extractor.extract({
-        ...(grade ? { grade: gradeCalibration(grade) } : {}),
+        ...(grade ? { grade: gradeCalibration(grade, style) } : {}),
+        ...(style ? { questionStyle: style } : {}),
         kind: "images",
         title: parsedBody.data.title,
         returnUrl: parsedBody.data.returnUrl,
@@ -206,6 +211,7 @@ export function createVisionIngestHandler(deps: VisionIngestDependencies = {}) {
         ...deps,
         sessionStore: store,
         ...(grade ? { grade: grade.value } : {}),
+        ...(style ? { questionStyle: style } : {}),
         ...(resolvedTargetCount !== undefined
           ? { targetCount: resolvedTargetCount }
           : {}),
