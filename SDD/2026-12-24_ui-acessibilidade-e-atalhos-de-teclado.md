@@ -108,4 +108,4 @@
 - Discussões relacionadas: `SDD/DONE/2026-12-23_ui-cabo-de-guerra-e-dicas-de-teclado-no-toque.md`
 - Referências de design: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) (fonte própria; as três referências pedidas não detalham acessibilidade); [documentação do SearXNG](https://docs.searxng.org/) (opção `hotkeys`); [awesome-design-systems](https://github.com/alexpate/awesome-design-systems) (ex.: USWDS, GOV da França DSFR, NHS para padrões acessíveis)
 - Requisitos originais: pedido de 2026-12-24 — melhoria e padronização da interface web (desktop e mobile)
-- Issue / PR relacionado: preencher após abrir o PR
+- Issue / PR relacionado: [PR #33](https://github.com/nfbrentano/AulaPlay/pull/33)
