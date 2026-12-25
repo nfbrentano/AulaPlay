@@ -973,6 +973,13 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     emptyDecks: "You haven't saved any decks yet.",
   },
   library: {
+    playBtn: "Play",
+    playAria: "Play {title}",
+    copyBtn: "Copy to my lessons",
+    copyAria: "Copy {title} to my lessons",
+    copied: "{title} is now in your lessons.",
+    useCount: "Uses: {count}",
+    historyNotSaved: "This result could not be saved to your history.",
     title: "Library",
     subtitle: "Games published by teachers at your school",
     school: "School",

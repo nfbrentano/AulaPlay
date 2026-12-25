@@ -19,6 +19,7 @@ import {
   loadPublicationDeck,
   loadLibraryContext,
   publishDeck,
+  recordUse,
   pickSchool,
   retirePublication,
 } from "@/lib/school-library";
@@ -141,6 +142,32 @@ describe.skipIf(!PORT)("biblioteca no emulador", () => {
     const opened = await loadPublicationDeck("s2", "ana_p0", db);
     expect(opened.questions).toEqual(deck.questions);
   }, 60_000);
+
+  it("conta um uso por colega, nunca o autor, e recomeça ao republicar", async () => {
+    const seed = dbAs("owner");
+    await setDoc(doc(seed, "teachers", "bia"), { displayName: "Bia", schoolIds: ["s1"] });
+    const ana = dbAs({ sub: "ana" });
+    const bia = dbAs({ sub: "bia" });
+    const input = {
+      uid: "ana",
+      authorName: "Ana",
+      deck,
+      deckId: "uso",
+      deckUpdatedAtIso: "2026-12-25T12:00:00.000Z",
+      schoolIds: ["s1"],
+    };
+    await publishDeck(input, ana);
+    const card = doc(ana, "schools", "s1", "publications", "ana_uso");
+    expect(await recordUse("s1", "ana_uso", "ana", ana)).toBe(false);
+    expect(await recordUse("s1", "ana_uso", "bia", bia)).toBe(true);
+    expect(await recordUse("s1", "ana_uso", "bia", bia)).toBe(false);
+    expect((await getDoc(card)).data()!.useCount).toBe(1);
+
+    await retirePublication("s1", "ana_uso", ana);
+    await publishDeck(input, ana);
+    expect(await recordUse("s1", "ana_uso", "bia", bia)).toBe(true);
+    expect((await getDoc(card)).data()!.useCount).toBe(1);
+  });
 
   it("informa a escola que falhou e não grava nada nela", async () => {
     const db = dbAs({ sub: "ana" });

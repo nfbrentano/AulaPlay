@@ -177,16 +177,16 @@ export async function saveTeacherDeck(
   uid: string,
   deck: GameDeck,
   source: string,
-): Promise<void> {
+): Promise<boolean> {
   if (!isFirebaseClientConfigured() || !uid || !deck.deckId) {
-    return;
+    return false;
   }
   const safeDeckId = deck.deckId.trim().slice(0, 80);
-  if (!safeDeckId) return;
+  if (!safeDeckId) return false;
 
   const gameDeckJson = JSON.stringify(deck);
   if (gameDeckJson.length > MAX_SERIALIZED_DECK_CHARS) {
-    return;
+    return false;
   }
 
   const db = getFirebaseDb();
@@ -212,6 +212,7 @@ export async function saveTeacherDeck(
       createdAt: serverTimestamp(),
     });
   }
+  return true;
 }
 
 export async function listRecentTeacherDecks(
@@ -350,20 +351,20 @@ export async function saveTeacherSession(
     status?: TeacherSessionStatus;
     summary?: GameSessionSummary | null;
   } = {},
-): Promise<void> {
+): Promise<boolean> {
   if (!isFirebaseClientConfigured() || !uid || !session.sessionId) {
-    return;
+    return false;
   }
 
   const safeSessionId = session.sessionId.trim().slice(0, 80);
   const safeDeckId = session.gameDeck.deckId.trim().slice(0, 80);
-  if (!safeSessionId || !safeDeckId) return;
+  if (!safeSessionId || !safeDeckId) return false;
 
   const gameSessionJson = JSON.stringify(session);
   const summaryJson = options.summary ? JSON.stringify(options.summary) : null;
   const totalLen = gameSessionJson.length + (summaryJson?.length ?? 0);
   if (totalLen > MAX_SERIALIZED_SESSION_CHARS) {
-    return;
+    return false;
   }
 
   const db = getFirebaseDb();
@@ -391,6 +392,7 @@ export async function saveTeacherSession(
       createdAt: serverTimestamp(),
     });
   }
+  return true;
 }
 
 export async function loadTeacherSession(

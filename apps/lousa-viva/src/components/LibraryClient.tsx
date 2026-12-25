@@ -15,13 +15,23 @@ import {
   Field,
   GameButton,
 } from "@/components/ui";
-import { formatMessage } from "@/lib/i18n";
 import {
+  buildApiUrl,
+  ingestDeckClient,
+  saveClientIngestWarning,
+  shouldUseClientSideIngest,
+} from "@/lib/client-ingest";
+import { hydrateMatchFromIngest } from "@/lib/match-storage";
+import { formatMessage } from "@/lib/i18n";
+import { saveTeacherDeck, saveTeacherSession } from "@/lib/teacher-firestore";
+import {
+  buildDeckFromLibrary,
   isLibraryEnabled,
   listPublications,
   loadLibraryContext,
   loadPublicationDeck,
   pickSchool,
+  recordUse,
   rememberSchool,
   retirePublication,
   type LibraryContext,
@@ -143,6 +153,80 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
   const [retiring, setRetiring] = useState<PublicationCard | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const router = useRouter();
+
+  /** Counting is secondary: failing to count never blocks copying or playing. */
+  async function countUse(card: PublicationCard) {
+    try {
+      if (await recordUse(schoolId, card.publicationId, uid)) {
+        setItems((current) =>
+          current.map((c) =>
+            c.publicationId === card.publicationId
+              ? { ...c, useCount: c.useCount + 1 }
+              : c,
+          ),
+        );
+      }
+    } catch {
+      // The game was already copied or opened.
+    }
+  }
+
+  async function copy(card: PublicationCard) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const deck = buildDeckFromLibrary(
+        await loadPublicationDeck(schoolId, card.publicationId),
+        card,
+      );
+      if (!(await saveTeacherDeck(uid, deck, "library_copy"))) {
+        throw new Error("not saved");
+      }
+      await countUse(card);
+      setNotice(formatMessage(t.library.copied, { title: card.title }));
+    } catch {
+      setNotice(t.library.genericError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Opens the lobby without creating a deck; only the match goes to history. */
+  async function play(card: PublicationCard) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const deck = buildDeckFromLibrary(
+        await loadPublicationDeck(schoolId, card.publicationId),
+        card,
+      );
+      let sessionId: string;
+      if (shouldUseClientSideIngest()) {
+        const result = ingestDeckClient(deck, { source: "manual_import" });
+        sessionId = result.sessionId;
+        const saved = await saveTeacherSession(uid, result.publicSession, {
+          status: "lobby",
+        }).catch(() => false);
+        if (!saved) saveClientIngestWarning(sessionId, t.library.historyNotSaved);
+      } else {
+        const response = await fetch(buildApiUrl("/api/sessions/from-deck"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gameDeck: deck }),
+        });
+        const data = (await response.json()) as { sessionId?: string };
+        if (!response.ok || !data.sessionId) throw new Error("not opened");
+        sessionId = data.sessionId;
+        hydrateMatchFromIngest({ sessionId, gameDeck: deck, source: "manual_import" });
+      }
+      await countUse(card);
+      router.push(`/lobby/${sessionId}`);
+    } catch {
+      setNotice(t.library.genericError);
+      setBusy(false);
+    }
+  }
 
   const load = useCallback(
     async (after: QueryDocumentSnapshot | null) => {
@@ -233,7 +317,31 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
             <h2 className="break-words font-bold">{card.title}</h2>
             <p className="text-sm text-content-muted">{meta(card)}</p>
             <div className="text-sm">{authorLines(card)}</div>
+            <p className="text-sm text-content-muted">
+              {formatMessage(t.library.useCount, { count: card.useCount })}
+            </p>
             <div className="mt-auto flex flex-wrap gap-2">
+              <GameButton
+                variant="primary"
+                size="sm"
+                disabled={busy}
+                aria-label={formatMessage(t.library.playAria, { title: card.title })}
+                onClick={() => void play(card)}
+              >
+                {t.library.playBtn}
+              </GameButton>
+              {card.authorUid !== uid && (
+                <GameButton
+                  variant="secondary"
+                  accent="indigo"
+                  size="sm"
+                  disabled={busy}
+                  aria-label={formatMessage(t.library.copyAria, { title: card.title })}
+                  onClick={() => void copy(card)}
+                >
+                  {t.library.copyBtn}
+                </GameButton>
+              )}
               <GameButton
                 variant="secondary"
                 accent="indigo"

@@ -104,8 +104,12 @@ rules_version = '2';
 //       self-declared, but forced to null when the uid is in /removedAuthors)
 //   - title (1..180), subject, grade (<= 80, nullable), bnccCodes (list <= 50),
 //     questionCount (1..50), sourceUpdatedAt: timestamp
-//   - likeCount, useCount: int (start at 0; not writable yet)
+//   - likeCount, useCount: int (start at 0; move by one, only with the caller's own mark)
 //   - updatedAt: timestamp (request.time on every publish)
+//
+// Subcollection: .../publications/{publicationId}/uses/{uid}
+// Access: Own get; created by a member who is not the author, together with the counter.
+// Fields: publishedAt (copy of the publication's)
 //
 // Subcollection: .../publications/{publicationId}/content/deck
 // Access: Members get; list denied. Written and removed only together with the card.
@@ -924,6 +928,43 @@ service cloud.firestore {
         'questionCount', 'sourceUpdatedAt', 'likeCount', 'useCount', 'publishedAt', 'updatedAt'];
     }
 
+    function publicationPath(schoolId, publicationId) {
+      return /databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId);
+    }
+
+    // A mark (use or like) belongs to one publishing of the game: after being
+    // retired and published again, old marks no longer count.
+    function canAddMark(schoolId, publicationId, uid, counter) {
+      return isOwner(uid) &&
+        isSchoolMember(schoolId) &&
+        get(publicationPath(schoolId, publicationId)).data.authorUid != uid &&
+        hasOnlyAllowedFields(['publishedAt']) &&
+        request.resource.data.publishedAt == get(publicationPath(schoolId, publicationId)).data.publishedAt &&
+        (resource == null || resource.data.publishedAt != request.resource.data.publishedAt) &&
+        getAfter(publicationPath(schoolId, publicationId)).data[counter] ==
+          get(publicationPath(schoolId, publicationId)).data[counter] + 1;
+    }
+
+    // The counter moves by one, only together with the caller's own mark
+    function isCounterStep(schoolId, publicationId, marks, counter, step) {
+      return isSchoolMember(schoolId) &&
+        resource.data.authorUid != request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([counter]) &&
+        request.resource.data[counter] == resource.data[counter] + step &&
+        hasCurrentMark(schoolId, publicationId, marks) == (step < 0) &&
+        willHaveCurrentMark(schoolId, publicationId, marks) == (step > 0);
+    }
+
+    function hasCurrentMark(schoolId, publicationId, marks) {
+      let mark = /databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId)/$(marks)/$(request.auth.uid);
+      return exists(mark) && get(mark).data.publishedAt == resource.data.publishedAt;
+    }
+
+    function willHaveCurrentMark(schoolId, publicationId, marks) {
+      let mark = /databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId)/$(marks)/$(request.auth.uid);
+      return existsAfter(mark) && getAfter(mark).data.publishedAt == resource.data.publishedAt;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -1067,11 +1108,21 @@ service cloud.firestore {
             (request.resource.data.authorName == resource.data.authorName ||
               request.resource.data.authorName == null) &&
             (request.resource.data.originalAuthorName == resource.data.originalAuthorName ||
-              request.resource.data.originalAuthorName == null));
+              request.resource.data.originalAuthorName == null)) ||
+          // Counter: a colleague records their first use in the same write
+          isCounterStep(schoolId, publicationId, 'uses', 'useCount', 1);
 
         allow delete: if (isAdmin() ||
             (isSchoolMember(schoolId) && resource.data.authorUid == request.auth.uid)) &&
           !existsAfter(/databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId)/content/deck);
+
+        // One per colleague: what backs useCount
+        match /uses/{uid} {
+          allow get: if isOwner(uid) && canReadLibrary(schoolId);
+          allow list: if false;
+          allow create, update: if canAddMark(schoolId, publicationId, uid, 'useCount');
+          allow delete: if false;
+        }
 
         match /content/{contentId} {
           allow get: if contentId == 'deck' && canReadLibrary(schoolId);

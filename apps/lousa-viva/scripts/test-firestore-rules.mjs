@@ -378,6 +378,29 @@ await expectRule("autor apaga só o cartão", false, () => deleteDoc(pubRef(ana,
 await expectRule("autor apaga só o conteúdo", false, () => deleteDoc(contentRef(ana, "lib1", "ana_d1")));
 await expectRule("colega retira", false, retire(bia, "lib1", "ana_d1"));
 
+// Usos: um por colega, sempre junto do total
+const useRef = (db, uid, id = "ana_d1") => doc(pubRef(db, "lib1", id), "uses", uid);
+const publishedAtOf = async (id) => (await getDoc(pubRef(seed, "lib1", id))).data().publishedAt;
+const stamp = await publishedAtOf("ana_d1");
+const countUse = (db, uid, total, at = stamp) => () => {
+  const batch = writeBatch(db);
+  batch.set(useRef(db, uid), { publishedAt: at });
+  batch.update(pubRef(db, "lib1", "ana_d1"), { useCount: total });
+  return batch.commit();
+};
+await expectRule("colega grava o total direto", false, () =>
+  updateDoc(pubRef(bia, "lib1", "ana_d1"), { useCount: 1 }),
+);
+await expectRule("colega grava o uso sem o total", false, () =>
+  setDoc(useRef(bia, "bia"), { publishedAt: stamp }),
+);
+await expectRule("colega soma 5 usos", false, countUse(bia, "bia", 5));
+await expectRule("uso em nome de outro", false, countUse(bia, "eva", 1));
+await expectRule("autor conta o próprio uso", false, countUse(ana, "ana", 1));
+await expectRule("professor de outra escola conta uso", false, countUse(caio, "caio", 1));
+await expectRule("colega conta o primeiro uso", true, countUse(bia, "bia", 1));
+await expectRule("colega conta de novo", false, countUse(bia, "bia", 2));
+
 await expectRule("publica cópia com autor original", true,
   publish(bia, "lib1", "bia", { originalAuthorUid: "ana", originalAuthorName: "Ana" }),
 );

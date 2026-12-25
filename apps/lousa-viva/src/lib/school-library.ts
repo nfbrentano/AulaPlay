@@ -217,6 +217,8 @@ export interface PublicationCard {
   grade: string | null;
   bnccCodes: string[];
   questionCount: number;
+  useCount: number;
+  likeCount: number;
 }
 
 export interface LibraryPage {
@@ -280,4 +282,50 @@ export function rememberSchool(uid: string, schoolId: string): void {
   } catch {
     // Same as above.
   }
+}
+
+/**
+ * The library game as a new deck of this teacher: new ids, so that nothing of
+ * theirs is overwritten, and the credit for whoever made it.
+ */
+export function buildDeckFromLibrary(
+  deck: GameDeck,
+  card: PublicationCard,
+): GameDeck {
+  const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    ...deck,
+    deckId: `deck_${suffix}`,
+    lessonId: `lsn_${suffix}`,
+    contentHash: `lib_${suffix}`,
+    originalAuthor: card.originalAuthorUid
+      ? { uid: card.originalAuthorUid, name: card.originalAuthorName }
+      : { uid: card.authorUid, name: card.authorName },
+  };
+}
+
+/**
+ * Counts this teacher as one use of the publication, once. The author does not
+ * count. Returns true when the total went up.
+ */
+export async function recordUse(
+  schoolId: string,
+  publicationId: string,
+  uid: string,
+  db: Firestore = getFirebaseDb(),
+): Promise<boolean> {
+  const cardRef = doc(db, "schools", schoolId, "publications", publicationId);
+  const useRef = doc(cardRef, "uses", uid);
+  return runTransaction(db, async (tx) => {
+    const card = (await tx.get(cardRef)).data();
+    if (!card || card.authorUid === uid) return false;
+    const use = (await tx.get(useRef)).data();
+    // A game retired and published again starts over.
+    if (use && (use.publishedAt as Timestamp).isEqual(card.publishedAt)) {
+      return false;
+    }
+    tx.set(useRef, { publishedAt: card.publishedAt });
+    tx.update(cardRef, { useCount: card.useCount + 1 });
+    return true;
+  });
 }

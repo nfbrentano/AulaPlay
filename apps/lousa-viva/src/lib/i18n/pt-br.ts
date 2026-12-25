@@ -974,6 +974,13 @@ export const PT_BR_MESSAGES = {
     emptyDecks: "Você ainda não salvou nenhum baralho.",
   },
   library: {
+    playBtn: "Jogar",
+    playAria: "Jogar {title}",
+    copyBtn: "Copiar para mim",
+    copyAria: "Copiar {title} para mim",
+    copied: "{title} agora está nos seus baralhos.",
+    useCount: "Usos: {count}",
+    historyNotSaved: "Este resultado não pôde ser salvo no histórico.",
     title: "Biblioteca",
     subtitle: "Jogos publicados por professores da sua escola",
     school: "Escola",
