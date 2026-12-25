@@ -1,5 +1,8 @@
 "use client";
 
+import { ReadAloudControl } from "@/components/ReadAloudControl";
+import { liveReadAloudContent } from "@/lib/read-aloud-content";
+import { useReadAloud } from "@/lib/use-read-aloud";
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -315,6 +318,47 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
     roomLoaded,
     selfPacedIndex,
   ]);
+
+  // Read aloud: only what this phone is showing.
+  const readingQuestion = status === "REVEAL" ? room?.currentQuestion : activeQuestion;
+  const readingFeedback =
+    player?.lastFeedback?.questionId === effectiveQuestionId
+      ? player.lastFeedback
+      : null;
+  // Right answers in Crypto Hack go to the terminals: nothing is shown to read.
+  const feedbackOnScreen =
+    status === "QUESTION_ACTIVE" &&
+    room?.pacingMode === "self_paced" &&
+    !(room.dynamic === "crypto_hack" && readingFeedback?.isCorrect);
+  const revealedOptionId =
+    status === "REVEAL"
+      ? (room?.currentQuestion?.correctOptionId ??
+        readingFeedback?.correctOptionId)
+      : feedbackOnScreen
+        ? readingFeedback?.correctOptionId
+        : undefined;
+  const readingContent = liveReadAloudContent({
+    question: readingQuestion,
+    open: status === "QUESTION_ACTIVE",
+    reveal: revealedOptionId
+      ? {
+          correctOptionId: revealedOptionId,
+          explanation:
+            room?.currentQuestion?.explanation ?? readingFeedback?.explanation,
+        }
+      : null,
+    answer:
+      pendingAnswer?.questionId === effectiveQuestionId
+        ? pendingAnswer.optionId
+        : submittedByQuestion[effectiveQuestionId],
+  });
+  const reading = useReadAloud({
+    segments: readingContent.segments,
+    contentKey: readingContent.contentKey,
+    autoKey: readingContent.autoKey,
+    onlineVoice: room?.studentOnlineVoice ? "allowed" : "local_only",
+    enabled: room?.studentReadAloud !== false,
+  });
 
   // A question started: nothing may sit on top of the answers.
   useEffect(() => {
@@ -912,6 +956,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
             <h1 className="mt-1.5 text-base font-bold leading-snug text-content">
               {activeQuestion.prompt}
             </h1>
+            <ReadAloudControl reading={reading} className="mt-2" />
             {speedTimer && (
               <div className="mt-3 space-y-1.5" aria-live="polite">
                 <div className="flex items-center justify-between text-xs font-extrabold">
@@ -1143,6 +1188,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                     "—",
                 })}
           </p>
+          <ReadAloudControl reading={reading} className="mt-3" />
           {(room.currentQuestion?.explanation ||
             feedbackForActive?.explanation) && (
             <p className="mt-2 text-xs opacity-90">

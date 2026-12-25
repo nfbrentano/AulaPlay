@@ -1,5 +1,9 @@
 "use client";
 
+import { ReadAloudControl } from "@/components/ReadAloudControl";
+import { liveReadAloudContent } from "@/lib/read-aloud-content";
+import { useReadAloud } from "@/lib/use-read-aloud";
+import { pickDeckLanguages, withDeckLanguages } from "@/lib/content-language";
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { isSoundMuted } from "@/lib/display-preferences";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -191,7 +195,7 @@ export function QrLiveArenaClient({
           pacingMode: room?.pacingMode ?? "live_sync",
           allowCustomName: room?.allowCustomName ?? false,
           totalGames: room?.totalGames ?? 1,
-          questions: deck.questions,
+          questions: withDeckLanguages(deck.questions, deck.metadata),
           startedAtMs: Date.now(),
         };
         saveLiveRoomHostPayload(rebuilt);
@@ -886,6 +890,7 @@ export function QrLiveArenaClient({
               metadata: {
                 ...(hostPayload.subject ? { subject: hostPayload.subject } : {}),
                 ...(hostPayload.grade ? { grade: hostPayload.grade } : {}),
+                ...pickDeckLanguages(hostPayload.questions[0] ?? {}),
                 bnccCodes: hostPayload.bnccCodes,
                 extractionMode: "deterministic",
               },
@@ -1063,6 +1068,28 @@ export function QrLiveArenaClient({
       setTimeout(() => setCopiedLink(false), 2000);
     });
   }
+
+  const readingQuestion =
+    room && room.pacingMode !== "self_paced" && room.phase !== "SCOREBOARD"
+      ? hostPayload?.questions[room.currentQuestionIndex]
+      : undefined;
+  const readingContent = liveReadAloudContent({
+    question: readingQuestion,
+    open: room?.phase === "QUESTION_ACTIVE",
+    reveal:
+      room?.phase === "REVEAL_ANSWER" && readingQuestion
+        ? {
+            correctOptionId: readingQuestion.correctOptionId,
+            explanation: readingQuestion.explanation,
+          }
+        : null,
+  });
+  const reading = useReadAloud({
+    segments: readingContent.segments,
+    contentKey: readingContent.contentKey,
+    autoKey: readingContent.autoKey,
+    onlineVoice: "teacher",
+  });
 
   if (loadError || (roomLoaded && !room)) {
     return (
@@ -1593,6 +1620,7 @@ export function QrLiveArenaClient({
             <p className="text-xl sm:text-2xl font-extrabold leading-snug lg:text-[32px]">
               {hostQuestion.prompt}
             </p>
+            <ReadAloudControl reading={reading} className="mt-3 self-start" />
             {isRevealed && (
               <div className="mt-4 rounded-xl border border-emerald-400 bg-emerald-50 px-4 py-3 text-emerald-950 dark:border-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-100">
                 <p className="text-sm font-extrabold">

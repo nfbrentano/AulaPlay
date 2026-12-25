@@ -158,6 +158,7 @@ export function handleArenaKeyPress(
     dispatchAction: (action: GameAction) => void;
     toggleMute: () => void;
     toggleFullscreen: () => void;
+    toggleReadAloud?: () => void;
   },
 ): void {
   const target = event.target as HTMLElement | null;
@@ -207,6 +208,9 @@ export function handleArenaKeyPress(
       break;
     case "ADVANCE_STEP":
       handlers.dispatchAction({ type: "ADVANCE_STEP" });
+      break;
+    case "TOGGLE_READ_ALOUD":
+      handlers.toggleReadAloud?.();
       break;
     case "TOGGLE_MUTE":
       handlers.toggleMute();

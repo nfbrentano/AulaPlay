@@ -1,5 +1,6 @@
 "use client";
 
+import { pickDeckLanguages } from "@/lib/content-language";
 import { PreferencesButton } from "@/components/PreferencesButton";
 import {
   createSingleFlight,
@@ -161,6 +162,7 @@ function ResultsScreen({
                   metadata: {
                     subject: localMatch.subject,
                     grade: localMatch.grade,
+                    ...pickDeckLanguages(localMatch),
                     bnccCodes: localMatch.bnccCodes,
                     extractionMode: "deterministic",
                   },
@@ -316,6 +318,7 @@ function ResultsScreen({
             metadata: {
               ...(localMatch.subject ? { subject: localMatch.subject } : {}),
               ...(localMatch.grade ? { grade: localMatch.grade } : {}),
+              ...pickDeckLanguages(localMatch),
               bnccCodes: localMatch.bnccCodes,
               extractionMode: "deterministic",
             },
