@@ -3,9 +3,10 @@
 import type { GameDeck } from "@lousa-viva/contracts/schemas";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { DeckPreview } from "@/components/DeckPreview";
+import { LikeButton } from "@/components/LikeButton";
 import { useLocale } from "@/components/LocaleProvider";
 import { UserMenu } from "@/components/UserMenu";
 import {
@@ -21,12 +22,20 @@ import {
   saveClientIngestWarning,
   shouldUseClientSideIngest,
 } from "@/lib/client-ingest";
+import { GRADE_LEVELS, gradeOptionLabel } from "@/lib/grade-levels";
+import {
+  hasFilters,
+  matchesFilters,
+  NO_FILTERS,
+  type LibraryFilters,
+} from "@/lib/library-filters";
 import { hydrateMatchFromIngest } from "@/lib/match-storage";
 import { formatMessage } from "@/lib/i18n";
 import { saveTeacherDeck, saveTeacherSession } from "@/lib/teacher-firestore";
 import {
   buildDeckFromLibrary,
   isLibraryEnabled,
+  LIBRARY_PAGE_SIZE,
   listPublications,
   loadLibraryContext,
   loadPublicationDeck,
@@ -35,10 +44,14 @@ import {
   rememberSchool,
   retirePublication,
   type LibraryContext,
+  type LibrarySort,
   type PublicationCard,
 } from "@/lib/school-library";
 
 const BOX = "rounded-2xl border border-line bg-surface p-4 sm:p-6";
+const SEARCH_PAGE_SIZE = 50;
+/** Pages read for one search before asking whether to go on. */
+const SEARCH_PAGES = 5;
 
 function LoadError({ onRetry }: { onRetry: () => void }) {
   const { t } = useLocale();
@@ -145,7 +158,12 @@ export function LibraryClient() {
 }
 
 function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const [sort, setSort] = useState<LibrarySort>("recent");
+  const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
+  const [budget, setBudget] = useState(SEARCH_PAGES);
+  const request = useRef(0);
+  const searching = hasFilters(filters);
   const [items, setItems] = useState<PublicationCard[]>([]);
   const [cursor, setCursor] = useState<QueryDocumentSnapshot | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
@@ -229,23 +247,54 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
   }
 
   const load = useCallback(
-    async (after: QueryDocumentSnapshot | null) => {
+    async (after: QueryDocumentSnapshot | null, size = LIBRARY_PAGE_SIZE) => {
+      const current = ++request.current;
       setStatus("loading");
       try {
-        const page = await listPublications(schoolId, after);
-        setItems((current) => (after ? [...current, ...page.items] : page.items));
+        const page = await listPublications(schoolId, after, { sort, size });
+        // A newer request (such as a change of order) makes this one stale.
+        if (current !== request.current) return;
+        setItems((previous) =>
+          after
+            ? [
+                ...previous,
+                // A total that changed between pages could bring a game twice.
+                ...page.items.filter(
+                  (item) => !previous.some((p) => p.publicationId === item.publicationId),
+                ),
+              ]
+            : page.items,
+        );
         setCursor(page.cursor);
         setStatus("ready");
       } catch {
-        setStatus("failed");
+        if (current === request.current) setStatus("failed");
       }
     },
-    [schoolId],
+    [schoolId, sort],
   );
 
   useEffect(() => {
+    setItems([]);
+    setCursor(null);
+    setBudget(SEARCH_PAGES);
     void load(null);
   }, [load]);
+
+  const visible = searching ? items.filter((item) => matchesFilters(item, filters)) : items;
+
+  // The database cannot search, so keep reading until there is a screenful.
+  useEffect(() => {
+    if (searching && status === "ready" && cursor && budget > 0 && visible.length < LIBRARY_PAGE_SIZE) {
+      setBudget((left) => left - 1);
+      void load(cursor, SEARCH_PAGE_SIZE);
+    }
+  }, [searching, status, cursor, budget, visible.length, load]);
+
+  const filter = (key: keyof LibraryFilters) => (value: string) => {
+    setBudget(SEARCH_PAGES);
+    setFilters((current) => ({ ...current, [key]: value }));
+  };
 
   async function retire(card: PublicationCard) {
     setBusy(true);
@@ -292,16 +341,67 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
 
   return (
     <section aria-label={t.library.title} className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {(
+          [
+            ["title", t.library.searchTitle],
+            ["subject", t.library.filterSubject],
+            ["bncc", t.library.filterBncc],
+          ] as const
+        ).map(([key, label]) => (
+          <Field key={key} label={label}>
+            {(control) => (
+              <input
+                {...control}
+                type="search"
+                value={filters[key]}
+                onChange={(e) => filter(key)(e.target.value)}
+              />
+            )}
+          </Field>
+        ))}
+        <Field label={t.library.filterGrade}>
+          {(control) => (
+            <select {...control} value={filters.gradeId} onChange={(e) => filter("gradeId")(e.target.value)}>
+              <option value="">{t.library.allGrades}</option>
+              {GRADE_LEVELS.map((grade) => (
+                <option key={grade.id} value={grade.id}>
+                  {gradeOptionLabel(grade, locale)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label={t.library.sort}>
+          {(control) => (
+            <select {...control} value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)}>
+              <option value="recent">{t.library.sortRecent}</option>
+              <option value="used">{t.library.sortUsed}</option>
+              <option value="liked">{t.library.sortLiked}</option>
+            </select>
+          )}
+        </Field>
+      </div>
+
       <p role="status" className="empty:hidden">
         {status === "loading"
           ? t.common.loading
-          : notice ||
-            (items.length > 0
-              ? formatMessage(t.library.shown, { count: items.length })
-              : "")}
+          : [
+              notice,
+              searching
+                ? formatMessage(cursor ? t.library.searched : t.library.searchedAll, {
+                    found: visible.length,
+                    count: items.length,
+                  })
+                : items.length > 0
+                  ? formatMessage(t.library.shown, { count: items.length })
+                  : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
       </p>
 
-      {status === "ready" && items.length === 0 && (
+      {status === "ready" && items.length === 0 && !searching && (
         <div className={BOX}>
           <h2 className="font-bold">{t.library.emptyTitle}</h2>
           <p className="mb-3 mt-1">{t.library.emptyBody}</p>
@@ -312,13 +412,14 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
       )}
 
       <ul className="grid gap-3 sm:grid-cols-2">
-        {items.map((card) => (
+        {visible.map((card) => (
           <li key={card.publicationId} className={`flex flex-col gap-2 ${BOX}`}>
             <h2 className="break-words font-bold">{card.title}</h2>
             <p className="text-sm text-content-muted">{meta(card)}</p>
             <div className="text-sm">{authorLines(card)}</div>
             <p className="text-sm text-content-muted">
-              {formatMessage(t.library.useCount, { count: card.useCount })}
+              {formatMessage(t.library.useCount, { count: card.useCount })} ·{" "}
+              {formatMessage(t.library.likeCount, { count: card.likeCount })}
             </p>
             <div className="mt-auto flex flex-wrap gap-2">
               <GameButton
@@ -351,6 +452,21 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
               >
                 {t.library.previewBtn}
               </GameButton>
+              {card.authorUid !== uid && (
+                <LikeButton
+                  schoolId={schoolId}
+                  card={card}
+                  uid={uid}
+                  onTotal={(likeCount) =>
+                    setItems((current) =>
+                      current.map((c) =>
+                        c.publicationId === card.publicationId ? { ...c, likeCount } : c,
+                      ),
+                    )
+                  }
+                  onError={() => setNotice(t.library.genericError)}
+                />
+              )}
               {card.authorUid === uid && (
                 <GameButton
                   variant="danger"
@@ -367,9 +483,19 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
       </ul>
 
       {status === "failed" && <LoadError onRetry={() => void load(cursor)} />}
-      {status === "ready" && cursor && (
+      {status === "ready" && cursor && !searching && (
         <GameButton variant="secondary" onClick={() => void load(cursor)}>
           {t.library.loadMore}
+        </GameButton>
+      )}
+      {status === "ready" && cursor && searching && (budget === 0 || visible.length >= LIBRARY_PAGE_SIZE) && (
+        <GameButton
+          variant="secondary"
+          onClick={() =>
+            budget === 0 ? setBudget(SEARCH_PAGES) : void load(cursor, SEARCH_PAGE_SIZE)
+          }
+        >
+          {t.library.searchMore}
         </GameButton>
       )}
 

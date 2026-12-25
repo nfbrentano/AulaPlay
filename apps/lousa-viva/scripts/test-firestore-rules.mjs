@@ -401,6 +401,30 @@ await expectRule("professor de outra escola conta uso", false, countUse(caio, "c
 await expectRule("colega conta o primeiro uso", true, countUse(bia, "bia", 1));
 await expectRule("colega conta de novo", false, countUse(bia, "bia", 2));
 
+// Curtidas: entram e saem junto do total
+const likeDoc = (db, uid) => doc(pubRef(db, "lib1", "ana_d1"), "likes", uid);
+const like = (db, uid, total) => () => {
+  const batch = writeBatch(db);
+  batch.set(likeDoc(db, uid), { publishedAt: stamp });
+  batch.update(pubRef(db, "lib1", "ana_d1"), { likeCount: total });
+  return batch.commit();
+};
+const unlike = (db, uid, total) => () => {
+  const batch = writeBatch(db);
+  batch.delete(likeDoc(db, uid));
+  batch.update(pubRef(db, "lib1", "ana_d1"), { likeCount: total });
+  return batch.commit();
+};
+await expectRule("autor curte o próprio jogo", false, like(ana, "ana", 1));
+await expectRule("colega descurte sem ter curtido", false, unlike(bia, "bia", -1));
+await expectRule("colega curte", true, like(bia, "bia", 1));
+await expectRule("colega curte de novo", false, like(bia, "bia", 2));
+await expectRule("apaga a curtida sem baixar o total", false, () => deleteDoc(likeDoc(bia, "bia")));
+await expectRule("baixa o total sem apagar a curtida", false, () =>
+  updateDoc(pubRef(bia, "lib1", "ana_d1"), { likeCount: 0 }),
+);
+await expectRule("colega descurte", true, unlike(bia, "bia", 0));
+
 await expectRule("publica cópia com autor original", true,
   publish(bia, "lib1", "bia", { originalAuthorUid: "ana", originalAuthorName: "Ana" }),
 );

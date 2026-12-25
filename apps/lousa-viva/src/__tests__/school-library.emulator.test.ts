@@ -19,6 +19,8 @@ import {
   loadPublicationDeck,
   loadLibraryContext,
   publishDeck,
+  hasLiked,
+  setLiked,
   recordUse,
   pickSchool,
   retirePublication,
@@ -131,8 +133,8 @@ describe.skipIf(!PORT)("biblioteca no emulador", () => {
         db,
       );
     }
-    const first = await listPublications("s2", null, db);
-    const second = await listPublications("s2", first.cursor, db);
+    const first = await listPublications("s2", null, {}, db);
+    const second = await listPublications("s2", first.cursor, {}, db);
     const ids = [...first.items, ...second.items].map((c) => c.publicationId);
     expect(first.items).toHaveLength(20);
     expect(first.items[0]!.title).toBe("Jogo 20");
@@ -168,6 +170,24 @@ describe.skipIf(!PORT)("biblioteca no emulador", () => {
     expect(await recordUse("s1", "ana_uso", "bia", bia)).toBe(true);
     expect((await getDoc(card)).data()!.useCount).toBe(1);
   });
+
+  it("curtir conta uma vez, mesmo em dois aparelhos, e ordena", async () => {
+    const first = dbAs({ sub: "bia" });
+    const second = dbAs({ sub: "bia" });
+    const totals = await Promise.all([
+      setLiked("s1", "ana_uso", "bia", true, first),
+      setLiked("s1", "ana_uso", "bia", true, second),
+    ]);
+    expect(totals).toEqual([1, 1]);
+    const top = await listPublications("s1", null, { sort: "liked" }, first);
+    expect(top.items[0]!.publicationId).toBe("ana_uso");
+    expect(await hasLiked("s1", top.items[0]!, "bia", first)).toBe(true);
+    expect(await setLiked("s1", "ana_uso", "bia", false, first)).toBe(0);
+    expect(await setLiked("s1", "ana_uso", "bia", false, second)).toBe(0);
+    expect(await setLiked("s1", "ana_uso", "bia", true, second)).toBe(1);
+    const used = await listPublications("s1", null, { sort: "used" }, first);
+    expect(used.items[0]!.publicationId).toBe("ana_uso");
+  }, 30_000);
 
   it("informa a escola que falhou e não grava nada nela", async () => {
     const db = dbAs({ sub: "ana" });

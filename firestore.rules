@@ -111,6 +111,9 @@ rules_version = '2';
 // Access: Own get; created by a member who is not the author, together with the counter.
 // Fields: publishedAt (copy of the publication's)
 //
+// Subcollection: .../publications/{publicationId}/likes/{uid}
+// Access: As uses, and deleted by its owner together with the counter going down.
+//
 // Subcollection: .../publications/{publicationId}/content/deck
 // Access: Members get; list denied. Written and removed only together with the card.
 // Fields: gameDeckJson (1..150000 chars), updatedAt
@@ -1110,7 +1113,9 @@ service cloud.firestore {
             (request.resource.data.originalAuthorName == resource.data.originalAuthorName ||
               request.resource.data.originalAuthorName == null)) ||
           // Counter: a colleague records their first use in the same write
-          isCounterStep(schoolId, publicationId, 'uses', 'useCount', 1);
+          isCounterStep(schoolId, publicationId, 'uses', 'useCount', 1) ||
+          isCounterStep(schoolId, publicationId, 'likes', 'likeCount', 1) ||
+          isCounterStep(schoolId, publicationId, 'likes', 'likeCount', -1);
 
         allow delete: if (isAdmin() ||
             (isSchoolMember(schoolId) && resource.data.authorUid == request.auth.uid)) &&
@@ -1122,6 +1127,16 @@ service cloud.firestore {
           allow list: if false;
           allow create, update: if canAddMark(schoolId, publicationId, uid, 'useCount');
           allow delete: if false;
+        }
+
+        match /likes/{uid} {
+          allow get: if isOwner(uid) && canReadLibrary(schoolId);
+          allow list: if false;
+          allow create, update: if canAddMark(schoolId, publicationId, uid, 'likeCount');
+          allow delete: if isOwner(uid) && isSchoolMember(schoolId) &&
+            resource.data.publishedAt == get(publicationPath(schoolId, publicationId)).data.publishedAt &&
+            getAfter(publicationPath(schoolId, publicationId)).data.likeCount ==
+              get(publicationPath(schoolId, publicationId)).data.likeCount - 1;
         }
 
         match /content/{contentId} {
