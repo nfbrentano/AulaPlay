@@ -29,6 +29,7 @@ interface ArenaHeaderProps {
   onToggleFullscreen: () => void;
   onOpenBackToLobby: () => void;
   onOpenEndConfirm: () => void;
+  onOpenShortcuts: () => void;
 }
 
 export function ArenaHeader({
@@ -52,6 +53,7 @@ export function ArenaHeader({
   onToggleFullscreen,
   onOpenBackToLobby,
   onOpenEndConfirm,
+  onOpenShortcuts,
 }: ArenaHeaderProps) {
   const { t } = useLocale();
   const isMemoryGame = state.dynamic === "memory_game";
@@ -162,6 +164,7 @@ export function ArenaHeader({
           {showTimer && (
             <div className="flex flex-wrap items-center gap-2">
               <span
+                role="timer"
                 aria-label={t.arena.timeRemainingAria}
                 className={`rounded-lg px-2.5 sm:px-3.5 py-1 font-mono text-base sm:text-lg font-extrabold ${
                   state.timeLeftSeconds <= 5
@@ -247,6 +250,16 @@ export function ArenaHeader({
               }`}
             >
               <PreferencesButton appearance="arena" />
+
+              <GameButton
+                variant="secondary"
+                surface="arena"
+                size="sm"
+                aria-haspopup="dialog"
+                onClick={() => openFromControls(onOpenShortcuts)}
+              >
+                {t.a11y.shortcutsBtn}
+              </GameButton>
 
               <GameButton
                 variant="secondary"

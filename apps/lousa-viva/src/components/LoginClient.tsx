@@ -194,7 +194,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
   }
 
   return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-center">
+    <main id="main" className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-center">
       <div className="mb-3 flex items-center justify-end gap-2">
         <PreferencesButton />
       </div>

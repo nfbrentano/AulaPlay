@@ -1,5 +1,6 @@
 "use client";
 
+import { areSingleKeyShortcutsEnabled } from "@/lib/display-preferences";
 import { useEffect, useMemo } from "react";
 import {
   type AnagramState,
@@ -136,6 +137,7 @@ export function AnagramBoard({
       }
 
       if (event.key.length === 1) {
+        if (!areSingleKeyShortcutsEnabled()) return;
         const upperKey = event.key.toUpperCase();
         const normalizedKey = normalizeAnagramCharForKey(event.key);
         if (!/^[A-Z0-9]$/.test(normalizedKey)) return;

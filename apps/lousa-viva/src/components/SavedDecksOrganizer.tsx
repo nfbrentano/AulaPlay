@@ -529,7 +529,7 @@ export function SavedDecksOrganizer({
       ) : (
         <div className="mt-4 space-y-5">
           {hasFavorites && (
-            <div aria-label={t.decks.favoritesAria}>
+            <div role="group" aria-label={t.decks.favoritesAria}>
               <div className="mb-2 flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 text-sm font-bold text-amber-700 dark:text-amber-300">
                   <StarIcon filled className="h-4 w-4" />
@@ -548,7 +548,7 @@ export function SavedDecksOrganizer({
           )}
 
           {hasFolders && (
-            <div className="space-y-3" aria-label={t.decks.foldersAria}>
+            <div role="group" className="space-y-3" aria-label={t.decks.foldersAria}>
               {partitioned.folderSections.map(({ folder, decks: folderDecks }) => {
                 const isCollapsed = Boolean(collapsedFolderIds[folder.id]);
                 const isEditing = editingFolderId === folder.id;
