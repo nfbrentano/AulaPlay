@@ -11,6 +11,7 @@ import { createInitialMatchState } from "@/lib/game-engine";
 let mockedPathname = "/";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),

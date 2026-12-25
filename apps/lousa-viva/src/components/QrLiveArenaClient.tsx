@@ -65,12 +65,17 @@ import {
   type LiveRoomHostPayload,
   type LiveRoomPlayerDoc,
 } from "@/lib/live-room-firestore";
-import { loadMatchState, saveMatchSummary } from "@/lib/match-storage";
+import {
+  matchReportPath,
+  recordFinishedMatch,
+  roomMatchId,
+} from "@/lib/finish-match";
+import { loadMatchState } from "@/lib/match-storage";
 import { ARENA_THEME_TOKENS, OPTION_PALETTE } from "@/lib/option-palette";
 import { buildPlayerRankings } from "@/lib/pedagogical-report";
 import { resolveQrLiveDeck } from "@/lib/realtime-client";
 import { playFinishSound, playRevealSound } from "@/lib/sound-effects";
-import { loadTeacherSession, saveTeacherSession } from "@/lib/teacher-firestore";
+import { loadTeacherSession } from "@/lib/teacher-firestore";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 import { useConnectionNotice } from "@/lib/connection-status";
 
@@ -867,45 +872,46 @@ export function QrLiveArenaClient({
         answers: finalAnswers,
         startedAtMs: hostPayload.startedAtMs ?? Date.now(),
       });
-      saveMatchSummary(summary);
-
-      if (user?.uid) {
-        const nowIso = new Date().toISOString();
-        await saveTeacherSession(
-          user.uid,
-          {
-            sessionId: hostPayload.sessionId,
-            source: "manual_import",
-            createdAt: nowIso,
-            expiresAt: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),
-            gameDeck: {
-              deckId: hostPayload.deckId,
-              lessonId: hostPayload.lessonId,
-              contentHash: hostPayload.deckId,
-              title: hostPayload.title,
-              metadata: {
-                ...(hostPayload.subject ? { subject: hostPayload.subject } : {}),
-                ...(hostPayload.grade ? { grade: hostPayload.grade } : {}),
-                bnccCodes: hostPayload.bnccCodes,
-                extractionMode: "deterministic",
-              },
-              questions: hostPayload.questions,
-              createdAt: nowIso,
+      const nowIso = new Date().toISOString();
+      const source = { pin, createdAtMs: room.createdAtMs };
+      const matchId = roomMatchId(source);
+      const classGroup = loadMatchState(sessionId)?.classGroup;
+      await recordFinishedMatch(user?.uid ?? null, {
+        matchId,
+        session: {
+          sessionId: hostPayload.sessionId,
+          source: "manual_import",
+          createdAt: nowIso,
+          expiresAt: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),
+          gameDeck: {
+            deckId: hostPayload.deckId,
+            lessonId: hostPayload.lessonId,
+            contentHash: hostPayload.deckId,
+            title: hostPayload.title,
+            metadata: {
+              ...(hostPayload.subject ? { subject: hostPayload.subject } : {}),
+              ...(hostPayload.grade ? { grade: hostPayload.grade } : {}),
+              bnccCodes: hostPayload.bnccCodes,
+              extractionMode: "deterministic",
             },
+            questions: hostPayload.questions,
+            createdAt: nowIso,
           },
-          { status: "finished", summary },
-        ).catch(() => {});
-      }
+        },
+        summary,
+        room: source,
+        ...(classGroup ? { classGroup } : {}),
+      });
 
       showIncompleteDialog(false);
       playFinishSound(isSoundMuted());
-      router.replace(`/results/${hostPayload.sessionId}`);
+      router.replace(matchReportPath(hostPayload.sessionId, matchId));
     } finally {
       setBusyAction(false);
       setFinishWaiting(false);
       setEndConfirmOpen(false);
     }
-  }, [activePlayers.length, answers, answersLive, hostPayload, pin, reportPlayers, room, router, saveRegraded, showIncompleteDialog, user?.uid]);
+  }, [activePlayers.length, answers, answersLive, hostPayload, pin, reportPlayers, room, router, saveRegraded, sessionId, showIncompleteDialog, user?.uid]);
 
   // Crypto Hack time & target_crypto auto-finish watcher
   useEffect(() => {

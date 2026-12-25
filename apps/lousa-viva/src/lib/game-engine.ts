@@ -278,6 +278,10 @@ export interface QuestionOutcomeRecord {
 
 export interface MatchState {
   sessionId: string;
+  /** Set once when the game finishes; cleared when it goes back to the lobby. */
+  matchId?: string;
+  /** Never sent to students. */
+  classGroup?: string;
   deckId: string;
   lessonId: string;
   lessonTitle: string;
@@ -1313,6 +1317,7 @@ export function resetMatchStateToLobby(state: MatchState): MatchState {
 
   return {
     ...state,
+    matchId: undefined,
     phase: "LOBBY",
     teams: resetTeams,
     currentQuestionIndex: 0,

@@ -351,7 +351,8 @@ export function aggregateBnccHistorySummary(
   const buckets = new Map<
     string,
     {
-      sessions: Set<string>;
+      // One per match: matches of the same lobby share `sessionId`.
+      sessions: Set<GameSessionSummary>;
       questionCount: number;
       accuracySum: number;
       attentionCount: number;
@@ -367,12 +368,12 @@ export function aggregateBnccHistorySummary(
       for (const code of codes) {
         if (!code) continue;
         const current = buckets.get(code) ?? {
-          sessions: new Set<string>(),
+          sessions: new Set<GameSessionSummary>(),
           questionCount: 0,
           accuracySum: 0,
           attentionCount: 0,
         };
-        current.sessions.add(summary.sessionId);
+        current.sessions.add(summary);
         current.questionCount += 1;
         current.accuracySum += stat.accuracyPercent;
         if (stat.accuracyPercent < ATTENTION_THRESHOLD_PERCENT) {

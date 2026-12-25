@@ -7,8 +7,8 @@ import {
   withTimeout,
 } from "@/lib/reinforcement";
 import { useEscapeKey } from "@/lib/use-escape-key";
-import { useEffect, useState, type CSSProperties } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, type CSSProperties, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import type {
   GameDeck,
   GameQuestion,
@@ -53,14 +53,21 @@ import {
   hydrateMatchFromIngest,
   loadMatchState,
   loadMatchSummary,
+  loadDeviceRecord,
+  type DeviceMatchRecord,
   saveMatchState,
 } from "@/lib/match-storage";
+import {
+  pendingMatchSave,
+  saveMatchToAccount,
+} from "@/lib/finish-match";
 import {
   analyzeThermometer,
   buildSummaryCsv,
 } from "@/lib/pedagogical-report";
 import { useDynamicRouteParam } from "@/lib/route-params";
 import {
+  loadTeacherMatch,
   loadTeacherSession,
   saveTeacherDeck,
   saveTeacherSession,
@@ -87,7 +94,28 @@ export function ResultsClient(props: ResultsClientProps) {
     "session",
     /^\/results\/([^/]+)/,
   );
-  return <ResultsScreen key={sessionId} {...props} sessionId={sessionId} />;
+  return (
+    <Suspense fallback={<ResultsFallback />}>
+      <ResultsForMatch {...props} sessionId={sessionId} />
+    </Suspense>
+  );
+}
+
+function ResultsFallback() {
+  const { t } = useLocale();
+  return <LoadingState layout="page" label={t.results.loadingAria} />;
+}
+
+function ResultsForMatch(props: ResultsClientProps) {
+  // Which match of this lobby; absent in the address of old records.
+  const matchId = useSearchParams()?.get("partida") ?? "";
+  return (
+    <ResultsScreen
+      key={`${props.sessionId}:${matchId}`}
+      {...props}
+      matchId={matchId}
+    />
+  );
 }
 
 function ResultsScreen({
@@ -95,14 +123,17 @@ function ResultsScreen({
   initialSummary,
   initialSession,
   safeReturnUrl,
-}: ResultsClientProps) {
+  matchId,
+}: ResultsClientProps & { matchId: string }) {
   const router = useRouter();
   const { user, loading: authLoading, isConfigured } = useAuth();
   const { locale, t, formatNumber } = useLocale();
+  // The server only keeps the lobby's latest summary.
+  const serverSummary = matchId ? null : initialSummary;
   const [summary, setSummary] = useState<GameSessionSummary | null>(
-    initialSummary,
+    serverSummary,
   );
-  const [hydrated, setHydrated] = useState(Boolean(initialSummary));
+  const [hydrated, setHydrated] = useState(Boolean(serverSummary));
   const [optionsOpen, setOptionsOpen] = useState(false);
   useEscapeKey(optionsOpen, () => setOptionsOpen(false));
   const [canPlayOriginalOnly, setCanPlayOriginalOnly] = useState(false);
@@ -116,76 +147,54 @@ function ResultsScreen({
   );
   const [rankingQuery, setRankingQuery] = useState("");
 
+  const [classGroup, setClassGroup] = useState("");
+  const [record, setRecord] = useState<DeviceMatchRecord | null>(null);
+  const [saving, setSaving] = useState(false);
+
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;
     void (async () => {
-      let activeSummary = loadMatchSummary(sessionId) ?? initialSummary;
+      const device = matchId ? loadDeviceRecord(matchId) : null;
+      let activeSummary = matchId
+        ? (device?.summary ?? null)
+        : (loadMatchSummary(sessionId) ?? initialSummary);
 
       if (!activeSummary && isConfigured && authLoading) {
         return;
       }
 
-      if (!activeSummary && user?.uid) {
-        const saved = await loadTeacherSession(user.uid, sessionId).catch(
-          () => null,
-        );
-        if (saved?.summary) {
-          activeSummary = saved.summary;
-        }
-      }
+      // Reading only: opening a report never writes to the account.
+      const account = user?.uid
+        ? await loadTeacherMatch(user.uid, matchId || sessionId).catch(() => null)
+        : null;
+      activeSummary = activeSummary ?? account?.summary ?? null;
 
       if (cancelled) return;
       if (activeSummary) {
         setSummary(activeSummary);
       }
+      setClassGroup((account ? account.classGroup : device?.classGroup) ?? "");
       setHydrated(true);
+
+      if (device) {
+        const running = pendingMatchSave(device.matchId);
+        if (account) {
+          setRecord({ ...device, save: "saved" });
+        } else if (running) {
+          setSaving(true);
+          const done = await running;
+          if (!cancelled) {
+            setRecord(done);
+            setSaving(false);
+          }
+        } else {
+          setRecord(device);
+        }
+      }
 
       if (!activeSummary) {
         return;
-      }
-
-      if (user?.uid) {
-        const localMatch = loadMatchState(sessionId);
-        const sessionToSave: PublicGameSession | null =
-          initialSession ??
-          (localMatch
-            ? {
-                sessionId,
-                source: localMatch.source,
-                gameDeck: {
-                  deckId: localMatch.deckId,
-                  lessonId: localMatch.lessonId,
-                  contentHash: "local",
-                  title: localMatch.lessonTitle,
-                  metadata: {
-                    subject: localMatch.subject,
-                    grade: localMatch.grade,
-                    bnccCodes: localMatch.bnccCodes,
-                    extractionMode: "deterministic",
-                  },
-                  questions: localMatch.questions,
-                  createdAt: new Date(
-                    localMatch.startedAtMs ?? Date.now(),
-                  ).toISOString(),
-                },
-                createdAt: new Date(
-                  localMatch.startedAtMs ?? Date.now(),
-                ).toISOString(),
-                expiresAt: new Date(
-                  Date.now() + 4 * 60 * 60 * 1000,
-                ).toISOString(),
-                ...(localMatch.returnUrl
-                  ? { returnUrl: localMatch.returnUrl }
-                  : {}),
-              }
-            : null);
-        if (sessionToSave) {
-          void saveTeacherSession(user.uid, sessionToSave, {
-            status: "finished",
-            summary: activeSummary,
-          }).catch(() => {});
-        }
       }
 
       if (
@@ -204,7 +213,25 @@ function ResultsScreen({
     return () => {
       cancelled = true;
     };
-  }, [authLoading, initialSession, initialSummary, isConfigured, sessionId, user?.uid]);
+  }, [authLoading, initialSession, initialSummary, isConfigured, matchId, sessionId, user?.uid]);
+
+  async function handleRetrySave() {
+    if (!record || !user?.uid) return;
+    setSaving(true);
+    setRecord(await saveMatchToAccount(user.uid, record));
+    setSaving(false);
+  }
+
+  /** The session of the match on screen, which may not be the lobby's latest. */
+  async function loadReportedSession(): Promise<PublicGameSession | null> {
+    const device = matchId ? loadDeviceRecord(matchId) : null;
+    if (device) return device.session;
+    if (!user?.uid) return null;
+    const saved = await loadTeacherMatch(user.uid, matchId || sessionId).catch(
+      () => null,
+    );
+    return saved?.session ?? null;
+  }
 
   function handleDownloadCsv() {
     if (!summary) return;
@@ -227,13 +254,8 @@ function ResultsScreen({
   async function handlePlayAgain() {
     let sessionToReplay = initialSession;
     if (!sessionToReplay) {
-      if (shouldUseClientSideIngest() && user?.uid) {
-        const saved = await loadTeacherSession(user.uid, sessionId).catch(
-          () => null,
-        );
-        if (saved?.session) {
-          sessionToReplay = saved.session;
-        }
+      if (matchId || (shouldUseClientSideIngest() && user?.uid)) {
+        sessionToReplay = await loadReportedSession();
       } else if (!shouldUseClientSideIngest()) {
         try {
           const res = await fetch(buildApiUrl(`/api/sessions/${sessionId}`));
@@ -273,7 +295,10 @@ function ResultsScreen({
     } else {
       const localMatch = loadMatchState(sessionId);
       if (localMatch) {
-        saveMatchState(resetMatchStateToLobby(localMatch));
+        saveMatchState({
+          ...resetMatchStateToLobby(localMatch),
+          classGroup: undefined,
+        });
       }
     }
     router.push(`/lobby/${sessionId}`);
@@ -305,6 +330,9 @@ function ResultsScreen({
 
     try {
       let originalDeck: GameDeck | null = initialSession?.gameDeck ?? null;
+      if (!originalDeck && matchId) {
+        originalDeck = (await loadReportedSession())?.gameDeck ?? null;
+      }
       if (!originalDeck) {
         const localMatch = loadMatchState(sessionId);
         if (localMatch) {
@@ -325,7 +353,7 @@ function ResultsScreen({
             ).toISOString(),
           };
         } else if (user?.uid) {
-          const saved = await loadTeacherSession(user.uid, sessionId).catch(
+          const saved = await loadTeacherSession(user.uid, matchId || sessionId).catch(
             () => null,
           );
           if (saved?.session?.gameDeck) {
@@ -509,6 +537,31 @@ function ResultsScreen({
   return (
     <main className="mobile-safe-shell min-h-dvh bg-page text-content">
       <div className="mx-auto max-w-6xl space-y-6">
+        <div role="status" className="no-print">
+          {saving ? (
+            <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm font-medium dark:border-slate-800 dark:bg-slate-900">
+              {t.results.saving}
+            </p>
+          ) : record?.save === "failed" || record?.save === "pending" ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+              <p>
+                {record.failure === "too_large"
+                  ? t.results.saveFailedTooLarge
+                  : t.results.saveFailedNetwork}
+              </p>
+              {user?.uid && (
+                <GameButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleRetrySave()}
+                >
+                  {t.common.retry}
+                </GameButton>
+              )}
+            </div>
+          ) : null}
+        </div>
+
         {/* Cabeçalho e Ações Finais */}
         <header className="print-card relative flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
@@ -548,6 +601,11 @@ function ResultsScreen({
                                       : t.results.headerTeams}
                 </span>
               </span>
+              {classGroup && (
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {formatMessage(t.history.classTag, { name: classGroup })}
+                </span>
+              )}
               {summary.subject && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   {summary.subject}

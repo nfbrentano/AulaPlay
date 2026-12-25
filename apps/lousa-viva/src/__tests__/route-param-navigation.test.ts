@@ -16,7 +16,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => {
   const router = { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() };
-  return { useRouter: () => router, usePathname: () => mocks.pathname };
+  return {
+    useRouter: () => router,
+    usePathname: () => mocks.pathname,
+    useSearchParams: () => new URLSearchParams(),
+  };
 });
 
 vi.mock("@/lib/live-room-firestore", async (importOriginal) => ({

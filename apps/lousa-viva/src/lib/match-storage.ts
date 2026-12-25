@@ -2,11 +2,13 @@ import type {
   CanonicalLessonSource,
   GameDeck,
   GameSessionSummary,
+  PublicGameSession,
 } from "@lousa-viva/contracts";
 import { createInitialMatchState, type MatchState } from "./game-engine";
 
 const MATCH_PREFIX = "lousa:match:";
 const SUMMARY_PREFIX = "lousa:summary:";
+const RECORD_PREFIX = "lousa:record:";
 const STORAGE_INDEX_KEY = "lousa:storage:index";
 const MUTE_KEY = "lousa:audio-muted";
 
@@ -76,6 +78,7 @@ export function pruneLocalMatchStorage(
   for (const oldId of evicted) {
     removeStorage(local, `${MATCH_PREFIX}${oldId}`);
     removeStorage(local, `${SUMMARY_PREFIX}${oldId}`);
+    removeStorage(local, `${RECORD_PREFIX}${oldId}`);
   }
 
   writeStorage(local, STORAGE_INDEX_KEY, JSON.stringify(kept));
@@ -193,6 +196,64 @@ export function loadMatchSummary(
     return JSON.parse(raw) as GameSessionSummary;
   } catch {
     return null;
+  }
+}
+
+/** A finished match kept on this device until (and after) it reaches the account. */
+export interface DeviceMatchRecord {
+  matchId: string;
+  session: PublicGameSession;
+  summary: GameSessionSummary;
+  classGroup?: string;
+  room?: { pin: string; createdAtMs: number };
+  /** "none": played without login, stays only on the device. */
+  save: "pending" | "saved" | "failed" | "none";
+  failure?: "too_large" | "network";
+}
+
+export function saveDeviceRecord(
+  record: DeviceMatchRecord,
+  storages: { session?: Storage; local?: Storage } = getBrowserStorages(),
+  nowMs: number = Date.now(),
+): void {
+  const serialized = JSON.stringify(record);
+  const key = `${RECORD_PREFIX}${record.matchId}`;
+  writeStorage(storages.session, key, serialized);
+  writeStorage(storages.local, key, serialized);
+  pruneLocalMatchStorage(storages.local, record.matchId, nowMs);
+}
+
+export function loadDeviceRecord(
+  matchId: string,
+  storages: { session?: Storage; local?: Storage } = getBrowserStorages(),
+): DeviceMatchRecord | null {
+  const key = `${RECORD_PREFIX}${matchId}`;
+  const raw =
+    readStorage(storages.session, key) ?? readStorage(storages.local, key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as DeviceMatchRecord;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Removes a deleted match from this device. The "last result of this lobby"
+ * summary is only removed when it belongs to the same match.
+ */
+export function removeDeviceMatch(
+  matchId: string,
+  sessionCode: string,
+  completedAt: string | undefined,
+  storages: { session?: Storage; local?: Storage } = getBrowserStorages(),
+): void {
+  const last = loadMatchSummary(sessionCode, storages);
+  for (const storage of [storages.session, storages.local]) {
+    removeStorage(storage, `${RECORD_PREFIX}${matchId}`);
+    if (matchId === sessionCode || last?.completedAt === completedAt) {
+      removeStorage(storage, `${SUMMARY_PREFIX}${sessionCode}`);
+    }
   }
 }
 

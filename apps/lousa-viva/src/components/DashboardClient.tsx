@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { BnccEvolutionChart } from "@/components/BnccEvolutionChart";
 import { useLocale } from "@/components/LocaleProvider";
+import { useFinishedMatches } from "@/components/useFinishedMatches";
 import { UserMenu } from "@/components/UserMenu";
 import {
   ArrowLeftIcon,
@@ -25,10 +26,9 @@ import {
   filterSessionsByPeriod,
   type BnccDashboardPeriod,
 } from "@/lib/pedagogical-report";
-import {
-  listTeacherSessions,
-  type SavedTeacherSessionEntry,
-} from "@/lib/teacher-firestore";
+import type { SavedTeacherSessionEntry } from "@/lib/teacher-firestore";
+
+const PAGE_SIZE = 49;
 
 interface DashboardClientProps {
   initialSessions?: SavedTeacherSessionEntry[];
@@ -38,12 +38,6 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
   const router = useRouter();
   const { user, loading: authLoading, isConfigured } = useAuth();
   const { t, formatNumber } = useLocale();
-  const [sessions, setSessions] = useState<SavedTeacherSessionEntry[]>(
-    initialSessions ?? [],
-  );
-  const [loading, setLoading] = useState(initialSessions === undefined);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [reloadCount, setReloadCount] = useState(0);
   const [period, setPeriod] = useState<BnccDashboardPeriod>("all");
   const [hiddenCodes, setHiddenCodes] = useState<string[]>([]);
 
@@ -63,47 +57,27 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
     }
   }, [authLoading, isConfigured, router, user]);
 
-  useEffect(() => {
-    if (isConfigured && authLoading) {
-      return;
-    }
-    if (!user?.uid) {
-      if (initialSessions === undefined) {
-        setSessions([]);
-      }
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setLoading(true);
-    setLoadFailed(false);
-
-    void listTeacherSessions(user.uid, 50)
-      .then((items) => {
-        if (!cancelled) {
-          setSessions(items);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setLoadFailed(true);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [authLoading, initialSessions, isConfigured, reloadCount, user?.uid]);
+  // The dashboard needs every match, read in pages.
+  const history = useFinishedMatches(
+    initialSessions ? undefined : user?.uid,
+    () => PAGE_SIZE,
+  );
+  const sessions = initialSessions ?? history.items;
+  const reading = Boolean(user?.uid) && !initialSessions && (!history.started || history.cursor !== null);
+  const loading = !initialSessions && reading && !history.failed;
+  const loadFailed = history.failed && !history.started;
+  const [classGroup, setClassGroup] = useState("");
+  const classOptions = [
+    ...new Set(sessions.map((item) => item.classGroup ?? "").filter(Boolean)),
+  ].sort();
 
   const periodSessions = useMemo(
-    () => filterSessionsByPeriod(sessions, period),
-    [period, sessions],
+    () =>
+      filterSessionsByPeriod(
+        classGroup ? sessions.filter((item) => item.classGroup === classGroup) : sessions,
+        period,
+      ),
+    [classGroup, period, sessions],
   );
 
   const evolution = useMemo(
@@ -177,7 +151,13 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
         </header>
 
         {loading || (isConfigured && authLoading) ? (
-          <LoadingState label={t.dashboard.loadingText} />
+          <LoadingState
+            label={
+              history.items.length > 0
+                ? formatMessage(t.dashboard.loadingProgress, { count: history.items.length })
+                : t.dashboard.loadingText
+            }
+          />
         ) : loadFailed ? (
           <ErrorState
             title={t.dashboard.loadError}
@@ -186,7 +166,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
               <GameButton
                 variant="primary"
                 leftIcon={<RotateCcwIcon />}
-                onClick={() => setReloadCount((count) => count + 1)}
+                onClick={history.reload}
               >
                 {t.common.retry}
               </GameButton>
@@ -194,6 +174,15 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
           />
         ) : (
           <>
+            {history.failed && (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                <p>{formatMessage(t.dashboard.incomplete, { count: sessions.length })}</p>
+                <GameButton variant="secondary" size="sm" onClick={history.retry}>
+                  {t.common.retry}
+                </GameButton>
+              </div>
+            )}
+
             {/* Filters */}
             <section
               aria-label={t.dashboard.filtersAria}
@@ -216,6 +205,19 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                       {periodOptions.map((option) => (
                         <option key={option.value} value={option.value}>
                           {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+
+                <Field id="dashboard-class" label={t.dashboard.classLabel} className="w-full md:w-52">
+                  {(control) => (
+                    <select {...control} value={classGroup} onChange={(e) => setClassGroup(e.target.value)}>
+                      <option value="">{t.dashboard.allClasses}</option>
+                      {classOptions.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
                         </option>
                       ))}
                     </select>

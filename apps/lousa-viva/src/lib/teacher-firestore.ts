@@ -4,17 +4,22 @@ import type { User } from "firebase/auth";
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   Timestamp,
   updateDoc,
+  where,
   type Firestore,
+  type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import {
   createEmptyTeacherPreferences,
@@ -30,6 +35,7 @@ import {
   getFirebaseDb,
   isFirebaseClientConfigured,
 } from "./firebase-client";
+import { normalizeClassGroup } from "./match-filters";
 import { normalizeTeacherPreferences } from "./teacher-preferences";
 
 export type { TeacherFolder, TeacherPreferences };
@@ -343,6 +349,9 @@ export interface SavedTeacherSessionEntry {
   session: PublicGameSession;
   summary: GameSessionSummary | null;
   updatedAtIso: string;
+  classGroup?: string;
+  /** QR room the match came from (absent for board matches and old records). */
+  room?: { pin: string; createdAtMs: number };
 }
 
 export async function saveTeacherSession(
@@ -437,64 +446,188 @@ export async function loadTeacherSession(
   }
 }
 
-export async function listTeacherSessions(
-  uid: string,
-  maxItems: number = DEFAULT_HISTORY_SESSIONS_LIMIT,
-): Promise<SavedTeacherSessionEntry[]> {
-  if (!isFirebaseClientConfigured() || !uid) {
-    return [];
-  }
-
-  const db = getFirebaseDb();
-  const safeLimit = Math.max(1, Math.min(MAX_HISTORY_SESSIONS_LIMIT, maxItems));
-  const sessionsQuery = query(
-    collection(db, "teachers", uid, "sessions"),
-    orderBy("updatedAt", "desc"),
-    limit(safeLimit),
-  );
-
-  const snap = await getDocs(sessionsQuery);
-  assertListReachedServer(snap);
-  const items: SavedTeacherSessionEntry[] = [];
-
-  for (const docSnap of snap.docs) {
-    const data = docSnap.data() as {
-      sessionId?: string;
-      deckId?: string;
-      title?: string;
-      status?: TeacherSessionStatus;
-      gameSessionJson?: string;
-      summaryJson?: string | null;
-      updatedAt?: Timestamp;
-    };
-
-    if (!data.gameSessionJson) continue;
-    try {
-      const session = JSON.parse(data.gameSessionJson) as PublicGameSession;
-      if (!session || typeof session !== "object" || !session.gameDeck) {
-        continue;
-      }
-      const summary = data.summaryJson
-        ? (JSON.parse(data.summaryJson) as GameSessionSummary)
-        : null;
-      items.push({
-        sessionId: data.sessionId ?? docSnap.id,
-        deckId: data.deckId ?? session.gameDeck.deckId,
-        title: data.title ?? session.gameDeck.title,
-        status: data.status ?? (summary ? "finished" : "lobby"),
-        session,
-        summary,
-        updatedAtIso:
-          data.updatedAt && typeof data.updatedAt.toDate === "function"
-            ? data.updatedAt.toDate().toISOString()
-            : (summary?.completedAt ?? session.createdAt),
-      });
-    } catch {
-      // Skip malformed legacy entries safely
+function parseSessionEntry(
+  id: string,
+  raw: Record<string, unknown>,
+): SavedTeacherSessionEntry | null {
+  const data = raw as {
+    deckId?: string;
+    title?: string;
+    status?: TeacherSessionStatus;
+    gameSessionJson?: string;
+    summaryJson?: string | null;
+    updatedAt?: Timestamp;
+    classGroup?: string;
+    roomPin?: string;
+    roomCreatedAtMs?: number;
+  };
+  if (!data.gameSessionJson) return null;
+  try {
+    const session = JSON.parse(data.gameSessionJson) as PublicGameSession;
+    if (!session || typeof session !== "object" || !session.gameDeck) {
+      return null;
     }
+    const summary = data.summaryJson
+      ? (JSON.parse(data.summaryJson) as GameSessionSummary)
+      : null;
+    return {
+      sessionId: id,
+      deckId: data.deckId ?? session.gameDeck.deckId,
+      title: data.title ?? session.gameDeck.title,
+      status: data.status ?? (summary ? "finished" : "lobby"),
+      session,
+      summary,
+      updatedAtIso:
+        data.updatedAt && typeof data.updatedAt.toDate === "function"
+          ? data.updatedAt.toDate().toISOString()
+          : (summary?.completedAt ?? session.createdAt),
+      ...(data.classGroup ? { classGroup: data.classGroup } : {}),
+      ...(data.roomPin && data.roomCreatedAtMs
+        ? { room: { pin: data.roomPin, createdAtMs: data.roomCreatedAtMs } }
+        : {}),
+    };
+  } catch {
+    // Skip malformed legacy entries safely
+    return null;
   }
+}
 
-  return items;
+export interface FinishedMatchesPage {
+  items: SavedTeacherSessionEntry[];
+  /** Pass back to read the next page; null when there is nothing left. */
+  cursor: QueryDocumentSnapshot | null;
+}
+
+/**
+ * Finished matches, newest first, ordered by `createdAt` (it never changes).
+ * Reads one extra document to know whether there are more.
+ */
+export async function listFinishedMatches(
+  uid: string,
+  pageSize: number = DEFAULT_HISTORY_SESSIONS_LIMIT,
+  cursor: QueryDocumentSnapshot | null = null,
+): Promise<FinishedMatchesPage> {
+  if (!isFirebaseClientConfigured() || !uid) {
+    return { items: [], cursor: null };
+  }
+  const size = Math.max(1, Math.min(MAX_HISTORY_SESSIONS_LIMIT - 1, pageSize));
+  const db = getFirebaseDb();
+  const snap = await getDocs(
+    query(
+      collection(db, "teachers", uid, "sessions"),
+      where("status", "==", "finished"),
+      orderBy("createdAt", "desc"),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(size + 1),
+    ),
+  );
+  assertListReachedServer(snap);
+  const docs = snap.docs.slice(0, size);
+  const items = docs
+    .map((item) => parseSessionEntry(item.id, item.data()))
+    .filter((item): item is SavedTeacherSessionEntry => item !== null);
+  return {
+    items,
+    cursor: snap.docs.length > size ? docs[docs.length - 1]! : null,
+  };
+}
+
+export async function loadTeacherMatch(
+  uid: string,
+  matchId: string,
+): Promise<SavedTeacherSessionEntry | null> {
+  if (!isFirebaseClientConfigured() || !uid || !matchId) return null;
+  const snap = await getDoc(
+    doc(getFirebaseDb(), "teachers", uid, "sessions", matchId.slice(0, 80)),
+  );
+  return snap.exists() ? parseSessionEntry(snap.id, snap.data()) : null;
+}
+
+export type SaveMatchResult = { ok: true } | { ok: false; reason: "too_large" | "network" };
+
+// Offline writes never settle in Firestore, so the teacher would get no answer.
+const SAVE_TIMEOUT_MS = 15_000;
+
+/** Creates the record of one finished match. Never overwrites an existing one. */
+export async function createMatchRecord(
+  uid: string,
+  input: {
+    matchId: string;
+    session: PublicGameSession;
+    summary: GameSessionSummary;
+    classGroup?: string;
+    room?: { pin: string; createdAtMs: number };
+  },
+  timeoutMs: number = SAVE_TIMEOUT_MS,
+): Promise<SaveMatchResult> {
+  const gameSessionJson = JSON.stringify(input.session);
+  const summaryJson = JSON.stringify(input.summary);
+  if (gameSessionJson.length + summaryJson.length > MAX_SERIALIZED_SESSION_CHARS) {
+    return { ok: false, reason: "too_large" };
+  }
+  const classGroup = normalizeClassGroup(input.classGroup);
+
+  const write = async (): Promise<SaveMatchResult> => {
+    const ref = doc(getFirebaseDb(), "teachers", uid, "sessions", input.matchId);
+    if ((await getDoc(ref)).exists()) return { ok: true };
+    await setDoc(ref, {
+      sessionId: input.matchId,
+      deckId: input.session.gameDeck.deckId.trim().slice(0, 80),
+      title: input.session.gameDeck.title.trim().slice(0, 180) || "Aula sem título",
+      status: "finished",
+      gameSessionJson,
+      summaryJson,
+      ...(classGroup ? { classGroup } : {}),
+      ...(input.room
+        ? { roomPin: input.room.pin, roomCreatedAtMs: input.room.createdAtMs }
+        : {}),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { ok: true };
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      write(),
+      new Promise<SaveMatchResult>((resolve) => {
+        timer = setTimeout(() => resolve({ ok: false, reason: "network" }), timeoutMs);
+      }),
+    ]);
+  } catch {
+    return { ok: false, reason: "network" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function updateMatchClassGroup(
+  uid: string,
+  matchId: string,
+  value: string,
+): Promise<string> {
+  const classGroup = normalizeClassGroup(value);
+  await updateDoc(doc(getFirebaseDb(), "teachers", uid, "sessions", matchId), {
+    classGroup: classGroup || deleteField(),
+    updatedAt: serverTimestamp(),
+  });
+  return classGroup;
+}
+
+/** Fails when offline; used before removing anything. */
+export async function assertMatchReachable(uid: string, matchId: string): Promise<void> {
+  await getDocFromServer(doc(getFirebaseDb(), "teachers", uid, "sessions", matchId));
+}
+
+export async function deleteTeacherMatch(uid: string, matchId: string): Promise<void> {
+  await deleteDoc(doc(getFirebaseDb(), "teachers", uid, "sessions", matchId));
+}
+
+/** Class names used in the latest matches, for the suggestions in the lobby. */
+export async function listRecentClassGroups(uid: string): Promise<string[]> {
+  const { items } = await listFinishedMatches(uid, 49);
+  return [...new Set(items.map((item) => item.classGroup ?? "").filter(Boolean))];
 }
 
 export async function publishPublicRoom(
