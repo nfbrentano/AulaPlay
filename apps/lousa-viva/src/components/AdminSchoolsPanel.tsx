@@ -21,8 +21,6 @@ import {
   type SchoolRecord,
 } from "@/lib/schools-firestore";
 
-const INPUT_CLASS =
-  "min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500";
 export function AdminSchoolsPanel({
   adminUid,
   schools,
@@ -139,7 +137,6 @@ export function AdminSchoolsPanel({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={t.adminSchools.namePlaceholder}
-                className={INPUT_CLASS}
               />
             )}
           </Field>
