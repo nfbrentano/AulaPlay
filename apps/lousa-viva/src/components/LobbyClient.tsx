@@ -1,13 +1,12 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { GameDeck, PublicGameSession } from "@lousa-viva/contracts/schemas";
 import { useAuth } from "@/components/AuthProvider";
-import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -795,8 +794,7 @@ function LobbyScreen({
                   optionsOpen ? "flex" : "hidden"
                 }`}
               >
-                <LanguageToggle />
-                <ThemeToggle />
+                <PreferencesButton />
                 <GameButton
                   variant="secondary"
                   className="w-full"

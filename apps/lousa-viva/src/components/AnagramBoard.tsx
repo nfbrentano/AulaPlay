@@ -101,6 +101,8 @@ export function AnagramBoard({
     if (isRevealed || paused) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+
+      if (document.querySelector("dialog[open]")) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (

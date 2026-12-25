@@ -39,6 +39,17 @@ interface LocaleContextValue {
   ) => string;
 }
 
+/** The saved choice only: `?lang=` is the class link, not the user's choice. */
+function loadChosenLocale(): AppLocale | null {
+  try {
+    return normalizeAppLocale(
+      window.localStorage.getItem(APP_LOCALE_STORAGE_KEY),
+    );
+  } catch {
+    return null;
+  }
+}
+
 const LocaleContext = createContext<LocaleContextValue>({
   locale: DEFAULT_APP_LOCALE,
   mounted: false,
@@ -52,21 +63,21 @@ const LocaleContext = createContext<LocaleContextValue>({
 export function LocaleProvider({ children }: { children: ReactNode }) {
   // Always start in DEFAULT_APP_LOCALE so SSR HTML matches initial client hydration HTML cleanly
   const [locale, setLocaleState] = useState<AppLocale>(DEFAULT_APP_LOCALE);
-  const [roomLocaleOverride, setRoomLocaleOverride] =
-    useState<AppLocale | null>(null);
+  /** Explicit choice on this device: it wins over the room (class) language. */
+  const [chosenLocale, setChosenLocale] = useState<AppLocale | null>(null);
+  const [roomLocaleOverride, setRoomLocale] = useState<AppLocale | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const initial = resolveInitialAppLocale();
-    setLocaleState(initial);
-    applyAppLocaleToDom(initial);
+    setLocaleState(resolveInitialAppLocale());
+    setChosenLocale(loadChosenLocale());
     setMounted(true);
 
     const handleStorage = (event: StorageEvent) => {
       if (event.key !== APP_LOCALE_STORAGE_KEY) return;
-      const next = normalizeAppLocale(event.newValue) ?? DEFAULT_APP_LOCALE;
-      setLocaleState(next);
-      applyAppLocaleToDom(next);
+      const next = normalizeAppLocale(event.newValue);
+      setChosenLocale(next);
+      setLocaleState(next ?? DEFAULT_APP_LOCALE);
     };
 
     window.addEventListener("storage", handleStorage);
@@ -76,17 +87,18 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setLocale = useCallback((next: AppLocale) => {
-    setRoomLocaleOverride(null);
+    setChosenLocale(next);
     setLocaleState(next);
     saveAppLocalePreference(next);
   }, []);
 
-  const setRoomLocale = useCallback((next: AppLocale | null) => {
-    setRoomLocaleOverride(next);
-    applyAppLocaleToDom(next ?? locale);
-  }, [locale]);
+  const effectiveLocale = roomLocaleOverride
+    ? (chosenLocale ?? roomLocaleOverride)
+    : locale;
 
-  const effectiveLocale = roomLocaleOverride ?? locale;
+  useEffect(() => {
+    if (mounted) applyAppLocaleToDom(effectiveLocale);
+  }, [mounted, effectiveLocale]);
 
   const value = useMemo<LocaleContextValue>(
     () => ({
@@ -100,7 +112,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       formatNumber: (val, options) =>
         formatAppNumber(val, effectiveLocale, options),
     }),
-    [effectiveLocale, mounted, setLocale, setRoomLocale],
+    [effectiveLocale, mounted, setLocale],
   );
 
   return (

@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -79,6 +80,7 @@ export function StudentPinEntryClient() {
           {t.student.pinBackHome}
         </Link>
       </div>
+      <PreferencesButton appearance="discreet" className="mt-4 self-center" />
     </main>
   );
 }

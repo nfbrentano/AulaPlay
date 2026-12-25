@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -910,6 +911,7 @@ export function LaunchClient({
           </div>
         </div>
       )}
+      <PreferencesButton appearance="discreet" className="mt-4 self-center" />
     </main>
   );
 }

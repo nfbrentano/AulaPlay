@@ -355,7 +355,7 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(manifestJson.icons.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("Color Scheme & Global Dark Mode: configures darkMode class, ThemeToggle, dark CSS rules, Arena cleanup and light print override", () => {
+  it("Color Scheme & Global Dark Mode: configures darkMode class, preferences button, dark CSS rules, Arena cleanup and light print override", () => {
     const tailwindConfig = readFileSync(
       resolve(process.cwd(), "tailwind.config.ts"),
       "utf8",
@@ -372,21 +372,21 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       resolve(process.cwd(), "src/components/ArenaClient.tsx"),
       "utf8",
     );
-    const toggleSource = readFileSync(
-      resolve(process.cwd(), "src/components/ThemeToggle.tsx"),
+    const preferencesButtonSource = readFileSync(
+      resolve(process.cwd(), "src/components/PreferencesButton.tsx"),
       "utf8",
     );
 
     expect(tailwindConfig).toContain('darkMode: "class"');
-    expect(layoutSource).toContain('colorScheme: "light"');
+    expect(layoutSource).toContain('colorScheme: "light dark"');
     expect(layoutSource).toContain("ThemeProvider");
     expect(layoutSource).toContain("THEME_PRE_HYDRATION_SCRIPT");
     expect(css).toMatch(/:root\s*\{\s*color-scheme:\s*light;\s*\}/);
     expect(css).toContain(":root.dark");
     expect(css).toContain("html.dark body");
     expect(css).toContain("html.dark .print-card");
-    expect(arenaSource).toContain("resolveInitialAppTheme()");
-    expect(toggleSource).toContain("touch-target");
+    expect(arenaSource).toContain("useAppTheme()");
+    expect(preferencesButtonSource).toContain("GameButton");
 
     const componentsWithDarkMode = [
       "LauncherClient.tsx",

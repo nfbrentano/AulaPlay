@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { useEffect } from "react";
 import { useLocale } from "@/components/LocaleProvider";
 import { GameButton } from "@/components/ui";
@@ -36,6 +37,7 @@ export default function ErrorScreen({
           {t.appStates.homeBtn}
         </GameButton>
       </div>
+      <PreferencesButton appearance="discreet" className="mt-4 self-center" />
     </main>
   );
 }

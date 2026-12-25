@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import {
   createSingleFlight,
   ReinforcementTimeoutError,
@@ -15,9 +16,7 @@ import type {
   PublicGameSession,
 } from "@lousa-viva/contracts/schemas";
 import { useAuth } from "@/components/AuthProvider";
-import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   ArrowLeftIcon,
   DownloadIcon,
@@ -654,8 +653,7 @@ function ResultsScreen({
                 optionsOpen ? "flex" : "hidden"
               }`}
             >
-              <LanguageToggle />
-              <ThemeToggle />
+              <PreferencesButton />
               <GameButton
                 variant="secondary"
                 className="w-full"
