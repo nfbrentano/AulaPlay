@@ -1,6 +1,6 @@
 # [CHORE] Validação manual das funcionalidades já entregues
 
-> **Status:** Rascunho
+> **Status:** Em andamento
 > **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-25 · **Atualizada em:** 2026-12-25
 
 ## Detalhes da Atividade
@@ -27,7 +27,7 @@
 | Jogo da memória (em `DONE/`, CA11 aberto) | Na `main` | CT28 |
 | Headers de segurança (em `DONE/`, todos os CAs abertos) | Headers presentes no `firebase.json` | CT29 |
 | Histórico completo de partidas | Na `main` (PR 39) | CT30, CT31, CT34 a CT36 |
-| Correções da biblioteca | Na `main` (PRs 35 e 38) | CT15, CT32 |
+| Correções da biblioteca | Na `main` (PRs 35, 38 e 41) | CT15, CT32 |
 | Chave de IA por escola | **Não implementada** | Fora do escopo |
 
 ## Requisitos da Atividade
@@ -56,7 +56,7 @@
 - Ambiente: produção (`aulaplay-web`), com escolas e contas de teste apagadas ao final da rodada (D02).
 - Deploy da `main` concluído no commit que for testado.
 - `NEXT_PUBLIC_LIBRARY_ENABLED=true` (já definida no repositório).
-- CT30, CT31 e CT34 a CT36 exigem o índice de `sessions` construído no Firebase (PR 39 já integrado).
+- CT30, CT31 e CT34 a CT36 exigem o índice de `sessions` construído no Firebase (PR 39 já integrado; índice `sessions` confirmado `READY` em 2026-12-25).
 
 ### Recursos necessários
 
@@ -100,7 +100,7 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | A Cloud Function de exclusão de conta está publicada? O deploy atual usa o plano gratuito. Sem ela, o CT17 fica bloqueado | dev | Não | | |
+| D01 | A Cloud Function de exclusão de conta está publicada? O deploy atual usa o plano gratuito. Sem ela, o CT17 fica bloqueado | dev | Não | Não. Em 2026-12-25, `functions_list_functions` em `aulaplay-web` retornou HTTP 403 (`Cloud Functions API has not been used in project aulaplay-web before or it is disabled`). CT17 permanece bloqueado. | 2026-12-25 |
 | D02 | Os testes podem ser feitos em produção com escolas de teste, ou deve haver um projeto separado? | PO | Sim | Em produção, com escolas e contas de teste, apagadas ao final (RNF01, CA12, CT33) | 2026-12-25 |
 | D03 | Há uma turma de 1º ou 2º ano e autorização da escola para o CT21? | PO | Não | | |
 
@@ -195,7 +195,12 @@ Já conferido no emulador local em 2026-12-25, sem substituir a rodada em produ�
 
 | CT | Situação (passou/falhou/bloqueado) | Data | Versão (commit) | Aparelho, sistema e navegador | Observação ou `[FIX]` |
 |----|------------------------------------|------|-----------------|--------------------------------|----------------------|
-| | | | | | |
+| CT03 | parcial | 2026-12-25 | `94676bd` (deploy `12:09:08 GMT`) | macOS, Chrome DevTools (`1052px` e emulação `iPhone SE 375×667`) | `/` sem rolagem lateral em `1052px` (`scrollWidth === innerWidth`). `/j/000000` legível, centralizado e sem cortes em `375×667`. Faltam telas com login, `768×1024`, `360px` e demais rotas. |
+| CT07 | parcial | 2026-12-25 | `94676bd` (deploy `12:09:08 GMT`) | macOS, Chrome DevTools (`/` e `/j/000000`) | Estado inicial claro em `/` (`bgColor: rgb(248, 250, 252)`, `theme-color: #4F46E5`) e `/j/000000` (`color-scheme: light`). Faltam alternar tema e testar no celular instalado. |
+| CT10 | parcial | 2026-12-25 | `94676bd` (deploy `12:09:08 GMT`) | macOS, Chrome DevTools (`/` e `/j/000000`) | Em `/`: `skipLink: true` e `unnamedInteractive: []`. Em `/j/000000`: `<html lang="pt-BR">`, skip link, `<main id="main">` e `<dialog aria-labelledby="...">`. Faltam fluxo completo por teclado, contraste/hover e axe nas telas logadas e sala ao vivo. |
+| CT17 | bloqueado | 2026-12-25 | `94676bd` | Firebase `aulaplay-web` (consulta via API/MCP) | Cloud Functions API desabilitada (HTTP 403) — não há função de exclusão de conta publicada (ver D01). |
+| CT29 | parcial | 2026-12-25 | `94676bd` (deploy `12:09:08 GMT`) | `curl -I` + macOS Chrome DevTools (`/` e `/j/000000`) | HTTP 200 com `X-Frame-Options: DENY` e `Strict-Transport-Security: max-age=31556926; includeSubDomains; preload` (diferente do `max-age=31536000; includeSubDomains` em `firebase.json`). `connect-src` restringe `wss://*.firebaseio.com wss://*.googleapis.com` e bloqueou `wss://evil.example.com/`. `blob:` segue em `img-src` e é usado em `LauncherClient.tsx:385,952` (`URL.createObjectURL` em `<img src={img.previewUrl}>`), justificando CA04 dos headers como N/A. Zero erros no console em `/` e `/j/000000` (há `1 issue` em DevTools a inspecionar). Faltam checar console com login Google, sala QR e imagem de pergunta. |
+| CT30 | parcial | 2026-12-25 | `94676bd` | Firebase `aulaplay-web` (consulta via API/MCP) | PRs #39, #40, #41 e #42 (docs) já integrados em `origin/main` (`ef127fe`). Todos os 4 índices compostos estão `READY`, incluindo `sessions` (`status` ASC, `createdAt` DESC). Faltam testes logados em produção e corte de rede. |
 
 ## URL Complementar
 
