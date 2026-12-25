@@ -744,7 +744,7 @@ function LobbyScreen({
     current.dynamic !== "collective_challenge";
 
   return (
-    <main className="flex min-h-dvh flex-col bg-page">
+    <main id="main" className="flex min-h-dvh flex-col bg-page">
       <div className="mobile-safe-shell mx-auto w-full max-w-6xl flex-1">
         {/* Cabeçalho da Aula */}
         <header className="mb-6 sm:mb-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">

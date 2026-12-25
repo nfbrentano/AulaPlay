@@ -150,7 +150,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
   }
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-page">
+    <main id="main" className="mobile-safe-shell min-h-dvh bg-page">
       <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>

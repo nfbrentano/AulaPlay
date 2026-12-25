@@ -55,7 +55,11 @@ export function LikeButton({
       pressed={liked === true}
       aria-pressed={liked === true}
       disabled={busy || liked === null}
-      aria-label={formatMessage(t.library.likeAria, { title: card.title })}
+      aria-label={
+        liked
+          ? `${t.library.liked}: ${card.title}`
+          : formatMessage(t.library.likeAria, { title: card.title })
+      }
       onClick={() => void toggle()}
     >
       {liked ? t.library.liked : t.library.like}

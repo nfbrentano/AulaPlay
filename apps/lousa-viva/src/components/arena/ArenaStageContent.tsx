@@ -119,7 +119,7 @@ export function ArenaStageContent({
     !isFlashCards;
 
   return (
-    <main
+    <main id="main"
       className={`mx-auto flex w-full flex-1 flex-col gap-3 px-3 py-3 sm:px-6 sm:py-4 min-h-0 ${
         isMemoryGame ? "max-w-[1600px]" : "max-w-7xl"
       } ${isTugOfWar ? "lg:overflow-y-auto" : ""}`}
@@ -415,6 +415,7 @@ export function ArenaStageContent({
 
             {isRevealed && (
               <GameFeedbackBanner
+                role="none"
                 tone="success"
                 className="mt-3 !max-w-none !justify-start !text-left"
                 title={formatMessage(t.arena.explanationHeading, {
@@ -439,7 +440,7 @@ export function ArenaStageContent({
               type="button"
               onClick={onOpenZoom}
               aria-label={t.arena.zoomImageAria}
-              className="group relative flex h-44 md:h-full max-h-44 md:max-h-56 w-full md:w-72 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+              className="group relative flex h-44 md:h-full max-h-44 md:max-h-56 w-full md:w-72 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img

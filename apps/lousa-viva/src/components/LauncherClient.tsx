@@ -1269,7 +1269,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             onToggle={(e) => setExtensionDetailsOpen(e.currentTarget.open)}
             className="group rounded-2xl"
           >
-            <summary className="touch-target flex min-h-[44px] w-full cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 sm:px-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+            <summary className="touch-target flex min-h-[44px] w-full cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 sm:px-6 text-left">
               <h2
                 id="extension-heading"
                 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100"

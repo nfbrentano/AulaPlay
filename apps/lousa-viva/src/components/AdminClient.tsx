@@ -582,7 +582,7 @@ export function AdminClient() {
   );
 
   return (
-    <main className="mobile-safe-shell mx-auto max-w-5xl lg:py-10">
+    <main id="main" className="mobile-safe-shell mx-auto max-w-5xl lg:py-10">
       <header className="mb-6 sm:mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
