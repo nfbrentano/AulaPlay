@@ -203,8 +203,7 @@ describe("Voltar para o lobby e retomar partida (SDD 2026-12-22)", () => {
     expect(arenaSource).toContain("t.arena.backToLobbyConfirmAction");
     expect(arenaSource).toContain("router.push(`/lobby/${state.sessionId}`)");
     expect(arenaSource).toContain("paused: true");
-    expect(arenaSource).toContain('aria-labelledby="arena-back-lobby-title"');
-    expect(arenaSource).toContain('closedby: "any"');
+    expect(arenaSource).toContain("open={backToLobbyOpen}");
 
     // Simulate active match state persisted with score & progress on return to lobby
     let state = createInitialMatchState(makeSampleSession());

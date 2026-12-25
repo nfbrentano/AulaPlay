@@ -22,6 +22,7 @@ import {
   ArrowLeftIcon,
   DownloadIcon,
   DynamicIcon,
+  Field,
   GameButton,
   PrinterIcon,
   RotateCcwIcon,
@@ -797,14 +798,20 @@ export function ResultsClient({
                     </p>
                   </div>
                   {playerRankings.length > 5 && (
-                    <input
-                      type="search"
-                      value={rankingQuery}
-                      onChange={(e) => setRankingQuery(e.target.value)}
-                      placeholder={t.results.searchNicknamePlaceholder}
-                      aria-label={t.results.searchNicknameAria}
-                      className="rounded-lg border border-line-control bg-white px-3 py-1.5 text-xs text-slate-900 dark:bg-slate-950 dark:text-slate-100"
-                    />
+                    <Field
+                      label={t.results.searchNicknameAria}
+                      labelHidden
+                    >
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="search"
+                          value={rankingQuery}
+                          onChange={(e) => setRankingQuery(e.target.value)}
+                          placeholder={t.results.searchNicknamePlaceholder}
+                        />
+                      )}
+                    </Field>
                   )}
                 </div>
 
@@ -1094,12 +1101,12 @@ export function ResultsClient({
                       onClick={() => void handleCreateReinforcementQuiz(false)}
                     >
                       {reinforcementBusy === "direct"
-                        ? t.results.creatingReinforcement
-                        : analysis.allAttentionQuestions.length === 1
+                          ? t.results.creatingReinforcement
+                          : analysis.allAttentionQuestions.length === 1
                           ? t.results.createReinforcementSingleBtn
                           : formatMessage(t.results.createReinforcementBtn, {
-                              count: analysis.allAttentionQuestions.length,
-                            })}
+                            count: analysis.allAttentionQuestions.length,
+                      })}
                     </GameButton>
                     <GameButton
                       variant="secondary"
@@ -1110,8 +1117,8 @@ export function ResultsClient({
                       onClick={() => void handleCreateReinforcementQuiz(true)}
                     >
                       {reinforcementBusy === "ai"
-                        ? t.results.generatingAiVariations
-                        : t.results.generateAiVariationsBtn}
+                          ? t.results.generatingAiVariations
+                          : t.results.generateAiVariationsBtn}
                     </GameButton>
                   </div>
                   {reinforcementError && (

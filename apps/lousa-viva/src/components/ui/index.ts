@@ -1,4 +1,10 @@
+export { ConfirmDialog, Dialog, type DialogSize } from "./Dialog";
 export { DynamicIcon, type DynamicBadgeIconId } from "./DynamicIcon";
+export {
+  Field,
+  FIELD_CONTROL_CLASS,
+  type FieldControlProps,
+} from "./Field";
 export {
   GameButton,
   resolveGameButtonPresentation,

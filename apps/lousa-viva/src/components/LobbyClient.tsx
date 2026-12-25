@@ -12,8 +12,10 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CloseIcon,
+  Dialog,
   DownloadIcon,
   DynamicIcon,
+  Field,
   GameButton,
   LanguagesIcon,
   ListChecksIcon,
@@ -798,8 +800,8 @@ export function LobbyClient({
                   onClick={() => void handleExportDeck("pptx")}
                 >
                   {exportingFormat === "pptx"
-                    ? t.lobby.exportingPptx
-                    : t.lobby.exportPptx}
+                      ? t.lobby.exportingPptx
+                      : t.lobby.exportPptx}
                 </GameButton>
                 <GameButton
                   variant="secondary"
@@ -810,8 +812,8 @@ export function LobbyClient({
                   onClick={() => void handleExportDeck("pdf")}
                 >
                   {exportingFormat === "pdf"
-                    ? t.lobby.exportingPdf
-                    : t.lobby.exportPdf}
+                      ? t.lobby.exportingPdf
+                      : t.lobby.exportPdf}
                 </GameButton>
               </div>
             </div>
@@ -866,69 +868,42 @@ export function LobbyClient({
           </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-            <GameButton
-              variant="secondary"
-              accent="indigo"
-              leftIcon={<ListChecksIcon />}
-              onClick={() => setDrawerOpen(true)}
-            >
-              {formatMessage(t.lobby.reviewQuestionsBtn, {
-                count: activeQuestions.length,
-              })}
-            </GameButton>
+              <GameButton
+                variant="secondary"
+                accent="indigo"
+                leftIcon={<ListChecksIcon />}
+                onClick={() => setDrawerOpen(true)}
+              >
+                {formatMessage(t.lobby.reviewQuestionsBtn, {
+                  count: activeQuestions.length,
+                })}
+              </GameButton>
             <div className="relative">
               <GameButton
                 variant="secondary"
                 accent="violet"
                 disabled={activeQuestions.length === 0 || isTranslating}
                 loading={isTranslating}
-                aria-expanded={translatePopoverOpen}
+                id="translate-deck-btn"
                 leftIcon={<LanguagesIcon />}
                 onClick={() => void handleOpenTranslatePopover()}
               >
                 {isTranslating
-                  ? formatMessage(t.lobby.translatingProgress, {
+                    ? formatMessage(t.lobby.translatingProgress, {
                       count:
-                        translationProgress?.totalQuestions ??
-                        activeQuestions.length,
+                      translationProgress?.totalQuestions ??
+                      activeQuestions.length,
                     })
-                  : t.lobby.translateDeckBtn}
+                    : t.lobby.translateDeckBtn}
               </GameButton>
 
-              {translatePopoverOpen && !isTranslating && (
-                <div
-                  role="dialog"
-                  aria-label={t.lobby.translatePopoverTitle}
-                  className="absolute left-0 z-30 mt-2 w-64 sm:left-auto sm:right-0 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
-                >
-                  <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                    {t.lobby.translatePopoverTitle}
-                  </p>
-                  <div className="mt-2.5 flex flex-col gap-2">
-                    {DECK_TRANSLATION_LANGUAGES.map((lang) => {
-                      const label = getTranslationLangLabel(lang.code);
-                      const selected = selectedTargetLang === lang.code;
-                      return (
-                        <button
-                          key={lang.code}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => setSelectedTargetLang(lang.code)}
-                          className={`touch-target flex min-h-[44px] items-center justify-between rounded-xl border px-3 py-2 text-left text-sm font-semibold transition-colors ${
-                            selected
-                              ? "border-violet-500 bg-violet-50 text-violet-950 dark:border-violet-500 dark:bg-violet-950/60 dark:text-violet-100"
-                              : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                          }`}
-                        >
-                          <span>{label}</span>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                            {lang.shortTag}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="mt-3 flex items-center justify-end gap-2">
+              <Dialog
+                open={translatePopoverOpen && !isTranslating}
+                onClose={() => setTranslatePopoverOpen(false)}
+                title={t.lobby.translatePopoverTitle}
+                size="sm"
+                footer={
+                  <>
                     <GameButton
                       variant="ghost"
                       size="sm"
@@ -946,9 +921,34 @@ export function LobbyClient({
                     >
                       {t.lobby.translateStartBtn}
                     </GameButton>
-                  </div>
+                  </>
+                }
+              >
+                <div className="flex flex-col gap-2">
+                  {DECK_TRANSLATION_LANGUAGES.map((lang) => {
+                    const label = getTranslationLangLabel(lang.code);
+                    const selected = selectedTargetLang === lang.code;
+                    return (
+                      <button
+                        key={lang.code}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setSelectedTargetLang(lang.code)}
+                        className={`touch-target flex min-h-[44px] items-center justify-between rounded-xl border px-3 py-2 text-left text-sm font-semibold transition-colors ${
+                          selected
+                            ? "border-violet-500 bg-violet-50 text-violet-950 dark:border-violet-500 dark:bg-violet-950/60 dark:text-violet-100"
+                            : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                        }`}
+                      >
+                        <span>{label}</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                          {lang.shortTag}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
+              </Dialog>
             </div>
             </div>
           </div>
@@ -1532,12 +1532,12 @@ export function LobbyClient({
                             }
                           >
                             {spinOpt === null
-                              ? formatMessage(t.lobby.wheelSpinsDeckOption, {
+                                ? formatMessage(t.lobby.wheelSpinsDeckOption, {
                                   count: deckCount,
                                 })
-                              : formatMessage(t.lobby.wheelSpinsOption, {
+                                : formatMessage(t.lobby.wheelSpinsOption, {
                                   count: spinOpt,
-                                })}
+                            })}
                           </GameButton>
                         );
                       })}
@@ -1875,24 +1875,30 @@ export function LobbyClient({
                           color: e.target.value,
                         })
                       }
-                      className="h-9 w-9 shrink-0 cursor-pointer rounded border-0 bg-transparent p-1"
+                      className="h-11 w-11 shrink-0 cursor-pointer rounded border-0 bg-transparent p-1"
                     />
-                    <input
-                      type="text"
-                      aria-label={formatMessage(t.lobby.teamNameAria, {
-                        name: team.name,
-                      })}
-                      value={team.name}
-                      onChange={(e) =>
-                        safeDispatch({
-                          type: "UPDATE_TEAM",
-                          teamId: team.id,
-                          name: e.target.value,
-                          color: team.color,
-                        })
-                      }
-                      className="min-w-0 flex-1 bg-transparent text-base sm:text-sm font-semibold text-slate-900 dark:text-slate-100"
-                    />
+                    <Field
+                      label={formatMessage(t.lobby.teamNameAria, { name: team.name })}
+                      labelHidden
+                      className="min-w-0 flex-1"
+                    >
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="text"
+                          value={team.name}
+                          onChange={(e) =>
+                            safeDispatch({
+                              type: "UPDATE_TEAM",
+                              teamId: team.id,
+                              name: e.target.value,
+                              color: team.color,
+                            })
+                          }
+                          className={`${control.className} font-semibold`}
+                        />
+                      )}
+                    </Field>
                   </div>
                 ))}
               </div>
@@ -2033,6 +2039,9 @@ export function LobbyClient({
             setTranslatedResult(null);
             setTranslationSaveError(null);
           }
+          // The preview opens by itself after the AI answers, so there is no
+          // opener for the browser to give the focus back to.
+          document.getElementById("translate-deck-btn")?.focus();
         }}
       />
     </main>

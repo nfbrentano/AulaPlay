@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MemoryBoardState, MemoryCard } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n";
-import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import {
   CardsIcon,
   GameBoardGrid,
@@ -13,7 +12,7 @@ import {
   GameStatusBar,
   TrophySparkIcon,
 } from "@/components/game";
-import { CloseIcon, GameButton, ZoomInIcon } from "@/components/ui";
+import { Dialog, ZoomInIcon } from "@/components/ui";
 
 interface MemoryBoardClientProps {
   board: MemoryBoardState;
@@ -353,11 +352,9 @@ export function MemoryBoardClient({
 }: MemoryBoardClientProps) {
   const { t, formatNumber } = useLocale();
   const isDark = theme === "dark";
-  const zoomDialogRef = useRef<HTMLDialogElement>(null);
   const [zoomedCard, setZoomedCard] = useState<ZoomedMemoryCard | null>(null);
 
   const closeZoom = useCallback(() => setZoomedCard(null), []);
-  useAccessibleDialog(zoomDialogRef, zoomedCard !== null, closeZoom);
 
   const onHideCardsRef = useRef(onHideCards);
   useEffect(() => {
@@ -517,65 +514,26 @@ export function MemoryBoardClient({
         />
       )}
 
-      <dialog
-        ref={zoomDialogRef}
-        aria-labelledby="memory-zoom-card-title"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className={`memory-zoom-dialog m-auto max-h-[88dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border-2 p-5 sm:p-7 shadow-2xl ${
-          isDark
-            ? "border-slate-700 bg-slate-900 text-slate-50"
-            : "border-slate-300 bg-white text-slate-900"
-        }`}
+      <Dialog
+        open={zoomedCard !== null}
+        onClose={closeZoom}
+        title={
+          zoomedCard &&
+          formatMessage(t.boards.memoryZoomDialogTitle, {
+            coord: zoomedCard.coordinate,
+            face: zoomedCard.faceLabel,
+          })
+        }
+        subtitle={
+          zoomedCard?.isMatched ? t.boards.memoryZoomMatchedBadge : undefined
+        }
+        closeLabel={t.boards.memoryZoomCloseEsc}
+        size="lg"
       >
-        {zoomedCard && (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`rounded-lg border px-2.5 py-1 font-mono text-base sm:text-lg font-black tracking-tight tabular-nums ${
-                    isDark
-                      ? "border-indigo-400/60 bg-indigo-950 text-indigo-100"
-                      : "border-indigo-300 bg-indigo-50 text-indigo-950"
-                  }`}
-                >
-                  {zoomedCard.coordinate}
-                </span>
-                <h2
-                  id="memory-zoom-card-title"
-                  className="text-base sm:text-lg font-extrabold"
-                >
-                  {formatMessage(t.boards.memoryZoomDialogTitle, {
-                    coord: zoomedCard.coordinate,
-                    face: zoomedCard.faceLabel,
-                  })}
-                </h2>
-                {zoomedCard.isMatched && (
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide ${
-                      isDark
-                        ? "bg-emerald-400/20 text-emerald-200"
-                        : "bg-emerald-100 text-emerald-900"
-                    }`}
-                  >
-                    {t.boards.memoryZoomMatchedBadge}
-                  </span>
-                )}
-              </div>
-              <GameButton
-                variant="secondary"
-                size="sm"
-                leftIcon={<CloseIcon />}
-                onClick={closeZoom}
-              >
-                {t.boards.memoryZoomCloseEsc}
-              </GameButton>
-            </div>
-            <p className="text-xl sm:text-2xl lg:text-3xl font-bold leading-relaxed whitespace-normal break-words">
-              {zoomedCard.text}
-            </p>
-          </div>
-        )}
-      </dialog>
+        <p className="break-words text-xl font-bold leading-relaxed sm:text-2xl lg:text-3xl">
+          {zoomedCard?.text}
+        </p>
+      </Dialog>
     </div>
   );
 }

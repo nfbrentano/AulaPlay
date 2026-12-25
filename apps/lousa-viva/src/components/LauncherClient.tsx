@@ -21,7 +21,9 @@ import {
 import { useRouter } from "next/navigation";
 import {
   BarChartIcon,
+  ConfirmDialog,
   DownloadIcon,
+  Field,
   GameButton,
   PlayIcon,
 } from "@/components/ui";
@@ -106,6 +108,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     createEmptyTeacherPreferences(),
   );
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
+  const [roomToClose, setRoomToClose] = useState<string | null>(null);
   const [activeRooms, setActiveRooms] = useState<LiveRoomDoc[]>([]);
 
   const [textInput, setTextInput] = useState("");
@@ -299,6 +302,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       onError: (msg) => setPreferencesError(msg),
       isLatestMutation: () => prefsMutationSeqRef.current === seq,
       errorMessage: errorFallback,
+    });
+  }
+
+  function handleCloseRoom(pin: string) {
+    void deleteLiveRoom(pin).then(() => {
+      setActiveRooms((prev) => prev.filter((r) => r.pin !== pin));
     });
   }
 
@@ -946,92 +955,82 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="lesson-title"
-                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                  >
-                    {t.launcher.titleOptionalLabel}
-                  </label>
-                  <input
-                    id="lesson-title"
-                    name="title"
-                    type="text"
-                    value={lessonTitle}
-                    onChange={(e) => setLessonTitle(e.target.value)}
-                    placeholder={t.launcher.titlePlaceholder}
-                    className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                  />
-                </div>
+                <Field id="lesson-title" label={t.launcher.titleOptionalLabel}>
+                  {(control) => (
+                    <input
+                      {...control}
+                      name="title"
+                      type="text"
+                      value={lessonTitle}
+                      onChange={(e) => setLessonTitle(e.target.value)}
+                      placeholder={t.launcher.titlePlaceholder}
+                    />
+                  )}
+                </Field>
 
-                <div>
-                  <label
-                    htmlFor="lesson-file"
-                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                  >
-                    {t.launcher.fileInputLabel}
-                  </label>
-                  <input
-                    ref={fileInputRef}
-                    id="lesson-file"
-                    name="file"
-                    type="file"
-                    accept=".pdf,.pptx,.txt,.json,.aulaplay.json"
+                <Field id="lesson-file" label={t.launcher.fileInputLabel}>
+                  {(control) => (
+                    <>
+                      <input
+                        {...control}
+                        ref={fileInputRef}
+                        name="file"
+                        type="file"
+                        accept=".pdf,.pptx,.txt,.json,.aulaplay.json"
+                        onChange={(e) => {
+                          const nextFile = e.target.files?.[0] ?? null;
+                          setSelectedFile(nextFile);
+                          if (nextFile && selectedImages.length > 0) {
+                            handleClearAllImages();
+                          }
+                        }}
+                        tabIndex={-1}
+                        className="sr-only"
+                      />
+                      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        <GameButton
+                          variant="secondary"
+                          accent="indigo"
+                          size="sm"
+                          disabled={isLoading}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="shrink-0"
+                        >
+                          {t.launcher.chooseFileBtn}
+                        </GameButton>
+                        <span className="max-w-full truncate text-sm text-slate-600 dark:text-slate-400">
+                          {selectedFile?.name ?? t.launcher.noFileChosen}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                </Field>
+              </div>
+
+              <Field
+                id="lesson-grade"
+                label={t.launcher.gradeLabel}
+                hint={t.launcher.gradeHint}
+              >
+                {(control) => (
+                  <select
+                    {...control}
+                    name="grade"
+                    value={grade}
                     onChange={(e) => {
-                      const nextFile = e.target.files?.[0] ?? null;
-                      setSelectedFile(nextFile);
-                      if (nextFile && selectedImages.length > 0) {
-                        handleClearAllImages();
-                      }
+                      setGrade(e.target.value);
+                      saveLastGrade(e.target.value);
                     }}
-                    className="sr-only"
-                  />
-                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                    <GameButton
-                      variant="secondary"
-                      accent="indigo"
-                      size="sm"
-                      disabled={isLoading}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="shrink-0"
-                    >
-                      {t.launcher.chooseFileBtn}
-                    </GameButton>
-                    <span className="max-w-full truncate text-sm text-slate-600 dark:text-slate-400">
-                      {selectedFile?.name ?? t.launcher.noFileChosen}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="lesson-grade"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t.launcher.gradeLabel}
-                </label>
-                <select
-                  id="lesson-grade"
-                  name="grade"
-                  value={grade}
-                  onChange={(e) => {
-                    setGrade(e.target.value);
-                    saveLastGrade(e.target.value);
-                  }}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base text-slate-900 focus:border-focus sm:text-sm dark:bg-slate-950 dark:text-slate-100"
-                >
-                  <option value="">{t.launcher.gradeNotInformed}</option>
-                  {GRADE_LEVELS.map((item) => (
-                    <option key={item.id} value={item.value}>
-                      {gradeOptionLabel(item, locale)}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                  {t.launcher.gradeHint}
-                </p>
-              </div>
+                  >
+                    <option value="">{t.launcher.gradeNotInformed}</option>
+                    {GRADE_LEVELS.map((item) => (
+                      <option key={item.id} value={item.value}>
+                        {gradeOptionLabel(item, locale)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
 
               {/* Seletor de quantidade de questões (IA) — radio buttons acessíveis (RF04 + RNF01) */}
               <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
@@ -1070,23 +1069,18 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 </div>
               </fieldset>
 
-              <div>
-                <label
-                  htmlFor="lesson-text"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t.launcher.pasteLabel}
-                </label>
-                <textarea
-                  id="lesson-text"
-                  name="text"
-                  rows={4}
-                  value={textInput}
-                  onChange={(e) => setTextInput(e.target.value)}
-                  placeholder={t.launcher.pastePlaceholder}
-                  className="mt-1 w-full rounded-lg border border-line-control bg-white p-3 text-base sm:text-sm text-slate-900 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                />
-              </div>
+              <Field id="lesson-text" label={t.launcher.pasteLabel}>
+                {(control) => (
+                  <textarea
+                    {...control}
+                    name="text"
+                    rows={4}
+                    value={textInput}
+                    onChange={(e) => setTextInput(e.target.value)}
+                    placeholder={t.launcher.pastePlaceholder}
+                  />
+                )}
+              </Field>
 
               <div>
                 {selectedImages.length > 0 ? (
@@ -1178,11 +1172,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                         variant="danger"
                         size="sm"
                         onClick={() => {
-                          void deleteLiveRoom(room.pin).then(() => {
-                            setActiveRooms((prev) =>
-                              prev.filter((r) => r.pin !== room.pin),
-                            );
-                          });
+                          setRoomToClose(room.pin);
                         }}
                       >
                         {t.launcher.closeRoomBtn}
@@ -1326,6 +1316,21 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           </footer>
         )}
       </div>
+      <ConfirmDialog
+        open={roomToClose !== null}
+        title={formatMessage(t.confirm.closeRoomTitle, {
+          pin: roomToClose ?? "",
+        })}
+        confirmLabel={t.confirm.closeRoomAction}
+        cancelLabel={t.confirm.keepRoom}
+        onCancel={() => setRoomToClose(null)}
+        onConfirm={() => {
+          if (roomToClose) handleCloseRoom(roomToClose);
+          setRoomToClose(null);
+        }}
+      >
+        {t.confirm.closeRoomBody}
+      </ConfirmDialog>
     </div>
   );
 }

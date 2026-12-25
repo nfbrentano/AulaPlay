@@ -6,6 +6,7 @@ import type {
   TeamState,
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
+import { GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 
 interface SpeakingCardsStageProps {
@@ -185,24 +186,16 @@ export function SpeakingCardsStage({
 
           {/* Verso / Exemplo / Dica */}
           <div className="border-t border-slate-200 pt-4 dark:border-slate-700/80">
-            <button
-              type="button"
+            <GameButton
+              variant="secondary"
+              surface="arena"
               onClick={onToggleHint}
               aria-expanded={speaking.cardFlipped}
-              className={`min-h-[44px] inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition cursor-pointer ${
-                speaking.cardFlipped
-                  ? isDark
-                    ? "border-amber-400 bg-amber-950/60 text-amber-200"
-                    : "border-amber-400 bg-amber-50 text-amber-950"
-                  : isDark
-                    ? "border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700"
-                    : "border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100"
-              }`}
             >
               {speaking.cardFlipped
-                ? t.boards.speakingHideExample
-                : t.boards.speakingShowExample}
-            </button>
+                  ? t.boards.speakingHideExample
+                  : t.boards.speakingShowExample}
+            </GameButton>
 
             {speaking.cardFlipped && (
               <div
@@ -233,84 +226,67 @@ export function SpeakingCardsStage({
       {/* Controles da Carta */}
       <div className="flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            surface="arena"
             disabled={remainingCount <= 1}
             onClick={onReturnCard}
-            className={`min-h-[48px] rounded-xl border px-4 py-2.5 text-sm font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-              isDark
-                ? "border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700"
-                : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-            }`}
           >
             {t.boards.speakingReturnDeck}
-          </button>
+          </GameButton>
 
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            surface="arena"
             disabled={remainingCount <= 1}
             onClick={onShuffleRemaining}
-            className={`min-h-[48px] rounded-xl border px-4 py-2.5 text-sm font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-              isDark
-                ? "border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700"
-                : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-            }`}
           >
             {t.boards.speakingShuffleRemaining}
-          </button>
+          </GameButton>
 
-          <button
-            type="button"
+          <GameButton
+            variant="danger"
             onClick={onFinish}
-            className={`min-h-[48px] rounded-xl border px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
-              isDark
-                ? "border-rose-600/70 bg-rose-950/60 text-rose-200 hover:bg-rose-900/60"
-                : "border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100"
-            }`}
           >
             {t.boards.speakingFinishActivity}
-          </button>
+          </GameButton>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           {isTeamsMode ? (
             <>
-              <button
-                type="button"
+              <GameButton
+                variant="secondary"
+                surface="arena"
                 onClick={() => onMarkResult("pass")}
-                className={`min-h-[48px] rounded-xl border px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
-                  isDark
-                    ? "border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700"
-                    : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-                }`}
               >
                 {t.boards.speakingPassBtn}
-              </button>
-              <button
-                type="button"
+              </GameButton>
+              <GameButton
+                variant="primary"
+                accent="emerald"
                 onClick={() => onMarkResult("correct")}
                 style={
                   activeTeam
                     ? { backgroundColor: activeTeam.color }
                     : undefined
                 }
-                className="min-h-[48px] rounded-xl bg-success px-5 py-2.5 text-sm font-extrabold text-on-success shadow hover:opacity-95 cursor-pointer"
               >
                 {formatMessage(t.boards.speakingHitBtn, {
                   team: activeTeam?.name ?? t.boards.speakingTeamFallback,
                 })}
-              </button>
+              </GameButton>
             </>
           ) : (
-            <button
-              type="button"
+            <GameButton
+              variant="primary"
+              accent="emerald"
               onClick={() => onMarkResult("done")}
-              className="min-h-[48px] rounded-xl bg-success px-6 py-2.5 text-sm font-extrabold text-on-success shadow hover:bg-success-hover cursor-pointer"
             >
               {remainingCount <= 1
-                ? t.boards.speakingLastDoneBtn
-                : t.boards.speakingNextDoneBtn}
-            </button>
+                  ? t.boards.speakingLastDoneBtn
+                  : t.boards.speakingNextDoneBtn}
+            </GameButton>
           )}
         </div>
       </div>

@@ -66,6 +66,16 @@ export function ArenaHeader({
     state.phase === "QUESTION_ACTIVE" &&
     (openBoxBoard?.activeBoxNumber ?? null) === null;
 
+  /**
+   * The panel closes together with the button that was clicked, so focus goes
+   * to the button that opened the panel: the dialog gives it back there.
+   */
+  function openFromControls(openDialog: () => void) {
+    document.getElementById("arena-controls-btn")?.focus();
+    onCloseControls();
+    openDialog();
+  }
+
   return (
     <header
       style={{
@@ -212,6 +222,7 @@ export function ArenaHeader({
               variant="secondary"
               surface="arena"
               size="sm"
+              id="arena-controls-btn"
               aria-expanded={controlsOpen}
               aria-controls="arena-secondary-controls"
               onClick={onToggleControls}
@@ -277,20 +288,14 @@ export function ArenaHeader({
                     surface="arena"
                     size="sm"
                     leftIcon={<ArrowLeftIcon />}
-                    onClick={() => {
-                      onCloseControls();
-                      onOpenBackToLobby();
-                    }}
+                    onClick={() => openFromControls(onOpenBackToLobby)}
                   >
                     {t.arena.backToLobbyBtn}
                   </GameButton>
                   <GameButton
                     variant="danger"
                     size="sm"
-                    onClick={() => {
-                      onCloseControls();
-                      onOpenEndConfirm();
-                    }}
+                    onClick={() => openFromControls(onOpenEndConfirm)}
                   >
                     {exitText.teacherEndMatchButton}
                   </GameButton>

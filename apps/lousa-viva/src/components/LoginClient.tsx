@@ -10,7 +10,7 @@ import {
 } from "firebase/auth";
 import { useAuth } from "@/components/AuthProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
-import { GameButton } from "@/components/ui";
+import { Field, GameButton } from "@/components/ui";
 import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
@@ -245,69 +245,65 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         )}
 
         <form onSubmit={handleEmailSubmit} className="mt-6 space-y-4">
-          <div>
-            <label
-              htmlFor="teacher-email"
-              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-            >
-              {t.login.emailLabel}
-            </label>
-            <input
-              id="teacher-email"
-              name="email"
-              type="email"
-              enterKeyHint="next"
-              autoComplete="email"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={t.login.emailPlaceholder}
-              className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-            />
-          </div>
+          <Field id="teacher-email" label={t.login.emailLabel}>
+            {(control) => (
+              <input
+                {...control}
+                name="email"
+                type="email"
+                enterKeyHint="next"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t.login.emailPlaceholder}
+              />
+            )}
+          </Field>
 
-          <div>
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="teacher-password"
-                className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-              >
-                {t.login.passwordLabel}
-              </label>
-              <button
-                type="button"
+          <Field
+            id="teacher-password"
+            label={t.login.passwordLabel}
+            labelAction={
+              <GameButton
+                variant="ghost"
+                size="sm"
                 disabled={!firebaseReady || busy}
                 onClick={() => void handlePasswordReset()}
-                className="text-xs font-semibold text-indigo-700 hover:underline disabled:opacity-60 dark:text-indigo-400"
               >
                 {t.login.forgotPassword}
-              </button>
-            </div>
-            <input
-              id="teacher-password"
-              name="password"
-              type="password"
-              enterKeyHint="done"
-              autoComplete="current-password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-            />
-          </div>
+              </GameButton>
+            }
+          >
+            {(control) => (
+              <input
+                {...control}
+                name="password"
+                type="password"
+                enterKeyHint="done"
+                autoComplete="current-password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+              />
+            )}
+          </Field>
 
-          <button
+          <GameButton
+            variant="primary"
+            size="lg"
+            loading={busy}
             type="submit"
             disabled={!firebaseReady || busy}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+            className="w-full"
           >
             {busy ? t.login.submitBusy : t.login.submitIdle}
-          </button>
+          </GameButton>
         </form>
 
         <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">

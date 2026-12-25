@@ -7,6 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { Field, GameButton } from "@/components/ui";
 import {
   CompleteSignupDomainError,
   resolveCompleteSignupLink,
@@ -18,6 +19,13 @@ import { isFirebaseClientConfigured } from "@/lib/firebase-client";
 import { getTeacherOnboardingStatus } from "@/lib/teacher-firestore";
 
 type PageStatus = "checking" | "ready" | "invalid_link" | "config_missing";
+
+const FIELD_BY_ERROR: Record<string, string | undefined> = {
+  invalid_email: "complete-signup-email",
+  invalid_name: "complete-signup-name",
+  weak_password: "complete-signup-password",
+  password_mismatch: "complete-signup-confirm-password",
+};
 
 export function CompleteSignupClient() {
   const router = useRouter();
@@ -40,6 +48,10 @@ export function CompleteSignupClient() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{
+    field: string;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!firebaseReady) {
@@ -93,6 +105,22 @@ export function CompleteSignupClient() {
     };
   }, [firebaseReady, loading, user]);
 
+  /** Shows the error next to its field, or at the top when it has none. */
+  function showValidationError(code: string) {
+    const field = FIELD_BY_ERROR[code];
+    const message = resolveValidationMessage(code);
+    if (!field) {
+      setErrorMessage(message);
+      return;
+    }
+    setFieldError({ field, message });
+    document.getElementById(field)?.focus();
+  }
+
+  function errorOf(field: string) {
+    return fieldError?.field === field ? fieldError.message : null;
+  }
+
   function resolveValidationMessage(code: string): string {
     switch (code) {
       case "invalid_email":
@@ -120,6 +148,7 @@ export function CompleteSignupClient() {
     if (!firebaseReady || submitting) return;
 
     setErrorMessage(null);
+    setFieldError(null);
     setSubmitting(true);
 
     try {
@@ -140,12 +169,12 @@ export function CompleteSignupClient() {
       router.replace("/");
     } catch (err) {
       if (err instanceof CompleteSignupDomainError) {
-        setErrorMessage(resolveValidationMessage(err.reason));
+        showValidationError(err.reason);
       } else if (
         err instanceof Error &&
         err.name === "CompleteSignupValidationError"
       ) {
-        setErrorMessage(resolveValidationMessage(err.message));
+        showValidationError(err.message);
       } else if (
         err instanceof Error &&
         err.name === "TeacherAccountDisabledError"
@@ -243,112 +272,107 @@ export function CompleteSignupClient() {
             )}
 
             <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
-              <div>
-                <label
-                  htmlFor="complete-signup-email"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t.completeSignup.emailLabel}
-                </label>
-                <input
-                  id="complete-signup-email"
-                  name="email"
-                  type="email"
-                  enterKeyHint="next"
-                  autoComplete="email"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                  readOnly={profileOnlyMode}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={t.completeSignup.emailPlaceholder}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 read-only:bg-slate-100 read-only:text-slate-600 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:read-only:bg-slate-900 dark:read-only:text-slate-400"
-                />
-                {!profileOnlyMode && (
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    {t.completeSignup.emailHint}
-                  </p>
+              <Field
+                id="complete-signup-email"
+                error={errorOf("complete-signup-email")}
+                label={t.completeSignup.emailLabel}
+                hint={profileOnlyMode ? undefined : t.completeSignup.emailHint}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    name="email"
+                    type="email"
+                    enterKeyHint="next"
+                    autoComplete="email"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    readOnly={profileOnlyMode}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={t.completeSignup.emailPlaceholder}
+                  />
                 )}
-              </div>
+              </Field>
 
-              <div>
-                <label
-                  htmlFor="complete-signup-name"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t.completeSignup.nameLabel}
-                </label>
-                <input
-                  id="complete-signup-name"
-                  name="displayName"
-                  type="text"
-                  enterKeyHint="next"
-                  autoComplete="name"
-                  required
-                  minLength={2}
-                  maxLength={120}
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder={t.completeSignup.namePlaceholder}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                />
-              </div>
+              <Field
+                id="complete-signup-name"
+                error={errorOf("complete-signup-name")}
+                label={t.completeSignup.nameLabel}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    name="displayName"
+                    type="text"
+                    enterKeyHint="next"
+                    autoComplete="name"
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder={t.completeSignup.namePlaceholder}
+                  />
+                )}
+              </Field>
 
-              <div>
-                <label
-                  htmlFor="complete-signup-password"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t.completeSignup.passwordLabel}
-                </label>
-                <input
-                  id="complete-signup-password"
-                  name="password"
-                  type="password"
-                  enterKeyHint="next"
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t.completeSignup.passwordPlaceholder}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                />
-              </div>
+              <Field
+                id="complete-signup-password"
+                error={errorOf("complete-signup-password")}
+                label={t.completeSignup.passwordLabel}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    name="password"
+                    type="password"
+                    enterKeyHint="next"
+                    autoComplete="new-password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t.completeSignup.passwordPlaceholder}
+                  />
+                )}
+              </Field>
 
-              <div>
-                <label
-                  htmlFor="complete-signup-confirm-password"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t.completeSignup.confirmPasswordLabel}
-                </label>
-                <input
-                  id="complete-signup-confirm-password"
-                  name="confirmPassword"
-                  type="password"
-                  enterKeyHint="done"
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder={t.completeSignup.confirmPasswordPlaceholder}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2.5 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                />
-              </div>
+              <Field
+                id="complete-signup-confirm-password"
+                error={errorOf("complete-signup-confirm-password")}
+                label={t.completeSignup.confirmPasswordLabel}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    name="confirmPassword"
+                    type="password"
+                    enterKeyHint="done"
+                    autoComplete="new-password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={t.completeSignup.confirmPasswordPlaceholder}
+                  />
+                )}
+              </Field>
 
-              <button
+              <GameButton
+                variant="primary"
+                size="lg"
+                loading={submitting}
                 type="submit"
                 disabled={submitting}
-                className="touch-target min-h-[44px] w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+                className="w-full"
               >
                 {submitting
-                  ? t.completeSignup.submitBusy
-                  : t.completeSignup.submitIdle}
-              </button>
+                    ? t.completeSignup.submitBusy
+                    : t.completeSignup.submitIdle}
+              </GameButton>
             </form>
           </>
         )}

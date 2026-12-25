@@ -38,7 +38,6 @@ import { useLocale } from "@/components/LocaleProvider";
 import { buildApiUrl, shouldUseClientSideIngest } from "@/lib/client-ingest";
 import { loadTeacherSession } from "@/lib/teacher-firestore";
 import { resolveInitialAppTheme } from "@/lib/theme-storage";
-import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import { GameshowBonusStage } from "./GameshowBonusStage";
 import { ArenaHeader } from "./arena/ArenaHeader";
 import { ArenaScoreboardView } from "./arena/ArenaScoreboardView";
@@ -56,9 +55,6 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const router = useRouter();
   const { user } = useAuth();
   const rootRef = useRef<HTMLDivElement>(null);
-  const zoomDialogRef = useRef<HTMLDialogElement>(null);
-  const endDialogRef = useRef<HTMLDialogElement>(null);
-  const backToLobbyDialogRef = useRef<HTMLDialogElement>(null);
 
   const [state, setState] = useState<MatchState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -80,14 +76,6 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   const closeBackToLobbyConfirm = useCallback(
     () => setBackToLobbyConfirmOpen(false),
     [],
-  );
-
-  useAccessibleDialog(zoomDialogRef, imageZoomOpen, closeImageZoom);
-  useAccessibleDialog(endDialogRef, endConfirmOpen, closeEndConfirm);
-  useAccessibleDialog(
-    backToLobbyDialogRef,
-    backToLobbyConfirmOpen,
-    closeBackToLobbyConfirm,
   );
 
   function handleConfirmBackToLobby() {
@@ -460,9 +448,10 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
           !vm.isOpenBoxGrid
         }
         exitText={exitText}
-        zoomDialogRef={zoomDialogRef}
-        endDialogRef={endDialogRef}
-        backToLobbyDialogRef={backToLobbyDialogRef}
+        zoomOpen={imageZoomOpen}
+        endConfirmOpen={endConfirmOpen}
+        backToLobbyOpen={backToLobbyConfirmOpen}
+        onCloseZoom={closeImageZoom}
         onCloseEndConfirm={closeEndConfirm}
         onPauseInstead={() => {
           dispatchAction({ type: "TOGGLE_PAUSE" });
