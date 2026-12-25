@@ -38,6 +38,7 @@ describe("modelos de reserva do Gemini", () => {
   });
 
   it("quando todos falham, mostra o erro do primeiro modelo", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
       String(input).includes("gemini-3.5-flash-lite:")
         ? failure(503, "modelo do professor sobrecarregado")
@@ -46,9 +47,12 @@ describe("modelos de reserva do Gemini", () => {
 
     const result = await importWith("gemini-3.5-flash-lite");
 
-    expect(result.aiWarning).toContain("(503)");
-    expect(result.aiWarning).toContain("modelo do professor");
-    expect(result.aiWarning).not.toContain("modelo de reserva");
+    // 503 is "busy"; the 404 of the reserve models would blame the key.
+    expect(result.aiWarning).toContain("A IA está ocupada agora");
+    expect(result.aiWarning).not.toMatch(/503|modelo|sobrecarregado/);
+    expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain(
+      "modelo do professor",
+    );
   });
 
   it("passa de um modelo que não existe para o próximo sem esperar", async () => {

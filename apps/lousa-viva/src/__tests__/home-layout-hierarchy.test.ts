@@ -50,7 +50,10 @@ describe("Home Layout Hierarchy & Visual Disposition (SDD 2026-12-22)", () => {
 
     expect(html.match(/<h1\b/g) ?? []).toHaveLength(1);
     expect(html).toContain(PT_BR_MESSAGES.launcher.heroTitle);
-    expect(html).not.toContain('href="#import-heading"');
+    // Only the empty deck list links back to the import form.
+    expect(html.slice(0, html.indexOf('id="import-heading"'))).not.toContain(
+      'href="#import-heading"',
+    );
 
     const headerEnd = html.indexOf("</header>");
     expect(html.indexOf('href="/j"')).toBeLessThan(headerEnd);
@@ -106,8 +109,8 @@ describe("Home Layout Hierarchy & Visual Disposition (SDD 2026-12-22)", () => {
     expect(EN_US_MESSAGES.launcher.section2Title).not.toMatch(/^\d+\./);
 
     const idxImport = html.indexOf('id="import-heading"');
-    const idxRooms = html.indexOf('id="empty-rooms-heading"');
-    const idxDecks = html.indexOf('id="empty-decks-heading"');
+    const idxRooms = html.indexOf(PT_BR_MESSAGES.launcher.emptyRoomsTitle);
+    const idxDecks = html.indexOf(PT_BR_MESSAGES.launcher.emptyDecksTitle);
     const idxExtension = html.indexOf('id="extension-heading"');
     expect(idxImport).toBeGreaterThan(-1);
     expect(idxRooms).toBeGreaterThan(idxImport);

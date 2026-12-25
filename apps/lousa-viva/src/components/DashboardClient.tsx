@@ -9,8 +9,13 @@ import { UserMenu } from "@/components/UserMenu";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
+  BarChartIcon,
+  EmptyState,
+  ErrorState,
   Field,
   GameButton,
+  LoadingState,
+  RotateCcwIcon,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
@@ -37,7 +42,8 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
     initialSessions ?? [],
   );
   const [loading, setLoading] = useState(initialSessions === undefined);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
   const [period, setPeriod] = useState<BnccDashboardPeriod>("all");
   const [hiddenCodes, setHiddenCodes] = useState<string[]>([]);
 
@@ -71,7 +77,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
 
     let cancelled = false;
     setLoading(true);
-    setErrorMessage(null);
+    setLoadFailed(false);
 
     void listTeacherSessions(user.uid, 50)
       .then((items) => {
@@ -81,7 +87,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
       })
       .catch(() => {
         if (!cancelled) {
-          setErrorMessage(t.dashboard.loadError);
+          setLoadFailed(true);
         }
       })
       .finally(() => {
@@ -93,7 +99,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, initialSessions, isConfigured, t.dashboard.loadError, user?.uid]);
+  }, [authLoading, initialSessions, isConfigured, reloadCount, user?.uid]);
 
   const periodSessions = useMemo(
     () => filterSessionsByPeriod(sessions, period),
@@ -170,25 +176,22 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
           </div>
         </header>
 
-        {errorMessage && (
-          <div
-            role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
-          >
-            {errorMessage}
-          </div>
-        )}
-
         {loading || (isConfigured && authLoading) ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <progress
-              aria-label={t.dashboard.loadingAria}
-              className="loading-spinner"
-            />
-            <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
-              {t.dashboard.loadingText}
-            </p>
-          </div>
+          <LoadingState label={t.dashboard.loadingText} />
+        ) : loadFailed ? (
+          <ErrorState
+            title={t.dashboard.loadError}
+            description={t.errors.checkConnection}
+            actions={
+              <GameButton
+                variant="primary"
+                leftIcon={<RotateCcwIcon />}
+                onClick={() => setReloadCount((count) => count + 1)}
+              >
+                {t.common.retry}
+              </GameButton>
+            }
+          />
         ) : (
           <>
             {/* Filters */}
@@ -313,34 +316,34 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
 
             {/* Chart section */}
             {evolution.series.length === 0 ? (
-              <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                  {t.dashboard.emptyTitle}
-                </h2>
-                <p className="mx-auto mt-2 max-w-md text-sm text-slate-600 dark:text-slate-400">
-                  {period !== "all" && sessions.length > 0
+              <EmptyState
+                title={t.dashboard.emptyTitle}
+                description={
+                  period !== "all" && sessions.length > 0
                     ? t.dashboard.emptyPeriodHint
-                    : t.dashboard.emptyAllHint}
-                </p>
-                <div className="mt-6 flex flex-wrap justify-center gap-3">
-                  {period !== "all" && sessions.length > 0 && (
+                    : t.dashboard.emptyAllHint
+                }
+                icon={<BarChartIcon className="h-6 w-6" />}
+                actions={
+                  <>
+                    {period !== "all" && sessions.length > 0 && (
+                      <GameButton
+                        variant="secondary"
+                        onClick={() => setPeriod("all")}
+                      >
+                        {t.dashboard.showAllHistory}
+                      </GameButton>
+                    )}
                     <GameButton
-                      variant="secondary"
-                      accent="indigo"
-                      onClick={() => setPeriod("all")}
+                      variant="primary"
+                      href="/"
+                      rightIcon={<ArrowRightIcon />}
                     >
-                      {t.dashboard.showAllHistory}
+                      {t.dashboard.startNewLesson}
                     </GameButton>
-                  )}
-                  <GameButton
-                    variant="primary"
-                    href="/"
-                    rightIcon={<ArrowRightIcon />}
-                  >
-                    {t.dashboard.startNewLesson}
-                  </GameButton>
-                </div>
-              </section>
+                  </>
+                }
+              />
             ) : (
               <>
                 <section

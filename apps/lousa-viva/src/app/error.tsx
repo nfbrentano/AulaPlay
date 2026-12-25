@@ -3,7 +3,7 @@
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { useEffect } from "react";
 import { useLocale } from "@/components/LocaleProvider";
-import { GameButton } from "@/components/ui";
+import { ErrorState, GameButton, RotateCcwIcon } from "@/components/ui";
 
 export default function ErrorScreen({
   error,
@@ -19,25 +19,25 @@ export default function ErrorScreen({
   }, [error]);
 
   return (
-    <main
-      role="alert"
-      className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-center text-center"
-    >
-      <h1 className="text-2xl font-bold text-content">
-        {t.appStates.errorTitle}
-      </h1>
-      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-        {t.appStates.errorBody}
-      </p>
-      <div className="mt-5 flex flex-col gap-3">
-        <GameButton variant="primary" onClick={reset}>
-          {t.appStates.retryBtn}
-        </GameButton>
-        <GameButton variant="secondary" href="/">
-          {t.appStates.homeBtn}
-        </GameButton>
-      </div>
-      <PreferencesButton appearance="discreet" className="mt-4 self-center" />
-    </main>
+    <ErrorState
+      layout="page"
+      footer={<PreferencesButton appearance="discreet" />}
+      title={t.appStates.errorTitle}
+      description={t.appStates.errorBody}
+      actions={
+        <>
+          <GameButton variant="secondary" href="/">
+            {t.appStates.homeBtn}
+          </GameButton>
+          <GameButton
+            variant="primary"
+            leftIcon={<RotateCcwIcon />}
+            onClick={reset}
+          >
+            {t.common.retry}
+          </GameButton>
+        </>
+      }
+    />
   );
 }

@@ -11,7 +11,15 @@ import {
   type OptionId,
 } from "@lousa-viva/contracts";
 import { useLocale } from "@/components/LocaleProvider";
-import { ConfirmDialog, Field, GameButton } from "@/components/ui";
+import {
+  ConfirmDialog,
+  ConnectionNotice,
+  EmptyState,
+  ErrorState,
+  Field,
+  GameButton,
+  LoadingState,
+} from "@/components/ui";
 import {
   drawThreeTerminals,
   getCycleQuestionId,
@@ -33,7 +41,10 @@ import {
   type LiveRoomDoc,
   type LiveRoomPlayerDoc,
 } from "@/lib/live-room-firestore";
-import { useConnectionLost } from "@/lib/connection-status";
+import {
+  useConnectionLost,
+  useConnectionNotice,
+} from "@/lib/connection-status";
 import { useScreenWakeLock } from "@/lib/screen-wake-lock";
 import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
 import { ARENA_THEME_TOKENS, OPTION_PALETTE } from "@/lib/option-palette";
@@ -526,6 +537,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
       status !== "NOT_FOUND" &&
       status !== "FINISHED",
   );
+  const connectionNotice = useConnectionNotice(connectionLost);
   useScreenWakeLock(
     status === "WAITING" ||
       status === "QUESTION_ACTIVE" ||
@@ -595,52 +607,39 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
 
   if (status === "LEFT") {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-arena-page text-center">
-        <div className="w-full space-y-4 rounded-2xl border border-line bg-arena-surface p-6 shadow-sm">
-          <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
-            {exitText.studentFarewellBadge}
-          </span>
-          <h1 className="text-xl font-extrabold text-content">
-            {exitText.studentFarewellTitle}
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            {exitText.studentFarewellSubtitle}
-          </p>
-          <Link
-            href="/j"
-            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover"
-          >
+      <EmptyState
+        layout="page"
+        footer={<PreferencesButton appearance="discreet" />}
+        title={exitText.studentFarewellTitle}
+        description={exitText.studentFarewellSubtitle}
+        actions={
+          <GameButton variant="primary" href="/j">
             {exitText.studentJoinAnotherClass}
-          </Link>
-        </div>
-        <PreferencesButton appearance="discreet" className="mt-4" />
-      </main>
+          </GameButton>
+        }
+      />
     );
   }
 
   if (status === "NOT_FOUND" || status === "KICKED") {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-arena-page text-center">
-        <div className="w-full rounded-2xl border border-line bg-arena-surface p-6 shadow-sm">
-          <h1 className="text-xl font-bold text-content">
-            {status === "KICKED"
-              ? t.student.kickedTitle
-              : t.student.notFoundTitle}
-          </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-            {status === "KICKED"
-              ? t.student.kickedBody
-              : (errorText ?? t.student.notFoundBody)}
-          </p>
-          <Link
-            href="/j"
-            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover"
-          >
+      <ErrorState
+        layout="page"
+        footer={<PreferencesButton appearance="discreet" />}
+        title={
+          status === "KICKED" ? t.student.kickedTitle : t.student.notFoundTitle
+        }
+        description={
+          status === "KICKED"
+            ? t.student.kickedBody
+            : (errorText ?? t.student.notFoundBody)
+        }
+        actions={
+          <GameButton variant="primary" href="/j">
             {t.student.enterAnotherCode}
-          </Link>
-        </div>
-        <PreferencesButton appearance="discreet" className="mt-4" />
-      </main>
+          </GameButton>
+        }
+      />
     );
   }
 
@@ -708,10 +707,12 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
       />
 
       <div aria-live="polite" className="space-y-2">
-        {connectionLost && (
-          <p role="status" className={STUDENT_WARNING_CLASS}>
-            {t.student.connectionLost}
-          </p>
+        {connectionNotice && (
+          <ConnectionNotice state={connectionNotice}>
+            {connectionNotice === "lost"
+              ? t.student.connectionLost
+              : t.student.connectionRestored}
+          </ConnectionNotice>
         )}
         {pendingAnswer && (
           <p role="status" className={STUDENT_WARNING_CLASS}>
@@ -731,12 +732,12 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
       </div>
 
       {status === "CONNECTING" && (
-        <section className="my-auto flex flex-col items-center gap-3 text-center">
-          <progress aria-label={t.student.connectingAria} className="loading-spinner" />
-          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-            {formatMessage(t.student.connectingText, { pin })}
-          </p>
-        </section>
+        <div className="my-auto">
+          <LoadingState
+            layout="inline"
+            label={formatMessage(t.student.connectingText, { pin })}
+          />
+        </div>
       )}
 
       {status === "NEEDS_NICKNAME" && room && (

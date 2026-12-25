@@ -14,7 +14,7 @@ import {
 
 export const ATTENTION_THRESHOLD_PERCENT = 70;
 export const ALL_MASTERED_MESSAGE =
-  "Excelente domínio da turma em todas as questões!";
+  "Excelente domínio da turma em todas as perguntas!";
 
 export interface AchievementBadge {
   id: string;

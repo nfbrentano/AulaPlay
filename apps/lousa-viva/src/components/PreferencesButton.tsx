@@ -2,7 +2,7 @@
 
 import { useLocale } from "@/components/LocaleProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
-import { GameButton } from "@/components/ui";
+import { GameButton, SlidersIcon } from "@/components/ui";
 
 interface PreferencesButtonProps {
   /** `discreet` is the icon-only button of the student screens. */
@@ -28,7 +28,7 @@ export function PreferencesButton({
         onClick={openPreferences}
         className={className}
       >
-        <span aria-hidden="true">⚙</span>
+        <SlidersIcon />
       </GameButton>
     );
   }
@@ -38,11 +38,12 @@ export function PreferencesButton({
       variant="secondary"
       surface={appearance === "arena" ? "arena" : undefined}
       size="sm"
+      leftIcon={<SlidersIcon />}
       aria-haspopup="dialog"
       onClick={openPreferences}
       className={className}
     >
-      <span aria-hidden="true">⚙</span> {t.preferences.openBtn}
+      {t.preferences.openBtn}
     </GameButton>
   );
 }

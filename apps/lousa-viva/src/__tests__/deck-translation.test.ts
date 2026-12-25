@@ -424,7 +424,7 @@ describe("Tradução Automática do Baralho (SDD 2026-12-22)", () => {
       [],
     );
     expect(PT_BR_MESSAGES.lobby.translateNoKeyWarning).toBe(
-      "Configure uma chave de AI em Configurações para usar esta função",
+      "Para traduzir, é preciso uma chave de IA ativa. Cadastre em Admin ou fale com o administrador.",
     );
 
     const deck = makeSampleDeck(5);
@@ -451,7 +451,7 @@ describe("Tradução Automática do Baralho (SDD 2026-12-22)", () => {
       ),
     );
     expect(lobbyHtml).toContain("Traduzir baralho");
-    expect(lobbyHtml).toContain("Revisar Perguntas (5)");
+    expect(lobbyHtml).toContain("Revisar perguntas (5)");
 
     const modalHtml = renderToString(
       createElement(DeckTranslationModal, {
@@ -472,8 +472,8 @@ describe("Tradução Automática do Baralho (SDD 2026-12-22)", () => {
     expect(modalHtml).toContain("Pergunta número 2");
     expect(modalHtml).toContain("Pergunta número 3");
     expect(modalHtml).not.toContain("Pergunta número 4");
-    expect(modalHtml).toContain("+ 2 questão(ões)");
-    expect(modalHtml).toContain("Salvar como nova aula");
+    expect(modalHtml).toContain("+ 2 pergunta(s)");
+    expect(modalHtml).toContain("Salvar como novo baralho");
     expect(modalHtml).toContain("Substituir baralho atual");
 
     const modalEnHtml = renderToString(
@@ -490,7 +490,7 @@ describe("Tradução Automática do Baralho (SDD 2026-12-22)", () => {
         onClose: vi.fn(),
       }),
     );
-    expect(modalEnHtml).toContain("Save as new lesson");
+    expect(modalEnHtml).toContain("Save as new deck");
     expect(modalEnHtml).toContain("Replace current deck");
 
     const lobbySource = fs.readFileSync(

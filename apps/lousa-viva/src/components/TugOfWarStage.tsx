@@ -14,6 +14,7 @@ import {
   GameScoreBoard,
   getContrastBadgeTextClass,
 } from "@/components/game";
+import { CheckIcon, CloseIcon } from "@/components/ui";
 
 interface TugOfWarStageProps {
   leftTeam: TeamState;
@@ -879,7 +880,11 @@ export function TugOfWarDualPanels({
 
                       {isTeamPick && (
                         <span className="shrink-0 rounded bg-slate-950/85 px-2 py-0.5 text-sm font-black text-white">
-                          {isCorrect ? "✓" : "✕"}
+                          {isCorrect ? (
+                            <CheckIcon className="h-5 w-5" strokeWidth={3} />
+                          ) : (
+                            <CloseIcon className="h-5 w-5" strokeWidth={3} />
+                          )}
                         </span>
                       )}
                     </button>

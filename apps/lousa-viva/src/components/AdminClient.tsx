@@ -4,14 +4,22 @@ import { AdminLibraryPanel } from "@/components/AdminLibraryPanel";
 import { removeAuthorName } from "@/lib/library-moderation";
 import { isLibraryEnabled } from "@/lib/school-library";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import { AdminSchoolsPanel } from "@/components/AdminSchoolsPanel";
 import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { TeacherSchoolsEditor } from "@/components/TeacherSchoolsEditor";
 import { UserMenu } from "@/components/UserMenu";
-import { ConfirmDialog, Field, GameButton } from "@/components/ui";
+import {
+  ArrowLeftIcon,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Field,
+  GameButton,
+  LoadingState,
+  RotateCcwIcon,
+} from "@/components/ui";
 import {
   AdminInviteDomainError,
   checkIsAdmin,
@@ -46,6 +54,7 @@ import {
   normalizeForSearch,
   type SchoolRecord,
 } from "@/lib/schools-firestore";
+import { toUserMessage } from "@/lib/user-message";
 
 type AdminTab = "teachers" | "schools" | "ai_keys" | "library";
 type TeacherProvisionMode = "invite" | "manual";
@@ -136,19 +145,40 @@ export function AdminClient() {
           case "functions_required_for_delete":
             return t.adminInvite.errFunctionsRequiredForDelete;
           default:
-            return err.message;
+            return t.errors.generic;
         }
       }
-      if (err instanceof Error && !("code" in err)) {
-        return err.message;
+      const code = (err as { code?: unknown } | null)?.code;
+      if (!String(code ?? "").startsWith("auth/")) {
+        return toUserMessage(err, t.errors.generic, locale);
       }
-      return translateFirebaseAuthError(err);
+      return translateFirebaseAuthError(err, locale);
     },
-    [t.adminInvite],
+    [locale, t.adminInvite, t.errors.generic],
   );
 
+  const loadErrorState = (
+    <ErrorState
+      layout="inline"
+      heading="h3"
+      title={t.adminInvite.loadError}
+      description={t.errors.checkConnection}
+      actions={
+        <GameButton
+          variant="secondary"
+          leftIcon={<RotateCcwIcon />}
+          onClick={() => void loadAdminData()}
+        >
+          {t.common.retry}
+        </GameButton>
+      }
+    />
+  );
+
+  const [loadFailed, setLoadFailed] = useState(false);
   const loadAdminData = useCallback(async () => {
     setLoadingData(true);
+    setLoadFailed(false);
     try {
       const [teacherPage, keyList, schoolList] = await Promise.all([
         listTeachersForAdmin(),
@@ -162,11 +192,11 @@ export function AdminClient() {
       setSchoolsFailed(schoolList === null);
       setAiKeys(keyList);
     } catch {
-      setErrorMsg(t.adminInvite.loadError);
+      setLoadFailed(true);
     } finally {
       setLoadingData(false);
     }
-  }, [t.adminInvite.loadError]);
+  }, []);
 
   async function handleLoadMoreTeachers() {
     if (!teachersCursor || loadingMoreTeachers) return;
@@ -452,7 +482,7 @@ export function AdminClient() {
         formatMessage(t.adminInvite.resetPasswordSuccess, { email }),
       );
     } catch (err) {
-      setErrorMsg(translateFirebaseAuthError(err));
+      setErrorMsg(translateFirebaseAuthError(err, locale));
     }
   }
 
@@ -495,9 +525,7 @@ export function AdminClient() {
       );
     } catch (err) {
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : t.adminAiKeys.errSave,
+        toUserMessage(err, t.adminAiKeys.errSave, locale),
       );
     } finally {
       setCreatingKey(false);
@@ -529,37 +557,22 @@ export function AdminClient() {
 
   if (loading || checkingAdmin) {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-4xl items-center justify-center">
-        <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
-          {t.adminInvite.checkingPermissions}
-        </p>
-      </main>
+      <LoadingState layout="page" label={t.adminInvite.checkingPermissions} />
     );
   }
 
   if (!user || !isAdmin) {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <h1 className="text-xl font-bold text-content">
-            {t.adminInvite.restrictedTitle}
-          </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            {t.adminInvite.restrictedDesc}
-          </p>
-          {user?.uid && (
-            <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              UID: {user.uid}
-            </p>
-          )}
-          <Link
-            href="/"
-            className="touch-target mt-6 inline-flex items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
-          >
+      <ErrorState
+        layout="page"
+        title={t.adminInvite.restrictedTitle}
+        description={t.adminInvite.restrictedDesc}
+        actions={
+          <GameButton variant="primary" href="/" leftIcon={<ArrowLeftIcon />}>
             {t.adminInvite.backHome}
-          </Link>
-        </div>
-      </main>
+          </GameButton>
+        }
+      />
     );
   }
 
@@ -583,12 +596,9 @@ export function AdminClient() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/"
-            className="touch-target inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
+          <GameButton variant="secondary" href="/" leftIcon={<ArrowLeftIcon />}>
             {t.adminInvite.backToBoard}
-          </Link>
+          </GameButton>
           <UserMenu />
         </div>
       </header>
@@ -927,13 +937,16 @@ export function AdminClient() {
             )}
 
             {loadingData ? (
-              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-                {t.adminInvite.loadingList}
-              </p>
+              <LoadingState layout="inline" label={t.adminInvite.loadingList} />
+            ) : loadFailed ? (
+              loadErrorState
             ) : teachers.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-                {t.adminInvite.emptyList}
-              </p>
+              <EmptyState
+                layout="inline"
+                heading="h3"
+                title={t.adminInvite.emptyList}
+                description={t.adminInvite.emptyListHint}
+              />
             ) : (
               <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
                 {visibleTeachers.map((teacher) => {
@@ -1316,11 +1329,16 @@ export function AdminClient() {
             </h2>
 
             {loadingData ? (
-                  <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">{t.common.loading}</p>
+                  <LoadingState layout="inline" label={t.common.loading} />
+            ) : loadFailed ? (
+              loadErrorState
             ) : aiKeys.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-                      {t.adminAiKeys.empty}
-              </p>
+              <EmptyState
+                layout="inline"
+                heading="h3"
+                title={t.adminAiKeys.empty}
+                description={t.adminAiKeys.emptyHint}
+              />
             ) : (
               <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
                 {aiKeys.map((item) => {

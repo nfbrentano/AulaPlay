@@ -91,6 +91,19 @@ export function getFirebaseDb(): Firestore {
   return cachedDb;
 }
 
+/**
+ * With no connection Firestore answers a list query with an empty cache instead
+ * of failing. Call this before showing "nothing here" to the user.
+ */
+export function assertListReachedServer(snap: {
+  docs: readonly unknown[];
+  metadata?: { fromCache: boolean };
+}): void {
+  if (snap.docs.length === 0 && snap.metadata?.fromCache) {
+    throw new Error("offline: list not loaded");
+  }
+}
+
 export function getFirebaseFunctions(): Functions {
   if (!cachedFunctions) {
     const app = getFirebaseApp();

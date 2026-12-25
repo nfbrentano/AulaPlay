@@ -9,10 +9,14 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   BarChartIcon,
+  type DynamicBadgeIconId,
   DynamicIcon,
+  EmptyState,
+  ErrorState,
   Field,
   GameButton,
-  type DynamicBadgeIconId,
+  LoadingState,
+  RotateCcwIcon,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
@@ -31,14 +35,17 @@ import {
   saveTeacherSession,
   type SavedTeacherSessionEntry,
 } from "@/lib/teacher-firestore";
+import { toUserMessage } from "@/lib/user-message";
 
 export function HistoryClient() {
   const router = useRouter();
   const { user, loading: authLoading, isConfigured } = useAuth();
-  const { t, formatDate } = useLocale();
+  const { locale, t, formatDate } = useLocale();
   const [sessions, setSessions] = useState<SavedTeacherSessionEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [replayingId, setReplayingId] = useState<string | null>(null);
 
@@ -55,6 +62,7 @@ export function HistoryClient() {
     let cancelled = false;
     setLoading(true);
     setErrorMessage(null);
+    setLoadFailed(false);
 
     void listTeacherSessions(user.uid, 20)
       .then((items) => {
@@ -64,7 +72,7 @@ export function HistoryClient() {
       })
       .catch(() => {
         if (!cancelled) {
-          setErrorMessage(t.history.loadError);
+          setLoadFailed(true);
         }
       })
       .finally(() => {
@@ -76,7 +84,7 @@ export function HistoryClient() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, isConfigured, t.history.loadError, user?.uid]);
+  }, [authLoading, isConfigured, reloadCount, user?.uid]);
 
   const finishedSessions = useMemo(
     () =>
@@ -130,7 +138,7 @@ export function HistoryClient() {
         message?: string;
       };
       if (!res.ok || !data.sessionId) {
-        setErrorMessage(data.message ?? t.history.replayErrorApi);
+        setErrorMessage(toUserMessage(data.message, t.history.replayErrorApi, locale));
         return;
       }
       if (data.gameDeck) {
@@ -193,32 +201,36 @@ export function HistoryClient() {
         )}
 
         {loading ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <progress
-              aria-label={t.history.loadingAria}
-              className="loading-spinner"
-            />
-            <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
-              {t.history.loadingText}
-            </p>
-          </div>
+          <LoadingState label={t.history.loadingText} />
+        ) : loadFailed ? (
+          <ErrorState
+            title={t.history.loadError}
+            description={t.errors.checkConnection}
+            actions={
+              <GameButton
+                variant="primary"
+                leftIcon={<RotateCcwIcon />}
+                onClick={() => setReloadCount((count) => count + 1)}
+              >
+                {t.common.retry}
+              </GameButton>
+            }
+          />
         ) : finishedSessions.length === 0 ? (
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-              {t.history.emptyTitle}
-            </h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-slate-600 dark:text-slate-400">
-              {t.history.emptyHint}
-            </p>
-            <GameButton
-              variant="primary"
-              href="/"
-              rightIcon={<ArrowRightIcon />}
-              className="mt-6"
-            >
-              {t.history.startNewLesson}
-            </GameButton>
-          </section>
+          <EmptyState
+            title={t.history.emptyTitle}
+            description={t.history.emptyHint}
+            icon={<BarChartIcon className="h-6 w-6" />}
+            actions={
+              <GameButton
+                variant="primary"
+                href="/"
+                rightIcon={<ArrowRightIcon />}
+              >
+                {t.history.startNewLesson}
+              </GameButton>
+            }
+          />
         ) : (
           <>
             {bnccSummary.length > 0 && (
@@ -310,11 +322,22 @@ export function HistoryClient() {
               </div>
 
               {filteredSessions.length === 0 ? (
-                <p className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
-                  {formatMessage(t.history.noFilterMatch, {
+                <EmptyState
+                  layout="inline"
+                  heading="h3"
+                  title={formatMessage(t.history.noFilterMatch, {
                     query: searchQuery,
                   })}
-                </p>
+                  description={t.history.noFilterMatchHint}
+                  actions={
+                    <GameButton
+                      variant="secondary"
+                      onClick={() => setSearchQuery("")}
+                    >
+                      {t.history.clearFilter}
+                    </GameButton>
+                  }
+                />
               ) : (
                 <ul role="list" className="mt-5 space-y-3">
                   {filteredSessions.map((entry) => {

@@ -110,7 +110,7 @@ describe("TugOfWarStage & TugOfWarDualPanels modern UI (SDD 2026-12-22)", () => 
     // CA03: proportional rope translation (-1/3 * 30 = -10%)
     expect(html).toContain("translateX(-10%)");
     // CA04: segmented momentum bar with remaining distance in both directions
-    expect(html).toContain('aria-label="Barra de momentum do Cabo de Guerra"');
+    expect(html).toContain('aria-label="Vantagem no Cabo de Guerra"');
     expect(html).toContain("Faltam 2");
     expect(html).toContain("Faltam 4");
     expect(html).toContain("duration-500");
@@ -146,7 +146,7 @@ describe("TugOfWarStage & TugOfWarDualPanels modern UI (SDD 2026-12-22)", () => 
     expect(pullHtml).toContain("tug-knockout-shake");
     expect(pullHtml).toContain("tug-champion-burst");
     expect(pullHtml).toContain("Campeã!");
-    expect(pullHtml).toContain("NOCAUTE");
+    expect(pullHtml).toContain("Nocaute");
     expect(pullHtml).toContain("tug-pull-left");
     expect(pullHtml).toContain("tug-stumble");
 
@@ -269,7 +269,7 @@ describe("TugOfWarStage & TugOfWarDualPanels modern UI (SDD 2026-12-22)", () => 
       ).toBe(true);
     }
 
-    expect(enBoards.tugMomentumAria).toBe("Tug of War momentum bar");
+    expect(enBoards.tugMomentumAria).toBe("Tug of War advantage");
     expect(enBoards.tugRoundBannerAria).toBe("Round result");
     expect(enBoards.tugChampionBadge).toBe("Champion!");
     expect(formatMessage(enBoards.tugRemainingToKnockout!, { count: 2 })).toBe(

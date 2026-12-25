@@ -203,7 +203,7 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(historySource).not.toContain("min-h-[40px]");
     expect(resultsSource).toContain("GameButton");
     expect(lobbySource).toContain("GameButton");
-    expect(adminSource).toContain("touch-target");
+    expect(adminSource).toContain("GameButton");
   });
 
   it("Mobile-First CT03: all editable inputs, selects and textareas on active routes use >= 16px (text-base) on mobile", () => {
@@ -398,7 +398,6 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       "BnccEvolutionChart.tsx",
       "AdminClient.tsx",
       "LoginClient.tsx",
-      "LaunchClient.tsx",
       "UserMenu.tsx",
       "QuestionReviewDrawer.tsx",
       "ReviewMissedModal.tsx",

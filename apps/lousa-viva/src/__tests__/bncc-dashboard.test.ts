@@ -308,8 +308,8 @@ describe("Dashboard de Progresso BNCC (SDD 2026-12-22)", () => {
     const emptyHtml = renderToString(
       createElement(DashboardClient, { initialSessions: [] }),
     );
-    expect(emptyHtml).toContain("Dashboard de Progresso");
-    expect(emptyHtml).toContain("Nenhuma competência BNCC registrada ainda");
+    expect(emptyHtml).toContain("Dashboard de progresso");
+    expect(emptyHtml).toContain("Nenhuma habilidade BNCC registrada ainda");
   });
 
   it("CT06: BnccEvolutionChart renders inline responsive SVG with polylines, points and legend", () => {

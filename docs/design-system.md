@@ -63,6 +63,10 @@ Telas antigas ainda usam raios, sombras e cinzas do Tailwind direto. Troque pelo
 | Campo de texto, senha, seleção, área de texto ou arquivo | `Field` |
 | Janela | `Dialog` |
 | Confirmar antes de excluir ou encerrar | `ConfirmDialog` |
+| Tela, cartão ou lista carregando | `LoadingState` |
+| Lista sem itens | `EmptyState` |
+| Falha ao carregar ou página não encontrada | `ErrorState` |
+| Conexão que caiu ou voltou | `ConnectionNotice` |
 | Ícone de interface | `UiIcons` |
 | Ícone de dinâmica | `DynamicIcon` |
 
@@ -96,7 +100,29 @@ Exemplo, um cartão com botão:
 
 - Ações no `footer`, com a principal por último.
 - Passe `busy` enquanto salva ou apaga: a janela não fecha no meio.
-- Toda ação que exclui ou encerra passa por `ConfirmDialog`. O botão diz o que acontece ("Excluir aula", "Manter aula"), nunca só "OK". O que dá para desfazer, como desativar, não precisa.
+- Toda ação que exclui ou encerra passa por `ConfirmDialog`. O botão diz o que acontece ("Excluir baralho", "Manter baralho"), nunca só "OK". O que dá para desfazer, como desativar, não precisa.
+
+### Estados de tela
+
+```tsx
+if (loading) return <LoadingState label={t.history.loadingText} />;
+if (failed)
+  return (
+    <ErrorState
+      title={t.history.loadError}
+      description={t.errors.checkConnection}
+      actions={<GameButton onClick={reload}>{t.common.retry}</GameButton>}
+    />
+  );
+if (items.length === 0) return <EmptyState title={t.history.emptyTitle} />;
+```
+
+- `LoadingState` só aparece depois de 300 ms, mas já ocupa o espaço, para nada piscar nem pular.
+- `ErrorState` exige `actions`: sempre há como tentar de novo ou sair.
+- Sem conexão, o Firestore devolve lista vazia em vez de erro. Ao listar, chame `assertListReachedServer`, senão a tela diz "nada aqui" para quem tem dados.
+- O texto do erro passa por `toUserMessage` (`lib/user-message.ts`): o detalhe técnico vai para o console, nunca para a tela.
+- Ícone é `UiIcons`, não um caractere como ☰ ou ✓. Um teste barra o caractere.
+- Textos: siga o [guia de voz e tom](voz-e-tom.md).
 
 ### Onde `<button>` cru é permitido
 

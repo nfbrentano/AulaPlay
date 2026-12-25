@@ -102,8 +102,8 @@ describe("Dialog", () => {
       ConfirmDialog({
         open: true,
         title: "Excluir?",
-        confirmLabel: "Excluir aula",
-        cancelLabel: "Manter aula",
+        confirmLabel: "Excluir baralho",
+        cancelLabel: "Manter baralho",
         busy: true,
         onConfirm() {},
         onCancel() {},

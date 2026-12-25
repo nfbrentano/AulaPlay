@@ -11,6 +11,7 @@ import {
   GiftBoxIcon,
   TrophySparkIcon,
 } from "@/components/game";
+import { CheckIcon, CloseIcon } from "@/components/ui";
 
 interface OpenTheBoxBoardProps {
   board: OpenBoxBoardState;
@@ -71,8 +72,8 @@ function BoxTile({
       <span className="text-2xl font-black sm:text-3xl">
         {box.opened
           ? box.answeredCorrectly === false
-            ? "✕"
-            : "✓"
+            ? <CloseIcon className="h-8 w-8" strokeWidth={3} />
+            : <CheckIcon className="h-8 w-8" strokeWidth={3} />
           : box.boxNumber}
       </span>
       {box.opened ? (

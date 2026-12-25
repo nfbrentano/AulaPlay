@@ -6,7 +6,12 @@ import type {
   FlashCardsState,
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
-import { ArrowLeftIcon, GameButton } from "@/components/ui";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  GameButton,
+  RotateCcwIcon,
+} from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 
 interface FlashCardsStageProps {
@@ -316,6 +321,7 @@ export function FlashCardsStage({
               flashCards.flippedOnceOnCurrent ? "shadow-md ring-2 ring-amber-400/50" : ""
             }
           >
+            <RotateCcwIcon />
             {t.boards.flashReviewLaterBtn}
           </GameButton>
 
@@ -328,6 +334,7 @@ export function FlashCardsStage({
               flashCards.flippedOnceOnCurrent ? "shadow-lg ring-2 ring-emerald-400/50" : ""
             }
           >
+            <CheckIcon />
             {t.boards.flashMasteredBtn}
           </GameButton>
         </div>
