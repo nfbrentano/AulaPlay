@@ -26,7 +26,7 @@
 | Verdadeiro ou Falso e criar do zero | Na `main` (PR 36, integrado hoje) | CT25 a CT27 |
 | Jogo da memória (em `DONE/`, CA11 aberto) | Na `main` | CT28 |
 | Headers de segurança (em `DONE/`, todos os CAs abertos) | Headers presentes no `firebase.json` | CT29 |
-| Histórico completo de partidas | **Fora da `main`** (PR 39 aberto) | CT30, CT31, após o merge |
+| Histórico completo de partidas | Na `main` (PR 39) | CT30, CT31, CT34 a CT36 |
 | Correções da biblioteca | Na `main` (PRs 35 e 38) | CT15, CT32 |
 | Chave de IA por escola | **Não implementada** | Fora do escopo |
 
@@ -40,7 +40,7 @@
 | RF02 | Validar os fluxos que exigem login real: escolas, biblioteca, criação e salvamento de jogos | P0 | CA04, CA05 |
 | RF03 | Validar teclado, leitor de tela e zoom | P1 | CA06, CA07 |
 | RF04 | Validar o que depende de serviço externo ou de material: IA, e-mail, impressão, planilha e cabeçalhos HTTP | P1 | CA08 |
-| RF05 | Validar o histórico depois do merge e as correções recém-integradas | P1 | CA09 |
+| RF05 | Validar o histórico completo em produção e as correções recém-integradas | P1 | CA09 |
 | RF06 | Registrar cada resultado e atualizar as especificações de origem | P0 | CA10, CA11 |
 
 ### Requisitos não-funcionais
@@ -56,7 +56,7 @@
 - Ambiente: produção (`aulaplay-web`), com escolas e contas de teste apagadas ao final da rodada (D02).
 - Deploy da `main` concluído no commit que for testado.
 - `NEXT_PUBLIC_LIBRARY_ENABLED=true` (já definida no repositório).
-- CT30 e CT31 dependem do merge do PR 39, que também exige o índice de `sessions` construído no Firebase.
+- CT30, CT31 e CT34 a CT36 exigem o índice de `sessions` construído no Firebase (PR 39 já integrado).
 
 ### Recursos necessários
 
@@ -172,13 +172,18 @@ Ordem sugerida: P0 primeiro (CT01, CT02, CT14, CT18, CT19, CT22, CT26), depois o
 |---|---------|-----------------------------------|-------|--------|--------------------|
 | CT29 | Cabeçalhos e CSP em produção (Headers CA01 a CA04) | manual | CA08 | `curl -I https://aulaplay-web.web.app`; login com Google, sala com QR Code e imagem de pergunta com o console aberto | HSTS e `X-Frame-Options: DENY` presentes; nenhum erro de CSP |
 
-### Depois do merge do PR 39, e correções já integradas (CT32)
+### Histórico completo de partidas e correções da biblioteca
+
+Já conferido no emulador local em 2026-12-25, sem substituir a rodada em produção: carregar mais, busca, filtro de turma no painel, confirmação de exclusão e uma sala em equipes com Verdadeiro ou Falso (um aluno respondendo), cuja exclusão removeu a sala.
 
 | # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
 |---|---------|-----------------------------------|-------|--------|--------------------|
 | CT30 | Histórico em produção (PR 39; Histórico CT03, CT08, CT11) | manual | CA09 | Conferir o índice pronto; abrir histórico, painel e um registro antigo; cortar a rede em "Carregar mais" e no painel | Sem erro de índice; registros antigos iguais; aviso de dados incompletos |
 | CT31 | CSV e acessibilidade do histórico (Histórico CT09, CT13) | manual | CA06, CA08, CA09 | Exportar 60 partidas com acentos, ponto e vírgula e texto iniciado por `=`; abrir no Excel e no Google Planilhas; percorrer com leitor de tela em en-US | 60 linhas, textos certos, sem fórmula nem apelido; ações anunciadas |
 | CT32 | Correções da biblioteca (PR 38) | manual | CA09 | Copiar, publicar de novo com autor excluído e conferir o foco com leitor de tela | Autor original ou "Autor removido" correto; foco no lugar certo |
+| CT34 | Uma partida, um registro (Histórico) | manual | CA09 | Informar a turma no lobby; jogar duas vezes do mesmo lobby; jogar um jogo criado do zero; recarregar o relatório | Dois registros, com turma, mais o do jogo criado; recarregar não cria outro; alunos não veem a turma |
+| CT35 | Falha ao gravar (Histórico) | manual | CA09 | Cortar a rede antes do fim do jogo; no relatório, religar e usar "Tentar de novo" | Aviso de falha; depois de tentar, a partida aparece uma única vez no histórico |
+| CT36 | Turma e exclusão (Histórico) | manual | CA09 | Editar a turma de uma partida; filtrar por ela no histórico e no painel; apagar uma partida de sala com celulares | Turma atualizada nos dois; partida some da lista e do painel; apelidos e respostas da sala são apagados |
 
 ### Encerramento da rodada
 
