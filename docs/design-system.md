@@ -50,6 +50,17 @@ Use a escala do Tailwind, de `text-xs` (12px) para cima. Texto menor que 12px n�
 
 Telas antigas ainda usam raios, sombras e cinzas do Tailwind direto. Troque pelos tokens quando mexer nelas.
 
+## Página
+
+Toda tela fora do jogo usa `PageShell` (um `<main>`, margens seguras e largura) e `PageHeader` (voltar à esquerda, marca no centro, menu à direita, `h1` abaixo). As ações da tela vêm depois do cabeçalho; atalhos para outras telas ficam no menu.
+
+| `width` | Largura | Uso |
+|---|---|---|
+| `focus` | 448px | Formulário e tela do aluno |
+| `reading` | 768px | Texto longo |
+| `panel` (padrão) | 1152px; 1440px a partir de 1536px | Telas do professor |
+| `stage` | até 1792px | Palco do jogo, a partir de 1536px |
+
 ## Componentes
 
 | Caso | Componente |

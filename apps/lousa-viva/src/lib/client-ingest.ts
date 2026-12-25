@@ -1,5 +1,6 @@
 "use client";
 
+import { toContentLanguage } from "./content-language";
 import {
   buildGradeInstructions,
   fitOptionsToGrade,
@@ -1668,8 +1669,14 @@ export function resolveDeckTranslationLanguage(targetLanguage: string): {
   };
 }
 
-function buildTranslatedDeckMetadata(metadata: GameDeck["metadata"]): GameDeck["metadata"] {
+function buildTranslatedDeckMetadata(
+  metadata: GameDeck["metadata"],
+  targetCode: string,
+): GameDeck["metadata"] {
+  // The translation covers prompts and answers, so one language replaces both.
+  const language = toContentLanguage(targetCode);
   return {
+    ...(language ? { language } : {}),
     ...(metadata.subject !== undefined ? { subject: metadata.subject } : {}),
     ...(metadata.grade !== undefined ? { grade: metadata.grade } : {}),
     bnccCodes: [...metadata.bnccCodes],
@@ -1816,7 +1823,7 @@ export function buildTranslatedDeckCopy(
     lessonId: `lsn_${suffix}`,
     contentHash: `tr_${suffix}`,
     title: titledWithTag,
-    metadata: buildTranslatedDeckMetadata(translatedDeck.metadata),
+    metadata: buildTranslatedDeckMetadata(translatedDeck.metadata, lang.code),
     questions: translatedDeck.questions.map((q) => ({
       ...q,
       options: q.options.map((opt) => ({ ...opt })),
@@ -1918,7 +1925,7 @@ export async function translateDeckClient(
         lessonId: deck.lessonId,
         contentHash: deck.contentHash,
         title: includeTitle && "title" in parsed ? parsed.title : deck.title,
-        metadata: buildTranslatedDeckMetadata(deck.metadata),
+        metadata: buildTranslatedDeckMetadata(deck.metadata, lang.code),
         questions: [],
         createdAt: deck.createdAt,
       });
@@ -1946,7 +1953,7 @@ export async function translateDeckClient(
       lessonId: deck.lessonId,
       contentHash: deck.contentHash,
       title: includeTitle && "title" in parsed ? parsed.title : translatedTitle,
-      metadata: buildTranslatedDeckMetadata(deck.metadata),
+      metadata: buildTranslatedDeckMetadata(deck.metadata, lang.code),
       questions: chunkCandidates,
       createdAt: deck.createdAt,
     });
@@ -1984,7 +1991,7 @@ export async function translateDeckClient(
     lessonId: deck.lessonId,
     contentHash: deck.contentHash,
     title: translatedTitle,
-    metadata: buildTranslatedDeckMetadata(deck.metadata),
+    metadata: buildTranslatedDeckMetadata(deck.metadata, lang.code),
     questions: translatedQuestions,
     createdAt: deck.createdAt,
     originalAuthor: deck.originalAuthor,

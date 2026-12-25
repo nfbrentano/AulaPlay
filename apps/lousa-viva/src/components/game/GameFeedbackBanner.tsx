@@ -43,7 +43,7 @@ export interface GameFeedbackBannerProps {
   /** Optional circular team color dot displayed before the message. */
   accentColor?: string;
   /** Live region semantics (`status` by default). */
-  role?: "status" | "alert";
+  role?: "status" | "alert" | "none";
   /** Accessible label for screen readers. */
   ariaLabel?: string;
   /** Additional classes (e.g., entrance animation). */
@@ -77,7 +77,7 @@ export function GameFeedbackBanner({
     <div
       role={role}
       aria-label={ariaLabel}
-      className={`arena-motion mx-auto flex w-full max-w-7xl items-center justify-center gap-2.5 rounded-xl border px-4 py-2.5 text-center ${FEEDBACK_TONE_CLASSES[tone]} ${className}`}
+      className={`arena-motion mx-auto flex w-full max-w-7xl 2xl:max-w-page-stage items-center justify-center gap-2.5 rounded-xl border px-4 py-2.5 text-center ${FEEDBACK_TONE_CLASSES[tone]} ${className}`}
     >
       {accentColor && (
         <span

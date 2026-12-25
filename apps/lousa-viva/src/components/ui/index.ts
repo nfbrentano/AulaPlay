@@ -1,4 +1,6 @@
 export { ConfirmDialog, Dialog, type DialogSize } from "./Dialog";
+export { PageHeader, type PageHeaderBack } from "./PageHeader";
+export { PAGE_WIDTH_CLASS, PageShell, type PageWidth } from "./PageShell";
 export { DynamicIcon, type DynamicBadgeIconId } from "./DynamicIcon";
 export {
   Field,
@@ -28,6 +30,8 @@ export {
   ListChecksIcon,
   MenuIcon,
   SlidersIcon,
+  SpeakerIcon,
+  StopIcon,
   MoreVerticalIcon,
   PlayIcon,
   PrinterIcon,

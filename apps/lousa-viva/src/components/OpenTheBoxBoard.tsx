@@ -63,7 +63,7 @@ function BoxTile({
       aria-disabled={box.opened || disabled}
       disabled={!interactable}
       onClick={interactable ? onSelect : undefined}
-      className={`open-box-tile group relative flex min-h-[92px] w-full flex-col items-center justify-center gap-1.5 rounded-xl border-4 p-2 text-center shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:min-h-[112px] ${
+      className={`open-box-tile group relative flex min-h-[92px] w-full flex-col items-center justify-center gap-1.5 rounded-xl border-4 p-2 text-center shadow-sm transition sm:min-h-[112px] ${
         box.opened
           ? "border-slate-300 bg-slate-100 text-slate-500 opacity-70 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400"
           : "border-amber-500 bg-amber-100 text-amber-950 hover:-translate-y-0.5 hover:border-amber-600 hover:shadow-md dark:border-amber-500/80 dark:bg-amber-950/60 dark:text-amber-100"
@@ -76,6 +76,7 @@ function BoxTile({
             : <CheckIcon className="h-8 w-8" strokeWidth={3} />
           : box.boxNumber}
       </span>
+      {" "}
       {box.opened ? (
         <span className="text-xs font-bold uppercase tracking-wider">
           {box.answeredCorrectly === undefined
@@ -133,7 +134,7 @@ export function OpenTheBoxBoard({
       : undefined;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 min-h-0">
+    <div className="mx-auto flex w-full max-w-7xl 2xl:max-w-page-stage flex-1 flex-col gap-3 min-h-0">
       <GameStatusBar
         icon={<GiftBoxIcon className="h-5 w-5" />}
         label={t.boards.openBoxOpenedLabel}

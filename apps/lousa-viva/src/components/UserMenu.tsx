@@ -112,7 +112,7 @@ export function UserMenu() {
         leftIcon={avatar}
         onClick={() => setOpen((prev) => !prev)}
       >
-        {t.userMenu.menuBtn}
+        <span className="hidden sm:inline">{t.userMenu.menuBtn}</span>
       </GameButton>
 
       <div

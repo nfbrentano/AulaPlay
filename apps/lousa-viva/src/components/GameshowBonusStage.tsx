@@ -99,7 +99,7 @@ export function GameshowBonusStage({
     : null;
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 sm:gap-6 px-4 py-5 sm:px-8 sm:py-6 min-h-0">
+    <main id="main" className="mx-auto flex w-full max-w-7xl 2xl:max-w-page-stage flex-1 flex-col items-center justify-center gap-5 sm:gap-6 px-4 py-5 sm:px-8 sm:py-6 min-h-0">
       {bonusTeam && (
         <GameStatusBar
           icon={<TrophySparkIcon className="h-5 w-5" />}
@@ -149,7 +149,7 @@ export function GameshowBonusStage({
                 aria-label={formatMessage(t.boards.gameshowPickCardAria, {
                   num: idx + 1,
                 })}
-                className={`gameshow-card min-h-[150px] sm:min-h-[210px] flex flex-col items-center justify-center gap-3 rounded-2xl border-4 p-5 text-center shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400 ${
+                className={`gameshow-card min-h-[150px] sm:min-h-[210px] flex flex-col items-center justify-center gap-3 rounded-2xl border-4 p-5 text-center shadow-lg ${
                   theme === "dark"
                     ? "border-amber-400 bg-gradient-to-b from-indigo-950 to-slate-900 text-amber-200 hover:border-amber-300"
                     : "border-amber-500 bg-gradient-to-b from-indigo-900 to-indigo-950 text-amber-200 hover:border-amber-300"

@@ -70,7 +70,7 @@ export function FlashCardsStage({
       data-testid="flashcards-stage"
     >
       {/* Barra de progresso e contagem de revisões */}
-      <div className="w-full max-w-4xl space-y-2">
+      <div className="w-full max-w-4xl 2xl:max-w-6xl space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-extrabold">
           <span
             className={isDark ? "text-slate-100" : "text-slate-900"}
@@ -122,27 +122,14 @@ export function FlashCardsStage({
       </div>
 
       {/* Cartão Central 3D */}
-      <div className="flashcard-perspective w-full max-w-4xl">
+      <div className="flashcard-perspective w-full max-w-4xl 2xl:max-w-6xl">
         <div
           className={`flashcard-inner ${flashCards.isFlipped ? "is-flipped" : ""}`}
         >
           {/* Face Frontal */}
           <div
-            role="button"
-            tabIndex={0}
-            aria-pressed={flashCards.isFlipped}
-            aria-label={
-              flashCards.isFlipped
-                ? t.boards.flashFrontHiddenAria
-                : t.boards.flashFrontAria
-            }
             onClick={onFlip}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onFlip();
-              }
-            }}
+            inert={flashCards.isFlipped}
             className={`flashcard-face min-h-[260px] sm:min-h-[320px] rounded-3xl border-2 p-6 sm:p-8 shadow-lg flex flex-col justify-between gap-4 cursor-pointer ${
               isDark
                 ? "border-indigo-400/50 bg-arena-surface text-slate-100"
@@ -215,16 +202,8 @@ export function FlashCardsStage({
 
           {/* Face Traseira (Verso) */}
           <div
-            role="button"
-            tabIndex={0}
-            aria-label={t.boards.flashBackAria}
             onClick={onFlip}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onFlip();
-              }
-            }}
+            inert={!flashCards.isFlipped}
             className={`flashcard-face flashcard-face-back min-h-[260px] sm:min-h-[320px] rounded-3xl border-2 p-6 sm:p-8 shadow-lg flex flex-col justify-between gap-4 cursor-pointer ${
               isDark
                 ? "border-emerald-500/70 bg-emerald-950/60 text-emerald-50"
@@ -274,7 +253,7 @@ export function FlashCardsStage({
       </div>
 
       {/* Controles de Ação */}
-      <div className="flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
+      <div className="flex w-full max-w-4xl 2xl:max-w-6xl flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <GameButton
             variant="secondary"

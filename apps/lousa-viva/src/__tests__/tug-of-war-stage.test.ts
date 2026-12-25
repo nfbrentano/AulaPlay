@@ -213,7 +213,7 @@ describe("TugOfWarStage & TugOfWarDualPanels modern UI (SDD 2026-12-22)", () => 
     expect(html).toContain("min-h-[44px]");
     expect(html).toContain("focus-visible:outline");
     expect(html).toContain("Acertou primeiro!");
-    expect(html).toContain('aria-label="Equipe Azul — Alternativa B: Marte"');
+    expect(html).toContain('aria-label="B Marte — Equipe Azul"');
   });
 
   it("CT08 & CT09: contains zero hardcoded style hex literals in TugOfWarStage.tsx and defines transform/opacity reduced-motion CSS in globals.css", () => {

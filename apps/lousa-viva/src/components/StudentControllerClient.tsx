@@ -1,5 +1,10 @@
 "use client";
 
+import { ReadAloudControl } from "@/components/ReadAloudControl";
+import { liveReadAloudContent } from "@/lib/read-aloud-content";
+import { useReadAloud } from "@/lib/use-read-aloud";
+import { LiveRegion } from "@/components/ui/LiveRegion";
+
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -20,6 +25,8 @@ import {
   GameButton,
   LoadingState,
 } from "@/components/ui";
+import { TeamBadge, TeamStandingsBoard } from "@/components/TeamViews";
+import { findLiveTeam } from "@/lib/live-room-teams";
 import {
   drawThreeTerminals,
   getCycleQuestionId,
@@ -284,6 +291,12 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
     return room.rankings.find((r) => r.playerId === player.playerId) ?? null;
   }, [player, room]);
 
+  const teamMode = Boolean(room?.teamCount);
+  const myTeam = teamMode ? findLiveTeam(player?.teamId, locale) : null;
+  const myTeamStanding = myTeam
+    ? (room?.teamStandings.find((s) => s.teamId === myTeam.id) ?? null)
+    : null;
+
   const status: UiStatus = useMemo(() => {
     if (hasLeftVoluntarily || player?.left) return "LEFT";
     if (!roomLoaded || !playerLoaded) return "CONNECTING";
@@ -315,6 +328,47 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
     roomLoaded,
     selfPacedIndex,
   ]);
+
+  // Read aloud: only what this phone is showing.
+  const readingQuestion = status === "REVEAL" ? room?.currentQuestion : activeQuestion;
+  const readingFeedback =
+    player?.lastFeedback?.questionId === effectiveQuestionId
+      ? player.lastFeedback
+      : null;
+  // Right answers in Crypto Hack go to the terminals: nothing is shown to read.
+  const feedbackOnScreen =
+    status === "QUESTION_ACTIVE" &&
+    room?.pacingMode === "self_paced" &&
+    !(room.dynamic === "crypto_hack" && readingFeedback?.isCorrect);
+  const revealedOptionId =
+    status === "REVEAL"
+      ? (room?.currentQuestion?.correctOptionId ??
+        readingFeedback?.correctOptionId)
+      : feedbackOnScreen
+        ? readingFeedback?.correctOptionId
+        : undefined;
+  const readingContent = liveReadAloudContent({
+    question: readingQuestion,
+    open: status === "QUESTION_ACTIVE",
+    reveal: revealedOptionId
+      ? {
+          correctOptionId: revealedOptionId,
+          explanation:
+            room?.currentQuestion?.explanation ?? readingFeedback?.explanation,
+        }
+      : null,
+    answer:
+      pendingAnswer?.questionId === effectiveQuestionId
+        ? pendingAnswer.optionId
+        : submittedByQuestion[effectiveQuestionId],
+  });
+  const reading = useReadAloud({
+    segments: readingContent.segments,
+    contentKey: readingContent.contentKey,
+    autoKey: readingContent.autoKey,
+    onlineVoice: room?.studentOnlineVoice ? "allowed" : "local_only",
+    enabled: room?.studentReadAloud !== false,
+  });
 
   // A question started: nothing may sit on top of the answers.
   useEffect(() => {
@@ -644,7 +698,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
   }
 
   return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-arena-page text-content">
+    <main id="main" className="mobile-safe-shell mx-auto flex min-h-dvh max-w-page-focus flex-col justify-between bg-arena-page text-content">
       <header className="flex items-center justify-between gap-2 rounded-xl border border-line bg-arena-surface px-4 py-3 shadow-sm">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -697,6 +751,19 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
         </div>
       </header>
 
+      {teamMode && player && (
+        <p role="status" className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm font-bold">
+          {myTeam ? (
+            <>
+              <span>{t.teams.yourTeam}</span>
+              <TeamBadge team={myTeam} />
+            </>
+          ) : (
+            t.teams.waitingTeam
+          )}
+        </p>
+      )}
+
       <CryptoHackFeedbackBanner
         feedback={visibleHackFeedback}
         onDismiss={() => {
@@ -706,16 +773,77 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
         }}
       />
 
+      <LiveRegion
+        message={
+          status === "WAITING"
+            ? t.student.waitingBadge
+            : status === "QUESTION_ACTIVE" && activeQuestion
+              ? feedbackForActive && room?.pacingMode === "self_paced"
+                ? feedbackForActive.isCorrect
+                  ? formatMessage(t.student.selfPacedRight, {
+                      points: feedbackForActive.pointsEarned,
+                    })
+                  : formatMessage(t.student.selfPacedWrong, {
+                      option: feedbackForActive.correctOptionId,
+                    })
+                : chosenOption
+                  ? formatMessage(t.a11y.studentAnswerSent, {
+                      option: chosenOption,
+                    })
+                  : speedTimer?.expired
+                    ? t.student.timeUpWaiting
+                    : formatMessage(t.a11y.studentQuestion, {
+                        number: activeQuestion.questionNumber,
+                        prompt: activeQuestion.prompt,
+                      })
+              : status === "REVEAL" && room
+                ? `${
+                    feedbackForActive?.isCorrect
+                      ? t.student.revealRight
+                      : chosenOption
+                        ? t.student.revealAlmost
+                        : t.student.revealTimeout
+                  } ${
+                    feedbackForActive?.isCorrect
+                      ? formatMessage(t.student.revealPointsEarned, {
+                          points: feedbackForActive.pointsEarned,
+                        })
+                      : formatMessage(t.student.revealCorrectOption, {
+                          option:
+                            room.currentQuestion?.correctOptionId ??
+                            feedbackForActive?.correctOptionId ??
+                            "—",
+                        })
+                  }`
+                : status === "SCOREBOARD"
+                  ? formatMessage(t.a11y.studentScoreboard, {
+                      rank: myRankingEntry?.rank ?? "-",
+                      score: formatMessage(t.student.scoreboardPoints, {
+                        score: formatNumber(player?.score ?? 0),
+                      }),
+                    })
+                  : status === "SELF_PACED_DONE"
+                    ? t.student.selfPacedDoneTitle
+                    : status === "FINISHED"
+                      ? player
+                        ? formatMessage(t.student.finishedCongrats, {
+                            name: player.nickname,
+                          })
+                        : t.student.finishedFallback
+                      : ""
+        }
+      />
+
       <div aria-live="polite" className="space-y-2">
         {connectionNotice && (
-          <ConnectionNotice state={connectionNotice}>
+          <ConnectionNotice state={connectionNotice} live={false}>
             {connectionNotice === "lost"
               ? t.student.connectionLost
               : t.student.connectionRestored}
           </ConnectionNotice>
         )}
         {pendingAnswer && (
-          <p role="status" className={STUDENT_WARNING_CLASS}>
+          <p className={STUDENT_WARNING_CLASS}>
             {answerUnconfirmed || connectionLost
               ? t.student.answerUnconfirmed
               : t.student.answerSending}
@@ -912,8 +1040,9 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
             <h1 className="mt-1.5 text-base font-bold leading-snug text-content">
               {activeQuestion.prompt}
             </h1>
+            <ReadAloudControl reading={reading} className="mt-2" />
             {speedTimer && (
-              <div className="mt-3 space-y-1.5" aria-live="polite">
+              <div className="mt-3 space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-extrabold">
                   <span className="text-slate-700 dark:text-slate-200">
                     {t.student.speedQuizBadge}
@@ -1005,7 +1134,6 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
 
           {!chosenOption && speedTimer?.expired && (
             <p
-              role="status"
               className="text-center text-sm font-bold text-red-700 dark:text-red-300"
             >
               {t.student.timeUpWaiting}
@@ -1102,6 +1230,13 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                 </p>
               )}
 
+              {teamMode && (
+                <TeamStandingsBoard
+                  standings={room.teamStandings}
+                  highlightTeamId={myTeam?.id}
+                />
+              )}
+
               <GameButton
                 variant="primary"
                 onClick={() => setSelfPacedIndex((idx) => idx + 1)}
@@ -1143,6 +1278,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                     "—",
                 })}
           </p>
+          <ReadAloudControl reading={reading} className="mt-3" />
           {(room.currentQuestion?.explanation ||
             feedbackForActive?.explanation) && (
             <p className="mt-2 text-xs opacity-90">
@@ -1150,16 +1286,24 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                 feedbackForActive?.explanation}
             </p>
           )}
+          {teamMode && (
+            <div className="mt-4 text-content">
+              <TeamStandingsBoard
+                standings={room.teamStandings}
+                highlightTeamId={myTeam?.id}
+              />
+            </div>
+          )}
         </section>
       )}
 
       {status === "SCOREBOARD" && (
         <section className="my-auto rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-sm">
           <p className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
-            {t.student.scoreboardLabel}
+            {teamMode ? t.teams.positionLabel : t.student.scoreboardLabel}
           </p>
           <h1 className="mt-2 text-4xl font-black text-indigo-700 dark:text-indigo-300">
-            #{myRankingEntry?.rank ?? "-"}
+            #{(teamMode ? myTeamStanding?.rank : myRankingEntry?.rank) ?? "-"}
           </h1>
           <p className="mt-1 text-sm font-bold text-slate-700 dark:text-slate-200">
             {formatMessage(t.student.scoreboardPoints, {
@@ -1169,6 +1313,14 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
           <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
             {t.student.scoreboardHint}
           </p>
+          {teamMode && room && (
+            <div className="mt-4">
+              <TeamStandingsBoard
+                standings={room.teamStandings}
+                highlightTeamId={myTeam?.id}
+              />
+            </div>
+          )}
         </section>
       )}
 
@@ -1193,6 +1345,14 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
           <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
             {t.student.selfPacedDoneHint}
           </p>
+          {teamMode && room && (
+            <div className="mt-4">
+              <TeamStandingsBoard
+                standings={room.teamStandings}
+                highlightTeamId={myTeam?.id}
+              />
+            </div>
+          )}
         </section>
       )}
 
@@ -1208,7 +1368,27 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                 })
               : t.student.finishedFallback}
           </h1>
-          {player && (
+          {player && teamMode && room && (
+            <>
+              <p className="text-base font-bold text-indigo-700 dark:text-indigo-300">
+                {formatMessage(t.student.scoreboardPoints, {
+                  score: formatNumber(player.score),
+                })}
+              </p>
+              {myTeamStanding && (
+                <p className="text-sm font-bold">
+                  {formatMessage(t.teams.yourPosition, {
+                    rank: myTeamStanding.rank,
+                  })}
+                </p>
+              )}
+              <TeamStandingsBoard
+                standings={room.teamStandings}
+                highlightTeamId={myTeam?.id}
+              />
+            </>
+          )}
+          {player && !teamMode && (
             <p className="text-base font-bold text-indigo-700 dark:text-indigo-300">
               {formatMessage(t.student.finishedRankLine, {
                 rank: myRankingEntry?.rank ?? "-",

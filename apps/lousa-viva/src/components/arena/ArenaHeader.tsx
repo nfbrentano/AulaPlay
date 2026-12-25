@@ -29,6 +29,7 @@ interface ArenaHeaderProps {
   onToggleFullscreen: () => void;
   onOpenBackToLobby: () => void;
   onOpenEndConfirm: () => void;
+  onOpenShortcuts: () => void;
 }
 
 export function ArenaHeader({
@@ -52,6 +53,7 @@ export function ArenaHeader({
   onToggleFullscreen,
   onOpenBackToLobby,
   onOpenEndConfirm,
+  onOpenShortcuts,
 }: ArenaHeaderProps) {
   const { t } = useLocale();
   const isMemoryGame = state.dynamic === "memory_game";
@@ -82,7 +84,7 @@ export function ArenaHeader({
       }}
       className="relative shrink-0 border-b px-3 sm:px-5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+      <div className="mx-auto flex w-full max-w-7xl 2xl:max-w-page-stage flex-wrap items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex w-full sm:w-auto sm:min-w-[220px] sm:flex-1 items-center gap-2 sm:gap-3">
           <span className="shrink-0 whitespace-nowrap rounded-lg bg-primary px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold text-on-primary">
             {isOpenTheBox && openBoxBoard
@@ -162,6 +164,7 @@ export function ArenaHeader({
           {showTimer && (
             <div className="flex flex-wrap items-center gap-2">
               <span
+                role="timer"
                 aria-label={t.arena.timeRemainingAria}
                 className={`rounded-lg px-2.5 sm:px-3.5 py-1 font-mono text-base sm:text-lg font-extrabold ${
                   state.timeLeftSeconds <= 5
@@ -247,6 +250,16 @@ export function ArenaHeader({
               }`}
             >
               <PreferencesButton appearance="arena" />
+
+              <GameButton
+                variant="secondary"
+                surface="arena"
+                size="sm"
+                aria-haspopup="dialog"
+                onClick={() => openFromControls(onOpenShortcuts)}
+              >
+                {t.a11y.shortcutsBtn}
+              </GameButton>
 
               <GameButton
                 variant="secondary"

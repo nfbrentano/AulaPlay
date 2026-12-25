@@ -63,7 +63,7 @@ export function BnccEvolutionChart({
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-950/60">
         <svg
           viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-          role="img"
+          role="group"
           aria-label={t.bnccChart.svgAria}
           className="h-auto w-full select-none"
         >
@@ -198,7 +198,7 @@ export function BnccEvolutionChart({
                         title: pt.sessionTitle,
                         percent: pt.accuracyPercent,
                       })}
-                      className="cursor-pointer outline-none focus:stroke-slate-900 dark:focus:stroke-white"
+                      className="cursor-pointer focus:stroke-slate-900 dark:focus:stroke-white"
                       onMouseEnter={() =>
                         setActiveDetail({
                           bnccCode: item.bnccCode,
@@ -267,6 +267,26 @@ export function BnccEvolutionChart({
           )}
         </div>
       </div>
+
+      <table className="visually-hidden">
+        <caption>{t.bnccChart.svgAria}</caption>
+        <tbody>
+          {series.flatMap((item) =>
+            item.points.map((pt) => (
+              <tr key={`${item.bnccCode}-${pt.sessionId}`}>
+                <td>
+                  {formatMessage(t.bnccChart.pointAria, {
+                    code: item.bnccCode,
+                    date: pt.dateLabel,
+                    title: pt.sessionTitle,
+                    percent: pt.accuracyPercent,
+                  })}
+                </td>
+              </tr>
+            )),
+          )}
+        </tbody>
+      </table>
 
       {/* Legend */}
       <ul

@@ -1,3 +1,4 @@
+import { pickDeckLanguages } from "./content-language";
 import {
   formatZodErrors,
   GameDeckSchema,
@@ -72,6 +73,7 @@ export function buildGameDeckFromMatchState(
     metadata: {
       ...(state.subject ? { subject: state.subject } : {}),
       ...(state.grade ? { grade: state.grade } : {}),
+      ...pickDeckLanguages(state),
       bnccCodes: collectBnccCodes(state.bnccCodes, cleanQuestions),
       extractionMode: "deterministic",
     },
@@ -94,6 +96,7 @@ export function deckFromMatchState(match: MatchState): GameDeck {
     metadata: {
       ...(match.subject ? { subject: match.subject } : {}),
       ...(match.grade ? { grade: match.grade } : {}),
+      ...pickDeckLanguages(match),
       bnccCodes: match.bnccCodes,
       extractionMode: "deterministic",
     },
@@ -112,6 +115,7 @@ export function exportGameDeckToJson(deck: GameDeck): string {
     metadata: {
       ...(deck.metadata.subject ? { subject: deck.metadata.subject } : {}),
       ...(deck.metadata.grade ? { grade: deck.metadata.grade } : {}),
+      ...pickDeckLanguages(deck.metadata),
       bnccCodes: collectBnccCodes(deck.metadata.bnccCodes, deck.questions),
       extractionMode: deck.metadata.extractionMode,
     },
@@ -225,6 +229,7 @@ export function buildReinforcementDeckFromSummary(params: {
     metadata: {
       ...(summary.subject ? { subject: summary.subject } : {}),
       ...(summary.grade ? { grade: summary.grade } : {}),
+      ...pickDeckLanguages(summary),
       bnccCodes: collectBnccCodes(summary.bnccCodes, selectedQuestions),
       extractionMode:
         aiQuestions && aiQuestions.length > 0 ? "ai_generated" : "deterministic",

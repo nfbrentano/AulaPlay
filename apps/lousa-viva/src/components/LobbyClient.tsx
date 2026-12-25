@@ -1,5 +1,7 @@
 "use client";
 
+import { DeckLanguageFields } from "@/components/DeckLanguageFields";
+import { toContentLanguage } from "@/lib/content-language";
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -23,6 +25,8 @@ import {
   MenuIcon,
   PlayIcon,
   Spinner,
+  PageHeader,
+  PageShell,
 } from "@/components/ui";
 import { formatMessage, type MessagesDictionary } from "@/lib/i18n";
 import { useEscapeKey } from "@/lib/use-escape-key";
@@ -667,12 +671,19 @@ function LobbyScreen({
         type: "REPLACE_TRANSLATED_DECK",
         title: translated.title,
         questions: translated.questions,
+        language: toContentLanguage(targetLanguage),
       });
 
       if (user?.uid) {
         const updatedDeck = buildGameDeckFromMatchState({
           ...current,
           lessonTitle: translated.title,
+          ...(toContentLanguage(targetLanguage)
+            ? {
+                language: toContentLanguage(targetLanguage),
+                optionsLanguage: undefined,
+              }
+            : {}),
           questions: mergedQuestions,
         });
         await saveTeacherDeck(user.uid, updatedDeck, current.source);
@@ -744,28 +755,127 @@ function LobbyScreen({
     current.dynamic !== "collective_challenge";
 
   return (
-    <main className="flex min-h-dvh flex-col bg-page">
-      <div className="mobile-safe-shell mx-auto w-full max-w-6xl flex-1">
-        {/* Cabeçalho da Aula */}
-        <header className="mb-6 sm:mb-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between gap-3">
-            {safeReturnUrl ? (
-              <GameButton
-                variant="secondary"
-                href={safeReturnUrl}
-                leftIcon={<ArrowLeftIcon />}
-              >
-                {t.lobby.backToLesson}
-              </GameButton>
+    <PageShell
+      footer={
+        /* Barra inferior fixa: único lugar para iniciar ou continuar a partida */
+        <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] dark:border-slate-800 dark:bg-slate-900/95">
+          <div className="mx-auto flex max-w-page-panel items-center gap-2 2xl:max-w-page-wide">
+            <GameButton
+              variant="secondary"
+              accent="indigo"
+              size="sm"
+              leftIcon={<ListChecksIcon />}
+              onClick={() => setDrawerOpen(true)}
+              className="lg:hidden"
+            >
+              {formatMessage(t.lobby.reviewCompactBtn, {
+                count: activeQuestions.length,
+              })}
+            </GameButton>
+            <p className="hidden min-w-0 flex-1 truncate text-sm font-semibold text-slate-700 lg:block dark:text-slate-300">
+              {selectedCard?.title}
+              {usesTeams && ` · ${teamsHeading}`}
+            </p>
+            {hasInProgressMatch ? (
+              <>
+                <GameButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleStartGame}
+                >
+                  {t.lobby.newMatchBtn}
+                </GameButton>
+                <GameButton
+                  variant="primary"
+                  accent="emerald"
+                  size="md"
+                  rightIcon={<ArrowRightIcon />}
+                  onClick={handleContinueGame}
+                  className="flex-1 lg:flex-none"
+                >
+                  <span className="lg:hidden">{t.lobby.continueCompactBtn}</span>
+                  <span className="hidden lg:inline">
+                    {t.lobby.continueGameBtn}
+                  </span>
+                </GameButton>
+              </>
             ) : (
               <GameButton
-                variant="secondary"
-                href="/"
-                leftIcon={<ArrowLeftIcon />}
+                variant="primary"
+                size="lg"
+                leftIcon={<PlayIcon />}
+                onClick={handleStartGame}
+                className="flex-1 lg:flex-none"
               >
-                {t.lobby.headerBackHomeBtn}
+                {t.lobby.startGameBtn}
               </GameButton>
             )}
+          </div>
+        </div>
+      }
+    >
+        <PageHeader
+          className="mb-6 sm:mb-8"
+          eyebrow={
+            <>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 py-1 text-xs font-semibold text-white">
+                <DynamicIcon dynamic={current.dynamic} className="h-4 w-4 shrink-0" />
+                <span>{getDynamicHeaderBadge(current.dynamic, t)}</span>
+              </span>
+              {current.subject && (
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {current.subject}
+                </span>
+              )}
+              {current.grade && (
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {current.grade}
+                </span>
+              )}
+              {current.bnccCodes.map((code) => (
+                <span
+                  key={code}
+                  className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
+                >
+                  {code}
+                </span>
+              ))}
+              {factBankSummary && (
+                <span
+                  title={formatMessage(t.lobby.vectorBankTitle, {
+                    model: factBankSummary.embeddingModel,
+                  })}
+                  className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-200"
+                >
+                  {formatMessage(t.lobby.vectorBankBadge, {
+                    count: factBankSummary.totalFacts,
+                  })}
+                </span>
+              )}
+            </>
+          }
+          title={current.lessonTitle}
+          subtitle={
+            <>
+              {formatMessage(t.lobby.questionsReadyLine, {
+                count: activeQuestions.length,
+              })}
+            </>
+          }
+          back={
+            safeReturnUrl
+              ? {
+                  href: safeReturnUrl,
+                  label: t.lobby.backToLesson,
+                  shortLabel: t.common.backShort,
+                }
+              : {
+                  href: "/",
+                  label: t.lobby.headerBackHomeBtn,
+                  shortLabel: t.common.homeShort,
+                }
+          }
+          menu={
             <div className="relative">
               <GameButton
                 leftIcon={<MenuIcon />}
@@ -816,57 +926,16 @@ function LobbyScreen({
                 </GameButton>
               </div>
             </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 py-1 text-xs font-semibold text-white">
-                <DynamicIcon dynamic={current.dynamic} className="h-4 w-4 shrink-0" />
-                <span>{getDynamicHeaderBadge(current.dynamic, t)}</span>
-              </span>
-              {current.subject && (
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                  {current.subject}
-                </span>
-              )}
-              {current.grade && (
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                  {current.grade}
-                </span>
-              )}
-              {current.bnccCodes.map((code) => (
-                <span
-                  key={code}
-                  className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
-                >
-                  {code}
-                </span>
-              ))}
-              {factBankSummary && (
-                <span
-                  title={formatMessage(t.lobby.vectorBankTitle, {
-                    model: factBankSummary.embeddingModel,
-                  })}
-                  className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-200"
-                >
-                  {formatMessage(t.lobby.vectorBankBadge, {
-                    count: factBankSummary.totalFacts,
-                  })}
-                </span>
-              )}
-            </div>
-            <h1 className="mt-3 text-2xl font-bold text-content sm:text-3xl">
-              {current.lessonTitle}
-            </h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              {formatMessage(t.lobby.questionsReadyLine, {
-                count: activeQuestions.length,
-              })}
-            </p>
-          </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
+          }
+        >
+            <DeckLanguageFields
+              language={current.language}
+              optionsLanguage={current.optionsLanguage}
+              onChange={(next) =>
+                safeDispatch({ type: "SET_DECK_LANGUAGE", ...next })
+              }
+            />
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
               <GameButton
                 variant="secondary"
                 accent="indigo"
@@ -950,8 +1019,7 @@ function LobbyScreen({
               </Dialog>
             </div>
             </div>
-          </div>
-        </header>
+        </PageHeader>
 
         {hasInProgressMatch && (
           <div
@@ -1121,7 +1189,7 @@ function LobbyScreen({
               })}
             </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
               {dynamicCards.map((card) => {
                 const selected = current.dynamic === card.id;
                 return (
@@ -1948,63 +2016,6 @@ function LobbyScreen({
             ))}
           </div>
         </section>
-      </div>
-
-      {/* Barra inferior fixa: único lugar para iniciar ou continuar a partida */}
-      <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] dark:border-slate-800 dark:bg-slate-900/95">
-        <div className="mx-auto flex max-w-6xl items-center gap-2">
-          <GameButton
-            variant="secondary"
-            accent="indigo"
-            size="sm"
-            leftIcon={<ListChecksIcon />}
-            onClick={() => setDrawerOpen(true)}
-            className="lg:hidden"
-          >
-            {formatMessage(t.lobby.reviewCompactBtn, {
-              count: activeQuestions.length,
-            })}
-          </GameButton>
-          <p className="hidden min-w-0 flex-1 truncate text-sm font-semibold text-slate-700 lg:block dark:text-slate-300">
-            {selectedCard?.title}
-            {usesTeams && ` · ${teamsHeading}`}
-          </p>
-          {hasInProgressMatch ? (
-            <>
-              <GameButton
-                variant="secondary"
-                size="sm"
-                onClick={handleStartGame}
-              >
-                {t.lobby.newMatchBtn}
-              </GameButton>
-              <GameButton
-                variant="primary"
-                accent="emerald"
-                size="md"
-                rightIcon={<ArrowRightIcon />}
-                onClick={handleContinueGame}
-                className="flex-1 lg:flex-none"
-              >
-                <span className="lg:hidden">{t.lobby.continueCompactBtn}</span>
-                <span className="hidden lg:inline">
-                  {t.lobby.continueGameBtn}
-                </span>
-              </GameButton>
-            </>
-          ) : (
-            <GameButton
-              variant="primary"
-              size="lg"
-              leftIcon={<PlayIcon />}
-              onClick={handleStartGame}
-              className="flex-1 lg:flex-none"
-            >
-              {t.lobby.startGameBtn}
-            </GameButton>
-          )}
-        </div>
-      </div>
 
       <QuestionReviewDrawer
         open={drawerOpen}
@@ -2040,6 +2051,6 @@ function LobbyScreen({
           document.getElementById("translate-deck-btn")?.focus();
         }}
       />
-    </main>
+    </PageShell>
   );
 }

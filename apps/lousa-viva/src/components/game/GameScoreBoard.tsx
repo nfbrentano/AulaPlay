@@ -283,7 +283,7 @@ export function GameScoreBoard({
               type="button"
               onClick={() => onSelectTeam(team.id)}
               style={baseStyle}
-              className={`${sharedClasses} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600`}
+              className={`${sharedClasses}`}
             >
               {content}
             </button>
