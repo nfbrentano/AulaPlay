@@ -6,7 +6,7 @@ import { ArenaClient } from "@/components/ArenaClient";
 import { QrLiveArenaClient } from "@/components/QrLiveArenaClient";
 import { useLocale } from "@/components/LocaleProvider";
 import { validatePin } from "@/lib/pin";
-import { resolveDynamicRouteParam } from "@/lib/route-params";
+import { useDynamicRouteParam } from "@/lib/route-params";
 
 interface PlayRouteClientProps {
   sessionId: string;
@@ -18,7 +18,7 @@ export function PlayRouteClient({
   initialSession,
 }: PlayRouteClientProps) {
   const { t } = useLocale();
-  const sessionId = resolveDynamicRouteParam(
+  const sessionId = useDynamicRouteParam(
     propSessionId,
     "session",
     /^\/play\/([^/]+)/,
@@ -37,7 +37,7 @@ export function PlayRouteClient({
     setCheckedQuery(true);
   }, []);
 
-  if (!checkedQuery) {
+  if (!checkedQuery || !sessionId) {
     return (
       <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
         <progress aria-label={t.liveRoom.playLoadingAria} className="loading-spinner" />
@@ -48,6 +48,7 @@ export function PlayRouteClient({
   if (livePin) {
     return (
       <QrLiveArenaClient
+        key={sessionId}
         sessionId={sessionId}
         pin={livePin}
         initialSession={initialSession}
@@ -55,5 +56,11 @@ export function PlayRouteClient({
     );
   }
 
-  return <ArenaClient sessionId={sessionId} initialSession={initialSession} />;
+  return (
+    <ArenaClient
+      key={sessionId}
+      sessionId={sessionId}
+      initialSession={initialSession}
+    />
+  );
 }

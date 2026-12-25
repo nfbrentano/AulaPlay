@@ -65,7 +65,7 @@ import {
   type MatchState,
 } from "@/lib/game-engine";
 import { loadMatchState, saveMatchState } from "@/lib/match-storage";
-import { resolveDynamicRouteParam } from "@/lib/route-params";
+import { useDynamicRouteParam } from "@/lib/route-params";
 import {
   loadTeacherSession,
   saveTeacherDeck,
@@ -235,16 +235,20 @@ function shouldResetMatchForLobbyAction(
   }
 }
 
-export function LobbyClient({
-  sessionId: propSessionId,
-  initialSession,
-  safeReturnUrl,
-}: LobbyClientProps) {
-  const sessionId = resolveDynamicRouteParam(
-    propSessionId,
+export function LobbyClient(props: LobbyClientProps) {
+  const sessionId = useDynamicRouteParam(
+    props.sessionId,
     "session",
     /^\/lobby\/([^/]+)/,
   );
+  return <LobbyScreen key={sessionId} {...props} sessionId={sessionId} />;
+}
+
+function LobbyScreen({
+  sessionId,
+  initialSession,
+  safeReturnUrl,
+}: LobbyClientProps) {
   const router = useRouter();
   const { user } = useAuth();
   const { t } = useLocale();
@@ -303,6 +307,8 @@ export function LobbyClient({
   }, [sessionId]);
 
   useEffect(() => {
+    if (!sessionId) return;
+    setLoadFailed(false);
     const stored = loadMatchState(sessionId);
     if (stored) {
       setCurrent(stored);
