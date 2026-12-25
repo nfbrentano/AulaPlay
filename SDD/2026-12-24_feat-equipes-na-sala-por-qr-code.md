@@ -1,7 +1,7 @@
 # [FEAT] Equipes na sala por QR Code
 
-> **Status:** Em revisão
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
+> **Status:** Implementada, aguardando validação
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
 
 ## Detalhes da Atividade
 
@@ -22,20 +22,22 @@
 
 | ID | Descrição | Prioridade | CAs |
 |----|-----------|------------|-----|
-| RF01 | Ao abrir a sala, o professor escolhe "Individual" (padrão) ou "Equipes", com 2 a 6 equipes. Vale para Clássico, nos dois ritmos, e Contrarrelógio | P0 | CA01, CA02 |
+| RF01 | Ao abrir a sala, o professor escolhe "Individual" (padrão) ou "Equipes", com 2 a 6 equipes (4 marcadas por padrão). Vale para Clássico, nos dois ritmos, e Contrarrelógio | P0 | CA01, CA02 |
 | RF02 | Cada aluno que entra é sorteado para uma das equipes com menos alunos | P0 | CA03 |
 | RF03 | Antes de começar, o professor pode mover um aluno e "Sortear de novo" | P0 | CA04, CA05 |
 | RF04 | O jogo só começa com pelo menos 2 equipes com alunos. Equipe vazia não entra no placar | P0 | CA06 |
-| RF05 | Depois do início, as equipes ficam fixas. Quem chega atrasado vai para uma das menores | P0 | CA07 |
+| RF05 | Depois do início, ninguém muda de equipe. Quem chega atrasado vai para uma das menores e conta com zero nas perguntas que perdeu | P0 | CA07 |
 | RF06 | O aluno que recarrega a página ou volta no mesmo aparelho continua na mesma equipe | P0 | CA08 |
 | RF07 | O celular mostra a equipe do aluno, com nome, cor e símbolo, na espera, durante o jogo e no fim | P0 | CA03, CA09 |
-| RF08 | Pontos da equipe = média dos pontos dos seus alunos, arredondada. Quem não responde conta com os pontos que tem, inclusive zero | P0 | CA10, CA11 |
-| RF09 | Aluno removido pelo professor sai do cálculo. Quem saiu por conta própria continua no cálculo se respondeu a alguma pergunta | P0 | CA12 |
+| RF08 | Pontos da equipe = média dos pontos dos seus alunos, arredondada. Quem não responde conta com os pontos que tem, inclusive zero. Acertos da equipe = soma dos acertos dos alunos que entram na média, e não servem para desempate | P0 | CA10, CA11 |
+| RF09 | Aluno removido pelo professor sai do cálculo. Quem saiu por conta própria continua no cálculo se respondeu a alguma pergunta, com os pontos atualizados a cada placar, inclusive os da pergunta respondida antes de sair | P0 | CA12 |
 | RF10 | Com o mesmo valor exibido, as equipes empatam na mesma posição | P1 | CA10 |
-| RF11 | A lousa mostra o placar das equipes no lugar da classificação individual: entre perguntas, no ritmo do aluno e no fim, com quantos alunos de cada equipe já responderam | P0 | CA09, CA13 |
+| RF11 | A lousa mostra o placar das equipes no lugar da classificação individual: entre perguntas, no ritmo do aluno e no fim, com quantos alunos de cada equipe já responderam. No Contrarrelógio, que não tem tela de placar, ele aparece na revelação da resposta | P0 | CA09, CA13 |
 | RF12 | Cada aluno vê os próprios pontos, a posição da equipe e o placar das equipes, sem pontos nem apelidos de colegas | P0 | CA09, CA14 |
 | RF13 | O relatório abre com o pódio das equipes. O resultado por aluno, com a equipe de cada um, só aparece quando o professor toca em "Ver por aluno" | P0 | CA13, CA15 |
 | RF14 | O registro da partida guarda o placar das equipes e a equipe de cada aluno | P0 | CA15 |
+| RF15 | Em sala de equipes, o professor também pode remover um aluno com o jogo em andamento | P0 | CA20 |
+| RF16 | A sala comporta 200 registros de alunos, contando removidos e quem saiu. Ao atingir o limite, a lousa avisa. Quem entrar depois não recebe equipe nem entra no placar, e o celular mostra que está aguardando equipe | P1 | CA21 |
 
 ### Requisitos não-funcionais
 
@@ -45,19 +47,21 @@
 | RNF02 | O aluno não consegue escolher nem trocar de equipe por fora da tela. Só o dono da sala grava equipes | P0 | CA16 |
 | RNF03 | O placar é sempre recalculado a partir das respostas. Recarregar, abrir em duas abas ou perder a rede não muda o resultado | P0 | CA11, CA17 |
 | RNF04 | Trocar o professor de aparelho mantém o modo e as equipes | P1 | CA17 |
-| RNF05 | No máximo uma gravação a mais por aluno na entrada e uma por mudança de equipe. "Sortear de novo" grava em lote | P1 | CA05 |
+| RNF05 | Na entrada, no máximo duas gravações a mais por aluno (equipe no aluno e contagem na sala), feitas juntas. Mover um aluno segue o mesmo limite. "Sortear de novo" grava em lote | P1 | CA05 |
 | RNF06 | Salas individuais, o Crypto Hack, salas já abertas e relatórios antigos funcionam como hoje | P0 | CA02, CA18 |
 | RNF07 | Equipe identificada por nome e símbolo, não só pela cor. Tudo utilizável por teclado e com alvos de 44 px, em pt-BR e em en-US | P0 | CA19 |
 
 ### Dependências técnicas
 
-- `firestore.rules`: campos novos na sala (modo, equipes e placar) e no aluno (equipe). O aluno não pode enviar a equipe ao entrar, e o modo não pode mudar depois de criada a sala. As regras precisam ser publicadas antes do app
+- `firestore.rules`: campos novos na sala (modo, equipes, contagem de alunos por equipe e placar) e no aluno (equipe). O aluno não pode enviar a equipe ao entrar, e o modo não pode mudar depois de criada a sala. As regras precisam ser publicadas antes do app
 - `apps/lousa-viva/src/lib/live-room-firestore.ts` e `live-room-grading.ts`: criação da sala, entrada, placar e resumo. O modo precisa ficar na sala, porque os dados do professor são guardados só no aparelho dele
 - O aluno não pode listar os colegas, por isso o sorteio é feito pela tela do professor. Com ela fechada, quem entra espera pela equipe
+- Com duas abas abertas, cada atribuição é uma transação que lê o aluno e a contagem por equipe na sala: se o aluno já tem equipe, nada muda. Mover, sortear, remover e saída sem resposta atualizam a mesma contagem
+- `QrLiveArenaClient.tsx` hoje só permite remover na sala de espera (RF15) e, no ritmo do professor, recalcula entre perguntas só quem continua na sala (RF09)
 - `apps/lousa-viva/src/components/`: `LobbyShareDevicesPanel.tsx`, `QrLiveArenaClient.tsx`, `StudentControllerClient.tsx` e `ResultsClient.tsx`
 - `apps/lousa-viva/src/lib/pedagogical-report.ts`: o pódio hoje ignora equipes na sala por QR Code
 - `apps/lousa-viva/src/lib/game-engine.ts`: reaproveitar as 6 equipes de `TEAM_PRESETS`. Os nomes existem só em português
-- `packages/contracts/src/game.ts`: `teamRankings` já existe; falta a equipe no resultado de cada aluno, como campo opcional
+- `packages/contracts/src/game.ts`: `teamRankings` já existe; falta a equipe no resultado de cada aluno, como campo opcional. `correctCount` é obrigatório em `teamRankings` (RF08)
 - **Relação com o histórico:** `SDD/2026-12-24_feat-historico-completo-de-partidas.md` muda o registro da partida. Se vier antes, usar o registro novo
 - **Base:** esta atividade parte da correção de contagem de respostas em `SDD/DONE/2026-12-24_fix-limite-de-respostas-na-sala-ao-vivo.md`
 
@@ -70,17 +74,17 @@
 ## Critérios de Aceitação / Entregas
 
 - [ ] **CA01:** Dado o Clássico ou o Contrarrelógio, quando escolho "Equipes" e 4 equipes, então a sala abre com 4 equipes de nome, cor e símbolo diferentes.
-- [ ] **CA02:** Dado o Crypto Hack, quando abro a sala, então a opção de equipes não está disponível e vejo o motivo. Dado que não mexi na opção, então a sala é individual, como hoje.
+- [ ] **CA02:** Dado o Crypto Hack, quando abro a sala, então a opção de equipes não está disponível e vejo o motivo. Dado que não mexi na opção, então a sala é individual, como hoje. Dado que escolho "Equipes", então 4 equipes vêm marcadas.
 - [ ] **CA03:** Dado uma sala com 4 equipes, quando 30 alunos entram, inclusive ao mesmo tempo, então cada um está em uma única equipe, os tamanhos diferem em no máximo 1, e cada celular mostra a equipe.
 - [ ] **CA04:** Dado a espera, quando movo um aluno de equipe, então a lousa e o celular dele mostram a nova equipe.
 - [ ] **CA05:** Dado a espera, quando toco em "Sortear de novo", então todos são redistribuídos, com tamanhos que diferem em no máximo 1. Se a gravação falhar, as equipes anteriores continuam e vejo o erro.
 - [ ] **CA06:** Dado que só uma equipe tem alunos, quando tento começar, então o jogo não começa e vejo o motivo. Dado 3 alunos em 4 equipes, então o jogo começa e a equipe vazia não aparece no placar.
-- [ ] **CA07:** Dado um jogo em andamento, quando um aluno chega atrasado, então ele entra em uma das menores equipes e pode responder. Os demais não mudam, e o professor não consegue mais mover alunos.
+- [ ] **CA07:** Dado um jogo em andamento, quando um aluno chega atrasado, então ele entra em uma das menores equipes e pode responder. Os demais não mudam, e o professor não consegue mais mover alunos. As perguntas perdidas contam como zero na média.
 - [ ] **CA08:** Dado um aluno na equipe Verde, quando ele recarrega a página ou perde a rede e volta, então continua na Verde, com os mesmos pontos.
-- [ ] **CA09:** Dado o placar entre perguntas, quando ele aparece, então a lousa e os celulares mostram as mesmas equipes, pontos e posições.
+- [ ] **CA09:** Dado o placar entre perguntas (no Contrarrelógio, na revelação da resposta), quando ele aparece, então a lousa e os celulares mostram as mesmas equipes, pontos e posições.
 - [ ] **CA10:** Dado uma equipe com 900, 600 e 0 pontos e outra com 700 e 300, quando o placar é calculado, então as duas mostram 500 e dividem a posição.
 - [ ] **CA11:** Dado um aluno que não respondeu a nenhuma pergunta, quando o placar é calculado, então ele conta como zero na média. Recalcular com as mesmas respostas dá o mesmo placar.
-- [ ] **CA12:** Dado um aluno com respostas, quando ele sai por conta própria, então seus pontos continuam na média. Quando o professor o remove, ou quando ele sai sem ter respondido, então ele deixa de contar.
+- [ ] **CA12:** Dado um aluno com respostas, quando ele sai por conta própria, então seus pontos continuam na média, e o placar seguinte já inclui a pergunta respondida antes de sair. Quando o professor o remove, ou quando ele sai sem ter respondido, então ele deixa de contar.
 - [ ] **CA13:** Dado uma sala em equipes, quando jogo do início ao relatório com a tela projetada, então nenhuma tela mostra pontos ou posição de um aluno sem que eu toque em "Ver por aluno".
 - [ ] **CA14:** Dado uma sala em equipes, quando examino os dados que o celular recebe, então há só o placar das equipes e o registro do próprio aluno.
 - [ ] **CA15:** Dado uma partida em equipes encerrada, quando reabro o relatório pelo histórico, então vejo o mesmo pódio e, em "Ver por aluno", a equipe de cada um. O Termômetro Pedagógico é igual ao de uma sala individual com as mesmas respostas.
@@ -88,6 +92,8 @@
 - [ ] **CA17:** Dado que recarrego a tela, abro a sala em outra aba ou continuo em outro aparelho, quando o jogo segue, então modo, equipes e placar são os mesmos, e ninguém muda de equipe.
 - [ ] **CA18:** Dado uma sala individual, uma sala aberta pela versão anterior ou um relatório antigo, quando uso a versão nova, então tudo funciona como antes.
 - [ ] **CA19:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando formo equipes e acompanho o placar, então concluo tudo, e cada equipe é reconhecida sem depender da cor.
+- [ ] **CA20:** Dado um jogo em equipes em andamento, quando removo um aluno, então o celular dele mostra a remoção, ele sai da média e da contagem da equipe, e os demais não mudam de equipe.
+- [ ] **CA21:** Dado uma sala em equipes com 200 registros de alunos, quando mais um entra, então a lousa avisa que o limite foi atingido, o celular dele mostra que aguarda equipe e o placar não muda.
 
 ## O que a atividade não inclui
 
@@ -113,19 +119,19 @@
 | D02 | Como calcular os pontos da equipe? | PO | Sim | Média por aluno; quem não responde conta como zero | 2026-12-24 |
 | D03 | Em quais modos? | PO | Sim | Clássico, nos dois ritmos, e Contrarrelógio | 2026-12-24 |
 | D04 | O que acontece com a classificação individual? | PO | Sim | A turma vê só equipes; o individual fica no relatório do professor | 2026-12-24 |
-| D05 | O atrasado conta com zero nas perguntas que perdeu, o que baixa a média da equipe? A proposta é sim, pela simplicidade; o professor pode removê-lo | PO | Não | | |
-| D06 | Quantas equipes vêm marcadas? A proposta é 4 | PO | Não | | |
+| D05 | O atrasado conta com zero nas perguntas que perdeu, o que baixa a média da equipe? | PO | Não | Sim, pela simplicidade; o professor pode removê-lo, inclusive durante o jogo (RF15) | 2026-12-25 |
+| D06 | Quantas equipes vêm marcadas? | PO | Não | 4 | 2026-12-25 |
 
 ## Sugestões de casos de teste
 
 | # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
 |---|---------|-----------------------------------|-------|--------|--------------------|
 | CT01 | Abrir a sala | e2e | CA01, CA02 | Abrir com 2, 4 e 6 equipes, sem mexer na opção e no Crypto Hack | Opções e padrão corretos |
-| CT02 | Entrada simultânea | integração (emulador) | CA03 | Entrar com 30 e com 200 alunos ao mesmo tempo, com a tela do professor aberta em duas abas | Uma equipe por aluno; diferença máxima de 1 |
+| CT02 | Entrada simultânea | integração (emulador) | CA03 | Entrar com 30 e com 200 alunos ao mesmo tempo, com a tela do professor aberta em duas abas | Uma equipe por aluno; diferença máxima de 1; contagem da sala igual à dos alunos |
 | CT03 | Mover e sortear | unit + integração | CA04, CA05 | Mover, sortear 5 vezes e sortear sem rede | Lousa e celular iguais; falha não deixa equipes pela metade |
 | CT04 | Condição para começar | unit | CA06 | Usar 0, 1, 2 e 3 alunos em 4 equipes | Começa só com 2 equipes com alunos |
 | CT05 | Atraso e volta | integração | CA07, CA08 | Entrar na pergunta 3, recarregar, perder a rede e voltar; entrar com a tela do professor fechada | Equipe mantida; quem espera recebe a equipe quando a tela volta |
-| CT06 | Cálculo | unit | CA10, CA11, CA12 | Tamanhos diferentes, empate, arredondamento, equipe sem respostas, saída, remoção e recálculo | Médias e posições certas e repetíveis |
+| CT06 | Cálculo | unit | CA10, CA11, CA12 | Tamanhos diferentes, empate, arredondamento, equipe sem respostas, saída (inclusive entre a resposta e a revelação), remoção, soma de acertos e recálculo | Médias e posições certas e repetíveis |
 | CT07 | Placar e exposição | e2e + manual | CA09, CA13 | Jogar nos três modos permitidos com lousa e 3 celulares, até o relatório | Placares iguais; nada individual sem o toque |
 | CT08 | Dados no celular | integração (emulador) | CA14 | Ler como aluno os documentos da sala em cada fase | Sem classificação individual |
 | CT09 | Relatório e histórico | integração | CA15 | Encerrar, reabrir e comparar com uma sala individual com as mesmas respostas | Mesmo Termômetro; pódio de equipes salvo |
@@ -133,6 +139,8 @@
 | CT11 | Continuidade | integração | CA17 | Recarregar, usar duas abas e outro aparelho no meio do jogo | Mesmas equipes e placar |
 | CT12 | Regressão | integração + e2e | CA02, CA18 | Jogar individual e Crypto Hack; abrir sala antiga e relatório antigo; aluno com a versão anterior do app em sala nova | Comportamento atual mantido; o aluno consegue responder |
 | CT13 | Acessibilidade e idiomas | manual | CA19 | Usar teclado, leitor de tela e simulação de daltonismo, nos dois idiomas | Equipes reconhecíveis e ações concluídas |
+| CT14 | Remover durante o jogo | integração + e2e | CA20 | Nos três modos permitidos, remover um aluno com respostas | Aluno fora da média e da contagem; demais sem mudança |
+| CT15 | Limite da sala | integração (emulador) | CA21 | Criar 200 registros, com removidos e saídas, e entrar mais um | Aviso na lousa; aluno aguardando; placar igual |
 
 ## URL Complementar
 

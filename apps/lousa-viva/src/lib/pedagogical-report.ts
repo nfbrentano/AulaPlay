@@ -76,7 +76,7 @@ export function analyzeThermometer(
       : tr.attentionIdentifiedMessage;
 
   const rankings =
-    summary.mode === "qr_live"
+    summary.mode === "qr_live" && !summary.teamRankings
       ? (summary.playerRankings ?? [])
       : (summary.teamRankings ?? []);
   // In tug of war the rope position can name a winner even with no points.
@@ -87,7 +87,8 @@ export function analyzeThermometer(
 
   const isCollective = summary.dynamic === "collective_challenge";
   const isQrLive = summary.mode === "qr_live";
-  const podium = isCollective || isQrLive
+  // A QR Code room only has team rankings when it was played in teams.
+  const podium = isCollective
     ? []
     : (summary.teamRankings ?? []).filter((ranking) => ranking.rank <= 3);
 
@@ -292,6 +293,7 @@ export function sanitizeWebhookSummaryPayload(
       ? {
           teamRankings: summary.teamRankings.map((team) => ({
             rank: team.rank,
+            ...(team.teamId ? { teamId: team.teamId } : {}),
             teamName: team.teamName,
             score: team.score,
             correctCount: team.correctCount,
@@ -307,6 +309,7 @@ export function sanitizeWebhookSummaryPayload(
             score: player.score,
             correctCount: player.correctCount,
             answeredCount: player.answeredCount,
+            ...(player.teamId ? { teamId: player.teamId } : {}),
             ...(player.avgResponseMs !== undefined
               ? { avgResponseMs: player.avgResponseMs }
               : {}),

@@ -137,6 +137,8 @@ export type GameSessionQuestionStat = z.infer<typeof GameSessionQuestionStatSche
 
 export const GameSessionTeamRankingSchema = z.object({
   rank: z.number().int().min(1),
+  /** Set in QR Code team rooms. */
+  teamId: z.string().trim().min(1).optional(),
   teamName: z.string().trim().min(1),
   score: z.number().int().min(0),
   correctCount: z.number().int().min(0),
@@ -152,6 +154,8 @@ export const GameSessionPlayerRankingSchema = z.object({
   correctCount: z.number().int().min(0),
   answeredCount: z.number().int().min(0),
   avgResponseMs: z.number().int().min(0).optional(),
+  /** Set in QR Code team rooms. */
+  teamId: z.string().trim().min(1).optional(),
 });
 
 export type GameSessionPlayerRanking = z.infer<
