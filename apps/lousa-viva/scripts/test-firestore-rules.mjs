@@ -425,6 +425,25 @@ await expectRule("baixa o total sem apagar a curtida", false, () =>
 );
 await expectRule("colega descurte", true, unlike(bia, "bia", 0));
 
+// Avisos: um por professor e jogo, lidos só pelo administrador
+const report = (db, uid, extra = {}) => () =>
+  setDoc(doc(db, "libraryReports", `lib1_ana_d1_${uid}`), {
+    reportId: `lib1_ana_d1_${uid}`, schoolId: "lib1", publicationId: "ana_d1", title: "Nova",
+    reason: "wrong", reporterUid: uid, updatedAt: serverTimestamp(), ...extra,
+  });
+const listReportsAs = (db) => () => getDocs(query(collection(db, "libraryReports"), limit(20)));
+await expectRule("colega avisa um problema", true, report(bia, "bia"));
+await expectRule("avisa de novo, trocando o motivo", true, report(bia, "bia", { reason: "copyright" }));
+await expectRule("aviso com motivo inventado", false, report(bia, "bia", { reason: "x" }));
+await expectRule("aviso em nome de outro", false, report(bia, "eva"));
+await expectRule("autor avisa sobre o próprio jogo", false, report(ana, "ana"));
+await expectRule("professor de outra escola avisa", false, report(caio, "caio"));
+await expectRule("autor lista avisos", false, listReportsAs(ana));
+await expectRule("quem avisou não lê os avisos", false, listReportsAs(bia));
+await expectRule("admin lista avisos", true, listReportsAs(admin));
+await expectRule("colega encerra aviso", false, () => deleteDoc(doc(bia, "libraryReports", "lib1_ana_d1_bia")));
+await expectRule("admin encerra aviso", true, () => deleteDoc(doc(admin, "libraryReports", "lib1_ana_d1_bia")));
+
 await expectRule("publica cópia com autor original", true,
   publish(bia, "lib1", "bia", { originalAuthorUid: "ana", originalAuthorName: "Ana" }),
 );

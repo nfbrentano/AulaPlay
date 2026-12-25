@@ -25,6 +25,12 @@ import {
   pickSchool,
   retirePublication,
 } from "@/lib/school-library";
+import {
+  listReports,
+  removeAuthorName,
+  reportProblem,
+  retireReported,
+} from "@/lib/library-moderation";
 
 const PORT = Number(process.env.RULES_EMULATOR_PORT);
 const PROJECT = "demo-aulaplay-library";
@@ -72,6 +78,10 @@ describe.skipIf(!PORT)("biblioteca no emulador", () => {
     const seed = dbAs("owner");
     for (const [id, active] of [["s1", true], ["s2", true], ["off", false]] as const) {
       await setDoc(doc(seed, "schools", id), { name: `Escola ${id}`, active });
+    }
+    await setDoc(doc(seed, "admins", "admin1"), { uid: "admin1" });
+    for (const id of ["s1", "s2", "off"]) {
+      await setDoc(doc(seed, "schools", id), { nameKey: id }, { merge: true });
     }
     await setDoc(doc(seed, "teachers", "ana"), {
       displayName: "Ana",
@@ -188,6 +198,28 @@ describe.skipIf(!PORT)("biblioteca no emulador", () => {
     const used = await listPublications("s1", null, { sort: "used" }, first);
     expect(used.items[0]!.publicationId).toBe("ana_uso");
   }, 30_000);
+
+  it("avisa, e o administrador retira o jogo e encerra os avisos", async () => {
+    const bia = dbAs({ sub: "bia" });
+    const report = { uid: "bia", schoolId: "s1", publicationId: "ana_uso", title: "Soma" } as const;
+    await reportProblem({ ...report, reason: "wrong" }, bia);
+    await reportProblem({ ...report, reason: "other" }, bia);
+    const admin = dbAs({ sub: "admin1" });
+    const open = await listReports(null, admin);
+    expect(open.items.map((r) => r.reason)).toEqual(["other"]);
+    await retireReported("s1", "ana_uso", admin);
+    expect((await listReports(null, admin)).items).toEqual([]);
+  });
+
+  it("tira o nome do autor de todas as escolas, e devolve se a exclusão falhar", async () => {
+    const admin = dbAs({ sub: "admin1" });
+    const name = async () =>
+      (await getDoc(doc(admin, "schools", "s2", "publications", "ana_p0"))).data()!.authorName;
+    const restore = await removeAuthorName("ana", admin);
+    expect(await name()).toBeNull();
+    await restore();
+    expect(await name()).toBe("Ana");
+  }, 60_000);
 
   it("informa a escola que falhou e não grava nada nela", async () => {
     const db = dbAs({ sub: "ana" });

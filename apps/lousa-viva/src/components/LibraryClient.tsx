@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { DeckPreview } from "@/components/DeckPreview";
 import { LikeButton } from "@/components/LikeButton";
+import { ReportDialog } from "@/components/ReportDialog";
 import { useLocale } from "@/components/LocaleProvider";
 import { UserMenu } from "@/components/UserMenu";
 import {
@@ -30,7 +31,9 @@ import {
   type LibraryFilters,
 } from "@/lib/library-filters";
 import { hydrateMatchFromIngest } from "@/lib/match-storage";
+import { checkIsAdmin } from "@/lib/admin-firestore";
 import { formatMessage } from "@/lib/i18n";
+import { retireReported } from "@/lib/library-moderation";
 import { saveTeacherDeck, saveTeacherSession } from "@/lib/teacher-firestore";
 import {
   buildDeckFromLibrary,
@@ -163,6 +166,14 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
   const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
   const [budget, setBudget] = useState(SEARCH_PAGES);
   const request = useRef(0);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [reporting, setReporting] = useState<PublicationCard | null>(null);
+
+  useEffect(() => {
+    void checkIsAdmin(uid)
+      .then(setIsAdmin)
+      .catch(() => setIsAdmin(false));
+  }, [uid]);
   const searching = hasFilters(filters);
   const [items, setItems] = useState<PublicationCard[]>([]);
   const [cursor, setCursor] = useState<QueryDocumentSnapshot | null>(null);
@@ -299,7 +310,8 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
   async function retire(card: PublicationCard) {
     setBusy(true);
     try {
-      await retirePublication(schoolId, card.publicationId);
+      // The administrator also closes the reports about it.
+      await (isAdmin ? retireReported : retirePublication)(schoolId, card.publicationId);
       setItems((current) =>
         current.filter((c) => c.publicationId !== card.publicationId),
       );
@@ -467,7 +479,17 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
                   onError={() => setNotice(t.library.genericError)}
                 />
               )}
-              {card.authorUid === uid && (
+              {card.authorUid !== uid && (
+                <GameButton
+                  variant="ghost"
+                  size="sm"
+                  aria-label={formatMessage(t.library.reportAria, { title: card.title })}
+                  onClick={() => setReporting(card)}
+                >
+                  {t.library.reportBtn}
+                </GameButton>
+              )}
+              {(card.authorUid === uid || isAdmin) && (
                 <GameButton
                   variant="danger"
                   size="sm"
@@ -511,6 +533,20 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
         </PreviewDialog>
       )}
 
+      {reporting && (
+        <ReportDialog
+          uid={uid}
+          schoolId={schoolId}
+          publicationId={reporting.publicationId}
+          title={reporting.title}
+          onClose={() => setReporting(null)}
+          onSent={() => {
+            setNotice(t.library.reportSent);
+            setReporting(null);
+          }}
+        />
+      )}
+
       <ConfirmDialog
         open={retiring !== null}
         title={formatMessage(t.library.retireGameTitle, { title: retiring?.title ?? "" })}
@@ -520,20 +556,20 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
         onCancel={() => setRetiring(null)}
         onConfirm={() => retiring && void retire(retiring)}
       >
-        {t.library.retireBody}
+        {retiring?.authorUid === uid ? t.library.retireBody : t.library.adminRetireBody}
       </ConfirmDialog>
     </section>
   );
 }
 
-function PreviewDialog({
+export function PreviewDialog({
   schoolId,
   card,
   onClose,
   children,
 }: {
   schoolId: string;
-  card: PublicationCard;
+  card: Pick<PublicationCard, "publicationId" | "title">;
   onClose: () => void;
   children: React.ReactNode;
 }) {

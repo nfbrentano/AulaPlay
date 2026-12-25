@@ -118,6 +118,11 @@ rules_version = '2';
 // Access: Members get; list denied. Written and removed only together with the card.
 // Fields: gameDeckJson (1..150000 chars), updatedAt
 //
+// Collection: /libraryReports/{schoolId}_{publicationId}_{reporterUid}
+// Access: Member of the school (not the game's author) create and update; admin get, list
+//         (limit <= 50) and delete. Sending again replaces the reason.
+// Fields: reportId, schoolId, publicationId, title, reason, reporterUid, updatedAt
+//
 // Collection: /removedAuthors/{uid}
 // Access: Active teacher get; admin get, create, delete. No list, no update.
 // Fields: uid, removedAt
@@ -931,6 +936,30 @@ service cloud.firestore {
         'questionCount', 'sourceUpdatedAt', 'likeCount', 'useCount', 'publishedAt', 'updatedAt'];
     }
 
+    // The admin clears a name, or puts the profile name back when the account
+    // was not deleted after all.
+    function isAllowedAdminName(nameField, uidField) {
+      return request.resource.data[nameField] == resource.data[nameField] ||
+        request.resource.data[nameField] == null ||
+        (!isRemovedAuthor(resource.data[uidField]) &&
+          request.resource.data[nameField] ==
+            get(/databases/$(database)/documents/teachers/$(resource.data[uidField])).data.displayName);
+    }
+
+    function isValidReport(data, reportId) {
+      return hasOnlyAllowedFields(['reportId', 'schoolId', 'publicationId', 'title', 'reason', 'reporterUid', 'updatedAt']) &&
+        data.reportId == reportId &&
+        data.reporterUid == request.auth.uid &&
+        isNonEmptyStringWithin(data, 'schoolId', 80) &&
+        isNonEmptyStringWithin(data, 'publicationId', 210) &&
+        reportId == data.schoolId + '_' + data.publicationId + '_' + data.reporterUid &&
+        data.reason in ['wrong', 'inappropriate', 'copyright', 'personal_data', 'other'] &&
+        data.updatedAt == request.time &&
+        isSchoolMember(data.schoolId) &&
+        get(publicationPath(data.schoolId, data.publicationId)).data.authorUid != request.auth.uid &&
+        data.title == get(publicationPath(data.schoolId, data.publicationId)).data.title;
+    }
+
     function publicationPath(schoolId, publicationId) {
       return /databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId);
     }
@@ -1108,10 +1137,8 @@ service cloud.firestore {
           (isAdmin() &&
             request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['authorName', 'originalAuthorName']) &&
-            (request.resource.data.authorName == resource.data.authorName ||
-              request.resource.data.authorName == null) &&
-            (request.resource.data.originalAuthorName == resource.data.originalAuthorName ||
-              request.resource.data.originalAuthorName == null)) ||
+            isAllowedAdminName('authorName', 'authorUid') &&
+            isAllowedAdminName('originalAuthorName', 'originalAuthorUid')) ||
           // Counter: a colleague records their first use in the same write
           isCounterStep(schoolId, publicationId, 'uses', 'useCount', 1) ||
           isCounterStep(schoolId, publicationId, 'likes', 'likeCount', 1) ||
@@ -1169,6 +1196,16 @@ service cloud.firestore {
         request.resource.data.removedAt == request.time;
       allow delete: if isAdmin();
       allow update: if false;
+    }
+
+    // Problem reports: only the administrator reads them, so authors never
+    // learn who reported. Closing a report deletes it.
+    match /libraryReports/{reportId} {
+      allow get: if isAdmin();
+      allow list: if isAdmin() && isValidPaginationQuery();
+      allow create, update: if isAuthenticated() &&
+        isValidReport(request.resource.data, reportId);
+      allow delete: if isAdmin();
     }
 
     // Public game rooms by 6-digit PIN (unitary get for anonymous students, no listing, no student PII)
