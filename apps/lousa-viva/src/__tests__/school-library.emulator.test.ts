@@ -31,6 +31,7 @@ import {
   reportProblem,
   retireReported,
 } from "@/lib/library-moderation";
+import { matchesFilters, NO_FILTERS } from "@/lib/library-filters";
 
 const PORT = Number(process.env.RULES_EMULATOR_PORT);
 const PROJECT = "demo-aulaplay-library";
@@ -199,17 +200,114 @@ describe.skipIf(!PORT)("biblioteca no emulador", () => {
     expect(used.items[0]!.publicationId).toBe("ana_uso");
   }, 30_000);
 
-  it("avisa, e o administrador retira o jogo e encerra os avisos", async () => {
+  it("avisa, atualiza após troca de título e o administrador retira o jogo e encerra os avisos", async () => {
+    const ana = dbAs({ sub: "ana" });
     const bia = dbAs({ sub: "bia" });
     const report = { uid: "bia", schoolId: "s1", publicationId: "ana_uso", title: "Soma" } as const;
     await reportProblem({ ...report, reason: "wrong" }, bia);
+    await publishDeck(
+      {
+        uid: "ana",
+        authorName: "Ana",
+        deck: { ...deck, title: "Soma renomeada" },
+        deckId: "uso",
+        deckUpdatedAtIso: "2026-12-25T14:00:00.000Z",
+        schoolIds: ["s1"],
+      },
+      ana,
+    );
+    // Client still holds the old title; reportProblem reads the current card.
     await reportProblem({ ...report, reason: "other" }, bia);
     const admin = dbAs({ sub: "admin1" });
     const open = await listReports(null, admin);
-    expect(open.items.map((r) => r.reason)).toEqual(["other"]);
+    expect(open.items.map((r) => [r.reason, r.title])).toEqual([
+      ["other", "Soma renomeada"],
+    ]);
     await retireReported("s1", "ana_uso", admin);
     expect((await listReports(null, admin)).items).toEqual([]);
+    await expect(reportProblem({ ...report, reason: "wrong" }, bia)).rejects.toThrow();
   });
+
+  it("com 200 publicações, pagina em cada ordenação sem repetir e acha o mais antigo com filtros combinados", async () => {
+    const seed = dbAs("owner");
+    const schoolId = "s200";
+    await setDoc(doc(seed, "schools", schoolId), {
+      name: "Escola 200",
+      nameKey: "escola 200",
+      active: true,
+    });
+    await setDoc(doc(seed, "teachers", "bia200"), {
+      displayName: "Bia",
+      schoolIds: [schoolId],
+      createdAt: serverTimestamp(),
+    });
+    const baseMs = Date.parse("2026-12-01T00:00:00.000Z");
+    const writes = [];
+    for (let i = 0; i < 200; i += 1) {
+      const id = `bia200_d${String(i).padStart(3, "0")}`;
+      const isTarget = i === 0;
+      const publishedAt = new Date(baseMs + i * 60_000);
+      writes.push(
+        setDoc(doc(seed, "schools", schoolId, "publications", id), {
+          publicationId: id,
+          authorUid: "bia200",
+          authorName: "Bia",
+          originalAuthorUid: null,
+          originalAuthorName: null,
+          sourceDeckId: `d${String(i).padStart(3, "0")}`,
+          title: isTarget ? "Máquinas Simples Antigo" : `Jogo de revisão ${i}`,
+          subject: isTarget ? "Ciências" : "Matemática",
+          grade: isTarget ? "7º ano" : "8º ano",
+          bnccCodes: isTarget ? ["EF07CI01"] : ["EF08MA01"],
+          questionCount: 1,
+          sourceUpdatedAt: publishedAt,
+          likeCount: i % 10,
+          useCount: (i * 3) % 15,
+          publishedAt,
+          updatedAt: publishedAt,
+        }),
+      );
+    }
+    await Promise.all(writes);
+
+    const db = dbAs({ sub: "bia200" });
+    for (const sort of ["recent", "used", "liked"] as const) {
+      const seen: string[] = [];
+      let cursor = null;
+      do {
+        const page = await listPublications(schoolId, cursor, { sort, size: 20 }, db);
+        for (const card of page.items) {
+          expect(card).not.toHaveProperty("gameDeckJson");
+          seen.push(card.publicationId);
+        }
+        cursor = page.cursor;
+      } while (cursor);
+      expect(seen).toHaveLength(200);
+      expect(new Set(seen).size).toBe(200);
+    }
+
+    // Search scanning pages of 50 (like LibraryClient) finds item 0 even with "ciencias".
+    const scanned = [];
+    let cursor = null;
+    const first = await listPublications(schoolId, null, { sort: "recent", size: 20 }, db);
+    scanned.push(...first.items);
+    cursor = first.cursor;
+    while (cursor) {
+      const page = await listPublications(schoolId, cursor, { sort: "recent", size: 50 }, db);
+      scanned.push(...page.items);
+      cursor = page.cursor;
+    }
+    const found = scanned.filter((card) =>
+      matchesFilters(card, {
+        ...NO_FILTERS,
+        title: "maquinas",
+        subject: "ciencias",
+        gradeId: "ef7",
+        bncc: "ef07ci01",
+      }),
+    );
+    expect(found.map((card) => card.publicationId)).toEqual(["bia200_d000"]);
+  }, 60_000);
 
   it("tira o nome do autor de todas as escolas, e devolve se a exclusão falhar", async () => {
     const admin = dbAs({ sub: "admin1" });

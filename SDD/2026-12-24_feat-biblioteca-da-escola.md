@@ -1,7 +1,8 @@
 # [FEAT] Biblioteca da escola
 
-> **Status:** Em revisão
+> **Status:** Implementada, falta concluir validação manual e exclusão em produção (D01)
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Validação:** PRs #29, #31, #35, #38 e #41 integrados na `main`; correções complementares em `fix/biblioteca-pendencias` (`SDD/DONE/2026-12-25_fix-pendencias-biblioteca-da-escola.md`). `typecheck` e 491 testes unitários passaram no agente; regras do Firestore e suíte de emulador (incluindo 200 publicações) foram executadas localmente pelo usuário. Seguem pendentes validação manual/leitor de tela (CT11, CT14–CT16, CT32) e exclusão de conta real em produção (CT17 / CA23, bloqueada por D01).
 
 ## Detalhes da Atividade
 
@@ -72,29 +73,29 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado um professor ligado a duas escolas, quando abre a biblioteca, então pode ver a de cada uma.
-- [ ] **CA02:** Dado uma escola desativada, quando um professor dela abre a biblioteca, então ela não aparece e ninguém publica nela. Reativada, os jogos voltam como estavam.
-- [ ] **CA03:** Dado um professor desligado de uma escola, quando abre a biblioteca, então não tem mais acesso à dela, mas mantém as cópias que fez.
-- [ ] **CA04:** Dado um professor sem escola, quando abre a biblioteca, então vê a orientação. Dado uma escola sem jogos, então vê o convite para publicar o primeiro.
-- [ ] **CA05:** Dado um professor de duas escolas, quando alterna entre elas, então vê só os jogos da escolhida, e a escolha continua ao voltar.
-- [ ] **CA06:** Dado um jogo salvo e completo, quando confirmo a publicação em uma ou duas das minhas escolas, então os colegas de cada uma o veem na hora, com o meu nome e, se for uma cópia, também o do autor original. Uma escola não escolhida não vê.
-- [ ] **CA07:** Dado a tela de publicação, quando reviso antes de confirmar, então vejo exatamente o que será publicado e quais imagens não aparecerão. O dado gravado não contém e-mail, turma, resultados nem alunos.
-- [ ] **CA08:** Dado um jogo publicado, quando mudo ou apago o original, então a biblioteca não muda. Meu jogo mostra que há alterações não publicadas.
-- [ ] **CA09:** Dado um jogo publicado em duas escolas com alterações não publicadas, quando toco em "Atualizar na biblioteca", então os colegas das duas veem a nova versão, cada publicação mantém as suas curtidas e usos, e as cópias já feitas não mudam.
-- [ ] **CA10:** Dado uma publicação minha em duas escolas, quando confirmo a retirada em uma, então ela some só daquela. Dado a de um colega, então não vejo essa opção, e só o administrador consegue retirá-la.
-- [ ] **CA11:** Dado um jogo na biblioteca, quando abro a prévia, então vejo todas as perguntas, com as respostas certas marcadas, sem criar nada na minha conta.
-- [ ] **CA12:** Dado um jogo de um colega, quando copio, então ele aparece nos meus baralhos com o nome do autor original, que continua depois de editar, salvar, exportar e importar. Editar a cópia não muda a biblioteca, e a cópia continua se a publicação for retirada.
-- [ ] **CA13:** Dado um jogo de um colega, quando toco em "Jogar", então o lobby abre sem criar baralho. A partida fica no meu histórico, e o autor não a vê. Se salvo edições ou uma tradução, ou peço um reforço, é criado um baralho meu com o autor original. Se o resultado não puder ser salvo, sou avisado.
-- [ ] **CA14:** Dado 200 jogos, quando filtro por Ciências, 7º ano e um código BNCC, ou busco parte do título, então acho também os que ainda não estavam na tela, mesmo que a disciplina esteja escrita como "ciencias". Sem resultado, vejo que toda a biblioteca foi verificada.
-- [ ] **CA15:** Dado cada ordenação, quando toco em "Carregar mais" até o fim, então vejo todos os jogos, sem repetição, e a lista não baixa as perguntas.
-- [ ] **CA16:** Dado que copio e jogo o mesmo jogo várias vezes, quando vejo os usos, então conto uma vez. O autor não conta, e uma tentativa de gravar o total direto no banco é negada.
-- [ ] **CA17:** Dado um jogo de um colega, quando curto, descurto e curto de novo, inclusive em dois aparelhos, então o total sobe só 1. No meu próprio jogo, não há botão de curtir.
-- [ ] **CA18:** Dado um problema em um jogo, quando envio o aviso com o motivo, então o administrador o vê, com jogo e escola, e pode retirar ou encerrar. Se aviso de novo com o aviso aberto, o motivo é trocado, sem duplicar. O autor não vê quem avisou.
-- [ ] **CA19:** Dado um visitante, um aluno, uma conta desativada ou um professor de outra escola, quando tenta ler, publicar, alterar ou retirar direto no banco, então as regras negam.
-- [ ] **CA20:** Dado uma instalação sem escolas, quando uso o app, então importação, baralhos, pastas, favoritos e jogos funcionam como hoje.
-- [ ] **CA21:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando busco, vejo, copio, curto e publico, então concluo tudo e ouço os resultados.
-- [ ] **CA22:** Dado um jogo com pergunta incompleta (inclusive com texto padrão do app), acima do tamanho permitido, ou uma falha de rede, quando publico, então vejo o motivo e nada fica publicado pela metade.
-- [ ] **CA23:** Dado um autor desativado, desligado da escola ou excluído, quando um colega abre a biblioteca, então os jogos dele continuam disponíveis, e no caso da exclusão o nome é trocado por "Autor removido", também onde a pessoa é autora original, inclusive se um colega publicar uma cópia depois. As cópias nas contas não mudam. Se a troca do nome falhar, a conta não é excluída e o administrador vê o motivo.
+- [x] **CA01:** Dado um professor ligado a duas escolas, quando abre a biblioteca, então pode ver a de cada uma.
+- [x] **CA02:** Dado uma escola desativada, quando um professor dela abre a biblioteca, então ela não aparece e ninguém publica nela. Reativada, os jogos voltam como estavam.
+- [x] **CA03:** Dado um professor desligado de uma escola, quando abre a biblioteca, então não tem mais acesso à dela, mas mantém as cópias que fez.
+- [x] **CA04:** Dado um professor sem escola, quando abre a biblioteca, então vê a orientação. Dado uma escola sem jogos, então vê o convite para publicar o primeiro.
+- [x] **CA05:** Dado um professor de duas escolas, quando alterna entre elas, então vê só os jogos da escolhida, e a escolha continua ao voltar.
+- [x] **CA06:** Dado um jogo salvo e completo, quando confirmo a publicação em uma ou duas das minhas escolas, então os colegas de cada uma o veem na hora, com o meu nome e, se for uma cópia, também o do autor original. Uma escola não escolhida não vê.
+- [x] **CA07:** Dado a tela de publicação, quando reviso antes de confirmar, então vejo exatamente o que será publicado e quais imagens não aparecerão. O dado gravado não contém e-mail, turma, resultados nem alunos.
+- [x] **CA08:** Dado um jogo publicado, quando mudo ou apago o original, então a biblioteca não muda. Meu jogo mostra que há alterações não publicadas.
+- [x] **CA09:** Dado um jogo publicado em duas escolas com alterações não publicadas, quando toco em "Atualizar na biblioteca", então os colegas das duas veem a nova versão, cada publicação mantém as suas curtidas e usos, e as cópias já feitas não mudam.
+- [x] **CA10:** Dado uma publicação minha em duas escolas, quando confirmo a retirada em uma, então ela some só daquela. Dado a de um colega, então não vejo essa opção, e só o administrador consegue retirá-la.
+- [x] **CA11:** Dado um jogo na biblioteca, quando abro a prévia, então vejo todas as perguntas, com as respostas certas marcadas, sem criar nada na minha conta.
+- [x] **CA12:** Dado um jogo de um colega, quando copio, então ele aparece nos meus baralhos com o nome do autor original, que continua depois de editar, salvar, exportar e importar. Editar a cópia não muda a biblioteca, e a cópia continua se a publicação for retirada.
+- [ ] **CA13:** Dado um jogo de um colega, quando toco em "Jogar", então o lobby abre sem criar baralho. A partida fica no meu histórico, e o autor não a vê. Se salvo edições ou uma tradução, ou peço um reforço, é criado um baralho meu com o autor original. Se o resultado não puder ser salvo, sou avisado. *(Implementado nos PRs #29, #35 e #41; falta validar manualmente em produção — CT14/CT15.)*
+- [x] **CA14:** Dado 200 jogos, quando filtro por Ciências, 7º ano e um código BNCC, ou busco parte do título, então acho também os que ainda não estavam na tela, mesmo que a disciplina esteja escrita como "ciencias". Sem resultado, vejo que toda a biblioteca foi verificada.
+- [x] **CA15:** Dado cada ordenação, quando toco em "Carregar mais" até o fim, então vejo todos os jogos, sem repetição, e a lista não baixa as perguntas.
+- [x] **CA16:** Dado que copio e jogo o mesmo jogo várias vezes, quando vejo os usos, então conto uma vez. O autor não conta, e uma tentativa de gravar o total direto no banco é negada.
+- [x] **CA17:** Dado um jogo de um colega, quando curto, descurto e curto de novo, inclusive em dois aparelhos, então o total sobe só 1. No meu próprio jogo, não há botão de curtir.
+- [x] **CA18:** Dado um problema em um jogo, quando envio o aviso com o motivo, então o administrador o vê, com jogo e escola, e pode retirar ou encerrar. Se aviso de novo com o aviso aberto, o motivo é trocado, sem duplicar. O autor não vê quem avisou.
+- [x] **CA19:** Dado um visitante, um aluno, uma conta desativada ou um professor de outra escola, quando tenta ler, publicar, alterar ou retirar direto no banco, então as regras negam.
+- [ ] **CA20:** Dado uma instalação sem escolas, quando uso o app, então importação, baralhos, pastas, favoritos e jogos funcionam como hoje. *(Sem regressão nos testes unitários; falta rodada manual — CT16.)*
+- [ ] **CA21:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando busco, vejo, copio, curto e publico, então concluo tudo e ouço os resultados. *(Alvos de 44 px corrigidos nas abas do admin e chaves pt-BR/en-US alinhadas; falta ouvir com leitor de tela real — CT11.)*
+- [x] **CA22:** Dado um jogo com pergunta incompleta (inclusive com texto padrão do app), acima do tamanho permitido, ou uma falha de rede, quando publico, então vejo o motivo e nada fica publicado pela metade.
+- [ ] **CA23:** Dado um autor desativado, desligado da escola ou excluído, quando um colega abre a biblioteca, então os jogos dele continuam disponíveis, e no caso da exclusão o nome é trocado por "Autor removido", também onde a pessoa é autora original, inclusive se um colega publicar uma cópia depois. As cópias nas contas não mudam. Se a troca do nome falhar, a conta não é excluída e o administrador vê o motivo. *(Lógica e rollback visível testados; exclusão real em produção bloqueada por API de Cloud Functions desabilitada em `aulaplay-web` — CT17 / D01.)*
 
 ## O que a atividade não inclui
 
@@ -157,4 +158,4 @@
 - Discussões relacionadas: `SDD/2026-12-24_feat-cadastro-de-escolas.md`, `SDD/DONE/2026-12-22_baralhos-favoritos-e-pastas.md`, `SDD/DONE/2026-12-22_convite-conclusao-cadastro-por-email.md`
 - Referências de design: cartões de baralho em `apps/lousa-viva/src/components/SavedDecksOrganizer.tsx`
 - Requisitos originais: levantamento de features e respostas do PO em 2026-12-24
-- Issue / PR relacionado: a preencher após abrir o PR
+- Issue / PR relacionado: PR #29, PR #31, PR #35, PR #38, PR #41; correções complementares em `SDD/DONE/2026-12-25_fix-pendencias-biblioteca-da-escola.md` (branch `fix/biblioteca-pendencias`)

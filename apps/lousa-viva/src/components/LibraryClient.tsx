@@ -394,23 +394,37 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
         </Field>
       </div>
 
-      <p role="status" className="empty:hidden">
-        {status === "loading"
-          ? t.common.loading
-          : [
-              notice,
-              searching
-                ? formatMessage(cursor ? t.library.searched : t.library.searchedAll, {
-                    found: visible.length,
-                    count: items.length,
-                  })
-                : items.length > 0
-                  ? formatMessage(t.library.shown, { count: items.length })
-                  : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="empty:hidden">
+          {status === "loading"
+            ? t.common.loading
+            : [
+                notice,
+                searching
+                  ? formatMessage(cursor ? t.library.searched : t.library.searchedAll, {
+                      found: visible.length,
+                      count: items.length,
+                    })
+                  : items.length > 0
+                    ? formatMessage(t.library.shown, { count: items.length })
+                    : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+        </p>
+        {searching && (
+          <GameButton
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setFilters(NO_FILTERS);
+              setBudget(SEARCH_PAGES);
+            }}
+          >
+            {t.library.clearFilters}
+          </GameButton>
+        )}
+      </div>
 
       {status === "ready" && items.length === 0 && !searching && (
         <div className={BOX}>
@@ -418,6 +432,22 @@ function SchoolGames({ uid, schoolId }: { uid: string; schoolId: string }) {
           <p className="mb-3 mt-1">{t.library.emptyBody}</p>
           <GameButton variant="primary" href="/">
             {t.library.goToDecks}
+          </GameButton>
+        </div>
+      )}
+
+      {status === "ready" && searching && visible.length === 0 && !cursor && (
+        <div className={BOX}>
+          <h2 className="font-bold">{t.library.emptySearchTitle}</h2>
+          <p className="mb-3 mt-1">{t.library.emptySearchBody}</p>
+          <GameButton
+            variant="secondary"
+            onClick={() => {
+              setFilters(NO_FILTERS);
+              setBudget(SEARCH_PAGES);
+            }}
+          >
+            {t.library.clearFilters}
           </GameButton>
         </div>
       )}

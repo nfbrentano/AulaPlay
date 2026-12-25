@@ -450,7 +450,14 @@ export function AdminClient() {
       try {
         await deleteTeacherAccountAsAdmin(teacher.uid);
       } catch (err) {
-        await restoreName?.().catch(() => {});
+        if (restoreName) {
+          try {
+            await restoreName();
+          } catch {
+            setErrorMsg(t.library.restoreNameFailed);
+            return;
+          }
+        }
         throw err;
       }
       setTeachers((prev) => prev.filter((item) => item.uid !== teacher.uid));
@@ -671,7 +678,7 @@ export function AdminClient() {
           role="tab"
           aria-selected={tab === "teachers"}
           onClick={() => setTab("teachers")}
-          className={`flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
+          className={`min-h-[44px] flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
             tab === "teachers"
               ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
               : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
@@ -686,7 +693,7 @@ export function AdminClient() {
           role="tab"
           aria-selected={tab === "schools"}
           onClick={() => setTab("schools")}
-          className={`flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
+          className={`min-h-[44px] flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
             tab === "schools"
               ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
               : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
@@ -699,7 +706,7 @@ export function AdminClient() {
           role="tab"
           aria-selected={tab === "ai_keys"}
           onClick={() => setTab("ai_keys")}
-          className={`flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
+          className={`min-h-[44px] flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
             tab === "ai_keys"
               ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
               : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
@@ -713,7 +720,7 @@ export function AdminClient() {
             role="tab"
             aria-selected={tab === "library"}
             onClick={() => setTab("library")}
-            className={`flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
+            className={`min-h-[44px] flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
               tab === "library"
                 ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"

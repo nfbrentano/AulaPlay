@@ -1,5 +1,6 @@
 import type { GameDeck, GameQuestion } from "@lousa-viva/contracts/schemas";
 import { DEFAULT_QUESTION_PROMPT, defaultOptionText } from "./deck-portability";
+import { getQuestionIssues } from "./question-rules";
 
 export const MAX_PUBLISHED_DECK_CHARS = 145_000;
 export const MAX_PUBLISHED_QUESTIONS = 50;
@@ -15,24 +16,25 @@ export type PublishIssue =
 // Texts the app fills in by itself (saving, AI import and "add question").
 const DEFAULT_PROMPTS = [DEFAULT_QUESTION_PROMPT, "Nova pergunta da aula"];
 
-function isUnfilledOption(id: string, text: string): boolean {
+function isPlaceholderOption(id: string, text: string): boolean {
   const value = text.trim();
-  return !value || value === defaultOptionText(id) || value === `Alternativa ${id}`;
+  return value === defaultOptionText(id) || value === `Alternativa ${id}`;
 }
 
 function questionIssues(q: GameQuestion, questionNumber: number): PublishIssue[] {
-  const issues: PublishIssue[] = [];
-  const prompt = q.prompt.trim();
-  if (!prompt || DEFAULT_PROMPTS.includes(prompt)) {
-    issues.push({ reason: "missing_prompt", questionNumber });
+  const reasons = new Set<"missing_prompt" | "empty_option" | "missing_answer">();
+  for (const issue of getQuestionIssues(q)) {
+    if (issue.kind === "prompt") reasons.add("missing_prompt");
+    else if (issue.kind === "option") reasons.add("empty_option");
+    else if (issue.kind === "correct") reasons.add("missing_answer");
   }
-  if (q.options.some((opt) => isUnfilledOption(opt.id, opt.text))) {
-    issues.push({ reason: "empty_option", questionNumber });
+  if (DEFAULT_PROMPTS.includes(q.prompt.trim())) {
+    reasons.add("missing_prompt");
   }
-  if (!q.options.some((opt) => opt.id === q.correctOptionId)) {
-    issues.push({ reason: "missing_answer", questionNumber });
+  if (q.options.some((opt) => isPlaceholderOption(opt.id, opt.text))) {
+    reasons.add("empty_option");
   }
-  return issues;
+  return [...reasons].map((reason) => ({ reason, questionNumber }));
 }
 
 /**
@@ -56,12 +58,21 @@ export function getPublishIssues(deck: GameDeck): PublishIssue[] {
   return issues;
 }
 
+/** 1-based numbers of questions whose image is hidden from colleagues by CSP or blob URLs. */
+export function getHiddenImageQuestions(deck: GameDeck): number[] {
+  const hidden: number[] = [];
+  deck.questions.forEach((q, index) => {
+    const url = q.imageUrl?.trim();
+    if (!url || url.startsWith("data:")) return;
+    if (url.startsWith("/") && !url.startsWith("//")) return;
+    if (!/^https:\/\/[^/]+\.googleusercontent\.com\//.test(url)) {
+      hidden.push(index + 1);
+    }
+  });
+  return hidden;
+}
+
 /** Images the site's content policy (or a blob address) hides from colleagues. */
 export function countHiddenImages(deck: GameDeck): number {
-  return deck.questions.filter((q) => {
-    const url = q.imageUrl?.trim();
-    if (!url || url.startsWith("data:")) return false;
-    if (url.startsWith("/") && !url.startsWith("//")) return false;
-    return !/^https:\/\/[^/]+\.googleusercontent\.com\//.test(url);
-  }).length;
+  return getHiddenImageQuestions(deck).length;
 }
