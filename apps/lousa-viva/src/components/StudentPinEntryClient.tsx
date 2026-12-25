@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/LocaleProvider";
+import { Field, GameButton } from "@/components/ui";
 import { sanitizePinInput, validatePin } from "@/lib/pin";
 
 export function StudentPinEntryClient() {
@@ -38,50 +39,37 @@ export function StudentPinEntryClient() {
           {t.student.pinEntryTitle}
         </h1>
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div>
-            <label
-              htmlFor="join-pin"
-              className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
-            >
-              {t.student.pinFieldLabel}
-            </label>
-            <span
-              id="join-pin-hint"
-              className="block text-xs text-slate-500 dark:text-slate-400"
-            >
-              {t.student.pinFieldHint}
-            </span>
-            <input
-              ref={inputRef}
-              id="join-pin"
-              type="text"
-              inputMode="numeric"
-              enterKeyHint="go"
-              pattern="[0-9]{6}"
-              required
-              aria-describedby="join-pin-hint"
-              value={pin}
-              onChange={(e) => setPin(sanitizePinInput(e.target.value))}
-              placeholder="000000"
-              className="mt-2 w-full rounded-xl border border-line-control bg-white px-4 py-3 text-center font-mono text-3xl tracking-widest text-slate-900 dark:bg-slate-900 dark:text-slate-100"
-            />
-          </div>
+          <Field
+            id="join-pin"
+            label={t.student.pinFieldLabel}
+            hint={t.student.pinFieldHint}
+            error={error}
+          >
+            {(control) => (
+              <input
+                {...control}
+                ref={inputRef}
+                type="text"
+                inputMode="numeric"
+                enterKeyHint="go"
+                pattern="[0-9]{6}"
+                required
+                value={pin}
+                onChange={(e) => setPin(sanitizePinInput(e.target.value))}
+                placeholder="000000"
+                className={`${control.className} py-3 text-center font-mono text-3xl tracking-widest`}
+              />
+            )}
+          </Field>
 
-          {error && (
-            <p
-              role="alert"
-              className="text-sm font-semibold text-red-700 dark:text-red-400"
-            >
-              {error}
-            </p>
-          )}
-
-          <button
+          <GameButton
+            variant="primary"
+            size="lg"
             type="submit"
-            className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-3 text-base font-bold text-on-primary hover:bg-primary-hover"
+            className="w-full"
           >
             {t.student.pinJoinButton}
-          </button>
+          </GameButton>
         </form>
 
         <Link

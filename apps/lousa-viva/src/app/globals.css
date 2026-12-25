@@ -37,24 +37,36 @@ body {
 }
 
 /* Native <dialog> modal scroll containment (prevent-page-scroll-under-modal-dialog) */
-dialog.review-drawer[open] {
+dialog.app-dialog[open] {
   display: flex;
   flex-direction: column;
 }
 
-dialog.review-drawer:modal {
+dialog.app-dialog:modal {
   overscroll-behavior: contain;
 }
 
-dialog.review-drawer::backdrop {
+dialog.app-dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgba(15, 23, 42, 0.55);
+  background-color: rgba(15, 23, 42, 0.6);
 }
 
-html.dark dialog.review-drawer::backdrop,
-html.dark dialog.missed-modal::backdrop {
+html.dark dialog.app-dialog::backdrop {
   background-color: rgba(2, 6, 23, 0.78);
+}
+
+@media (max-width: 639.98px) and (prefers-reduced-motion: no-preference) {
+  dialog.app-dialog[open] {
+    animation: app-dialog-sheet-in 200ms ease-out;
+  }
+
+  @keyframes app-dialog-sheet-in {
+    from {
+      transform: translateY(1.5rem);
+      opacity: 0;
+    }
+  }
 }
 
 /* Arena themes; the --arena-* values come from src/lib/design-tokens.ts */
@@ -530,21 +542,6 @@ html.dark .thermometer-table tbody th {
 }
 
 /* Modal dialog for reviewing missed questions */
-dialog.missed-modal[open] {
-  display: flex;
-  flex-direction: column;
-}
-
-dialog.missed-modal:modal {
-  overscroll-behavior: contain;
-}
-
-dialog.missed-modal::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background-color: rgba(15, 23, 42, 0.6);
-}
-
 /* Single-page clean A4 report print stylesheet */
 @media print {
   @page {
@@ -741,12 +738,6 @@ li {
 
 .memory-card-perspective[data-zoomable="true"] {
   cursor: zoom-in;
-}
-
-dialog.memory-zoom-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background-color: rgba(15, 23, 42, 0.72);
 }
 
 .memory-card-inner {

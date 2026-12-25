@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { TeacherSchoolsEditor } from "@/components/TeacherSchoolsEditor";
 import { UserMenu } from "@/components/UserMenu";
+import { ConfirmDialog, Field, GameButton } from "@/components/ui";
 import {
   AdminInviteDomainError,
   checkIsAdmin,
@@ -79,7 +80,12 @@ export function AdminClient() {
     emailSent: boolean;
   } | null>(null);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
-  const [confirmDeleteUid, setConfirmDeleteUid] = useState<string | null>(null);
+  const [keyFieldError, setKeyFieldError] = useState<
+    "teacher" | "model" | null
+  >(null);
+  const [teacherToDelete, setTeacherToDelete] =
+    useState<AdminTeacherRecord | null>(null);
+  const [keyToDelete, setKeyToDelete] = useState<AdminAiKeyRecord | null>(null);
   const [deletingUid, setDeletingUid] = useState<string | null>(null);
 
   // Teacher invite / manual create form
@@ -398,7 +404,6 @@ export function AdminClient() {
     try {
       await deleteTeacherAccountAsAdmin(teacher.uid);
       setTeachers((prev) => prev.filter((item) => item.uid !== teacher.uid));
-      setConfirmDeleteUid(null);
       if (pendingResendTarget?.uid === teacher.uid) {
         setPendingResendTarget(null);
       }
@@ -416,6 +421,7 @@ export function AdminClient() {
       );
     } finally {
       setDeletingUid(null);
+      setTeacherToDelete(null);
     }
   }
 
@@ -437,17 +443,18 @@ export function AdminClient() {
     if (!user?.uid || creatingKey) return;
 
     setErrorMsg(null);
+    setKeyFieldError(null);
     setSuccessMsg(null);
 
     if (keyScope === "teacher" && !assignedTeacherUid) {
-      setErrorMsg("Selecione o professor para chave individual.");
+      setKeyFieldError("teacher");
       return;
     }
 
     const resolvedModel =
       keyModel === "__custom__" ? customModel.trim() : keyModel;
     if (!resolvedModel) {
-      setErrorMsg("Informe o ID do modelo de IA.");
+      setKeyFieldError("model");
       return;
     }
 
@@ -465,12 +472,14 @@ export function AdminClient() {
       setKeyLabel("");
       setKeySecret("");
       setCustomModel("");
-      setSuccessMsg(`Chave de IA "${created.label}" salva com sucesso.`);
+      setSuccessMsg(
+        formatMessage(t.adminAiKeys.created, { label: created.label }),
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Não foi possível salvar a chave de IA.",
+          : t.adminAiKeys.errSave,
       );
     } finally {
       setCreatingKey(false);
@@ -486,7 +495,7 @@ export function AdminClient() {
         prev.map((k) => (k.keyId === item.keyId ? { ...k, active: next } : k)),
       );
     } catch {
-      setErrorMsg("Não foi possível atualizar a chave de IA.");
+      setErrorMsg(t.adminAiKeys.errToggle);
     }
   }
 
@@ -496,7 +505,7 @@ export function AdminClient() {
       await deleteAiKey(keyId);
       setAiKeys((prev) => prev.filter((k) => k.keyId !== keyId));
     } catch {
-      setErrorMsg("Não foi possível remover a chave de IA.");
+      setErrorMsg(t.adminAiKeys.errDelete);
     }
   }
 
@@ -573,16 +582,17 @@ export function AdminClient() {
         >
           <span>{errorMsg}</span>
           {pendingResendTarget && (
-            <button
-              type="button"
-              disabled={resendingUid === pendingResendTarget.uid}
+            <GameButton
+              variant="secondary"
+              size="sm"
+              loading={resendingUid === pendingResendTarget.uid}
               onClick={() => void handleResendInvite(pendingResendTarget)}
-              className="touch-target shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60 dark:border-red-700 dark:bg-red-900/50 dark:text-red-100 dark:hover:bg-red-900"
+              className="shrink-0"
             >
               {resendingUid === pendingResendTarget.uid
-                ? t.adminInvite.resendingBtn
-                : t.adminInvite.resendBtn}
-            </button>
+                  ? t.adminInvite.resendingBtn
+                  : t.adminInvite.resendBtn}
+            </GameButton>
           )}
         </div>
       )}
@@ -595,27 +605,29 @@ export function AdminClient() {
           <p>{successMsg}</p>
           {generatedInviteLink && (
             <div className="mt-3 rounded-lg border border-emerald-300/70 bg-white/80 p-3 dark:border-emerald-800 dark:bg-slate-950/60">
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {t.adminInvite.copyLinkLabel}
-              </p>
-              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-                <input
-                  type="text"
-                  readOnly
-                  value={generatedInviteLink.url}
-                  aria-label={t.adminInvite.copyLinkLabel}
-                  onFocus={(e) => e.currentTarget.select()}
-                  className="min-h-[44px] flex-1 rounded-lg border border-line-control bg-slate-50 px-2.5 py-1.5 font-mono text-base sm:text-xs text-slate-800 dark:bg-slate-900 dark:text-slate-200"
-                />
-                <button
-                  type="button"
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <Field label={t.adminInvite.copyLinkLabel} className="flex-1">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      readOnly
+                      value={generatedInviteLink.url}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className={`${control.className} font-mono`}
+                    />
+                  )}
+                </Field>
+                <GameButton
+                  variant="primary"
+                  size="sm"
                   onClick={() => void handleCopyInviteLink()}
-                  className="touch-target shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+                  className="shrink-0"
                 >
                   {copiedInviteLink
-                    ? t.adminInvite.copyLinkCopied
-                    : t.adminInvite.copyLinkBtn}
-                </button>
+                      ? t.adminInvite.copyLinkCopied
+                      : t.adminInvite.copyLinkBtn}
+                </GameButton>
               </div>
             </div>
           )}
@@ -727,33 +739,33 @@ export function AdminClient() {
                     : t.adminInvite.inviteDescription1h}
                 </p>
                 <form onSubmit={handleInviteTeacher} className="mt-5 space-y-4">
-                  <div>
-                    <label
-                      htmlFor="invite-teacher-email"
-                      className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                    >
-                      {t.adminInvite.inviteEmailLabel}
-                    </label>
-                    <input
-                      id="invite-teacher-email"
-                      type="email"
-                      required
-                      value={inviteEmail}
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder={t.adminInvite.inviteEmailPlaceholder}
-                      className="mt-1 min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                    />
-                  </div>
+                  <Field
+                    id="invite-teacher-email"
+                    label={t.adminInvite.inviteEmailLabel}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="email"
+                        required
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        placeholder={t.adminInvite.inviteEmailPlaceholder}
+                      />
+                    )}
+                  </Field>
 
-                  <button
+                  <GameButton
+                    variant="primary"
+                    loading={invitingTeacher}
                     type="submit"
                     disabled={invitingTeacher}
-                    className="touch-target min-h-[44px] w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
+                    className="w-full"
                   >
                     {invitingTeacher
-                      ? t.adminInvite.inviteSubmitBusy
-                      : t.adminInvite.inviteSubmitIdle}
-                  </button>
+                        ? t.adminInvite.inviteSubmitBusy
+                        : t.adminInvite.inviteSubmitIdle}
+                  </GameButton>
                 </form>
               </>
             ) : (
@@ -765,71 +777,67 @@ export function AdminClient() {
                   {t.adminInvite.manualDescription}
                 </p>
                 <form onSubmit={handleCreateTeacher} className="mt-5 space-y-4">
-                  <div>
-                    <label
-                      htmlFor="new-teacher-name"
-                      className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                    >
-                      {t.adminInvite.manualNameLabel}
-                    </label>
-                    <input
-                      id="new-teacher-name"
-                      type="text"
-                      required
-                      maxLength={120}
-                      value={teacherName}
-                      onChange={(e) => setTeacherName(e.target.value)}
-                      placeholder={t.adminInvite.manualNamePlaceholder}
-                      className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                    />
-                  </div>
+                  <Field
+                    id="new-teacher-name"
+                    label={t.adminInvite.manualNameLabel}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={teacherName}
+                        onChange={(e) => setTeacherName(e.target.value)}
+                        placeholder={t.adminInvite.manualNamePlaceholder}
+                      />
+                    )}
+                  </Field>
 
-                  <div>
-                    <label
-                      htmlFor="new-teacher-email"
-                      className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                    >
-                      {t.adminInvite.manualEmailLabel}
-                    </label>
-                    <input
-                      id="new-teacher-email"
-                      type="email"
-                      required
-                      value={teacherEmail}
-                      onChange={(e) => setTeacherEmail(e.target.value)}
-                      placeholder={t.adminInvite.manualEmailPlaceholder}
-                      className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                    />
-                  </div>
+                  <Field
+                    id="new-teacher-email"
+                    label={t.adminInvite.manualEmailLabel}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="email"
+                        required
+                        value={teacherEmail}
+                        onChange={(e) => setTeacherEmail(e.target.value)}
+                        placeholder={t.adminInvite.manualEmailPlaceholder}
+                      />
+                    )}
+                  </Field>
 
-                  <div>
-                    <label
-                      htmlFor="new-teacher-password"
-                      className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                    >
-                      {t.adminInvite.manualPasswordLabel}
-                    </label>
-                    <input
-                      id="new-teacher-password"
-                      type="password"
-                      required
-                      minLength={6}
-                      value={teacherPassword}
-                      onChange={(e) => setTeacherPassword(e.target.value)}
-                      placeholder={t.adminInvite.manualPasswordPlaceholder}
-                      className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                    />
-                  </div>
+                  <Field
+                    id="new-teacher-password"
+                    label={t.adminInvite.manualPasswordLabel}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="password"
+                        required
+                        minLength={6}
+                        value={teacherPassword}
+                        onChange={(e) => setTeacherPassword(e.target.value)}
+                        placeholder={t.adminInvite.manualPasswordPlaceholder}
+                      />
+                    )}
+                  </Field>
 
-                  <button
+                  <GameButton
+                    variant="primary"
+                    loading={creatingTeacher}
                     type="submit"
                     disabled={creatingTeacher}
-                    className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
+                    className="w-full"
                   >
                     {creatingTeacher
-                      ? t.adminInvite.manualSubmitBusy
-                      : t.adminInvite.manualSubmitIdle}
-                  </button>
+                        ? t.adminInvite.manualSubmitBusy
+                        : t.adminInvite.manualSubmitIdle}
+                  </GameButton>
                 </form>
               </>
             )}
@@ -840,30 +848,27 @@ export function AdminClient() {
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 {t.adminInvite.listTitle}
               </h2>
-              <button
-                type="button"
+              <GameButton
+                variant="ghost"
+                size="sm"
                 onClick={() => void loadAdminData()}
-                className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-400"
               >
                 {t.adminInvite.refreshBtn}
-              </button>
+              </GameButton>
             </div>
 
             {teachers.length > 0 && (
               <div className="mt-4">
-                <label
-                  htmlFor="teacher-search"
-                  className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t.adminSchools.searchLabel}
-                </label>
-                <input
-                  id="teacher-search"
-                  type="search"
-                  value={teacherSearch}
-                  onChange={(e) => setTeacherSearch(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
-                />
+                <Field id="teacher-search" label={t.adminSchools.searchLabel}>
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="search"
+                      value={teacherSearch}
+                      onChange={(e) => setTeacherSearch(e.target.value)}
+                    />
+                  )}
+                </Field>
                 <p
                   role="status"
                   className="mt-1 text-xs text-slate-600 dark:text-slate-400"
@@ -901,7 +906,6 @@ export function AdminClient() {
                 {visibleTeachers.map((teacher) => {
                   const inviteStatus = getTeacherInviteStatus(teacher);
                   const isSelf = teacher.uid === user.uid;
-                  const confirmingDelete = confirmDeleteUid === teacher.uid;
                   return (
                     <li key={teacher.uid} className="py-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -961,71 +965,50 @@ export function AdminClient() {
                         </div>
                         <div className="flex flex-wrap shrink-0 items-center gap-2">
                           {teacher.email && !teacher.onboardingCompleted && (
-                            <button
-                              type="button"
+                            <GameButton
+                              variant="secondary"
+                              accent="indigo"
+                              size="sm"
+                              loading={resendingUid === teacher.uid}
                               disabled={resendingUid === teacher.uid}
                               onClick={() => void handleResendInvite(teacher)}
-                              className="rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
                             >
                               {resendingUid === teacher.uid
-                                ? t.adminInvite.resendingBtn
-                                : t.adminInvite.resendBtn}
-                            </button>
+                                  ? t.adminInvite.resendingBtn
+                                  : t.adminInvite.resendBtn}
+                            </GameButton>
                           )}
                           {teacher.email && teacher.onboardingCompleted && (
-                            <button
-                              type="button"
+                            <GameButton
+                              variant="secondary"
+                              size="sm"
                               onClick={() =>
                                 void handleResetTeacherPassword(teacher.email)
                               }
-                              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                             >
                               {t.adminInvite.resetPasswordBtn}
-                            </button>
+                            </GameButton>
                           )}
-                          <button
-                            type="button"
+                          <GameButton
+                            variant="secondary"
+                            size="sm"
                             onClick={() => void handleToggleTeacher(teacher)}
-                            className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                           >
                             {teacher.active
-                              ? t.adminInvite.deactivateBtn
-                              : t.adminInvite.activateBtn}
-                          </button>
+                                ? t.adminInvite.deactivateBtn
+                                : t.adminInvite.activateBtn}
+                          </GameButton>
                           {invite24hEnabled &&
                             !isSelf &&
-                            (confirmingDelete ? (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={deletingUid === teacher.uid}
-                                  onClick={() =>
-                                    void handleDeleteTeacher(teacher)
-                                  }
-                                  className="rounded-lg border border-red-300 bg-danger px-2.5 py-1.5 text-xs font-semibold text-on-danger hover:bg-danger-hover disabled:opacity-60"
-                                >
-                                  {deletingUid === teacher.uid
-                                    ? t.adminInvite.deletingBtn
-                                    : t.adminInvite.confirmDeleteBtn}
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={deletingUid === teacher.uid}
-                                  onClick={() => setConfirmDeleteUid(null)}
-                                  className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                                >
-                                  {t.adminInvite.cancelDeleteBtn}
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteUid(teacher.uid)}
-                                className="rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
+                            (
+                              <GameButton
+                                variant="danger"
+                                size="sm"
+                                onClick={() => setTeacherToDelete(teacher)}
                               >
                                 {t.adminInvite.deleteBtn}
-                              </button>
-                            ))}
+                              </GameButton>
+                            )}
                         </div>
                       </div>
                       {!schoolsFailed && (
@@ -1057,16 +1040,17 @@ export function AdminClient() {
             )}
 
             {teachersCursor && !loadingData && (
-              <button
-                type="button"
+              <GameButton
+                variant="secondary"
+                loading={loadingMoreTeachers}
                 disabled={loadingMoreTeachers}
                 onClick={() => void handleLoadMoreTeachers()}
-                className="touch-target mt-4 w-full justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="mt-4 w-full"
               >
                 {loadingMoreTeachers
-                  ? t.adminInvite.loadingList
-                  : t.adminSchools.loadMoreBtn}
-              </button>
+                    ? t.adminInvite.loadingList
+                    : t.adminSchools.loadMoreBtn}
+              </GameButton>
             )}
           </section>
         </div>
@@ -1085,37 +1069,33 @@ export function AdminClient() {
         <div className="grid gap-6 sm:gap-8 lg:grid-cols-5">
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              Nova Chave de Acesso à IA
+                  {t.adminAiKeys.newTitle}
             </h2>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-              Escolha o provedor ativo no Firestore entre Google Gemini (texto e
-              imagens) ou NVIDIA NIM (modelos abertos gratuitos para textos e
-              documentos).
+                  {t.adminAiKeys.newDescription}
             </p>
             <form onSubmit={handleCreateAiKey} className="mt-5 space-y-4">
-              <div>
-                <label
-                  htmlFor="ai-key-provider"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  Provedor de IA
-                </label>
-                <select
-                  id="ai-key-provider"
-                  value={keyProvider}
-                  onChange={(e) => {
-                    const nextProvider: AiProviderId =
+              <Field
+                id="ai-key-provider"
+                label={t.adminAiKeys.providerLabel}
+              >
+                {(control) => (
+                  <select
+                    {...control}
+                    value={keyProvider}
+                    onChange={(e) => {
+                      const nextProvider: AiProviderId =
                       e.target.value === "nvidia_nim" ? "nvidia_nim" : "gemini";
-                    setKeyProvider(nextProvider);
-                    setKeyModel(getDefaultModelForProvider(nextProvider));
-                    setCustomModel("");
-                  }}
-                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
-                >
-                  <option value="gemini">Google Gemini (Texto + Imagens)</option>
-                  <option value="nvidia_nim">NVIDIA NIM · build.nvidia.com (Texto)</option>
-                </select>
-              </div>
+                      setKeyProvider(nextProvider);
+                      setKeyModel(getDefaultModelForProvider(nextProvider));
+                      setCustomModel("");
+                    }}
+                  >
+                    <option value="gemini">{t.adminAiKeys.providerGemini}</option>
+                    <option value="nvidia_nim">{t.adminAiKeys.providerNvidia}</option>
+                  </select>
+                )}
+              </Field>
 
               {keyProvider === "nvidia_nim" &&
                 !resolveNvidiaProxyEndpoint(isStaticExportMode()) && (
@@ -1123,191 +1103,191 @@ export function AdminClient() {
                     role="status"
                     className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
                   >
-                    Atenção: a API da NVIDIA bloqueia chamadas diretas do navegador
-                    por CORS. Para usar NVIDIA NIM em produção, rode o front em
-                    Node (<code>next start</code>) ou configure{" "}
+                      {t.adminAiKeys.nvidiaCorsBefore}
+                      <code>next start</code>
+                      {t.adminAiKeys.nvidiaCorsAfter}{" "}
                     <code>NEXT_PUBLIC_NVIDIA_PROXY_URL</code>.
                   </p>
                 )}
 
-              <div>
-                <label
-                  htmlFor="ai-key-label"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  Nome da chave
-                </label>
-                <input
-                  id="ai-key-label"
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={keyLabel}
-                  onChange={(e) => setKeyLabel(e.target.value)}
-                  placeholder={
-                    keyProvider === "nvidia_nim"
-                      ? "NVIDIA Llama 3.3 - Escola"
-                      : "Gemini Escola - Turma A"
-                  }
-                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="ai-key-model"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {keyProvider === "nvidia_nim"
-                    ? "Modelo NVIDIA NIM"
-                    : "Modelo Gemini"}
-                </label>
-                <select
-                  id="ai-key-model"
-                  value={keyModel}
-                  onChange={(e) => setKeyModel(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
-                >
-                  {(keyProvider === "nvidia_nim"
-                    ? NVIDIA_MODEL_OPTIONS
-                    : GEMINI_MODEL_OPTIONS
-                  ).map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                  <option value="__custom__">Outro modelo (digitar ID)...</option>
-                </select>
-                {keyModel === "__custom__" && (
+              <Field id="ai-key-label" label={t.adminAiKeys.labelLabel}>
+                {(control) => (
                   <input
+                    {...control}
                     type="text"
                     required
-                    maxLength={80}
-                    value={customModel}
-                    onChange={(e) => setCustomModel(e.target.value)}
+                    maxLength={120}
+                    value={keyLabel}
+                    onChange={(e) => setKeyLabel(e.target.value)}
                     placeholder={
                       keyProvider === "nvidia_nim"
-                        ? "Ex.: mistralai/mistral-large-2-instruct"
-                        : "Ex.: gemini-3-flash-preview"
+                        ? t.adminAiKeys.labelPlaceholderNvidia
+                        : t.adminAiKeys.labelPlaceholderGemini
                     }
-                    aria-label="ID personalizado do modelo"
-                    className="mt-2 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
                   />
+                )}
+              </Field>
+
+              <div>
+                <Field
+                  id="ai-key-model"
+                  label={
+                    keyProvider === "nvidia_nim"
+                      ? t.adminAiKeys.modelLabelNvidia
+                      : t.adminAiKeys.modelLabelGemini
+                  }
+                >
+                  {(control) => (
+                    <select
+                      {...control}
+                      value={keyModel}
+                      onChange={(e) => setKeyModel(e.target.value)}
+                    >
+                      {(keyProvider === "nvidia_nim"
+                          ? NVIDIA_MODEL_OPTIONS
+                          : GEMINI_MODEL_OPTIONS
+                      ).map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                      <option value="__custom__">{t.adminAiKeys.modelCustomOption}</option>
+                    </select>
+                  )}
+                </Field>
+                {keyModel === "__custom__" && (
+                  <Field
+                    label={t.adminAiKeys.modelCustomLabel}
+                    error={
+                      keyFieldError === "model"
+                        ? t.adminAiKeys.errModelRequired
+                        : null
+                    }
+                    labelHidden
+                    className="mt-2"
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="text"
+                        required
+                        maxLength={80}
+                        value={customModel}
+                        onChange={(e) => setCustomModel(e.target.value)}
+                        placeholder={
+                          keyProvider === "nvidia_nim"
+                            ? formatMessage(t.adminAiKeys.modelCustomPlaceholder, { id: "mistralai/mistral-large-2-instruct" })
+                            : formatMessage(t.adminAiKeys.modelCustomPlaceholder, { id: "gemini-3-flash-preview" })
+                        }
+                      />
+                    )}
+                  </Field>
                 )}
               </div>
 
-              <div>
-                <label
-                  htmlFor="ai-key-secret"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {keyProvider === "nvidia_nim"
-                    ? "Chave de API (NVIDIA NIM)"
-                    : "Chave de API (Gemini)"}
-                </label>
-                <input
-                  id="ai-key-secret"
-                  type="password"
-                  required
-                  minLength={10}
-                  value={keySecret}
-                  onChange={(e) => setKeySecret(e.target.value)}
-                  placeholder={
-                    keyProvider === "nvidia_nim"
-                      ? "nvapi-..."
-                      : "AQ... ou AIza..."
-                  }
-                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                />
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {keyProvider === "nvidia_nim" ? (
-                    <>
-                      Cole sua chave gratuita gerada em{" "}
-                      <code>build.nvidia.com</code> (<code>nvapi-...</code>).
-                    </>
-                  ) : (
-                    <>
-                      Cole sua chave de autorização do Google AI Studio (
-                      <code>AQ...</code> ou <code>AIza...</code>, gerada em
-                      aistudio.google.com/api-keys).
-                    </>
-                  )}
-                </p>
-              </div>
+              <Field
+                id="ai-key-secret"
+                label={
+                  keyProvider === "nvidia_nim"
+                    ? t.adminAiKeys.secretLabelNvidia
+                    : t.adminAiKeys.secretLabelGemini
+                }
+                hint={
+                  keyProvider === "nvidia_nim"
+                    ? t.adminAiKeys.secretHintNvidia
+                    : t.adminAiKeys.secretHintGemini
+                }
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="password"
+                    required
+                    minLength={10}
+                    value={keySecret}
+                    onChange={(e) => setKeySecret(e.target.value)}
+                    placeholder={
+                      keyProvider === "nvidia_nim"
+                        ? "nvapi-..."
+                        : t.adminAiKeys.secretPlaceholderGemini
+                    }
+                  />
+                )}
+              </Field>
 
-              <div>
-                <label
-                  htmlFor="ai-key-scope"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  Quem pode usar
-                </label>
-                <select
-                  id="ai-key-scope"
-                  value={keyScope}
-                  onChange={(e) =>
-                    setKeyScope(
-                      e.target.value === "teacher" ? "teacher" : "all_teachers",
-                    )
-                  }
-                  className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
-                >
-                  <option value="all_teachers">Todos os professores</option>
-                  <option value="teacher">Professor específico</option>
-                </select>
-              </div>
+              <Field id="ai-key-scope" label={t.adminAiKeys.scopeLabel}>
+                {(control) => (
+                  <select
+                    {...control}
+                    value={keyScope}
+                    onChange={(e) =>
+                      setKeyScope(
+                        e.target.value === "teacher" ? "teacher" : "all_teachers",
+                      )
+                    }
+                  >
+                    <option value="all_teachers">{t.adminAiKeys.scopeAll}</option>
+                    <option value="teacher">{t.adminAiKeys.scopeTeacher}</option>
+                  </select>
+                )}
+              </Field>
 
               {keyScope === "teacher" && (
-                <div>
-                  <label
-                    htmlFor="ai-key-teacher"
-                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                  >
-                    Professor autorizado
-                  </label>
-                  <select
-                    id="ai-key-teacher"
-                    value={assignedTeacherUid}
-                    onChange={(e) => setAssignedTeacherUid(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
-                  >
-                    <option value="">Selecione um professor...</option>
-                    {teachers.map((t) => (
-                      <option key={t.uid} value={t.uid}>
-                        {t.displayName} ({t.email})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Field
+                  id="ai-key-teacher"
+                  error={
+                    keyFieldError === "teacher"
+                      ? t.adminAiKeys.errTeacherRequired
+                      : null
+                  }
+                  label={t.adminAiKeys.teacherLabel}
+                >
+                  {(control) => (
+                    <select
+                      {...control}
+                      value={assignedTeacherUid}
+                      onChange={(e) => setAssignedTeacherUid(e.target.value)}
+                    >
+                      <option value="">{t.adminAiKeys.teacherPlaceholder}</option>
+                      {teachers.map((item) => (
+                        <option key={item.uid} value={item.uid}>
+                          {item.displayName} ({item.email})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
               )}
 
-              <button
+              <GameButton
+                variant="primary"
+                loading={creatingKey}
                 type="submit"
                 disabled={creatingKey}
-                className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
+                className="w-full"
               >
-                {creatingKey ? "Salvando..." : "Salvar chave de IA"}
-              </button>
+                {creatingKey ? t.common.saving : t.adminAiKeys.submitIdle}
+              </GameButton>
             </form>
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              Chaves de IA Cadastradas
+                  {t.adminAiKeys.listTitle}
             </h2>
 
             {loadingData ? (
-              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Carregando...</p>
+                  <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">{t.common.loading}</p>
             ) : aiKeys.length === 0 ? (
               <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-                Nenhuma chave de IA cadastrada ainda.
+                      {t.adminAiKeys.empty}
               </p>
             ) : (
               <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
                 {aiKeys.map((item) => {
                   const revealed = Boolean(revealedKeys[item.keyId]);
                   const assignedTeacher = item.assignedToUid
-                    ? teachers.find((t) => t.uid === item.assignedToUid)
+                    ? teachers.find((other) => other.uid === item.assignedToUid)
                     : null;
                   return (
                     <li
@@ -1331,46 +1311,54 @@ export function AdminClient() {
                                 : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                             }`}
                           >
-                            {item.active ? "Ativa" : "Inativa"}
+                            {item.active
+                              ? t.adminAiKeys.active
+                              : t.adminAiKeys.inactive}
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                          Modelo: <code>{item.model}</code> ·{" "}
+                          {t.adminAiKeys.modelMeta} <code>{item.model}</code> ·{" "}
                           {item.scope === "all_teachers"
-                            ? "Todos os professores"
-                            : `Professor: ${assignedTeacher?.displayName ?? item.assignedToUid}`}
+                            ? t.adminAiKeys.scopeAll
+                            : formatMessage(t.adminAiKeys.teacherMeta, {
+                              name: assignedTeacher?.displayName ?? item.assignedToUid ?? "",
+                            })}
                         </p>
                         <p className="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">
                           {revealed ? item.apiKey : maskApiKey(item.apiKey)}
                         </p>
                       </div>
                       <div className="flex flex-wrap shrink-0 items-center gap-2">
-                        <button
-                          type="button"
+                        <GameButton
+                          variant="secondary"
+                          size="sm"
                           onClick={() =>
                             setRevealedKeys((prev) => ({
                               ...prev,
                               [item.keyId]: !revealed,
                             }))
                           }
-                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         >
-                          {revealed ? "Ocultar" : "Ver"}
-                        </button>
-                        <button
-                          type="button"
+                          {revealed
+                              ? t.adminAiKeys.hideBtn
+                              : t.adminAiKeys.showBtn}
+                        </GameButton>
+                        <GameButton
+                          variant="secondary"
+                          size="sm"
                           onClick={() => void handleToggleKey(item)}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         >
-                          {item.active ? "Desativar" : "Ativar"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteKey(item.keyId)}
-                          className="rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/50"
+                          {item.active
+                              ? t.adminInvite.deactivateBtn
+                              : t.adminInvite.activateBtn}
+                        </GameButton>
+                        <GameButton
+                          variant="danger"
+                          size="sm"
+                          onClick={() => setKeyToDelete(item)}
                         >
-                          Excluir
-                        </button>
+                          {t.adminInvite.deleteBtn}
+                        </GameButton>
                       </div>
                     </li>
                   );
@@ -1380,6 +1368,40 @@ export function AdminClient() {
           </section>
         </div>
       )}
+      <ConfirmDialog
+        open={teacherToDelete !== null}
+        title={formatMessage(t.confirm.deleteTeacherTitle, {
+          name: teacherToDelete?.displayName || teacherToDelete?.email || "",
+        })}
+        confirmLabel={
+          deletingUid ? t.adminInvite.deletingBtn : t.confirm.deleteTeacherAction
+        }
+        cancelLabel={t.confirm.keepTeacher}
+        busy={deletingUid !== null}
+        onCancel={() => setTeacherToDelete(null)}
+        onConfirm={() => {
+          if (teacherToDelete) void handleDeleteTeacher(teacherToDelete);
+        }}
+      >
+        {formatMessage(t.confirm.deleteTeacherBody, {
+          email: teacherToDelete?.email ?? "",
+        })}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={keyToDelete !== null}
+        title={formatMessage(t.confirm.deleteKeyTitle, {
+          label: keyToDelete?.label ?? "",
+        })}
+        confirmLabel={t.confirm.deleteKeyAction}
+        cancelLabel={t.confirm.keepKey}
+        onCancel={() => setKeyToDelete(null)}
+        onConfirm={() => {
+          if (keyToDelete) void handleDeleteKey(keyToDelete.keyId);
+          setKeyToDelete(null);
+        }}
+      >
+        {t.confirm.deleteKeyBody}
+      </ConfirmDialog>
     </main>
   );
 }

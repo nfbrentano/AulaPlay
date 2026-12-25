@@ -146,7 +146,6 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(arenaSource).toContain("CLEAR_SELECTION");
     expect(arenaSource).toContain("ADD_TIME");
     expect(arenaSource).toContain("PICK_RANDOM_TEAM");
-    expect(arenaSource).toContain('closedby: "any"');
     expect(arenaSource).toContain("t.arena.zoomDialogTitle");
     expect(ptBrSource).toContain("Visualização ampliada da ilustração");
     expect(userMenuSource).toContain('href="/history"');
@@ -262,6 +261,8 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
           tag.includes('type="radio"') ||
           tag.includes('type="checkbox"') ||
           tag.includes('type="color"') ||
+          // `Field` hands out FIELD_CONTROL_CLASS (text-base).
+          tag.includes("{...control}") ||
           tag.includes("sr-only")
         ) {
           continue;
@@ -317,11 +318,14 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       resolve(process.cwd(), "src/lib/i18n/pt-br.ts"),
       "utf8",
     );
-    expect(drawerSource).toContain("max-h-[92dvh]");
-    expect(drawerSource).toContain("overflow-y-auto");
-    expect(missedSource).toContain("max-h-[92dvh]");
-    expect(missedSource).toContain("w-[calc(100%-1.5rem)]");
-    expect(missedSource).toContain("overflow-y-auto");
+    const dialogSource = readFileSync(
+      resolve(process.cwd(), "src/components/ui/Dialog.tsx"),
+      "utf8",
+    );
+    expect(drawerSource).toContain("<Dialog");
+    expect(missedSource).toContain("<Dialog");
+    expect(dialogSource).toContain("max-h-[92dvh]");
+    expect(dialogSource).toContain("overflow-y-auto");
 
     expect(`${launcherSource}\n${ptBrSource}`).toContain("Selecionar ou tirar foto");
     expect(`${launcherSource}\n${ptBrSource}`).toContain(
@@ -413,25 +417,17 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       resolve(process.cwd(), "src/app/globals.css"),
       "utf8",
     );
-    expect(css).toContain("dialog.review-drawer[open]");
+    expect(css).toContain("dialog.app-dialog[open]");
 
-    const dialogFiles = [
-      "QuestionReviewDrawer.tsx",
-      "ReviewMissedModal.tsx",
-      "arena/ArenaDialogs.tsx",
-    ];
-    for (const file of dialogFiles) {
-      const src = readFileSync(
-        resolve(process.cwd(), "src/components", file),
-        "utf8",
-      );
-      const dialogMatch = src.match(/<dialog[\s\S]*?className="([^"]+)"/);
-      expect(dialogMatch, `Missing <dialog> className in ${file}`).not.toBeNull();
-      const classes = dialogMatch![1]!.split(/\s+/);
-      expect(classes).not.toContain("flex");
-      expect(classes).not.toContain("inline-flex");
-      expect(classes).not.toContain("block");
-      expect(classes).not.toContain("grid");
+    const src = readFileSync(
+      resolve(process.cwd(), "src/components/ui/Dialog.tsx"),
+      "utf8",
+    );
+    const classes = src
+      .match(/className=\{`(app-dialog[^`]+)`\}/)![1]!
+      .split(/\s+/);
+    for (const display of ["flex", "inline-flex", "block", "grid"]) {
+      expect(classes).not.toContain(display);
     }
   });
 

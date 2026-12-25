@@ -6,7 +6,12 @@ import { useAuth } from "@/components/AuthProvider";
 import { BnccEvolutionChart } from "@/components/BnccEvolutionChart";
 import { useLocale } from "@/components/LocaleProvider";
 import { UserMenu } from "@/components/UserMenu";
-import { ArrowLeftIcon, ArrowRightIcon, GameButton } from "@/components/ui";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  Field,
+  GameButton,
+} from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
   ATTENTION_THRESHOLD_PERCENT,
@@ -192,28 +197,27 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
               className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                <div className="w-full md:w-64">
-                  <label
-                    htmlFor="dashboard-period"
-                    className="block text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300"
-                  >
-                    {t.dashboard.periodLabel}
-                  </label>
-                  <select
-                    id="dashboard-period"
-                    value={period}
-                    onChange={(e) =>
-                      setPeriod(e.target.value as BnccDashboardPeriod)
-                    }
-                    className="mt-1.5 w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm font-medium text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100"
-                  >
-                    {periodOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Field
+                  id="dashboard-period"
+                  label={t.dashboard.periodLabel}
+                  className="w-full md:w-64"
+                >
+                  {(control) => (
+                    <select
+                      {...control}
+                      value={period}
+                      onChange={(e) =>
+                        setPeriod(e.target.value as BnccDashboardPeriod)
+                      }
+                    >
+                      {periodOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
 
                 <div className="grid grid-cols-3 gap-3 sm:gap-4">
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">

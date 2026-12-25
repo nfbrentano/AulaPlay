@@ -17,6 +17,8 @@ import {
 import { useLocale } from "@/components/LocaleProvider";
 import {
   CloseIcon,
+  ConfirmDialog,
+  Field,
   GameButton,
   MoreVerticalIcon,
   StarIcon,
@@ -60,6 +62,11 @@ export function SavedDecksOrganizer({
   onDeleteDeck,
 }: SavedDecksOrganizerProps) {
   const { t } = useLocale();
+  const [pendingDelete, setPendingDelete] = useState<{
+    kind: "deck" | "folder";
+    id: string;
+    name: string;
+  } | null>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [collapsedFolderIds, setCollapsedFolderIds] = useState<
@@ -197,6 +204,13 @@ export function SavedDecksOrganizer({
     }
   }
 
+  function handleConfirmDelete() {
+    if (!pendingDelete) return;
+    if (pendingDelete.kind === "deck") onDeleteDeck(pendingDelete.id);
+    else handleDeleteFolder(pendingDelete.id);
+    setPendingDelete(null);
+  }
+
   function handleDeleteFolder(folderId: string) {
     const next = deleteFolder(preferences, folderId);
     if (editingFolderId === folderId) {
@@ -256,11 +270,11 @@ export function SavedDecksOrganizer({
             aria-label={
               isFavorite
                 ? formatMessage(t.decks.toggleFavoriteRemoveAria, {
-                    title: saved.title,
-                  })
+                  title: saved.title,
+                })
                 : formatMessage(t.decks.toggleFavoriteAddAria, {
-                    title: saved.title,
-                  })
+                  title: saved.title,
+                })
             }
             onClick={() => handleToggleFavorite(saved.deckId)}
             className={
@@ -302,7 +316,13 @@ export function SavedDecksOrganizer({
             aria-label={formatMessage(t.decks.deleteDeckAria, {
               title: saved.title,
             })}
-            onClick={() => onDeleteDeck(saved.deckId)}
+            onClick={() =>
+              setPendingDelete({
+                kind: "deck",
+                id: saved.deckId,
+                name: saved.title,
+              })
+            }
           >
             {t.decks.deleteBtn}
           </GameButton>
@@ -444,25 +464,29 @@ export function SavedDecksOrganizer({
           onSubmit={handleCreateFolderSubmit}
           className="mt-3 flex flex-col gap-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 sm:flex-row sm:items-center dark:border-indigo-900 dark:bg-indigo-950/30"
         >
-          <label htmlFor="new-folder-name" className="sr-only">
-            {t.decks.createFolderAria}
-          </label>
-          <input
-            ref={newFolderInputRef}
-            id="new-folder-name"
-            type="text"
-            value={newFolderName}
-            maxLength={MAX_FOLDER_NAME_LENGTH}
-            onChange={(e) => setNewFolderName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setCreatingFolder(false);
-                setNewFolderName("");
-              }
-            }}
-            placeholder={t.decks.createFolderPlaceholder}
-            className="flex-1 rounded-lg border border-line-control bg-white px-3 py-1.5 text-base sm:text-sm text-slate-900 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-          />
+          <Field
+            label={t.decks.createFolderAria}
+            labelHidden
+            className="flex-1"
+          >
+            {(control) => (
+              <input
+                {...control}
+                ref={newFolderInputRef}
+                type="text"
+                value={newFolderName}
+                maxLength={MAX_FOLDER_NAME_LENGTH}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setCreatingFolder(false);
+                    setNewFolderName("");
+                  }
+                }}
+                placeholder={t.decks.createFolderPlaceholder}
+              />
+            )}
+          </Field>
           <div className="flex items-center gap-2">
             <GameButton type="submit" variant="primary" size="sm">
               {t.decks.createBtn}
@@ -537,43 +561,51 @@ export function SavedDecksOrganizer({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-center gap-2">
-                        <button
-                          type="button"
+                        <GameButton
+                          variant="ghost"
+                          size="sm"
                           aria-expanded={!isCollapsed}
                           aria-controls={panelId}
                           aria-label={
                             isCollapsed
                               ? formatMessage(t.decks.expandFolderAria, {
-                                  name: folder.name,
-                                })
+                                name: folder.name,
+                              })
                               : formatMessage(t.decks.collapseFolderAria, {
-                                  name: folder.name,
-                                })
+                                name: folder.name,
+                              })
                           }
                           onClick={() => toggleFolderCollapsed(folder.id)}
-                          className="rounded-md p-1 text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800"
+                          className="shrink-0"
                         >
                           <span aria-hidden="true" className="text-xs">
                             {isCollapsed ? "▸" : "▾"}
                           </span>
-                        </button>
+                        </GameButton>
 
                         {isEditing ? (
-                          <input
-                            ref={renameInputRef}
-                            type="text"
-                            aria-label={t.decks.newFolderNameAria}
-                            value={editingFolderName}
-                            maxLength={MAX_FOLDER_NAME_LENGTH}
-                            onChange={(e) =>
-                              setEditingFolderName(e.target.value)
-                            }
-                            onBlur={() => commitFolderRename(folder.id)}
-                            onKeyDown={(e) =>
-                              handleRenameKeyDown(e, folder.id)
-                            }
-                            className="min-w-0 flex-1 rounded-lg border border-indigo-400 bg-white px-2.5 py-1 text-base sm:text-sm font-semibold text-slate-900 dark:border-indigo-600 dark:bg-slate-900 dark:text-slate-100"
-                          />
+                          <Field
+                            label={t.decks.newFolderNameAria}
+                            labelHidden
+                            className="min-w-0 flex-1"
+                          >
+                            {(control) => (
+                              <input
+                                {...control}
+                                ref={renameInputRef}
+                                type="text"
+                                value={editingFolderName}
+                                maxLength={MAX_FOLDER_NAME_LENGTH}
+                                onChange={(e) =>
+                                  setEditingFolderName(e.target.value)
+                                }
+                                onBlur={() => commitFolderRename(folder.id)}
+                                onKeyDown={(e) =>
+                                  handleRenameKeyDown(e, folder.id)
+                                }
+                              />
+                            )}
+                          </Field>
                         ) : (
                           <span
                             onDoubleClick={() => startRenamingFolder(folder)}
@@ -604,7 +636,13 @@ export function SavedDecksOrganizer({
                           <GameButton
                             variant="danger"
                             size="sm"
-                            onClick={() => handleDeleteFolder(folder.id)}
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: "folder",
+                                id: folder.id,
+                                name: folder.name,
+                              })
+                            }
                             aria-label={formatMessage(t.decks.deleteFolderAria, {
                               name: folder.name,
                             })}
@@ -661,6 +699,34 @@ export function SavedDecksOrganizer({
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={
+          pendingDelete?.kind === "folder"
+            ? formatMessage(t.confirm.deleteFolderTitle, {
+              name: pendingDelete.name,
+            })
+            : formatMessage(t.confirm.deleteDeckTitle, {
+              title: pendingDelete?.name ?? "",
+            })
+        }
+        confirmLabel={
+          pendingDelete?.kind === "folder"
+            ? t.confirm.deleteFolderAction
+            : t.confirm.deleteDeckAction
+        }
+        cancelLabel={
+          pendingDelete?.kind === "folder"
+            ? t.confirm.keepFolder
+            : t.confirm.keepDeck
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={handleConfirmDelete}
+      >
+        {pendingDelete?.kind === "folder"
+            ? t.confirm.deleteFolderBody
+            : t.confirm.deleteDeckBody}
+      </ConfirmDialog>
     </section>
   );
 }

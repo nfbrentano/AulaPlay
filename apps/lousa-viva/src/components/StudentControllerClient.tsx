@@ -9,6 +9,7 @@ import {
   type OptionId,
 } from "@lousa-viva/contracts";
 import { useLocale } from "@/components/LocaleProvider";
+import { ConfirmDialog, Field, GameButton } from "@/components/ui";
 import {
   drawThreeTerminals,
   getCycleQuestionId,
@@ -36,7 +37,6 @@ import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
 import { ARENA_THEME_TOKENS, OPTION_PALETTE } from "@/lib/option-palette";
 import { validatePin } from "@/lib/pin";
 import { resolveDynamicRouteParam } from "@/lib/route-params";
-import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import {
   CryptoHackFeedbackBanner,
   CryptoHackTerminalStage,
@@ -139,13 +139,9 @@ export function StudentControllerClient({
     null,
   );
 
-  const leaveDialogRef = useRef<HTMLDialogElement>(null);
   const questionStartMsRef = useRef<number>(Date.now());
   const exitText = useMemo(() => getExitFlowMessages(locale), [locale]);
 
-  useAccessibleDialog(leaveDialogRef, leaveConfirmOpen, () =>
-    setLeaveConfirmOpen(false),
-  );
 
   useEffect(() => {
     setSubmittedByQuestion(loadSubmittedMap(pin));
@@ -668,18 +664,19 @@ export function StudentControllerClient({
               status === "REVEAL" ||
               status === "SCOREBOARD" ||
               status === "SELF_PACED_DONE") && (
-              <button
-                type="button"
-                disabled={leaving}
-                onClick={handleExitButtonClick}
-                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
-                {leaving
-                  ? exitText.studentLeavingBusy
-                  : status === "WAITING"
-                    ? exitText.studentLeaveWaitingButton
-                    : exitText.studentExitButton}
-              </button>
+                <GameButton
+                  variant="secondary"
+                  size="sm"
+                  loading={leaving}
+                  disabled={leaving}
+                  onClick={handleExitButtonClick}
+                >
+                  {leaving
+                      ? exitText.studentLeavingBusy
+                      : status === "WAITING"
+                      ? exitText.studentLeaveWaitingButton
+                      : exitText.studentExitButton}
+                </GameButton>
             )}
         </div>
       </header>
@@ -755,26 +752,21 @@ export function StudentControllerClient({
 
           <form onSubmit={(e) => void handleJoinSubmit(e)} className="mt-4 space-y-3">
             {room.allowCustomName ? (
-              <div>
-                <label
-                  htmlFor="student-nickname"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                >
-                  {t.student.customNameLabel}
-                </label>
-                <input
-                  id="student-nickname"
-                  type="text"
-                  enterKeyHint="send"
-                  value={customNickInput}
-                  onChange={(e) => setCustomNickInput(e.target.value)}
-                  maxLength={24}
-                  placeholder={formatMessage(t.student.customNamePlaceholder, {
-                    nick: suggestedNick,
-                  })}
-                  className="mt-1.5 w-full rounded-xl border border-line-control bg-white px-3 py-2.5 text-base text-slate-900 dark:bg-slate-900 dark:text-slate-100"
-                />
-              </div>
+              <Field id="student-nickname" label={t.student.customNameLabel}>
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    enterKeyHint="send"
+                    value={customNickInput}
+                    onChange={(e) => setCustomNickInput(e.target.value)}
+                    maxLength={24}
+                    placeholder={formatMessage(t.student.customNamePlaceholder, {
+                      nick: suggestedNick,
+                    })}
+                  />
+                )}
+              </Field>
             ) : (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 dark:border-slate-700 dark:bg-slate-900">
                 <div>
@@ -785,13 +777,13 @@ export function StudentControllerClient({
                     {suggestedNick}
                   </p>
                 </div>
-                <button
-                  type="button"
+                <GameButton
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setSuggestedNick(generateSafeNickname())}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
                 >
                   {t.student.swapNick}
-                </button>
+                </GameButton>
               </div>
             )}
 
@@ -801,17 +793,17 @@ export function StudentControllerClient({
                   <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
                     {t.student.vaultPasswordTitle}
                   </p>
-                  <button
-                    type="button"
+                  <GameButton
+                    variant="ghost"
+                    size="sm"
                     onClick={() => {
                       const nextOpts = generateVaultPasswordOptions();
                       setVaultPasswordOptions(nextOpts);
                       setSelectedVaultPassword(nextOpts[0] ?? "SOLAR-7");
                     }}
-                    className="rounded px-2 py-0.5 text-xs font-bold text-emerald-800 underline hover:text-emerald-600 dark:text-emerald-300"
                   >
                     {t.student.vaultReroll}
-                  </button>
+                  </GameButton>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {vaultPasswordOptions.map((code) => (
@@ -836,13 +828,16 @@ export function StudentControllerClient({
               </div>
             )}
 
-            <button
+            <GameButton
+              variant="primary"
+              size="lg"
+              loading={joining}
               type="submit"
               disabled={joining}
-              className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60"
+              className="w-full"
             >
               {joining ? t.student.joiningStatus : t.student.enterRoomBtn}
-            </button>
+            </GameButton>
           </form>
         </section>
       )}
@@ -1035,13 +1030,14 @@ export function StudentControllerClient({
                       {feedbackForActive.explanation}
                     </p>
                   )}
-                  <button
-                    type="button"
+                  <GameButton
+                    variant="primary"
+                    accent="amber"
                     onClick={handleAdvanceCryptoQuestion}
-                    className="min-h-[44px] w-full rounded-xl bg-warning px-4 py-2 text-sm font-bold text-on-warning hover:bg-warning-hover"
+                    className="w-full"
                   >
                     {t.student.cryptoAdvancingBtn}
-                  </button>
+                  </GameButton>
                 </div>
               )
             ) : (
@@ -1088,15 +1084,15 @@ export function StudentControllerClient({
                 </p>
               )}
 
-              <button
-                type="button"
+              <GameButton
+                variant="primary"
                 onClick={() => setSelfPacedIndex((idx) => idx + 1)}
-                className="min-h-[44px] w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover"
+                className="w-full"
               >
                 {selfPacedIndex + 1 >= room.questionsPublic.length
-                  ? t.common.finishGame
-                  : t.common.nextQuestion}
-              </button>
+                    ? t.common.finishGame
+                    : t.common.nextQuestion}
+              </GameButton>
             </div>
           )}
         </section>
@@ -1242,42 +1238,22 @@ export function StudentControllerClient({
         {t.student.footerLabel}
       </footer>
 
-      <dialog
-        ref={leaveDialogRef}
-        aria-labelledby="student-leave-dialog-title"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-line bg-arena-surface p-5 text-content shadow-2xl"
+      <ConfirmDialog
+        open={leaveConfirmOpen}
+        title={exitText.studentConfirmTitle}
+        confirmLabel={
+          leaving ? exitText.studentLeavingBusy : exitText.studentConfirmAction
+        }
+        cancelLabel={exitText.studentCancelAction}
+        busy={leaving}
+        onCancel={() => setLeaveConfirmOpen(false)}
+        onConfirm={() => void handleConfirmLeave()}
       >
-        <h2
-          id="student-leave-dialog-title"
-          className="text-lg font-extrabold text-slate-900 dark:text-slate-100"
-        >
-          {exitText.studentConfirmTitle}
-        </h2>
-        <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
-          {exitText.studentConfirmBody}
-        </p>
-        <p className="mt-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-950 dark:bg-indigo-950/70 dark:text-indigo-200">
+        <p>{exitText.studentConfirmBody}</p>
+        <p className="mt-2 rounded-control bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-950 dark:bg-indigo-950/70 dark:text-indigo-200">
           {exitText.studentConfirmKeepScoreNote}
         </p>
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={() => setLeaveConfirmOpen(false)}
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
-          >
-            {exitText.studentCancelAction}
-          </button>
-          <button
-            type="button"
-            disabled={leaving}
-            onClick={() => void handleConfirmLeave()}
-            className="min-h-[44px] rounded-xl bg-danger px-4 py-2 text-sm font-bold text-on-danger hover:bg-danger-hover disabled:opacity-60"
-          >
-            {leaving ? exitText.studentLeavingBusy : exitText.studentConfirmAction}
-          </button>
-        </div>
-      </dialog>
+      </ConfirmDialog>
     </main>
   );
 }

@@ -7,6 +7,7 @@ import {
   tokenizeUnjumbleSentence,
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
+import { GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 
 interface UnjumbleBoardProps {
@@ -213,46 +214,38 @@ export function UnjumbleBoard({
 
       {/* Controles Limpar / Dica / Verificar */}
       <div className="flex flex-wrap items-center justify-center gap-2.5">
-        <button
-          type="button"
+        <GameButton
+          variant="secondary"
+          surface="arena"
           onClick={onClear}
           disabled={!hasUnlockedFilled || isRevealed || paused}
-          className={`min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border font-bold text-sm transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-            isDark
-              ? "border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700"
-              : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-          }`}
         >
           {t.boards.anagramClear}
-        </button>
+        </GameButton>
 
         {unjumble.hintAllowed && (
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            accent="amber"
             onClick={onHint}
             disabled={!canHint}
-            className={`min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border font-bold text-sm transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-              isDark
-                ? "border-amber-500/60 bg-amber-950/60 text-amber-200 hover:bg-amber-900/60"
-                : "border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100"
-            }`}
           >
             {formatMessage(t.boards.unjumbleHint, { count: unjumble.hintsUsed })}
-          </button>
+          </GameButton>
         )}
 
         {allFilled && !isRevealed && (
-          <button
-            type="button"
+          <GameButton
+            variant="primary"
+            accent="emerald"
             onClick={onCheck}
             disabled={paused}
             style={
               activeTeam ? { backgroundColor: activeTeam.color } : undefined
             }
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2 rounded-xl font-bold text-sm text-white shadow-sm transition hover:opacity-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {t.boards.unjumbleCheck}
-          </button>
+          </GameButton>
         )}
       </div>
     </div>
