@@ -24,6 +24,7 @@ import {
   DEFAULT_GEMINI_MODEL,
   type GradeCalibration,
 } from "./types.js";
+import { splitByStyle, type QuestionStyle } from "./question-style.js";
 
 export const DEFAULT_MULTIMODAL_TIMEOUT_MS = 30_000;
 export const MAX_MULTIMODAL_IMAGES = 15;
@@ -48,6 +49,7 @@ export interface MultimodalExtractionInput {
   pdfBase64?: string;
   targetCount?: number;
   grade?: GradeCalibration;
+  questionStyle?: QuestionStyle;
 }
 
 export interface MultimodalExtractionResult {
@@ -109,6 +111,24 @@ export const MULTIMODAL_RESPONSE_SCHEMA: Record<string, unknown> = {
   required: ["hasReadableContent", "slides", "questions"],
 };
 
+function describeGenerated(
+  input: MultimodalExtractionInput,
+  targetCount: number,
+): string {
+  const letters = ["A", "B", "C", "D"]
+    .slice(0, input.grade?.optionCount ?? 4)
+    .join(", ");
+  const style = input.questionStyle ?? "multiple_choice";
+  if (style === "multiple_choice") {
+    return `questões de múltipla escolha (${letters})`;
+  }
+  const trueFalse =
+    'Verdadeiro ou Falso (type "true_false", options A "Verdadeiro" e B "Falso", com afirmações verdadeiras e falsas)';
+  if (style === "true_false") return `questões de ${trueFalse}`;
+  const split = splitByStyle(style, targetCount);
+  return `questões, sendo ${split.multipleChoice} de múltipla escolha (${letters}) e ${split.trueFalse} de ${trueFalse},`;
+}
+
 function buildMultimodalPrompt(input: MultimodalExtractionInput, targetCount: number): string {
   const sourceLabel =
     input.kind === "pdf"
@@ -122,7 +142,7 @@ function buildMultimodalPrompt(input: MultimodalExtractionInput, targetCount: nu
     "1. Ignore barras de ferramentas, menus ou ícones do navegador/editor (ex.: menus do Canva, PowerPoint, Google Slides) e foque apenas no conteúdo pedagógico dos slides.",
     "2. Se o material estiver totalmente em branco ou ilegível, defina hasReadableContent=false, slides=[] e questions=[].",
     "3. Caso haja conteúdo legível, defina hasReadableContent=true, extraia cada slide resumido em `slides` (index 1..N, kind, title, bodyText).",
-    `4. Se os slides já trouxerem questões objetivas com alternativas, extraia-as com o gabarito correto. Caso sejam slides expositivos (ou haja menos de ${targetCount} questões prontas), gere até ${targetCount} questões de múltipla escolha (${["A", "B", "C", "D"].slice(0, input.grade?.optionCount ?? 4).join(", ")}) em PT-BR com gabarito e explicação curta baseadas fielmente nos slides.`,
+    `4. Se os slides já trouxerem questões objetivas com alternativas, extraia-as com o gabarito correto. Caso sejam slides expositivos (ou haja menos de ${targetCount} questões prontas), gere até ${targetCount} ${describeGenerated(input, targetCount)} em PT-BR com gabarito e explicação curta baseadas fielmente nos slides.`,
     input.grade?.instructions ?? "",
   ]
     .filter(Boolean)

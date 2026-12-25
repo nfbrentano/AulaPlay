@@ -1,3 +1,5 @@
+import type { QuestionStyle } from "@lousa-viva/quiz-extractor";
+
 /**
  * School-year calibration for AI questions. The numbers mirror the table in
  * docs/skills/perguntas-por-ano-de-ensino.md (a test compares the two). They
@@ -88,7 +90,10 @@ export function parseGradeLevel(value: string | null | undefined): GradeLevel | 
 }
 
 /** Prompt section with the rules of one year only. Empty when unknown. */
-export function buildGradeInstructions(grade: GradeLevel | null): string {
+export function buildGradeInstructions(
+  grade: GradeLevel | null,
+  style: QuestionStyle = "multiple_choice",
+): string {
   if (!grade) return "";
   const stageName = grade.stage === "EF" ? "ano do Ensino Fundamental" : "série do Ensino Médio";
   const ordinal = grade.stage === "EF" ? "º" : "ª";
@@ -96,11 +101,18 @@ export function buildGradeInstructions(grade: GradeLevel | null): string {
   return [
     `NÍVEL DE ENSINO: ${grade.year}${ordinal} ${stageName} (${grade.age} anos). Estas regras são obrigatórias:`,
     `- Enunciado com no máximo ${grade.maxPromptWords} palavras.`,
-    `- Exatamente ${grade.optionCount} alternativas em "options", cada uma com no máximo ${grade.maxOptionWords} palavras.`,
+    // True/False always has its two fixed options.
+    style === "true_false"
+      ? ""
+      : `- ${style === "mixed" ? "Nas de múltipla escolha, exatamente" : "Exatamente"} ${grade.optionCount} alternativas em "options", cada uma com no máximo ${grade.maxOptionWords} palavras.`,
     `- Mistura aproximada das perguntas: ${remember}% lembrar ou entender, ${apply}% aplicar, ${analyze}% analisar.`,
     `- Linguagem: ${languageNote(grade)}`,
-    `- As alternativas erradas são enganos que um aluno desse nível realmente cometeria, e a explicação usa a mesma linguagem.`,
-  ].join("\n");
+    style === "true_false"
+      ? `- As afirmações falsas trazem enganos que um aluno desse nível realmente cometeria, e a explicação usa a mesma linguagem.`
+      : `- As alternativas erradas são enganos que um aluno desse nível realmente cometeria, e a explicação usa a mesma linguagem.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function gradeOptionLabel(grade: GradeLevel, locale: string): string {
@@ -134,8 +146,11 @@ export function gradeNotAdaptedWarning(grade: GradeLevel): string {
 }
 
 /** What the server extractor needs to calibrate its prompts. */
-export function gradeCalibration(grade: GradeLevel) {
-  return { instructions: buildGradeInstructions(grade), optionCount: grade.optionCount };
+export function gradeCalibration(grade: GradeLevel, style?: QuestionStyle) {
+  return {
+    instructions: buildGradeInstructions(grade, style),
+    optionCount: grade.optionCount,
+  };
 }
 
 const LAST_GRADE_KEY = "aulaplay:last-grade";

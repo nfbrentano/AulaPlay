@@ -36,12 +36,15 @@ interface LobbyShareDevicesPanelProps {
   current: MatchState;
   activeQuestions: EditableDeckQuestion[];
   userUid: string | undefined;
+  /** False when the lesson is not ready to be shared. */
+  onBeforeCreate: () => boolean;
 }
 
 export function LobbyShareDevicesPanel({
   current,
   activeQuestions,
   userUid,
+  onBeforeCreate,
 }: LobbyShareDevicesPanelProps) {
   const { t, locale, formatNumber } = useLocale();
   const [roomDynamic, setRoomDynamic] = useState<LiveRoomDynamic>("classic");
@@ -111,6 +114,7 @@ export function LobbyShareDevicesPanel({
       setErrorMsg(t.liveRoom.noQuestionsError);
       return;
     }
+    if (!onBeforeCreate()) return;
 
     setErrorMsg(null);
     setCreating(true);

@@ -55,6 +55,9 @@ import {
   gameReducer,
   GAMESHOW_BONUS_INTERVAL_OPTIONS,
   getActiveQuestions,
+  getIncompleteQuestions,
+  getPlayableQuestions,
+  skipsTrueFalse,
   getGameshowState,
   getTugOfWarState,
   MEMORY_GAME_PAIR_OPTIONS,
@@ -72,7 +75,11 @@ import {
   type GameDynamic,
   type MatchState,
 } from "@/lib/game-engine";
-import { loadMatchState, saveMatchState } from "@/lib/match-storage";
+import {
+  consumeOpenEditorRequest,
+  loadMatchState,
+  saveMatchState,
+} from "@/lib/match-storage";
 import { useDynamicRouteParam } from "@/lib/route-params";
 import {
   loadTeacherSession,
@@ -207,6 +214,20 @@ function getDynamicHeaderBadge(
   }
 }
 
+/** Changes to the content of the game, which make it a draft until saved. */
+const EDIT_ACTIONS: ReadonlySet<GameAction["type"]> = new Set([
+  "UPDATE_QUESTION",
+  "ADD_QUESTION",
+  "DUPLICATE_QUESTION",
+  "DELETE_QUESTION",
+  "TOGGLE_QUESTION_ENABLED",
+  "SHUFFLE_QUESTIONS",
+  "REPLACE_TRANSLATED_DECK",
+  "CONVERT_QUESTION_TYPE",
+  "ADD_OPTION",
+  "REMOVE_OPTION",
+]);
+
 function initState(
   initialSession: PublicGameSession | null,
 ): MatchState | null {
@@ -242,6 +263,9 @@ function shouldResetMatchForLobbyAction(
     case "TOGGLE_QUESTION_ENABLED":
     case "SHUFFLE_QUESTIONS":
     case "REPLACE_TRANSLATED_DECK":
+    case "CONVERT_QUESTION_TYPE":
+    case "ADD_OPTION":
+    case "REMOVE_OPTION":
       return true;
     default:
       return false;
@@ -266,6 +290,7 @@ function LobbyScreen({
   const { user } = useAuth();
   const { locale, t } = useLocale();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   useEscapeKey(optionsOpen, () => setOptionsOpen(false));
   const [loadFailed, setLoadFailed] = useState(false);
@@ -311,6 +336,10 @@ function LobbyScreen({
   );
   const initialSessionRef = useRef(initialSession);
   initialSessionRef.current = initialSession;
+
+  useEffect(() => {
+    if (consumeOpenEditorRequest(sessionId)) setDrawerOpen(true);
+  }, [sessionId]);
 
   useEffect(() => {
     const warning = consumeClientIngestWarning(sessionId);
@@ -396,6 +425,17 @@ function LobbyScreen({
     };
   }, [current?.deckId]);
 
+  /** Opens the editor on what is missing. True when the action must not run. */
+  function blockIfIncomplete(): boolean {
+    if (!current || getIncompleteQuestions(current.questions).length === 0) {
+      return false;
+    }
+    setOptionsOpen(false);
+    setBlockedReason(t.drawer.incompleteBlocked);
+    setDrawerOpen(true);
+    return true;
+  }
+
   function safeDispatch(action: Parameters<typeof gameReducer>[1]) {
     setCurrent((prev) => {
       if (!prev) return prev;
@@ -403,7 +443,15 @@ function LobbyScreen({
         prev.phase !== "LOBBY" && shouldResetMatchForLobbyAction(prev, action)
           ? resetMatchStateToLobby(prev)
           : prev;
-      const next = gameReducer(base, action);
+      let next = gameReducer(base, action);
+      if (next !== base && EDIT_ACTIONS.has(action.type)) {
+        next = {
+          ...next,
+          edited: true,
+          ownerUid:
+            next.ownerUid !== undefined ? next.ownerUid : (user?.uid ?? null),
+        };
+      }
       saveMatchState(next);
       return next;
     });
@@ -416,7 +464,8 @@ function LobbyScreen({
   }
 
   function handleStartGame() {
-    if (!current) return;
+    if (!current || blockIfIncomplete()) return;
+    if (getPlayableQuestions(current).length === 0) return;
     const started = gameReducer(current, {
       type: "START_GAME",
       nowMs: Date.now(),
@@ -433,6 +482,7 @@ function LobbyScreen({
     await saveTeacherDeck(user.uid, deck, current.source);
     const updatedState: MatchState = {
       ...current,
+      edited: false,
       deckId: deck.deckId,
       lessonId: deck.lessonId,
       lessonTitle: deck.title,
@@ -473,6 +523,7 @@ function LobbyScreen({
 
   async function handleExportDeck(format: "pptx" | "pdf") {
     if (!current || activeQuestions.length === 0 || exportingFormat) return;
+    if (blockIfIncomplete()) return;
     setExportError(null);
     setExportingFormat(format);
     try {
@@ -504,7 +555,7 @@ function LobbyScreen({
   }
 
   async function handleOpenTranslatePopover() {
-    if (!current || isTranslating) return;
+    if (!current || isTranslating || blockIfIncomplete()) return;
     setTranslationError(null);
     setTranslationNotice(null);
 
@@ -687,6 +738,15 @@ function LobbyScreen({
           questions: mergedQuestions,
         });
         await saveTeacherDeck(user.uid, updatedDeck, current.source);
+        // Disabled questions are not in the account: keep them as a draft.
+        if (mergedQuestions.every((q) => q.enabled)) {
+          setCurrent((prev) => {
+            if (!prev) return prev;
+            const saved = { ...prev, edited: false };
+            saveMatchState(saved);
+            return saved;
+          });
+        }
       }
 
       setTranslatedResult(null);
@@ -726,6 +786,11 @@ function LobbyScreen({
   }
 
   const activeQuestions = getActiveQuestions(current.questions);
+  const trueFalseCount = activeQuestions.filter(
+    (q) => q.type === "true_false",
+  ).length;
+  const onlyTrueFalse = trueFalseCount === activeQuestions.length;
+  const playableCount = getPlayableQuestions(current).length;
   const dynamicCards = getDynamicCards(t);
   const hasInProgressMatch =
     current.phase !== "LOBBY" && current.phase !== "FINISHED";
@@ -858,7 +923,8 @@ function LobbyScreen({
           subtitle={
             <>
               {formatMessage(t.lobby.questionsReadyLine, {
-                count: activeQuestions.length,
+                count: activeQuestions.length -
+                  getIncompleteQuestions(current.questions).length,
               })}
             </>
           }
@@ -1185,22 +1251,41 @@ function LobbyScreen({
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               {formatMessage(t.lobby.dynamicSectionSub, {
-                count: activeQuestions.length,
+                count: playableCount,
               })}
             </p>
+            {skipsTrueFalse(current.dynamic) && trueFalseCount > 0 && (
+              <p
+                role="status"
+                className="mt-2 text-sm font-semibold text-amber-900 dark:text-amber-200"
+              >
+                {playableCount === 0
+                  ? t.lobby.gameNeedsMultipleChoice
+                  : trueFalseCount === 1
+                    ? t.lobby.oneTrueFalseSkipped
+                    : formatMessage(t.lobby.trueFalseSkipped, {
+                        count: trueFalseCount,
+                      })}
+              </p>
+            )}
 
             <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
               {dynamicCards.map((card) => {
                 const selected = current.dynamic === card.id;
+                const unavailable = onlyTrueFalse && skipsTrueFalse(card.id);
                 return (
                   <button
                     key={card.id}
                     type="button"
-                    onClick={() =>
-                      safeDispatch({ type: "SET_DYNAMIC", dynamic: card.id })
-                    }
+                    onClick={() => {
+                      if (unavailable) return;
+                      safeDispatch({ type: "SET_DYNAMIC", dynamic: card.id });
+                    }}
                     aria-pressed={selected}
+                    aria-disabled={unavailable || undefined}
                     className={`flex flex-col items-start gap-2 rounded-xl border-2 p-3 text-left transition sm:flex-row sm:gap-3.5 sm:p-4 xl:flex-col xl:gap-2.5 ${
+                      unavailable ? "cursor-not-allowed border-dashed " : ""
+                    }${
                       selected
                         ? "border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/60"
                         : "border-slate-200 bg-slate-50/50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-slate-700"
@@ -1223,6 +1308,11 @@ function LobbyScreen({
                       <span className="mt-1 hidden text-xs text-slate-600 sm:block dark:text-slate-400">
                         {card.subtitle}
                       </span>
+                      {unavailable && (
+                        <span className="mt-1 block text-xs font-semibold text-amber-900 dark:text-amber-200">
+                          {t.lobby.gameNeedsMultipleChoice}
+                        </span>
+                      )}
                     </span>
                   </button>
                 );
@@ -1975,6 +2065,7 @@ function LobbyScreen({
           current={current}
           activeQuestions={activeQuestions}
           userUid={user?.uid}
+          onBeforeCreate={() => !blockIfIncomplete()}
         />
 
         {/* Prévia compacta das questões */}
@@ -2010,7 +2101,7 @@ function LobbyScreen({
                   </div>
                 </div>
                 <p className="mt-1.5 line-clamp-2 text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {question.prompt}
+                  {question.prompt || t.lobby.previewNoPrompt}
                 </p>
               </div>
             ))}
@@ -2021,7 +2112,15 @@ function LobbyScreen({
         open={drawerOpen}
         questions={current.questions}
         dispatch={safeDispatch}
-        onClose={() => setDrawerOpen(false)}
+        onClose={() => {
+          setDrawerOpen(false);
+          setBlockedReason(null);
+        }}
+        blockedReason={
+          blockedReason && getIncompleteQuestions(current.questions).length > 0
+            ? blockedReason
+            : null
+        }
         canSaveDeck={Boolean(user?.uid)}
         onSaveDeck={handleSaveDeckToAccount}
         onRegenerateQuestion={handleRegenerateQuestionWithAi}
