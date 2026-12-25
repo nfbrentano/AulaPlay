@@ -1,8 +1,8 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { ShortcutLabel } from "@/components/ui/ShortcutLabel";
 import type { MatchState } from "@/lib/game-engine";
-import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { ArrowLeftIcon, GameButton, MenuIcon, StarIcon } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
@@ -25,7 +25,6 @@ interface ArenaHeaderProps {
   onTogglePause: () => void;
   onToggleControls: () => void;
   onCloseControls: () => void;
-  onToggleTheme: () => void;
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
   onOpenBackToLobby: () => void;
@@ -49,7 +48,6 @@ export function ArenaHeader({
   onTogglePause,
   onToggleControls,
   onCloseControls,
-  onToggleTheme,
   onToggleMute,
   onToggleFullscreen,
   onOpenBackToLobby,
@@ -248,16 +246,7 @@ export function ArenaHeader({
                 controlsOpen ? "flex" : "hidden"
               }`}
             >
-              <LanguageToggle />
-              <GameButton
-                variant="secondary"
-                surface="arena"
-                size="sm"
-                onClick={onToggleTheme}
-                title={t.arena.contrastTitle}
-              >
-                {theme === "light" ? t.arena.darkThemeBtn : t.arena.lightThemeBtn}
-              </GameButton>
+              <PreferencesButton appearance="arena" />
 
               <GameButton
                 variant="secondary"

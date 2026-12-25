@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { useLocale } from "@/components/LocaleProvider";
 import { ErrorState, GameButton } from "@/components/ui";
 
@@ -9,6 +10,7 @@ export default function NotFound() {
   return (
     <ErrorState
       layout="page"
+      footer={<PreferencesButton appearance="discreet" />}
       title={t.appStates.notFoundTitle}
       description={t.appStates.notFoundBody}
       actions={

@@ -36,7 +36,6 @@ import {
 } from "@/lib/i18n";
 import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
 import { analyzeThermometer, buildSummaryCsv } from "@/lib/pedagogical-report";
-import { LanguageToggle } from "@/components/LanguageToggle";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { LobbyClient } from "@/components/LobbyClient";
 import { StudentModeDisabledNotice } from "@/components/StudentModeDisabledNotice";
@@ -255,7 +254,7 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
     expect(formatAppDate("sem data", "pt-BR", style)).toBe("sem data");
   });
 
-  it("CT01 & CT04: renders Lobby & LanguageToggle cleanly while keeping question content untranslated", () => {
+  it("CT01 & CT04: renders Lobby cleanly while keeping question content untranslated", () => {
     const session = makeSampleSession();
     const html = renderToString(
       createElement(
@@ -272,9 +271,8 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
       ),
     );
 
-    // Language toggle rendered on teacher view with PT-BR active on SSR
-    expect(html).toContain("PT-BR");
-    expect(html).toContain("EN-US");
+    // Teacher view offers the preferences panel (language lives there)
+    expect(html).toContain("Preferências");
     expect(html).toContain("Começar o jogo");
 
     // Original deck content remains verbatim even under en-US lookup helpers
@@ -285,19 +283,13 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
     );
     expect(session.gameDeck.questions[0]?.options[0]?.text).toBe("Evaporação");
 
-    const toggleHtml = renderToString(
-      createElement(LocaleProvider, null, createElement(LanguageToggle)),
-    );
-    expect(toggleHtml).toContain('aria-pressed="true"');
-    expect(toggleHtml).toContain('aria-pressed="false"');
-
     // Placeholder interpolation test
     expect(
       formatMessage(enDict.lobby.reviewQuestionsBtn, { count: 12 }),
     ).toBe("Review questions (12)");
   });
 
-  it("CT03: guarantees student views never expose a LanguageToggle and inherit room locale", () => {
+  it("CT03: guarantees student views offer no inline language switch and inherit room locale", () => {
     const pinHtml = renderToString(
       createElement(LocaleProvider, null, createElement(StudentPinEntryClient)),
     );
@@ -321,7 +313,7 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
       "CryptoHackStudentPanels.tsx",
     ]) {
       const content = fs.readFileSync(path.join(componentsDir, file), "utf8");
-      expect(content).not.toContain("LanguageToggle");
+      expect(content).not.toContain("setLocale");
     }
 
     const sharePanelSrc = fs.readFileSync(

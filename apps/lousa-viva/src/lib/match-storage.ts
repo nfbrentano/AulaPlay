@@ -9,7 +9,6 @@ const MATCH_PREFIX = "lousa:match:";
 const SUMMARY_PREFIX = "lousa:summary:";
 const STORAGE_INDEX_KEY = "lousa:storage:index";
 const MUTE_KEY = "lousa:audio-muted";
-const THEME_KEY = "lousa:arena-theme";
 
 export const MAX_LOCAL_STORED_SESSIONS = 15;
 export const MAX_LOCAL_STORED_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -208,18 +207,4 @@ export function saveAudioMutedPreference(
   storages: { local?: Storage } = getBrowserStorages(),
 ): void {
   writeStorage(storages.local, MUTE_KEY, muted ? "true" : "false");
-}
-
-export function loadArenaThemePreference(
-  storages: { local?: Storage } = getBrowserStorages(),
-): "light" | "dark" {
-  const stored = readStorage(storages.local, THEME_KEY);
-  return stored === "dark" ? "dark" : "light";
-}
-
-export function saveArenaThemePreference(
-  theme: "light" | "dark",
-  storages: { local?: Storage } = getBrowserStorages(),
-): void {
-  writeStorage(storages.local, THEME_KEY, theme);
 }

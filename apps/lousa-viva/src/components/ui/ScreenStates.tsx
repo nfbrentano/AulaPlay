@@ -9,11 +9,13 @@ function StateShell({
   layout,
   dashed = false,
   role,
+  footer,
   children,
 }: {
   layout: StateLayout;
   dashed?: boolean;
   role?: "alert" | "status";
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   if (layout === "inline") {
@@ -37,6 +39,7 @@ function StateShell({
   return (
     <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center">
       {card}
+      {footer && <div className="mt-4">{footer}</div>}
     </main>
   );
 }
@@ -79,9 +82,12 @@ export function LoadingState({
   label,
   detail,
   layout = "card",
+  footer,
 }: {
   label: string;
   detail?: ReactNode;
+  /** Below the content, on `page` only. */
+  footer?: ReactNode;
   layout?: StateLayout;
 }) {
   const content = (
@@ -93,8 +99,9 @@ export function LoadingState({
   );
   if (layout === "page") {
     return (
-      <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
+      <main className="mobile-safe-shell flex min-h-dvh flex-col items-center justify-center">
         {content}
+        {footer && <div className="mt-4">{footer}</div>}
       </main>
     );
   }
@@ -108,6 +115,8 @@ interface MessageStateProps {
   /** One or two `GameButton`, main action last. */
   actions?: ReactNode;
   layout?: StateLayout;
+  /** Below the card, on `page` only: a discreet extra such as preferences. */
+  footer?: ReactNode;
   /** Defaults to `h1` on a full page and `h2` elsewhere. */
   heading?: "h1" | "h2" | "h3";
 }
@@ -144,9 +153,13 @@ function MessageBody({
 }
 
 /** Nothing to show yet: say what will appear here and the next step. */
-export function EmptyState({ layout = "card", ...props }: MessageStateProps) {
+export function EmptyState({
+  layout = "card",
+  footer,
+  ...props
+}: MessageStateProps) {
   return (
-    <StateShell layout={layout} dashed={layout === "card"}>
+    <StateShell layout={layout} dashed={layout === "card"} footer={footer}>
       <MessageBody
         {...props}
         layout={layout}
@@ -161,10 +174,11 @@ export function EmptyState({ layout = "card", ...props }: MessageStateProps) {
 /** Something failed: `actions` is required so nobody gets stuck. */
 export function ErrorState({
   layout = "card",
+  footer,
   ...props
 }: MessageStateProps & { actions: ReactNode }) {
   return (
-    <StateShell layout={layout} role="alert">
+    <StateShell layout={layout} role="alert" footer={footer}>
       <MessageBody
         {...props}
         layout={layout}

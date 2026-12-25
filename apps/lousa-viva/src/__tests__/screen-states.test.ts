@@ -216,7 +216,7 @@ describe("voz e tom", () => {
   );
 
   it("CT07: nenhum símbolo de texto faz papel de ícone", () => {
-    const symbols = /[☰✓✔✕✖★☆⋮↻↺▾▸▴▶◀←→↔]/;
+    const symbols = /[⚙☰✓✔✕✖★☆⋮↻↺▾▸▴▶◀←→↔]/;
     // Arrows are fine only to name a shortcut key.
     const shortcuts = /^(arena\.hint\w+|boards\.flashRateBelow)$/;
     expect(

@@ -27,6 +27,7 @@ export {
   LanguagesIcon,
   ListChecksIcon,
   MenuIcon,
+  SlidersIcon,
   MoreVerticalIcon,
   PlayIcon,
   PrinterIcon,

@@ -1,5 +1,6 @@
 "use client";
 
+import { isReducedMotion } from "@/lib/display-preferences";
 import { ShortcutLabel } from "@/components/ui/ShortcutLabel";
 import { useEffect, useMemo, useRef } from "react";
 import type {
@@ -74,11 +75,7 @@ export function SpinWheelStage({
       return;
     }
     completionFiredRef.current = false;
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const delayMs = prefersReducedMotion ? 60 : 3300;
+    const delayMs = isReducedMotion() ? 60 : 3300;
     const timer = window.setTimeout(() => {
       if (!completionFiredRef.current) {
         completionFiredRef.current = true;

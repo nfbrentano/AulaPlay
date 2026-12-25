@@ -1,5 +1,7 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
@@ -107,6 +109,7 @@ export function StudentControllerClient(props: StudentControllerClientProps) {
 
 function StudentControllerScreen({ pin }: StudentControllerClientProps) {
   const { locale, t, setRoomLocale, formatNumber } = useLocale();
+  const { closePreferences } = usePreferences();
 
   const [room, setRoom] = useState<LiveRoomDoc | null>(null);
   const [roomLoaded, setRoomLoaded] = useState(false);
@@ -160,7 +163,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
     setSubmittedByQuestion(loadSubmittedMap(pin));
   }, [pin]);
 
-  // Student strictly inherits the lesson/room locale (?lang= query or room.locale, default pt-BR)
+  // Student inherits the lesson/room locale (?lang= or room.locale) until they choose one.
   useEffect(() => {
     const queryLocale = resolveLocaleFromSearch();
     const inherited = queryLocale ?? room?.locale ?? "pt-BR";
@@ -312,6 +315,11 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
     roomLoaded,
     selfPacedIndex,
   ]);
+
+  // A question started: nothing may sit on top of the answers.
+  useEffect(() => {
+    if (status === "QUESTION_ACTIVE") closePreferences();
+  }, [status, closePreferences]);
 
   const isSpeedQuiz = room?.dynamic === "speed_quiz";
   const speedTimer = useMemo(() => {
@@ -601,6 +609,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
     return (
       <EmptyState
         layout="page"
+        footer={<PreferencesButton appearance="discreet" />}
         title={exitText.studentFarewellTitle}
         description={exitText.studentFarewellSubtitle}
         actions={
@@ -616,6 +625,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
     return (
       <ErrorState
         layout="page"
+        footer={<PreferencesButton appearance="discreet" />}
         title={
           status === "KICKED" ? t.student.kickedTitle : t.student.notFoundTitle
         }
@@ -681,6 +691,9 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                       : exitText.studentExitButton}
                 </GameButton>
             )}
+          {status !== "QUESTION_ACTIVE" && (
+            <PreferencesButton appearance="discreet" />
+          )}
         </div>
       </header>
 

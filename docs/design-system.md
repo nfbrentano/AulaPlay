@@ -135,7 +135,6 @@ A lista por arquivo fica em `src/__tests__/form-and-dialog.test.ts`; um botão c
 | Aba (`role="tab"`) | `AdminClient` |
 | Item de menu | `SavedDecksOrganizer` |
 | Cartão ou linha de escolha (dinâmica, idioma da tradução) | `LobbyClient` |
-| Alternador de tema e de idioma | `ThemeToggle`, `LanguageToggle` |
 
 ## Exceções
 

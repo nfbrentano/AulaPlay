@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CanonicalLessonSource, GameDeck } from "@lousa-viva/contracts";
@@ -869,6 +870,7 @@ export function LaunchClient({
     return (
       <ErrorState
         layout="page"
+        footer={<PreferencesButton appearance="discreet" />}
         title={t.launch.errorHeading}
         description={errorMessage}
         actions={
@@ -890,6 +892,7 @@ export function LaunchClient({
   return (
     <LoadingState
       layout="page"
+      footer={<PreferencesButton appearance="discreet" />}
       label={t.launch.openingHeading}
       detail={statusMessage ?? t.launch.connectingSlides}
     />

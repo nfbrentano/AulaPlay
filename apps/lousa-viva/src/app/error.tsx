@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { useEffect } from "react";
 import { useLocale } from "@/components/LocaleProvider";
 import { ErrorState, GameButton, RotateCcwIcon } from "@/components/ui";
@@ -20,6 +21,7 @@ export default function ErrorScreen({
   return (
     <ErrorState
       layout="page"
+      footer={<PreferencesButton appearance="discreet" />}
       title={t.appStates.errorTitle}
       description={t.appStates.errorBody}
       actions={

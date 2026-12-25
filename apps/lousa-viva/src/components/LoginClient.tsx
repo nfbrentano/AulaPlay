@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -9,10 +10,8 @@ import {
   type User,
 } from "firebase/auth";
 import { useAuth } from "@/components/AuthProvider";
-import { LanguageToggle } from "@/components/LanguageToggle";
 import { Field, GameButton } from "@/components/ui";
 import { useLocale } from "@/components/LocaleProvider";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   getFirebaseAuth,
   isFirebaseClientConfigured,
@@ -197,8 +196,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
   return (
     <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-center">
       <div className="mb-3 flex items-center justify-end gap-2">
-        <LanguageToggle />
-        <ThemeToggle />
+        <PreferencesButton />
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <header className="text-center">

@@ -1,20 +1,21 @@
 "use client";
 
+import { PreferencesButton } from "@/components/PreferencesButton";
 import Link from "next/link";
 import { useLocale } from "@/components/LocaleProvider";
 
 export function StudentModeDisabledNotice() {
   const { t } = useLocale();
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-slate-50 px-6 py-12 text-center">
-      <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-slate-50 px-6 dark:bg-slate-950 py-12 text-center">
+      <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
           {t.student.disabledBadge}
         </span>
-        <h1 className="mt-3 text-2xl font-extrabold text-slate-900">
+        <h1 className="mt-3 text-2xl font-extrabold text-slate-900 dark:text-slate-100">
           {t.student.disabledTitle}
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+        <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           {t.student.disabledBody}
         </p>
         <Link
@@ -24,6 +25,7 @@ export function StudentModeDisabledNotice() {
           {t.student.disabledHome}
         </Link>
       </div>
+      <PreferencesButton appearance="discreet" className="mt-4 self-center" />
     </main>
   );
 }

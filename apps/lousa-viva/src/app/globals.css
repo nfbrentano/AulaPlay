@@ -796,3 +796,15 @@ li {
 .memory-card-front {
   transform: rotateY(180deg);
 }
+
+/* Reduced motion: chosen in the preferences panel or asked by the system. */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
