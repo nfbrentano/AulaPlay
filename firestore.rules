@@ -629,6 +629,8 @@ service cloud.firestore {
           'cryptoConfigJson',
           'locale',
           'allowCustomName',
+          'studentReadAloud',
+          'studentOnlineVoice',
           'phase',
           'currentQuestionIndex',
           'totalQuestions',
@@ -674,6 +676,8 @@ service cloud.firestore {
         isNullableStringWithin(data, 'cryptoConfigJson', 2000) &&
         (!('locale' in data) || (data.locale is string && data.locale in ['pt-BR', 'en-US'])) &&
         data.allowCustomName is bool &&
+        (!('studentReadAloud' in data) || data.studentReadAloud is bool) &&
+        (!('studentOnlineVoice' in data) || data.studentOnlineVoice is bool) &&
         data.phase is string && data.phase in ['LOBBY', 'QUESTION_ACTIVE', 'REVEAL_ANSWER', 'SCOREBOARD', 'FINISHED'] &&
         data.currentQuestionIndex is int && data.currentQuestionIndex >= 0 && data.currentQuestionIndex <= 500 &&
         data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 500 &&

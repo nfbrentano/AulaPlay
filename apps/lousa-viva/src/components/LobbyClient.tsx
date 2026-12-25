@@ -1,5 +1,7 @@
 "use client";
 
+import { DeckLanguageFields } from "@/components/DeckLanguageFields";
+import { toContentLanguage } from "@/lib/content-language";
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -669,12 +671,19 @@ function LobbyScreen({
         type: "REPLACE_TRANSLATED_DECK",
         title: translated.title,
         questions: translated.questions,
+        language: toContentLanguage(targetLanguage),
       });
 
       if (user?.uid) {
         const updatedDeck = buildGameDeckFromMatchState({
           ...current,
           lessonTitle: translated.title,
+          ...(toContentLanguage(targetLanguage)
+            ? {
+                language: toContentLanguage(targetLanguage),
+                optionsLanguage: undefined,
+              }
+            : {}),
           questions: mergedQuestions,
         });
         await saveTeacherDeck(user.uid, updatedDeck, current.source);
@@ -919,6 +928,13 @@ function LobbyScreen({
             </div>
           }
         >
+            <DeckLanguageFields
+              language={current.language}
+              optionsLanguage={current.optionsLanguage}
+              onChange={(next) =>
+                safeDispatch({ type: "SET_DECK_LANGUAGE", ...next })
+              }
+            />
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
               <GameButton
                 variant="secondary"

@@ -22,6 +22,8 @@ import { ARENA_THEME_TOKENS, OPTION_PALETTE } from "@/lib/option-palette";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n";
 import { AnagramBoard } from "@/components/AnagramBoard";
+import { ReadAloudControl } from "@/components/ReadAloudControl";
+import type { ReadAloud } from "@/lib/use-read-aloud";
 import { SpeakingCardsStage } from "@/components/SpeakingCardsStage";
 import { UnjumbleBoard } from "@/components/UnjumbleBoard";
 import { FlashCardsStage } from "@/components/FlashCardsStage";
@@ -57,6 +59,7 @@ interface ArenaStageContentProps {
   onImageError: () => void;
   onOpenEndConfirm: () => void;
   dispatchAction: (action: GameAction) => void;
+  reading?: ReadAloud;
 }
 
 export function ArenaStageContent({
@@ -77,6 +80,7 @@ export function ArenaStageContent({
   onImageError,
   onOpenEndConfirm,
   dispatchAction,
+  reading,
 }: ArenaStageContentProps) {
   const { t, formatNumber } = useLocale();
 
@@ -140,6 +144,15 @@ export function ArenaStageContent({
             }`}
           />
         </div>
+      )}
+
+      {!showQuestionCard && reading && (
+        <ReadAloudControl
+          reading={reading}
+          surface="arena"
+          shortcut="L"
+          className="shrink-0 self-end"
+        />
       )}
 
       {isMemoryGame && memoryBoard && (
@@ -412,6 +425,15 @@ export function ArenaStageContent({
                 ? t.arena.unjumbleOrderPrompt
                 : currentQuestion.prompt}
             </p>
+
+            {reading && (
+              <ReadAloudControl
+                reading={reading}
+                surface="arena"
+                shortcut={isAnagram ? undefined : "L"}
+                className="mt-3"
+              />
+            )}
 
             {isRevealed && (
               <GameFeedbackBanner

@@ -30,6 +30,8 @@ export {
   ListChecksIcon,
   MenuIcon,
   SlidersIcon,
+  SpeakerIcon,
+  StopIcon,
   MoreVerticalIcon,
   PlayIcon,
   PrinterIcon,

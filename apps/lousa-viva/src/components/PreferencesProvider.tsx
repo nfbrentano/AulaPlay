@@ -26,6 +26,14 @@ import {
   subscribeSound,
   type MotionPreference,
 } from "@/lib/display-preferences";
+import { isSpeechSupported, type SpeechRate } from "@/lib/speech";
+import {
+  isAutoReadOn,
+  loadSpeechRate,
+  saveSpeechRate,
+  setAutoRead,
+  subscribeSpeechPreferences,
+} from "@/lib/speech-preferences";
 
 interface PreferencesContextValue {
   openPreferences: () => void;
@@ -131,6 +139,16 @@ function PreferencesDialog({
   const muted = useSoundMuted();
   const singleKeys = useSingleKeyShortcuts();
   const [motion, setMotion] = useState<MotionPreference>("auto");
+  const autoRead = useSyncExternalStore(
+    subscribeSpeechPreferences,
+    isAutoReadOn,
+    () => false,
+  );
+  const rate = useSyncExternalStore<SpeechRate>(
+    subscribeSpeechPreferences,
+    loadSpeechRate,
+    () => "normal",
+  );
   useEffect(() => {
     if (open) setMotion(loadMotionPreference());
   }, [open]);
@@ -181,6 +199,30 @@ function PreferencesDialog({
             ]}
             onChange={(next) => setSoundMuted(next === "off")}
           />
+          {isSpeechSupported() && (
+            <>
+              <ChoiceGroup
+                name="pref-auto-read"
+                legend={t.readAloud.autoLegend}
+                value={autoRead ? "on" : "off"}
+                options={[
+                  ["off", t.readAloud.autoOff],
+                  ["on", t.readAloud.autoOn],
+                ]}
+                onChange={(next) => setAutoRead(next === "on")}
+              />
+              <ChoiceGroup
+                name="pref-speech-rate"
+                legend={t.readAloud.rateLegend}
+                value={rate}
+                options={[
+                  ["normal", t.readAloud.rateNormal],
+                  ["slow", t.readAloud.rateSlow],
+                ]}
+                onChange={saveSpeechRate}
+              />
+            </>
+          )}
           <ChoiceGroup
             name="pref-single-keys"
             legend={t.preferences.shortcutsLegend}

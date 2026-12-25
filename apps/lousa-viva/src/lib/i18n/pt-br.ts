@@ -76,6 +76,7 @@ export const PT_BR_MESSAGES = {
       TOGGLE_PAUSE: "Pausar ou continuar",
       REVEAL_ANSWER: "Revelar a resposta",
       ADVANCE_STEP: "Avançar",
+      TOGGLE_READ_ALOUD: "Ouvir a pergunta ou parar",
       TOGGLE_MUTE: "Ligar ou desligar o som",
       TOGGLE_FULLSCREEN: "Entrar ou sair da tela cheia",
       SPEAKING_TOGGLE_HINT: "Mostrar ou esconder a dica",
@@ -109,6 +110,38 @@ export const PT_BR_MESSAGES = {
     shortcutsLegend: "Atalhos de uma tecla",
     shortcutsOn: "Ligados",
     shortcutsOff: "Desligados",
+  },
+  readAloud: {
+    listen: "Ouvir",
+    stop: "Parar",
+    tapToListen: "Toque para ouvir",
+    reading: "Lendo em voz alta",
+    noVoice: "Este aparelho não tem voz em {language}. O jogo segue normal.",
+    languages: {
+      pt: "português",
+      en: "inglês",
+      es: "espanhol",
+      fr: "francês",
+    },
+    consentTitle: "Usar voz online?",
+    consentBody:
+      "Este aparelho não tem voz instalada para este idioma. Para ler, o texto da pergunta passa pelo serviço de voz do navegador. Nomes e apelidos nunca são lidos.",
+    consentAccept: "Usar voz online",
+    autoLegend: "Ler perguntas sozinho",
+    autoOff: "Desligado",
+    autoOn: "Ligado",
+    rateLegend: "Velocidade da voz",
+    rateNormal: "Normal",
+    rateSlow: "Devagar",
+    deckLanguageLabel: "Idioma das perguntas",
+    deckOptionsLanguageLabel: "Idioma das alternativas",
+    sameAsQuestions: "O mesmo das perguntas",
+    deckLanguageHint: "Define a voz usada na leitura em voz alta.",
+    roomStudentsLabel: "Alunos podem ouvir as perguntas no celular",
+    roomStudentsHint: "Desligue em atividades que avaliam leitura.",
+    roomOnlineLabel: "Permitir voz online no celular dos alunos",
+    roomOnlineHint:
+      "Só é usada se o celular não tiver voz instalada. O texto da pergunta passa pelo serviço de voz do navegador.",
   },
   appStates: {
     notFoundTitle: "Página não encontrada",
@@ -1506,25 +1539,25 @@ export const PT_BR_MESSAGES = {
     footerMemoryPending: "Aguarde as cartas virarem de volta…",
     footerMemoryFindPairs: "Junte cada pergunta à sua resposta",
     hintMemory:
-      "Clique ou toque em duas cartas para formar pares · M mudo · F tela cheia",
+      "Clique ou toque em duas cartas para formar pares · M mudo · L ouvir · F tela cheia",
     hintOpenBox:
-      "Toque ou clique em uma caixa numerada para revelar a pergunta (também 1–9) · M mudo · F tela cheia",
+      "Toque ou clique em uma caixa numerada para revelar a pergunta (também 1–9) · M mudo · L ouvir · F tela cheia",
     hintWheel:
-      "Toque em Girar ou pressione Espaço para sortear uma pergunta · M mudo · F tela cheia",
+      "Toque em Girar ou pressione Espaço para sortear uma pergunta · M mudo · L ouvir · F tela cheia",
     hintTug:
-      "Atalhos: 1–4 ({team1}) · 7–0 ou Q/W/E/R ({team2}) · Espaço pausar · → avançar · M mudo · F tela cheia",
+      "Atalhos: 1–4 ({team1}) · 7–0 ou Q/W/E/R ({team2}) · Espaço pausar · → avançar · M mudo · L ouvir · F tela cheia",
     hintAnagram:
       "Clique nos blocos ou digite as letras no teclado · Backspace apaga · M mudo · F tela cheia",
     hintSpeaking:
-      "Atalhos: Enter mostrar/ocultar exemplo · Espaço / → próxima carta · M mudo · F tela cheia",
+      "Atalhos: Enter mostrar/ocultar exemplo · Espaço / → próxima carta · M mudo · L ouvir · F tela cheia",
     hintUnjumble:
-      "Toque ou clique nas palavras em ordem para formar a frase · M mudo · F tela cheia",
+      "Toque ou clique nas palavras em ordem para formar a frase · M mudo · L ouvir · F tela cheia",
     hintFlash:
-      "Atalhos: Espaço virar · 1 / → já dominamos · 2 / ← revisar depois · M mudo · F tela cheia",
+      "Atalhos: Espaço virar · 1 / → já dominamos · 2 / ← revisar depois · M mudo · L ouvir · F tela cheia",
     hintQuizClass:
-      "Atalhos: 1–4 marcar resposta da turma · Espaço pausar/revelar · → avançar · M mudo · F tela cheia",
+      "Atalhos: 1–4 marcar resposta da turma · Espaço pausar/revelar · → avançar · M mudo · L ouvir · F tela cheia",
     hintQuizTeam:
-      "Atalhos: 1–4 marcar para {team} · Espaço pausar/revelar · → avançar · M mudo · F tela cheia",
+      "Atalhos: 1–4 marcar para {team} · Espaço pausar/revelar · → avançar · M mudo · L ouvir · F tela cheia",
     backHomeBtn: "Voltar ao início",
     teamsRegionAria: "Equipes",
     pickRandomTeam: "Sortear equipe",
