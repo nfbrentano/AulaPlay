@@ -189,6 +189,14 @@ export async function publishDeck(
   return result;
 }
 
+/** True when the account was removed and the libraries no longer show its name. */
+export async function isAuthorRemoved(
+  uid: string,
+  db: Firestore = getFirebaseDb(),
+): Promise<boolean> {
+  return (await getDoc(doc(db, "removedAuthors", uid))).exists();
+}
+
 export async function retirePublication(
   schoolId: string,
   publicationId: string,
