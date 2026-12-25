@@ -12,6 +12,7 @@ import {
   type SessionStore,
 } from "@lousa-viva/contracts";
 import {
+  parseQuestionStyle,
   clampAiTargetCount,
   QuizExtractionError,
   type QuizExtractor,
@@ -98,6 +99,8 @@ export interface IngestDependencies {
   targetCount?: number;
   /** Year picked by the teacher; wins over the grade found in the material. */
   grade?: string;
+  /** Kind of question to generate; ready-made ones keep theirs. */
+  questionStyle?: string;
   allowedMediaHosts?: string[];
   allowedStacyOrigins?: string[];
   allowedWebhookHosts?: string[];
@@ -115,6 +118,8 @@ export interface IngestSuccessResult {
 }
 
 const AI_QUESTION_ID_PREFIX = "q_ai_";
+const STYLE_NOT_APPLIED_WARNING =
+  "O tipo de pergunta escolhido não foi aplicado: nenhuma pergunta foi gerada por IA.";
 
 /** Time follows the year for every question; option count only for AI ones. */
 function calibrateQuestion(question: GameQuestion, grade: GradeLevel): GameQuestion {
@@ -214,6 +219,8 @@ export async function ingestCanonicalPayload(
   }
 
   const resolvedTargetCount = parseOptionalTargetCount(deps.targetCount);
+  const parsedStyle = parseQuestionStyle(deps.questionStyle);
+  const style = parsedStyle === "multiple_choice" ? undefined : parsedStyle;
   const extractor = deps.quizExtractor ?? getQuizExtractor();
   let gameDeck: GameDeck;
   try {
@@ -230,7 +237,8 @@ export async function ingestCanonicalPayload(
             ...(resolvedTargetCount !== undefined
               ? { targetCount: resolvedTargetCount }
               : {}),
-            ...(grade ? { grade: gradeCalibration(grade) } : {}),
+            ...(grade ? { grade: gradeCalibration(grade, style) } : {}),
+            ...(style ? { questionStyle: style } : {}),
           });
   } catch (error) {
     if (isQuizExtractionError(error)) {
@@ -251,10 +259,17 @@ export async function ingestCanonicalPayload(
       questions: gameDeck.questions.map((q) => calibrateQuestion(q, grade)),
     };
   }
-  const warning =
-    grade && !gameDeck.questions.some((q) => q.id.startsWith(AI_QUESTION_ID_PREFIX))
-      ? gradeNotAdaptedWarning(grade)
-      : undefined;
+  const generatedByAi = gameDeck.questions.some((q) =>
+    q.id.startsWith(AI_QUESTION_ID_PREFIX),
+  );
+  const warning = generatedByAi
+    ? undefined
+    : [
+        grade ? gradeNotAdaptedWarning(grade) : "",
+        style ? STYLE_NOT_APPLIED_WARNING : "",
+      ]
+        .filter(Boolean)
+        .join(" ") || undefined;
 
   const store = deps.sessionStore ?? getSessionStore();
   const nowDate = (deps.now ?? (() => new Date()))();

@@ -9,6 +9,7 @@ import {
 } from "@lousa-viva/contracts";
 import { z } from "zod";
 import { extractBnccCodeFromText } from "./bncc.js";
+import { isTrueFalseOptions, splitByStyle } from "./question-style.js";
 import {
   DEFAULT_AI_TIMEOUT_MS,
   DEFAULT_GEMINI_MODEL,
@@ -315,6 +316,9 @@ function buildUserPrompt(request: AiGenerationRequest): string {
   const letters = ["A", "B", "C", "D"].slice(0, request.grade?.optionCount ?? 4).join(", ");
   const optionCount = request.grade?.optionCount ?? 4;
   const gradeRules = request.grade ? [request.grade.instructions] : [];
+  const style = request.questionStyle ?? "multiple_choice";
+  const trueFalseRule =
+    'As de Verdadeiro ou Falso têm type "true_false", o prompt é uma afirmação e options são exatamente A "Verdadeiro" e B "Falso". Misture afirmações verdadeiras e falsas.';
 
   if (mode === "ai_assisted") {
     const candidatesJson = JSON.stringify({
@@ -334,17 +338,33 @@ function buildUserPrompt(request: AiGenerationRequest): string {
     return [
       `MODO: ai_assisted`,
       header,
-      `Tarefa: Complete o gabarito das questões parciais e transforme cada pergunta aberta abaixo em uma questão de múltipla escolha com ${optionCount} alternativas (${letters}), preservando o tema e o sentido original de cada enunciado e o respectivo sourceSlideIndex.`,
+      `Tarefa: Complete o gabarito das questões parciais e transforme cada pergunta aberta abaixo em ${
+        style === "true_false"
+          ? "uma afirmação de Verdadeiro ou Falso"
+          : style === "mixed"
+            ? `uma questão, alternando entre múltipla escolha com ${optionCount} alternativas (${letters}) e Verdadeiro ou Falso`
+            : `uma questão de múltipla escolha com ${optionCount} alternativas (${letters})`
+      }, preservando o tema e o sentido original de cada enunciado e o respectivo sourceSlideIndex.`,
+      ...(style === "multiple_choice" ? [] : [trueFalseRule]),
       ...gradeRules,
       `Questões para completar:\n${candidatesJson}`,
       `${contextLabel}\n${slideSummary}`,
     ].join("\n\n");
   }
 
+  const split = splitByStyle(style, targetCount);
+  const wanted =
+    style === "true_false"
+      ? `${targetCount} questões de Verdadeiro ou Falso`
+      : style === "mixed"
+        ? `${targetCount} questões, sendo ${split.multipleChoice} de múltipla escolha (${optionCount} alternativas: ${letters}) e ${split.trueFalse} de Verdadeiro ou Falso,`
+        : `${targetCount} questões de múltipla escolha (${optionCount} alternativas: ${letters})`;
+
   return [
     `MODO: ai_generated`,
     header,
-    `Tarefa: Gere exatamente ${targetCount} questões de múltipla escolha (${optionCount} alternativas: ${letters}) baseadas exclusivamente nos fatos/slides abaixo, com gabarito correto e explicação pedagógica curta.`,
+    `Tarefa: Gere exatamente ${wanted} baseadas exclusivamente nos fatos/slides abaixo, com gabarito correto e explicação pedagógica curta.`,
+    ...(style === "multiple_choice" ? [] : [trueFalseRule]),
     ...gradeRules,
     `${generatedLabel}\n${slideSummary}`,
   ].join("\n\n");
@@ -584,7 +604,11 @@ export function validateAiQuestions(
     const validatedQuestion = GameQuestionSchema.parse({
       id: `q_ai_${sourceSlideIndex ?? i + 1}_${i + 1}`,
       ...(sourceSlideIndex !== undefined ? { sourceSlideIndex } : {}),
-      type: rawQ.type,
+      // "Yes/No" and the like are two-option multiple choice.
+      type:
+        rawQ.type === "true_false" && !isTrueFalseOptions(cleanOptions.map((o) => o.text))
+          ? "multiple_choice"
+          : rawQ.type,
       prompt: cleanPrompt,
       ...(imageUrl ? { imageUrl } : {}),
       options: cleanOptions,

@@ -123,6 +123,11 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         existing.phase === "LOBBY"
           ? gameReducer(existing, { type: "START_GAME", nowMs: Date.now() })
           : existing;
+      // A game that cannot start yet goes back to the lobby, which says why.
+      if (normalized.phase === "LOBBY") {
+        router.replace(`/lobby/${sessionId}`);
+        return;
+      }
       setState(normalized);
       saveMatchState(normalized);
       return;
@@ -181,7 +186,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     return () => {
       cancelled = true;
     };
-  }, [initialSession, sessionId, user?.uid]);
+  }, [initialSession, router, sessionId, user?.uid]);
 
   const currentQuestion = state ? getCurrentQuestion(state) : undefined;
   const readingView =
