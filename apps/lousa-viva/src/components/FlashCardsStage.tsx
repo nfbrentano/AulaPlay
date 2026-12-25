@@ -128,21 +128,8 @@ export function FlashCardsStage({
         >
           {/* Face Frontal */}
           <div
-            role="button"
-            tabIndex={0}
-            aria-pressed={flashCards.isFlipped}
-            aria-label={
-              flashCards.isFlipped
-                ? t.boards.flashFrontHiddenAria
-                : t.boards.flashFrontAria
-            }
             onClick={onFlip}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onFlip();
-              }
-            }}
+            inert={flashCards.isFlipped}
             className={`flashcard-face min-h-[260px] sm:min-h-[320px] rounded-3xl border-2 p-6 sm:p-8 shadow-lg flex flex-col justify-between gap-4 cursor-pointer ${
               isDark
                 ? "border-indigo-400/50 bg-arena-surface text-slate-100"
@@ -215,16 +202,8 @@ export function FlashCardsStage({
 
           {/* Face Traseira (Verso) */}
           <div
-            role="button"
-            tabIndex={0}
-            aria-label={t.boards.flashBackAria}
             onClick={onFlip}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onFlip();
-              }
-            }}
+            inert={!flashCards.isFlipped}
             className={`flashcard-face flashcard-face-back min-h-[260px] sm:min-h-[320px] rounded-3xl border-2 p-6 sm:p-8 shadow-lg flex flex-col justify-between gap-4 cursor-pointer ${
               isDark
                 ? "border-emerald-500/70 bg-emerald-950/60 text-emerald-50"

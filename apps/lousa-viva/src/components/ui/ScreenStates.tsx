@@ -37,7 +37,7 @@ function StateShell({
   );
   if (layout === "card") return card;
   return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-page-focus flex-col items-center justify-center">
+    <main id="main" className="mobile-safe-shell mx-auto flex min-h-dvh max-w-page-focus flex-col items-center justify-center">
       {card}
       {footer && <div className="mt-4">{footer}</div>}
     </main>
@@ -99,7 +99,7 @@ export function LoadingState({
   );
   if (layout === "page") {
     return (
-      <main className="mobile-safe-shell flex min-h-dvh flex-col items-center justify-center">
+      <main id="main" className="mobile-safe-shell flex min-h-dvh flex-col items-center justify-center">
         {content}
         {footer && <div className="mt-4">{footer}</div>}
       </main>
@@ -199,15 +199,18 @@ const NOTICE_CLASS = {
 /** Connection lost or back, for live screens. See `useConnectionNotice`. */
 export function ConnectionNotice({
   state,
+  live = true,
   children,
 }: {
+  /** False when the notice sits inside a region that already announces it. */
+  live?: boolean;
   state: "lost" | "restored";
   children: ReactNode;
 }) {
   const Icon = state === "lost" ? WifiOffIcon : WifiIcon;
   return (
     <p
-      role="status"
+      role={live ? "status" : undefined}
       className={`flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-center text-sm font-bold ${NOTICE_CLASS[state]}`}
     >
       <Icon className="h-4 w-4 shrink-0" />

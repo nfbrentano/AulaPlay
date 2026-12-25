@@ -31,7 +31,7 @@ export function PageShell({
   children: ReactNode;
 }) {
   return (
-    <main className="flex min-h-dvh flex-col bg-page text-content">
+    <main id="main" className="flex min-h-dvh flex-col bg-page text-content">
       <div
         className={`mobile-safe-shell flex w-full flex-1 flex-col ${center ? "justify-center" : ""}`}
       >

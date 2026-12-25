@@ -226,6 +226,7 @@ function CenterKnotFlag({
 }) {
   return (
     <div
+      role="img"
       aria-label={ariaLabel}
       className="relative z-10 -mx-2 flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center"
     >
@@ -841,7 +842,7 @@ export function TugOfWarDualPanels({
                           isRevealed && isCorrect ? undefined : spec.border,
                         color: spec.text,
                       }}
-                      className={`arena-motion arena-option-btn select-none flex min-h-[44px] items-center justify-between gap-2.5 rounded-xl border-4 px-3 py-2.5 text-left shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:focus-visible:outline-indigo-400 ${
+                      className={`arena-motion arena-option-btn select-none flex min-h-[44px] items-center justify-between gap-2.5 rounded-xl border-4 px-3 py-2.5 text-left shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                         isEliminated ? "opacity-25 line-through" : ""
                       } ${isRevealed && !isCorrect ? "opacity-40" : ""} ${
                         !isRevealed && isLocked ? "opacity-50 grayscale-[35%]" : ""
@@ -873,6 +874,7 @@ export function TugOfWarDualPanels({
                         <span className="text-lg font-black shrink-0">
                           {option.id}
                         </span>
+                        {" "}
                         <span className="break-words text-sm sm:text-base font-bold">
                           {option.text}
                         </span>

@@ -48,3 +48,46 @@ Base da SDD `SDD/2026-12-24_ui-acessibilidade-e-atalhos-de-teclado.md`. Nenhum c
 - Nas dinâmicas, apenas o primeiro estado de cada uma; gabarito e placar só na Batalha de Equipes.
 - Zoom de 200%, movimento reduzido na prática e alvos em aparelho real.
 - Itens que o axe marcou como "incompletos" (contraste sobre gradiente ou imagem) não foram conferidos à mão.
+
+## Reauditoria — 2026-12-25
+
+Feita depois das correções da SDD, com axe-core 4.14 (mesmas regras), servidor local sem Firebase, navegador embutido em 1024×768 e a aula de demonstração.
+
+### Situação dos achados
+
+| # | Situação |
+|---|----------|
+| A01, A02 | Corrigidos antes, em `SDD/DONE/2026-12-24_fix-teclado-em-botao-focado-e-rotulos-das-alternativas.md`; Espaço no botão focado conferido de novo |
+| A03 | Preferências ganhou "Atalhos de uma tecla: ligados/desligados" |
+| A04 | Um título por rota, no idioma ativo |
+| A05, A06 | Sem `color-contrast` nas telas e estados abaixo (o ponteiro sobre os botões não foi simulado) |
+| A07 | Os cartões dos Flash Cards deixaram de ser controles; o teclado usa o botão "Virar" ou Espaço, e a face virada para trás sai da árvore de acessibilidade |
+| A08 | Cabo de Guerra, Memória e Abrir a Caixa: o nome começa pelo texto visível |
+| A09 | `aria-label` só em elementos com papel que o permite |
+| A10 | Região de anúncio permanente na Arena e na tela do aluno (falta ouvir com leitor de tela) |
+| A11 | Painel de atalhos (`?` e menu "Ajustes"), lido do mesmo mapeamento que trata as teclas |
+
+### Sem violações do axe
+
+- Início, login (claro e escuro), `/j`, página 404, Dashboard e Histórico (vazios).
+- Lobby, revisão de perguntas, Resultados.
+- Arena, nas 11 dinâmicas do lobby: pergunta ativa e, onde há, gabarito e placar; cartão virado na Memória; caixa aberta; ajuda de atalhos, menu "Ajustes" e tema escuro (Batalha de Equipes).
+
+### Teclado conferido
+
+- Primeiro Tab no lobby é "Pular para o conteúdo"; Enter leva ao título da aula.
+- Tab percorre o lobby inteiro e volta ao começo; Enter em "Começar o jogo" abre a partida.
+- `?` abre a ajuda e Esc fecha; Espaço no botão "+15s" focado soma o tempo sem pausar.
+- Com os atalhos desligados, `?`, `M` e `1` não fazem nada.
+
+### Continua sem auditar
+
+- Leitor de tela (VoiceOver, TalkBack): anúncios, gráfico BNCC e cartas.
+- Tela do aluno, sala ao vivo e QR Code (exigem sala real no Firebase).
+- Admin e telas com professor autenticado, gráfico BNCC com dados, modal de tradução, Crypto Hack.
+- Importar um arquivo só com o teclado.
+- Zoom de 200%, alvos em aparelho real e itens que o axe marca como "incompletos".
+
+### Limite conhecido
+
+As imagens das perguntas têm apenas um nome genérico ("imagem da pergunta"): o baralho não guarda descrição da imagem, então não há texto equivalente ao conteúdo.

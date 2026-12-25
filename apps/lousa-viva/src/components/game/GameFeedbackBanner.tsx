@@ -43,7 +43,7 @@ export interface GameFeedbackBannerProps {
   /** Optional circular team color dot displayed before the message. */
   accentColor?: string;
   /** Live region semantics (`status` by default). */
-  role?: "status" | "alert";
+  role?: "status" | "alert" | "none";
   /** Accessible label for screen readers. */
   ariaLabel?: string;
   /** Additional classes (e.g., entrance animation). */

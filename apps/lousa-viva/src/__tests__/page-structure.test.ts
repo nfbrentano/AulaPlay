@@ -73,6 +73,8 @@ describe("estrutura de página", () => {
       const html = renderToString(h(PageShell, { width, children: "x" }));
       expect(html).toContain(`max-w-page-${width}`);
       expect(html).toContain("mobile-safe-shell");
+      // Target of the "skip to content" link.
+      expect(html).toContain('<main id="main"');
     }
   });
 

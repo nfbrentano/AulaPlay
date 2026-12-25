@@ -31,7 +31,7 @@ export function StudentPinEntryClient() {
   }
 
   return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-page-focus flex-col items-center justify-center bg-arena-page">
+    <main id="main" className="mobile-safe-shell mx-auto flex min-h-dvh max-w-page-focus flex-col items-center justify-center bg-arena-page">
       <div className="w-full rounded-2xl border border-line bg-arena-surface p-6 shadow-sm">
         <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
           {t.student.pinEntryBadge}
