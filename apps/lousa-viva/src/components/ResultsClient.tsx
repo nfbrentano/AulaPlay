@@ -655,7 +655,7 @@ function ResultsScreen({
           }
           menu={<UserMenu />}
         >
-          <div className="no-print relative mt-4 flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
+          <div className="no-print relative mt-4 flex w-full flex-wrap items-center gap-2.5">
             {hasMissed ? (
               <GameButton
                 variant="primary"
@@ -690,50 +690,52 @@ function ResultsScreen({
                 {t.results.openNewLesson}
               </GameButton>
             )}
-            <GameButton
-              leftIcon={<MenuIcon />}
-              variant="secondary"
-              aria-expanded={optionsOpen}
-              aria-controls="results-options"
-              onClick={() => setOptionsOpen((value) => !value)}
-            >
-              {t.results.optionsBtn}
-            </GameButton>
-            {optionsOpen && (
+            <div className="md:relative">
+              <GameButton
+                leftIcon={<MenuIcon />}
+                variant="secondary"
+                aria-expanded={optionsOpen}
+                aria-controls="results-options"
+                onClick={() => setOptionsOpen((value) => !value)}
+              >
+                {t.results.optionsBtn}
+              </GameButton>
+              {optionsOpen && (
+                <div
+                  aria-hidden="true"
+                  className="fixed inset-0 z-30"
+                  onClick={() => setOptionsOpen(false)}
+                />
+              )}
               <div
-                aria-hidden="true"
-                className="fixed inset-0 z-30"
-                onClick={() => setOptionsOpen(false)}
-              />
-            )}
-            <div
-              id="results-options"
-              className={`absolute right-3 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] flex-col items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl sm:right-0 dark:border-slate-700 dark:bg-slate-900 ${
-                optionsOpen ? "flex" : "hidden"
-              }`}
-            >
-              <GameButton
-                variant="secondary"
-                className="w-full"
-                leftIcon={<DownloadIcon />}
-                onClick={() => {
-                  setOptionsOpen(false);
-                  handleDownloadCsv();
-                }}
+                id="results-options"
+                className={`absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] flex-col items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl md:right-0 lg:left-0 lg:right-auto dark:border-slate-700 dark:bg-slate-900 ${
+                  optionsOpen ? "flex" : "hidden"
+                }`}
               >
-                {t.results.downloadCsv}
-              </GameButton>
-              <GameButton
-                variant="secondary"
-                className="w-full"
-                leftIcon={<PrinterIcon />}
-                onClick={() => {
-                  setOptionsOpen(false);
-                  handlePrintPdf();
-                }}
-              >
-                {t.results.printPdf}
-              </GameButton>
+                <GameButton
+                  variant="secondary"
+                  className="w-full"
+                  leftIcon={<DownloadIcon />}
+                  onClick={() => {
+                    setOptionsOpen(false);
+                    handleDownloadCsv();
+                  }}
+                >
+                  {t.results.downloadCsv}
+                </GameButton>
+                <GameButton
+                  variant="secondary"
+                  className="w-full"
+                  leftIcon={<PrinterIcon />}
+                  onClick={() => {
+                    setOptionsOpen(false);
+                    handlePrintPdf();
+                  }}
+                >
+                  {t.results.printPdf}
+                </GameButton>
+              </div>
             </div>
           </div>
         </PageHeader>
