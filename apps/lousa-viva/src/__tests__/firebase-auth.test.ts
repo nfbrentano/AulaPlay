@@ -36,15 +36,15 @@ describe("Firebase Auth, Route Guards, Server Token Verification & Firestore Rul
     ).toMatch(/E-mail ou senha incorretos/i);
     expect(
       translateFirebaseAuthError({ code: "auth/popup-closed-by-user" }),
-    ).toMatch(/fechada antes de concluir/i);
+    ).toMatch(/fechada antes de terminar/i);
     expect(
       translateFirebaseAuthError({ code: "auth/weak-password" }),
     ).toMatch(/pelo menos 6 caracteres/i);
     expect(
       translateFirebaseAuthError({ code: "auth/unauthorized-domain" }),
-    ).toMatch(/domínio ainda não está autorizado/i);
+    ).toMatch(/ainda não está liberada neste site/i);
     expect(translateFirebaseAuthError(new Error("unknown"))).toMatch(
-      /Não foi possível concluir a autenticação/i,
+      /Não foi possível entrar agora/i,
     );
   });
 

@@ -7,6 +7,7 @@ import type {
   ReactNode,
 } from "react";
 import Link from "next/link";
+import { Spinner } from "./ScreenStates";
 
 export type GameButtonVariant =
   | "primary"
@@ -228,10 +229,7 @@ export function GameButton(
   const mergedClassName = `${presentation.className} ${className}`.trim();
 
   const spinner = loading ? (
-    <span
-      aria-hidden="true"
-      className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"
-    />
+    <Spinner size={16} inherit />
   ) : null;
 
   const content =

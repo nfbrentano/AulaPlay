@@ -6,7 +6,7 @@ import type {
   TeamState,
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
-import { GameButton } from "@/components/ui";
+import { CheckIcon, GameButton, RotateCcwIcon } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 
 interface SpeakingCardsStageProps {
@@ -232,6 +232,7 @@ export function SpeakingCardsStage({
             disabled={remainingCount <= 1}
             onClick={onReturnCard}
           >
+            <RotateCcwIcon />
             {t.boards.speakingReturnDeck}
           </GameButton>
 
@@ -272,6 +273,7 @@ export function SpeakingCardsStage({
                     : undefined
                 }
               >
+                <CheckIcon />
                 {formatMessage(t.boards.speakingHitBtn, {
                   team: activeTeam?.name ?? t.boards.speakingTeamFallback,
                 })}
@@ -283,6 +285,7 @@ export function SpeakingCardsStage({
               accent="emerald"
               onClick={() => onMarkResult("done")}
             >
+              <CheckIcon />
               {remainingCount <= 1
                   ? t.boards.speakingLastDoneBtn
                   : t.boards.speakingNextDoneBtn}

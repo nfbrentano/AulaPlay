@@ -2,7 +2,7 @@
 
 import { PreferencesButton } from "./PreferencesButton";
 import { useEffect, useRef, useState } from "react";
-import { GameButton } from "@/components/ui";
+import { GameButton, MenuIcon } from "@/components/ui";
 import { checkIsAdmin } from "@/lib/admin-firestore";
 import { formatMessage } from "@/lib/i18n";
 import { useAuth } from "./AuthProvider";
@@ -96,7 +96,7 @@ export function UserMenu() {
       aria-hidden="true"
       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
     >
-      {teacher ? initials : "☰"}
+      {teacher ? initials : <MenuIcon />}
     </span>
   );
 

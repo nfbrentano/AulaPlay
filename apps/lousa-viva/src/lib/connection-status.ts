@@ -90,3 +90,23 @@ export function useConnectionLost(active: boolean): boolean {
 
   return lost;
 }
+
+export const RESTORED_NOTICE_MS = 3_000;
+
+/** "lost" while there is no connection, then "restored" for a few seconds. */
+export function useConnectionNotice(lost: boolean): "lost" | "restored" | null {
+  const [wasLost, setWasLost] = useState(false);
+
+  useEffect(() => {
+    if (lost) {
+      setWasLost(true);
+      return;
+    }
+    if (!wasLost) return;
+    const timer = setTimeout(() => setWasLost(false), RESTORED_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [lost, wasLost]);
+
+  if (lost) return "lost";
+  return wasLost ? "restored" : null;
+}

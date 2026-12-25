@@ -20,12 +20,16 @@ import { useLocale } from "@/components/LocaleProvider";
 import {
   ArrowLeftIcon,
   DownloadIcon,
+  type DynamicBadgeIconId,
   DynamicIcon,
+  ErrorState,
   Field,
   GameButton,
+  LoadingState,
+  MenuIcon,
   PrinterIcon,
   RotateCcwIcon,
-  type DynamicBadgeIconId,
+  StarIcon,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
@@ -62,6 +66,7 @@ import {
   saveTeacherSession,
 } from "@/lib/teacher-firestore";
 import { ReviewMissedModal } from "./ReviewMissedModal";
+import { toUserMessage } from "@/lib/user-message";
 
 interface ResultsClientProps {
   sessionId: string;
@@ -405,7 +410,7 @@ function ResultsScreen({
       };
       if (!res.ok || !data.sessionId) {
         setReinforcementError(
-          data.message ?? t.results.reinforcementApiError,
+          toUserMessage(data.message, t.results.reinforcementApiError, locale),
         );
         return;
       }
@@ -426,7 +431,7 @@ function ResultsScreen({
         return;
       }
       setReinforcementError(
-        err instanceof Error ? err.message : t.results.reinforcementGenericError,
+        toUserMessage(err, t.results.reinforcementGenericError, locale),
       );
     } finally {
       setReinforcementBusy(null);
@@ -435,32 +440,22 @@ function ResultsScreen({
 
   if (!hydrated) {
     return (
-      <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
-        <progress aria-label={t.results.loadingAria} className="loading-spinner" />
-      </main>
+      <LoadingState layout="page" label={t.results.loadingAria} />
     );
   }
 
   if (!summary) {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <h1 className="text-xl font-bold text-content">
-            {t.results.notFoundTitle}
-          </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            {t.results.notFoundHint}
-          </p>
-          <GameButton
-            variant="primary"
-            href="/"
-            leftIcon={<ArrowLeftIcon />}
-            className="mt-5"
-          >
+      <ErrorState
+        layout="page"
+        title={t.results.notFoundTitle}
+        description={t.results.notFoundHint}
+        actions={
+          <GameButton variant="primary" href="/" leftIcon={<ArrowLeftIcon />}>
             {t.results.openNewLesson}
           </GameButton>
-        </div>
-      </main>
+        }
+      />
     );
   }
 
@@ -633,12 +628,13 @@ function ResultsScreen({
               </GameButton>
             )}
             <GameButton
+              leftIcon={<MenuIcon />}
               variant="secondary"
               aria-expanded={optionsOpen}
               aria-controls="results-options"
               onClick={() => setOptionsOpen((value) => !value)}
             >
-              <span aria-hidden="true">☰</span> {t.results.optionsBtn}
+              {t.results.optionsBtn}
             </GameButton>
             {optionsOpen && (
               <div
@@ -1033,9 +1029,10 @@ function ResultsScreen({
                 <span
                   key={badge.id}
                   title={badge.description}
-                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200"
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200"
                 >
-                  ★ {badge.label}
+                  <StarIcon filled className="h-3 w-3 shrink-0" />
+                  {badge.label}
                 </span>
               ))}
             </div>

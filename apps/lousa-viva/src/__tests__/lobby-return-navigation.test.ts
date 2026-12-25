@@ -162,7 +162,7 @@ describe("Voltar para o lobby e retomar partida (SDD 2026-12-22)", () => {
       ),
     );
     expect(htmlNoReturn).toContain('href="/"');
-    expect(htmlNoReturn).toContain("Voltar ao Início");
+    expect(htmlNoReturn).toContain("Voltar ao início");
     expect(htmlNoReturn).toContain("min-h-[44px]");
 
     const htmlWithReturn = renderToString(
@@ -183,8 +183,8 @@ describe("Voltar para o lobby e retomar partida (SDD 2026-12-22)", () => {
     expect(htmlWithReturn).toContain(
       'href="https://stacy.example.com/lesson/123"',
     );
-    expect(htmlWithReturn).toContain("Voltar para a Aula");
-    expect(htmlWithReturn).not.toContain("Voltar ao Início");
+    expect(htmlWithReturn).toContain("Voltar para a aula");
+    expect(htmlWithReturn).not.toContain("Voltar ao início");
   });
 
   it("CT02 & CT03: ArenaClient exposes Back to Lobby button with confirmation modal and preserves match state offline", () => {
@@ -278,12 +278,12 @@ describe("Voltar para o lobby e retomar partida (SDD 2026-12-22)", () => {
     expect(auditDictionaryKeyParity(PT_BR_MESSAGES, EN_US_MESSAGES)).toEqual(
       [],
     );
-    expect(EN_US_MESSAGES.lobby.headerBackHomeBtn).toBe("Back to Home");
-    expect(EN_US_MESSAGES.lobby.continueGameBtn).toBe("Continue Match");
-    expect(EN_US_MESSAGES.lobby.newMatchBtn).toBe("New Match");
-    expect(EN_US_MESSAGES.arena.backToLobbyBtn).toBe("Back to Lobby");
+    expect(EN_US_MESSAGES.lobby.headerBackHomeBtn).toBe("Back to home");
+    expect(EN_US_MESSAGES.lobby.continueGameBtn).toBe("Continue game");
+    expect(EN_US_MESSAGES.lobby.newMatchBtn).toBe("New game");
+    expect(EN_US_MESSAGES.arena.backToLobbyBtn).toBe("Back to lobby");
     expect(EN_US_MESSAGES.arena.backToLobbyConfirmTitle).toBe(
-      "Return to Lobby?",
+      "Return to lobby?",
     );
   });
 });

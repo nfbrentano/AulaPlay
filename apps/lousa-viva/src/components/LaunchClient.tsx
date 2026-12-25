@@ -2,7 +2,6 @@
 
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CanonicalLessonSource, GameDeck } from "@lousa-viva/contracts";
 import { useAuth } from "@/components/AuthProvider";
@@ -36,6 +35,8 @@ import {
   saveTeacherDeck,
   saveTeacherSession,
 } from "@/lib/teacher-firestore";
+import { ErrorState, GameButton, LoadingState } from "@/components/ui";
+import { toUserMessage } from "@/lib/user-message";
 
 type LaunchMode = "fragment" | "postmessage" | "deeplink" | "extension" | "invalid";
 
@@ -311,7 +312,7 @@ export function LaunchClient({
 
           if (!response.ok || !data.sessionId) {
             setErrorMessage(
-              data.message ?? resolveT().launch.processErrorFallback,
+              toUserMessage(data.message, resolveT().launch.processErrorFallback, resolveInitialAppLocale()),
             );
             return;
           }
@@ -329,9 +330,7 @@ export function LaunchClient({
         } catch (err) {
           if (!cancelled) {
             setErrorMessage(
-              err instanceof Error && shouldUseClientSideIngest()
-                ? err.message
-                : resolveT().launch.sendSlidesErr,
+              toUserMessage(err, resolveT().launch.sendSlidesErr, resolveInitialAppLocale()),
             );
           }
         }
@@ -388,7 +387,7 @@ export function LaunchClient({
 
         if (!response.ok || !data.sessionId) {
           setErrorMessage(
-            data.message ?? resolveT().launch.stacyFetchErr,
+            toUserMessage(data.message, resolveT().launch.stacyFetchErr, resolveInitialAppLocale()),
           );
           return;
         }
@@ -530,7 +529,7 @@ export function LaunchClient({
         };
         if (!response.ok || !data.sessionId) {
           setErrorMessage(
-            data.message ?? resolveT().launch.processErrorFallback,
+            toUserMessage(data.message, resolveT().launch.processErrorFallback, resolveInitialAppLocale()),
           );
           return;
         }
@@ -821,7 +820,7 @@ export function LaunchClient({
         if (cancelled) return;
         if (!response.ok || !data.sessionId) {
           setErrorMessage(
-            data.message ?? resolveT().launch.extProcessSlidesErr,
+            toUserMessage(data.message, resolveT().launch.extProcessSlidesErr, resolveInitialAppLocale()),
           );
           return;
         }
@@ -842,9 +841,7 @@ export function LaunchClient({
       } catch (err) {
         if (!cancelled) {
           setErrorMessage(
-            err instanceof Error
-              ? err.message
-              : resolveT().launch.extCaptureErr,
+            toUserMessage(err, resolveT().launch.extCaptureErr, resolveInitialAppLocale()),
           );
         }
       }
@@ -869,49 +866,35 @@ export function LaunchClient({
     safeReturnUrl ??
     sanitizeExtensionReturnUrl(extensionHandoff?.returnUrl, allowedStacyOrigins);
 
-  return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center text-center">
-      {!errorMessage ? (
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <progress
-            aria-label={t.launch.connectingAria}
-            className="loading-spinner mx-auto"
-          />
-          <h1 className="mt-4 text-xl font-bold text-content">
-            {t.launch.openingHeading}
-          </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            {statusMessage ?? t.launch.connectingSlides}
-          </p>
-        </div>
-      ) : (
-        <div
-          role="alert"
-          className="w-full rounded-2xl border border-red-200 bg-white p-6 sm:p-8 shadow-sm dark:border-red-900 dark:bg-slate-900"
-        >
-          <h1 className="text-xl font-bold text-red-800 dark:text-red-300">
-            {t.launch.errorHeading}
-          </h1>
-          <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{errorMessage}</p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+  if (errorMessage) {
+    return (
+      <ErrorState
+        layout="page"
+        footer={<PreferencesButton appearance="discreet" />}
+        title={t.launch.errorHeading}
+        description={errorMessage}
+        actions={
+          <>
             {effectiveSafeReturnUrl && (
-              <a
-                href={effectiveSafeReturnUrl}
-                className="touch-target justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
+              <GameButton variant="secondary" href={effectiveSafeReturnUrl}>
                 {t.launch.backToLessonBtn}
-              </a>
+              </GameButton>
             )}
-            <Link
-              href="/"
-              className="touch-target justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover"
-            >
+            <GameButton variant="primary" href="/">
               {t.launch.importManuallyBtn}
-            </Link>
-          </div>
-        </div>
-      )}
-      <PreferencesButton appearance="discreet" className="mt-4 self-center" />
-    </main>
+            </GameButton>
+          </>
+        }
+      />
+    );
+  }
+
+  return (
+    <LoadingState
+      layout="page"
+      footer={<PreferencesButton appearance="discreet" />}
+      label={t.launch.openingHeading}
+      detail={statusMessage ?? t.launch.connectingSlides}
+    />
   );
 }

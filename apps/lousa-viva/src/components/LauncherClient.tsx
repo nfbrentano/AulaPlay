@@ -23,9 +23,14 @@ import {
   BarChartIcon,
   ConfirmDialog,
   DownloadIcon,
+  EmptyState,
+  ErrorState,
   Field,
   GameButton,
+  LoadingState,
   PlayIcon,
+  RotateCcwIcon,
+  Spinner,
 } from "@/components/ui";
 import {
   createEmptyTeacherPreferences,
@@ -80,6 +85,7 @@ import {
   commitPreferencesOptimistically,
   pruneDeletedDeckFromPreferences,
 } from "@/lib/teacher-preferences";
+import { toUserMessage } from "@/lib/user-message";
 
 interface LauncherClientProps {
   simulatorEnabled: boolean;
@@ -110,6 +116,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [roomToClose, setRoomToClose] = useState<string | null>(null);
   const [activeRooms, setActiveRooms] = useState<LiveRoomDoc[]>([]);
+  const [loadingRooms, setLoadingRooms] = useState(false);
+  const [savedLoadFailed, setSavedLoadFailed] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
 
   const [textInput, setTextInput] = useState("");
   const [lessonTitle, setLessonTitle] = useState("");
@@ -159,9 +168,12 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       preferencesRef.current = createEmptyTeacherPreferences();
       setPreferencesError(null);
       setActiveRooms([]);
+      setSavedLoadFailed(false);
       return;
     }
     let cancelled = false;
+    setSavedLoadFailed(false);
+    setLoadingRooms(true);
     setLoadingRecentDecks(true);
     void listRecentTeacherDecks(user.uid, 50)
       .then((decks) => {
@@ -172,6 +184,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       .catch(() => {
         if (!cancelled) {
           setRecentDecks([]);
+          setSavedLoadFailed(true);
         }
       })
       .finally(() => {
@@ -204,13 +217,17 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       .catch(() => {
         if (!cancelled) {
           setActiveRooms([]);
+          setSavedLoadFailed(true);
         }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRooms(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [user?.uid]);
+  }, [reloadCount, user?.uid]);
 
   function finishClientIngest(
     result: ClientIngestResult,
@@ -235,7 +252,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   async function handleReopenSavedDeck(saved: SavedTeacherDeck) {
     setIngestError(null);
     setIsLoading(true);
-    setLoadingMessage(`Reabrindo "${saved.title}"...`);
+    setLoadingMessage(formatMessage(t.launcher.msgReopening, { title: saved.title }));
     try {
       if (shouldUseClientSideIngest()) {
         const result = ingestDeckClient(saved.gameDeck, {
@@ -262,7 +279,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       };
       if (!response.ok || !data.sessionId) {
         setIngestError(
-          data.message ?? "Não foi possível reabrir este baralho salvo.",
+          toUserMessage(data.message, t.launcher.errReopen, locale),
         );
         setIsLoading(false);
         return;
@@ -276,7 +293,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       }
       router.push(`/lobby/${data.sessionId}`);
     } catch {
-      setIngestError("Erro de rede ao reabrir o baralho salvo.");
+      setIngestError(t.launcher.errReopen);
       setIsLoading(false);
     }
   }
@@ -323,11 +340,11 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       if (pruned.changed) {
         void handleApplyPreferences(
           pruned.next,
-          "Não foi possível limpar o baralho excluído das preferências.",
+          t.decks.errCleanup,
         );
       }
     } catch {
-      setIngestError("Não foi possível excluir o baralho salvo.");
+      setIngestError(t.decks.errDelete);
     }
   }
 
@@ -687,7 +704,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
         warning?: string;
       };
       if (!response.ok || !data.sessionId) {
-        setIngestError(data.message ?? t.launcher.errImportFailed);
+        setIngestError(toUserMessage(data.message, t.launcher.errImportFailed, locale));
         setIsLoading(false);
         return;
       }
@@ -714,9 +731,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       router.push(`/lobby/${data.sessionId}`);
     } catch (err) {
       setIngestError(
-        err instanceof Error && shouldUseClientSideIngest()
-          ? err.message
-          : t.launcher.errNetwork,
+        toUserMessage(
+          err,
+          shouldUseClientSideIngest()
+            ? t.launcher.errImportFailed
+            : t.launcher.errNetwork,
+          locale,
+        ),
       );
       setIsLoading(false);
     }
@@ -768,17 +789,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           aria-live="polite"
           className="mb-8 flex items-center gap-4 rounded-xl border border-indigo-200 bg-indigo-50 p-5 dark:border-indigo-900 dark:bg-indigo-950/50"
         >
-          <progress
-            aria-label={t.launcher.loadingAria}
-            className="loading-spinner shrink-0"
-          />
+          <Spinner />
           <div className="flex-1">
             <p className="font-semibold text-indigo-950 dark:text-indigo-100">{loadingMessage}</p>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              <div className="h-2.5 animate-pulse rounded bg-indigo-200 dark:bg-indigo-800" />
-              <div className="h-2.5 animate-pulse rounded bg-indigo-200 dark:bg-indigo-800" />
-              <div className="h-2.5 animate-pulse rounded bg-indigo-200 dark:bg-indigo-800" />
-            </div>
           </div>
         </div>
       )}
@@ -1182,21 +1195,27 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 ))}
               </ul>
             </section>
+          ) : loadingRooms ? (
+            <LoadingState label={t.launcher.loadingRooms} />
+          ) : savedLoadFailed ? (
+            <ErrorState
+              title={t.launcher.savedLoadError}
+              description={t.errors.checkConnection}
+              actions={
+                <GameButton
+                  variant="secondary"
+                  leftIcon={<RotateCcwIcon />}
+                  onClick={() => setReloadCount((count) => count + 1)}
+                >
+                  {t.common.retry}
+                </GameButton>
+              }
+            />
           ) : (
-            <section
-              aria-labelledby="empty-rooms-heading"
-              className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-5 text-center dark:border-slate-700 dark:bg-slate-800/40"
-            >
-              <h2
-                id="empty-rooms-heading"
-                className="text-sm font-semibold text-slate-800 dark:text-slate-200"
-              >
-                {t.launcher.emptyRoomsTitle}
-              </h2>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                {t.launcher.emptyRoomsHint}
-              </p>
-            </section>
+            <EmptyState
+              title={t.launcher.emptyRoomsTitle}
+              description={t.launcher.emptyRoomsHint}
+            />
           )}
 
           {user &&
@@ -1214,21 +1233,16 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 onReopenDeck={(saved) => void handleReopenSavedDeck(saved)}
                 onDeleteDeck={(deckId) => void handleDeleteSavedDeck(deckId)}
               />
-            ) : (
-            <section
-              aria-labelledby="empty-decks-heading"
-              className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-5 text-center dark:border-slate-700 dark:bg-slate-800/40"
-            >
-              <h2
-                id="empty-decks-heading"
-                className="text-sm font-semibold text-slate-800 dark:text-slate-200"
-              >
-                {t.launcher.emptyDecksTitle}
-              </h2>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                {t.launcher.emptyDecksHint}
-              </p>
-            </section>
+            ) : savedLoadFailed ? null : (
+            <EmptyState
+              title={t.launcher.emptyDecksTitle}
+              description={t.launcher.emptyDecksHint}
+              actions={
+                <GameButton variant="secondary" href="#import-heading">
+                  {t.launcher.heroImportCta}
+                </GameButton>
+              }
+            />
           )}
 
         {/* Conectar Slides do Navegador — secundário, recolhido por padrão */}

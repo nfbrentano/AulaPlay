@@ -1,16 +1,10 @@
 "use client";
 
 import { useLocale } from "@/components/LocaleProvider";
+import { LoadingState } from "@/components/ui";
 
 export default function Loading() {
   const { t } = useLocale();
 
-  return (
-    <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
-      <progress
-        aria-label={t.appStates.loadingAria}
-        className="loading-spinner"
-      />
-    </main>
-  );
+  return <LoadingState layout="page" label={t.common.loading} />;
 }

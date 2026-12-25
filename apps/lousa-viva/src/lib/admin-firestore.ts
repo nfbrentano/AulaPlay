@@ -40,6 +40,7 @@ import {
   isValidBasicEmail,
 } from "./firebase-auth-shared";
 import {
+  assertListReachedServer,
   getFirebaseApp,
   getFirebaseAuth,
   getFirebaseDb,
@@ -707,6 +708,7 @@ export async function listTeachersForAdmin(
       limit(TEACHERS_PAGE_SIZE),
     ),
   );
+  assertListReachedServer(snap);
 
   return {
     teachers: snap.docs.map((docSnap) =>
@@ -846,6 +848,7 @@ export async function listAiKeysForAdmin(
       limit(safeLimit),
     ),
   );
+  assertListReachedServer(snap);
 
   return snap.docs.map((docSnap) => {
     const data = docSnap.data() as {

@@ -415,7 +415,7 @@ describe("Banco Vetorial de Fatos no cliente (arquivos grandes)", () => {
       aiKey: { apiKey: "AIzaSyInvalidKey", model: "gemini-3.5-flash-lite" },
     });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(authFail.aiWarning).toContain("API key not valid");
+    expect(authFail.aiWarning).toContain("A chave de IA não foi aceita");
 
     // Exhausted 503 across all fallback models uses local fallback with capacity guidance
     fetchSpy.mockReset();
@@ -434,7 +434,7 @@ describe("Banco Vetorial de Fatos no cliente (arquivos grandes)", () => {
       aiKey: { apiKey: "AIzaSyTest123456", model: "gemini-3.5-flash-lite" },
     });
     expect(exhausted.gameDeck.questions.length).toBeGreaterThan(0);
-    expect(exhausted.aiWarning).toContain("sobrecarregado");
+    expect(exhausted.aiWarning).toContain("A IA está ocupada agora");
     expect(exhausted.aiWarning).not.toContain("painel Admin");
   });
 });

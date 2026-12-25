@@ -46,9 +46,9 @@ import { saveMatchState, saveMatchSummary } from "@/lib/match-storage";
 const SESSION_ID = "sess_real_1";
 const PIN = "482910";
 const LESSON = "Fotossíntese na escola";
-const LOBBY_ERROR = "Sessão não encontrada";
-const PIN_ERROR = "Código de sala inválido";
-const ROOM_ERROR = "Sala não encontrada";
+const LOBBY_ERROR = "Aula não encontrada";
+const PIN_ERROR = "Esse PIN não vale";
+const ROOM_ERROR = "Confira os 6 números";
 
 const session: PublicGameSession = {
   sessionId: SESSION_ID,

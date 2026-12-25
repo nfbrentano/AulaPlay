@@ -1,3 +1,10 @@
+import {
+  DEFAULT_APP_LOCALE,
+  getMessages,
+  type AppLocale,
+  type MessagesDictionary,
+} from "./i18n";
+
 export const FIREBASE_SESSION_COOKIE_NAME = "aulaplay_session";
 
 const JWT_SEGMENT_PATTERN = /^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/;
@@ -217,53 +224,37 @@ export function isFunctionsUnavailableError(error: unknown): boolean {
   return false;
 }
 
-export function translateFirebaseAuthError(error: unknown): string {
+const AUTH_ERROR_KEYS: Record<string, keyof MessagesDictionary["authErrors"]> = {
+  "auth/invalid-credential": "wrongCredentials",
+  "auth/wrong-password": "wrongCredentials",
+  "auth/user-not-found": "wrongCredentials",
+  "auth/invalid-email": "invalidEmail",
+  "auth/email-already-in-use": "emailInUse",
+  "auth/weak-password": "weakPassword",
+  "auth/too-many-requests": "tooManyRequests",
+  "auth/popup-closed-by-user": "popupClosed",
+  "auth/popup-blocked": "popupBlocked",
+  "auth/cancelled-popup-request": "popupAlreadyOpen",
+  "auth/unauthorized-domain": "notConfigured",
+  "auth/operation-not-allowed": "notConfigured",
+  "auth/expired-action-code": "linkExpired",
+  "auth/invalid-action-code": "linkInvalid",
+  "auth/user-mismatch": "linkOtherEmail",
+  "auth/requires-recent-login": "confirmationExpired",
+  "auth/network-request-failed": "network",
+  "auth/user-disabled": "userDisabled",
+};
+
+/** Sign-in failure as text for the user; the code goes to the console. */
+export function translateFirebaseAuthError(
+  error: unknown,
+  locale: AppLocale = DEFAULT_APP_LOCALE,
+): string {
   const code =
     typeof error === "string"
       ? error
-      : error &&
-          typeof error === "object" &&
-          "code" in error &&
-          typeof (error as { code?: unknown }).code === "string"
-        ? (error as { code: string }).code
-        : "";
-
-  switch (code) {
-    case "auth/invalid-credential":
-    case "auth/wrong-password":
-    case "auth/user-not-found":
-      return "E-mail ou senha incorretos. Confira seus dados e tente novamente.";
-    case "auth/invalid-email":
-      return "Informe um endereço de e-mail válido.";
-    case "auth/email-already-in-use":
-      return "Já existe uma conta cadastrada com este e-mail. Tente entrar ou recuperar sua senha.";
-    case "auth/weak-password":
-      return "A senha precisa ter pelo menos 6 caracteres.";
-    case "auth/too-many-requests":
-      return "Muitas tentativas em sequência. Aguarde alguns minutos e tente novamente.";
-    case "auth/popup-closed-by-user":
-      return "A janela de login do Google foi fechada antes de concluir. Tente novamente.";
-    case "auth/popup-blocked":
-      return "O navegador bloqueou a janela do Google. Permita pop-ups para este site e tente novamente.";
-    case "auth/cancelled-popup-request":
-      return "Outra janela de login já está aberta. Conclua o acesso ou tente novamente.";
-    case "auth/unauthorized-domain":
-      return "Este domínio ainda não está autorizado no Firebase Authentication. Adicione o domínio nas configurações do projeto.";
-    case "auth/expired-action-code":
-      return "Este link de acesso expirou. Peça ao administrador para reenviar o convite ou use 'Esqueci minha senha' na tela de login.";
-    case "auth/invalid-action-code":
-      return "Este link de acesso é inválido ou já foi utilizado. Peça ao administrador para reenviar o convite.";
-    case "auth/user-mismatch":
-      return "O e-mail informado não corresponde ao link de convite recebido.";
-    case "auth/requires-recent-login":
-      return "A confirmação expirou. Abra novamente o link mais recente enviado ao seu e-mail.";
-    case "auth/operation-not-allowed":
-      return "Este método de login ainda não está ativado no projeto Firebase (ative E-mail/Senha e Link por E-mail no Firebase Console).";
-    case "auth/network-request-failed":
-      return "Falha de conexão com o Firebase. Verifique sua internet e tente novamente.";
-    case "auth/user-disabled":
-      return "Esta conta foi desativada. Entre em contato com o suporte.";
-    default:
-      return "Não foi possível concluir a autenticação. Tente novamente em instantes.";
-  }
+      : ((error as { code?: unknown } | null)?.code ?? "");
+  const key = AUTH_ERROR_KEYS[String(code)] ?? "generic";
+  if (key === "generic" || key === "notConfigured") console.error(error);
+  return getMessages(locale).authErrors[key];
 }

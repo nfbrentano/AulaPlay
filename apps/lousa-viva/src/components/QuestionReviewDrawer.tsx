@@ -12,6 +12,7 @@ import {
 import { ConfirmDialog, Dialog, Field, GameButton } from "@/components/ui";
 import { useLocale } from "@/components/LocaleProvider";
 import { formatMessage } from "@/lib/i18n";
+import { toUserMessage } from "@/lib/user-message";
 
 interface QuestionReviewDrawerProps {
   open: boolean;
@@ -32,7 +33,7 @@ export function QuestionReviewDrawer({
   onSaveDeck,
   onRegenerateQuestion,
 }: QuestionReviewDrawerProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [guardWarning, setGuardWarning] = useState<string | null>(null);
   const [questionToDelete, setQuestionToDelete] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -90,9 +91,7 @@ export function QuestionReviewDrawer({
       setSaveFeedback({
         kind: "error",
         text:
-          err instanceof Error
-            ? err.message
-            : t.drawer.saveErrorFallback,
+          toUserMessage(err, t.drawer.saveErrorFallback, locale),
       });
     } finally {
       setSaving(false);
@@ -113,9 +112,7 @@ export function QuestionReviewDrawer({
       setSaveFeedback({
         kind: "error",
         text:
-          err instanceof Error
-            ? err.message
-            : t.drawer.regenerateErrorFallback,
+          toUserMessage(err, t.drawer.regenerateErrorFallback, locale),
       });
     } finally {
       setRegeneratingId(null);

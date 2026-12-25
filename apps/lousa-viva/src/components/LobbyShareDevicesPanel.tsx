@@ -24,6 +24,7 @@ import {
   listRecentTeacherDecks,
   type SavedTeacherDeck,
 } from "@/lib/teacher-firestore";
+import { toUserMessage } from "@/lib/user-message";
 
 interface LobbyShareDevicesPanelProps {
   current: MatchState;
@@ -92,12 +93,12 @@ export function LobbyShareDevicesPanel({
   async function handleCreateLiveRoom() {
     if (!userUid) {
       setErrorMsg(
-        "Faça login como professor para criar salas compartilhadas por QR Code.",
+        t.liveRoom.loginRequired,
       );
       return;
     }
     if (activeQuestions.length === 0) {
-      setErrorMsg("Ative pelo menos 1 questão no baralho antes de compartilhar.");
+      setErrorMsg(t.liveRoom.noQuestionsError);
       return;
     }
 
@@ -131,7 +132,7 @@ export function LobbyShareDevicesPanel({
 
       const combinedTitle =
         totalGames > 1
-          ? `${current.lessonTitle} (+${totalGames - 1} ${totalGames - 1 === 1 ? "jogo" : "jogos"})`
+          ? `${current.lessonTitle} (+${totalGames - 1} ${totalGames - 1 === 1 ? t.liveRoom.gameSingular : t.liveRoom.gamePlural})`
           : current.lessonTitle;
 
       const origin =
@@ -177,9 +178,7 @@ export function LobbyShareDevicesPanel({
       await refreshRoomsAndDecks();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : t.liveRoom.firebaseNotConfigured,
+        toUserMessage(err, t.liveRoom.createRoomError, locale),
       );
     } finally {
       setCreating(false);

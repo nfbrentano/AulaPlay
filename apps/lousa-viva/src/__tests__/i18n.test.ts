@@ -273,11 +273,11 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
 
     // Teacher view offers the preferences panel (language lives there)
     expect(html).toContain("Preferências");
-    expect(html).toContain("Iniciar Jogo");
+    expect(html).toContain("Começar o jogo");
 
     // Original deck content remains verbatim even under en-US lookup helpers
     const enDict = getMessages("en-US");
-    expect(enDict.lobby.startGameBtn).toBe("Start Game");
+    expect(enDict.lobby.startGameBtn).toBe("Start game");
     expect(session.gameDeck.questions[0]?.prompt).toBe(
       "Qual mudança de estado transforma água líquida em vapor?",
     );
@@ -286,21 +286,21 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
     // Placeholder interpolation test
     expect(
       formatMessage(enDict.lobby.reviewQuestionsBtn, { count: 12 }),
-    ).toBe("Review Questions (12)");
+    ).toBe("Review questions (12)");
   });
 
   it("CT03: guarantees student views offer no inline language switch and inherit room locale", () => {
     const pinHtml = renderToString(
       createElement(LocaleProvider, null, createElement(StudentPinEntryClient)),
     );
-    expect(pinHtml).toContain("AulaPlay · Entrar na Sala");
+    expect(pinHtml).toContain("AulaPlay · Entrar na sala");
     expect(pinHtml).not.toContain("PT-BR");
     expect(pinHtml).not.toContain("EN-US");
 
     const disabledHtml = renderToString(
       createElement(LocaleProvider, null, createElement(StudentModeDisabledNotice)),
     );
-    expect(disabledHtml).toContain("Modo por celular indisponível");
+    expect(disabledHtml).toContain("Por aqui não dá para jogar");
     expect(disabledHtml).not.toContain("PT-BR");
     expect(disabledHtml).not.toContain("EN-US");
 
@@ -336,7 +336,7 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
       "Sair da partida?",
     );
     expect(getExitFlowMessages("en-US").studentConfirmTitle).toBe(
-      "Leave this match?",
+      "Leave this game?",
     );
 
     const summary = makeSampleSummary();
@@ -345,8 +345,8 @@ describe("i18n bilingual architecture (PT-BR / EN-US)", () => {
     expect(ptReport.isAllMastered).toBe(false);
     expect(enReport.isAllMastered).toBe(false);
     expect(ptReport.statusMessage).not.toBe(enReport.statusMessage);
-    expect(ptReport.achievements.at(-1)?.label).toBe("Revisão Concluída");
-    expect(enReport.achievements.at(-1)?.label).toBe("Review Complete");
+    expect(ptReport.achievements.at(-1)?.label).toBe("Revisão concluída");
+    expect(enReport.achievements.at(-1)?.label).toBe("Review complete");
 
     const ptCsv = buildSummaryCsv(summary, "pt-BR");
     const enCsv = buildSummaryCsv(summary, "en-US");
