@@ -72,4 +72,4 @@
 - Discussões relacionadas: `SDD/2026-12-24_feat-biblioteca-da-escola.md` (CA07, CA21)
 - Referências de design: N/A
 - Requisitos originais: validação do PR 29 em 2026-12-25
-- Issue / PR relacionado: a preencher após abrir o PR
+- Issue / PR relacionado: PR #38
