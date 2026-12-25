@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { GameButton } from "@/components/ui";
 import { checkIsAdmin } from "@/lib/admin-firestore";
 import { formatMessage } from "@/lib/i18n";
+import { isLibraryEnabled } from "@/lib/school-library";
 import { useAuth } from "./AuthProvider";
 import { useLocale } from "./LocaleProvider";
 
@@ -134,6 +135,11 @@ export function UserMenu() {
               </div>
             </div>
             <nav className="mt-3 flex flex-col gap-2">
+              {isLibraryEnabled() && (
+                <GameButton variant="secondary" size="sm" href="/library">
+                  {t.library.title}
+                </GameButton>
+              )}
               <GameButton variant="secondary" size="sm" href="/dashboard">
                 {t.userMenu.dashboard}
               </GameButton>

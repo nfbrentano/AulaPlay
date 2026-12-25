@@ -4,7 +4,9 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
@@ -198,4 +200,84 @@ export async function retirePublication(
     tx.delete(cardRef);
     tx.delete(doc(cardRef, "content", "deck"));
   });
+}
+
+export const LIBRARY_PAGE_SIZE = 20;
+
+/** What a library card shows; the questions are loaded only for the preview. */
+export interface PublicationCard {
+  publicationId: string;
+  authorUid: string;
+  /** null = the account was removed. */
+  authorName: string | null;
+  originalAuthorUid: string | null;
+  originalAuthorName: string | null;
+  title: string;
+  subject: string | null;
+  grade: string | null;
+  bnccCodes: string[];
+  questionCount: number;
+}
+
+export interface LibraryPage {
+  items: PublicationCard[];
+  /** Pass back to get the next page; null when there is no more. */
+  cursor: QueryDocumentSnapshot | null;
+}
+
+/** Newest first. Asks the server, so being offline is an error and not an empty library. */
+export async function listPublications(
+  schoolId: string,
+  cursor: QueryDocumentSnapshot | null = null,
+  db: Firestore = getFirebaseDb(),
+): Promise<LibraryPage> {
+  const snap = await getDocsFromServer(
+    query(
+      collection(db, "schools", schoolId, "publications"),
+      orderBy("publishedAt", "desc"),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(LIBRARY_PAGE_SIZE),
+    ),
+  );
+  return {
+    items: snap.docs.map((item) => item.data() as PublicationCard),
+    cursor:
+      snap.docs.length === LIBRARY_PAGE_SIZE ? snap.docs[snap.docs.length - 1]! : null,
+  };
+}
+
+export async function loadPublicationDeck(
+  schoolId: string,
+  publicationId: string,
+  db: Firestore = getFirebaseDb(),
+): Promise<GameDeck> {
+  const snap = await getDoc(
+    doc(db, "schools", schoolId, "publications", publicationId, "content", "deck"),
+  );
+  return JSON.parse(snap.data()!.gameDeckJson) as GameDeck;
+}
+
+const lastSchoolKey = (uid: string) => `aulaplay.library.school.${uid}`;
+
+/** The school chosen last on this device, if it is still one of the teacher's. */
+export function pickSchool(
+  uid: string,
+  schools: readonly SchoolRecord[],
+  storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage,
+): string | null {
+  let saved: string | null = null;
+  try {
+    saved = storage?.getItem(lastSchoolKey(uid)) ?? null;
+  } catch {
+    // Blocked storage: the choice just is not remembered.
+  }
+  return schools.find((s) => s.schoolId === saved)?.schoolId ?? schools[0]?.schoolId ?? null;
+}
+
+export function rememberSchool(uid: string, schoolId: string): void {
+  try {
+    globalThis.localStorage?.setItem(lastSchoolKey(uid), schoolId);
+  } catch {
+    // Same as above.
+  }
 }

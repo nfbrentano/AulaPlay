@@ -38,6 +38,7 @@ import { useDeckLibrary } from "@/components/DeckLibrary";
 import { SavedDecksOrganizer } from "@/components/SavedDecksOrganizer";
 import { UserMenu } from "@/components/UserMenu";
 import { formatMessage } from "@/lib/i18n";
+import { isLibraryEnabled } from "@/lib/school-library";
 import {
   compressImageFileToJpegDataUrl,
   extractClipboardFiles,
@@ -744,6 +745,16 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 {t.launcher.joinWithPinBtn}
               </span>
             </GameButton>
+            {isLibraryEnabled() && (
+              <GameButton
+                variant="secondary"
+                size="sm"
+                href="/library"
+                className="hidden sm:inline-flex"
+              >
+                {t.library.title}
+              </GameButton>
+            )}
             <GameButton
               variant="secondary"
               size="sm"

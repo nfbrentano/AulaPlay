@@ -15,8 +15,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DeckNotPublishableError,
   listMyPublications,
+  listPublications,
+  loadPublicationDeck,
   loadLibraryContext,
   publishDeck,
+  pickSchool,
   retirePublication,
 } from "@/lib/school-library";
 
@@ -112,6 +115,33 @@ describe.skipIf(!PORT)("biblioteca no emulador", () => {
     expect(await listMyPublications("ana", ["s1", "s2"], db)).toHaveLength(1);
   });
 
+  it("lista 20 por vez, sem repetir, e abre as perguntas", async () => {
+    const db = dbAs({ sub: "ana" });
+    for (let i = 0; i < 21; i += 1) {
+      await publishDeck(
+        {
+          uid: "ana",
+          authorName: "Ana",
+          deck: { ...deck, title: `Jogo ${i}` },
+          deckId: `p${i}`,
+          deckUpdatedAtIso: "2026-12-25T12:00:00.000Z",
+          schoolIds: ["s2"],
+        },
+        db,
+      );
+    }
+    const first = await listPublications("s2", null, db);
+    const second = await listPublications("s2", first.cursor, db);
+    const ids = [...first.items, ...second.items].map((c) => c.publicationId);
+    expect(first.items).toHaveLength(20);
+    expect(first.items[0]!.title).toBe("Jogo 20");
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(second.cursor).toBeNull();
+    expect(first.items[0]).not.toHaveProperty("gameDeckJson");
+    const opened = await loadPublicationDeck("s2", "ana_p0", db);
+    expect(opened.questions).toEqual(deck.questions);
+  }, 60_000);
+
   it("informa a escola que falhou e não grava nada nela", async () => {
     const db = dbAs({ sub: "ana" });
     const result = await publishDeck(
@@ -158,5 +188,17 @@ describe.skipIf(!PORT)("biblioteca no emulador", () => {
         schoolIds: ["s1"],
       }, dbAs({ sub: "ana" })),
     ).rejects.toBeInstanceOf(DeckNotPublishableError);
+  });
+});
+
+describe("escola lembrada no aparelho", () => {
+  const schools = [
+    { schoolId: "s1", name: "Um", active: true },
+    { schoolId: "s2", name: "Dois", active: true },
+  ];
+  it("volta à última, ou à primeira se ela saiu da lista", () => {
+    expect(pickSchool("ana", schools, { getItem: () => "s2" })).toBe("s2");
+    expect(pickSchool("ana", schools, { getItem: () => "antiga" })).toBe("s1");
+    expect(pickSchool("ana", [], { getItem: () => "s2" })).toBeNull();
   });
 });
