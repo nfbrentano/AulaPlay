@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ContentLanguageSchema,
   GameDeckSchema,
   GameQuestionOptionSchema,
   GameSessionSummarySchema,
@@ -238,6 +239,8 @@ export const LiveRoomPublicQuestionSchema = z.object({
   id: z.string().trim().min(1),
   questionNumber: z.number().int().min(1),
   totalQuestions: z.number().int().min(1),
+  language: ContentLanguageSchema.optional(),
+  optionsLanguage: ContentLanguageSchema.optional(),
   gameTitle: z.string().trim().min(1).optional(),
   type: z.enum(["multiple_choice", "true_false"]),
   prompt: z.string().trim().min(1),

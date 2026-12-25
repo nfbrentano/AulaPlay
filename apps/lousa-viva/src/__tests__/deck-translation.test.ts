@@ -153,7 +153,7 @@ describe("Tradução Automática do Baralho (SDD 2026-12-22)", () => {
     expect(JSON.stringify(original)).toBe(originalSnapshot);
 
     expect(translated.title).toBe("The Water Cycle");
-    expect(translated.metadata).toEqual(original.metadata);
+    expect(translated.metadata).toEqual({ ...original.metadata, language: "en" });
     expect(translated.questions.map((q) => q.id)).toEqual(["q_1", "q_2"]);
 
     expect(translated.questions[0]!.prompt).toBe(
