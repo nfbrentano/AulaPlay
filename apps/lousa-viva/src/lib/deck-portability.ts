@@ -9,6 +9,9 @@ import {
 import { getActiveQuestions, type MatchState } from "./game-engine";
 import { normalizeQuestionType } from "./question-rules";
 
+export const DEFAULT_QUESTION_PROMPT = "Pergunta sem título";
+export const defaultOptionText = (id: string) => `Opção ${id}`;
+
 function sanitizeQuestion(q: GameQuestion): GameQuestion {
   const cleanOptions = q.options.map((opt) => ({
     id: opt.id,
@@ -78,6 +81,7 @@ export function buildGameDeckFromMatchState(
     },
     questions: cleanQuestions,
     createdAt: new Date(state.startedAtMs ?? Date.now()).toISOString(),
+    originalAuthor: state.originalAuthor,
   });
 }
 
@@ -95,6 +99,7 @@ export function exportGameDeckToJson(deck: GameDeck): string {
     },
     questions: deck.questions.map((q) => sanitizeQuestion(q)),
     createdAt: deck.createdAt,
+    originalAuthor: deck.originalAuthor,
   });
   return JSON.stringify(validated, null, 2);
 }
@@ -208,5 +213,6 @@ export function buildReinforcementDeckFromSummary(params: {
     },
     questions: selectedQuestions,
     createdAt: new Date().toISOString(),
+    originalAuthor: originalDeck?.originalAuthor,
   });
 }

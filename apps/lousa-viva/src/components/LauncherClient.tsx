@@ -42,9 +42,11 @@ import { useAuth } from "@/components/AuthProvider";
 import { DraftGames } from "@/components/DraftGames";
 import { StartFromScratch } from "@/components/StartFromScratch";
 import { useLocale } from "@/components/LocaleProvider";
+import { useDeckLibrary } from "@/components/DeckLibrary";
 import { SavedDecksOrganizer } from "@/components/SavedDecksOrganizer";
 import { UserMenu } from "@/components/UserMenu";
 import { formatMessage } from "@/lib/i18n";
+import { isLibraryEnabled } from "@/lib/school-library";
 import {
   compressImageFileToJpegDataUrl,
   extractClipboardFiles,
@@ -107,6 +109,7 @@ type TargetCountOption = (typeof TARGET_COUNT_OPTIONS)[number];
 export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const router = useRouter();
   const { user } = useAuth();
+  const deckLibrary = useDeckLibrary(user?.uid);
   const { t, formatNumber, locale } = useLocale();
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("");
@@ -776,6 +779,16 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 {t.launcher.joinWithPinBtn}
               </span>
             </GameButton>
+            {isLibraryEnabled() && (
+              <GameButton
+                variant="secondary"
+                size="sm"
+                href="/library"
+                className="hidden sm:inline-flex"
+              >
+                {t.library.title}
+              </GameButton>
+            )}
             <GameButton
               variant="secondary"
               size="sm"
@@ -1281,6 +1294,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 onApplyPreferences={handleApplyPreferences}
                 onReopenDeck={(saved) => void handleReopenSavedDeck(saved)}
                 onDeleteDeck={(deckId) => void handleDeleteSavedDeck(deckId)}
+                renderDeckExtra={deckLibrary.renderDeckExtra}
               />
             ) : savedLoadFailed ? null : (
             <EmptyState
@@ -1304,7 +1318,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             onToggle={(e) => setExtensionDetailsOpen(e.currentTarget.open)}
             className="group rounded-2xl"
           >
-            <summary className="touch-target flex min-h-[44px] w-full cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 sm:px-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+            <summary className="touch-target flex min-h-[44px] w-full cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 sm:px-6 text-left">
               <h2
                 id="extension-heading"
                 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100"
@@ -1394,6 +1408,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       >
         {t.confirm.closeRoomBody}
       </ConfirmDialog>
+      {deckLibrary.dialog}
     </div>
   );
 }

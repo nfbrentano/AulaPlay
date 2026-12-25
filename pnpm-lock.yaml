@@ -121,6 +121,9 @@ importers:
       autoprefixer:
         specifier: ^10.4.21
         version: 10.7.0(postcss@8.5.34)
+      axe-core:
+        specifier: ^4.14.1
+        version: 4.14.1
       eslint:
         specifier: ^9.25.0
         version: 9.39.5(jiti@1.21.7)

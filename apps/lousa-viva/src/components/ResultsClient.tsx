@@ -108,6 +108,7 @@ function ResultsScreen({
   const [canPlayOriginalOnly, setCanPlayOriginalOnly] = useState(false);
   const [runReinforcement] = useState(createSingleFlight);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [historyNotSaved, setHistoryNotSaved] = useState(false);
   const [reinforcementBusy, setReinforcementBusy] = useState<
     "direct" | "ai" | null
   >(null);
@@ -184,7 +185,11 @@ function ResultsScreen({
           void saveTeacherSession(user.uid, sessionToSave, {
             status: "finished",
             summary: activeSummary,
-          }).catch(() => {});
+          })
+            .catch(() => false)
+            .then((saved) => {
+              if (!saved && !cancelled) setHistoryNotSaved(true);
+            });
         }
       }
 
@@ -507,7 +512,7 @@ function ResultsScreen({
   const hasMissed = analysis.allAttentionQuestions.length > 0;
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-page text-content">
+    <main id="main" className="mobile-safe-shell min-h-dvh bg-page text-content">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Cabeçalho e Ações Finais */}
         <header className="print-card relative flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -675,6 +680,12 @@ function ResultsScreen({
             </div>
           </div>
         </header>
+
+        {historyNotSaved && (
+          <p role="alert" className="rounded-xl border border-line bg-surface p-4 font-semibold">
+            {t.library.historyNotSaved}
+          </p>
+        )}
 
         {/* Pódio Animado ou Desempenho Coletivo da Turma */}
         <section className="grid gap-6 lg:grid-cols-3">

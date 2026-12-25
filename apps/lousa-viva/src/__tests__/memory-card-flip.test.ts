@@ -135,10 +135,10 @@ describe("Memory Board 3D Flip & Accessibility (SDD 2026-12-22)", () => {
     expect(html).toContain("memory-card-front");
 
     // Accessible labels cite coordinate and post-flip state without disabling focus
-    expect(html).toContain('aria-label="Carta A1, virada para baixo"');
-    expect(html).toContain('aria-label="Carta A2 — Resposta: Marte"');
+    expect(html).toContain('aria-label="A1 Virar carta"');
+    expect(html).toContain('aria-label="A2 Resposta: Marte"');
     expect(html).toContain(
-      'aria-label="Carta A3 — Par encontrado — Pergunta: Qual é a fórmula química da água?"',
+      'aria-label="A3 Par encontrado Pergunta: Qual é a fórmula química da água?"',
     );
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain('aria-pressed="true"');
@@ -146,7 +146,7 @@ describe("Memory Board 3D Flip & Accessibility (SDD 2026-12-22)", () => {
     expect(html).toContain('aria-disabled="true"');
     expect(html).not.toMatch(/<button[^>]*\sdisabled=""/);
     expect(html).toContain("min-h-[92px]");
-    expect(html).toContain("focus-visible:ring-2");
+    expect(html).toContain("focus-visible:outline-focus");
 
     // Dedicated zoom buttons present on revealed cards with 44px touch targets
     expect(html).toContain('aria-label="Ampliar leitura da carta A2"');
@@ -308,7 +308,7 @@ describe("Memory Board Long Texts & Card Coordinates (SDD 2026-12-22)", () => {
 
     const en = EN_US_MESSAGES.boards;
     expect(formatMessage(en.memoryFaceDownAria, { coord: "B3" })).toBe(
-      "Card B3, face down",
+      "B3 Flip card",
     );
     expect(
       formatMessage(en.memoryRevealedAria, {
@@ -316,7 +316,7 @@ describe("Memory Board Long Texts & Card Coordinates (SDD 2026-12-22)", () => {
         face: en.memoryAnswerLabel,
         text: "Mars",
       }),
-    ).toBe("Card A2 — Answer: Mars");
+    ).toBe("A2 Answer: Mars");
     expect(
       formatMessage(en.memoryMatchedAria, {
         coord: "C4",
@@ -324,7 +324,7 @@ describe("Memory Board Long Texts & Card Coordinates (SDD 2026-12-22)", () => {
         face: en.memoryQuestionLabel,
         text: "Water formula?",
       }),
-    ).toBe("Card C4 — Pair found — Question: Water formula?");
+    ).toBe("C4 Pair found Question: Water formula?");
     expect(formatMessage(en.memoryZoomCardAria, { coord: "B3" })).toBe(
       "Enlarge card B3",
     );

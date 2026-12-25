@@ -7,7 +7,7 @@ import { useLocale } from "@/components/LocaleProvider";
 export function StudentModeDisabledNotice() {
   const { t } = useLocale();
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-slate-50 px-6 dark:bg-slate-950 py-12 text-center">
+    <main id="main" className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-slate-50 px-6 dark:bg-slate-950 py-12 text-center">
       <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
           {t.student.disabledBadge}

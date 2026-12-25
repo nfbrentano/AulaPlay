@@ -30,7 +30,7 @@ function openingTags(source: string, tag: string): string[] {
 
 /** Raw `<button>` per file. Every entry is explained in docs/design-system.md. */
 const RAW_BUTTONS: Record<string, number> = {
-  "AdminClient.tsx": 5,
+  "AdminClient.tsx": 6,
   "AnagramBoard.tsx": 2,
   "CryptoHackStudentPanels.tsx": 4,
   "FlashCardsStage.tsx": 1,

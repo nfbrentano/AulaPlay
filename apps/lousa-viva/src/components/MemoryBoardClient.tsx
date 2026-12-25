@@ -214,7 +214,7 @@ function CardFace({
             onZoom();
           }
         }}
-        className={`memory-card-perspective group relative min-h-[92px] sm:min-h-[112px] h-full w-full rounded-xl text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+        className={`memory-card-perspective group relative min-h-[92px] sm:min-h-[112px] h-full w-full rounded-xl text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
           isInteractable ? "cursor-pointer" : "cursor-default"
         } ${!isInteractable && !isRevealed ? "opacity-75" : ""}`}
       >
@@ -243,6 +243,7 @@ function CardFace({
             <span className="font-mono text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight tabular-nums leading-none">
               {coordinate}
             </span>
+            {" "}
             <span className="inline-flex items-center gap-1">
               <CardsIcon
                 className={`h-4 w-4 shrink-0 ${
@@ -290,6 +291,7 @@ function CardFace({
                 >
                   {coordinate}
                 </span>
+                {" "}
                 {card.isMatched ? (
                   <span
                     className={`rounded px-1.5 py-0.5 text-xs font-extrabold uppercase tracking-wide ${
@@ -313,6 +315,7 @@ function CardFace({
               </span>
             </span>
 
+            {" "}
             <span
               className={`my-auto w-full pt-1.5 whitespace-normal break-words ${textSizeClass}`}
             >
@@ -330,7 +333,7 @@ function CardFace({
             coord: coordinate,
           })}
           title={t.boards.memoryZoomCardTitle}
-          className={`absolute right-1.5 top-1.5 z-10 inline-flex h-11 w-11 items-center justify-center rounded-lg border shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 ${
+          className={`absolute right-1.5 top-1.5 z-10 inline-flex h-11 w-11 items-center justify-center rounded-lg border shadow-xs transition-colors ${
             isDark
               ? "border-slate-500/80 bg-slate-900/90 text-slate-100 hover:bg-slate-800 hover:text-white"
               : "border-slate-300 bg-white/95 text-slate-800 hover:bg-indigo-50 hover:text-indigo-900"
