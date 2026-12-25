@@ -80,7 +80,8 @@ rules_version = '2';
 //
 // Collection: /schools/{schoolId}
 // Document ID: School identifier (string, 1..80 chars)
-// Access: Admin only (list capped at limit <= 50). Delete denied: schools are deactivated instead.
+// Access: Admin get/list (limit <= 50)/create/update; an active teacher may get (not list)
+//         the schools in their own schoolIds. Delete denied: schools are deactivated instead.
 // Fields:
 //   - schoolId: string (required, immutable, must equal path {schoolId}, 1..80 chars)
 //   - name: string (required, 1..120 chars)
@@ -89,6 +90,30 @@ rules_version = '2';
 //   - createdBy: string (required, immutable, must equal request.auth.uid on create)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - updatedAt: timestamp (required, must equal request.time on create and update)
+//
+// Subcollection: /schools/{schoolId}/publications/{publicationId}
+// Document ID: '{authorUid}_{sourceDeckId}' (one publication per deck per school)
+// Access: "Library members" = admins, and active teachers linked to the school while it is
+//         active. Members get and list (limit <= 50). Create and update by the author only,
+//         together with content/deck in one batch; delete (with its content) by the author
+//         or an admin. Admins may only clear the author names (account removal).
+// Fields (card only, never the questions):
+//   - publicationId, authorUid, sourceDeckId, publishedAt: immutable
+//   - authorName: string | null (the publisher's profile name; null = removed account)
+//   - originalAuthorUid: string | null, originalAuthorName: string | null (credit for copies;
+//       self-declared, but forced to null when the uid is in /removedAuthors)
+//   - title (1..180), subject, grade (<= 80, nullable), bnccCodes (list <= 50),
+//     questionCount (1..50), sourceUpdatedAt: timestamp
+//   - likeCount, useCount: int (start at 0; not writable yet)
+//   - updatedAt: timestamp (request.time on every publish)
+//
+// Subcollection: .../publications/{publicationId}/content/deck
+// Access: Members get; list denied. Written and removed only together with the card.
+// Fields: gameDeckJson (1..150000 chars), updatedAt
+//
+// Collection: /removedAuthors/{uid}
+// Access: Active teacher get; admin get, create, delete. No list, no update.
+// Fields: uid, removedAt
 //
 // Collection: /publicRooms/{pin}
 // Document ID: 6-digit numeric PIN (string, matches '^[0-9]{6}$')
@@ -834,6 +859,72 @@ service cloud.firestore {
     }
 
     // ===============================================================
+    // School library
+    // ===============================================================
+
+    function ownTeacherData() {
+      return get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data;
+    }
+
+    function isLinkedActiveTeacher(schoolId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/teachers/$(request.auth.uid)) &&
+        ownTeacherData().get('active', true) == true &&
+        schoolId in ownTeacherData().get('schoolIds', []);
+    }
+
+    // Linked teacher of a school that is currently active (needed to read or publish)
+    function isSchoolMember(schoolId) {
+      return isLinkedActiveTeacher(schoolId) &&
+        get(/databases/$(database)/documents/schools/$(schoolId)).data.active == true;
+    }
+
+    function canReadLibrary(schoolId) {
+      return isAdmin() || isSchoolMember(schoolId);
+    }
+
+    function isRemovedAuthor(uid) {
+      return exists(/databases/$(database)/documents/removedAuthors/$(uid));
+    }
+
+    function hasValidOriginalAuthor(data) {
+      return (data.originalAuthorUid == null && data.originalAuthorName == null) ||
+        (data.originalAuthorUid is string &&
+          data.originalAuthorUid.size() > 0 && data.originalAuthorUid.size() <= 128 &&
+          (isRemovedAuthor(data.originalAuthorUid)
+            ? data.originalAuthorName == null
+            : isNonEmptyStringWithin(data, 'originalAuthorName', 120)));
+    }
+
+    function isValidPublication(data, publicationId) {
+      return hasOnlyAllowedFields(publicationFields()) &&
+        hasRequiredFields(publicationFields()) &&
+        data.publicationId == publicationId &&
+        data.authorUid == request.auth.uid &&
+        isNonEmptyStringWithin(data, 'sourceDeckId', 80) &&
+        publicationId == data.authorUid + '_' + data.sourceDeckId &&
+        isNonEmptyStringWithin(data, 'authorName', 120) &&
+        data.authorName == ownTeacherData().displayName &&
+        hasValidOriginalAuthor(data) &&
+        isNonEmptyStringWithin(data, 'title', 180) &&
+        isNullableStringWithin(data, 'subject', 80) &&
+        isNullableStringWithin(data, 'grade', 80) &&
+        data.bnccCodes is list && data.bnccCodes.size() <= 50 &&
+        data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 50 &&
+        data.sourceUpdatedAt is timestamp &&
+        data.likeCount is int &&
+        data.useCount is int &&
+        data.publishedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function publicationFields() {
+      return ['publicationId', 'authorUid', 'authorName', 'originalAuthorUid',
+        'originalAuthorName', 'sourceDeckId', 'title', 'subject', 'grade', 'bnccCodes',
+        'questionCount', 'sourceUpdatedAt', 'likeCount', 'useCount', 'publishedAt', 'updatedAt'];
+    }
+
+    // ===============================================================
     // Collection Rules
     // ===============================================================
 
@@ -936,7 +1027,7 @@ service cloud.firestore {
 
     // Schools (admin-managed; deactivated instead of deleted)
     match /schools/{schoolId} {
-      allow get: if isAdmin();
+      allow get: if isAdmin() || isLinkedActiveTeacher(schoolId);
       allow list: if isAdmin() && isValidPaginationQuery();
 
       allow create: if isAdmin() &&
@@ -951,6 +1042,67 @@ service cloud.firestore {
         request.resource.data.updatedAt == request.time;
 
       allow delete: if false;
+
+      match /publications/{publicationId} {
+        allow get: if canReadLibrary(schoolId);
+        allow list: if isValidPaginationQuery() && canReadLibrary(schoolId);
+
+        allow create: if isSchoolMember(schoolId) &&
+          isValidPublication(request.resource.data, publicationId) &&
+          request.resource.data.likeCount == 0 &&
+          request.resource.data.useCount == 0 &&
+          request.resource.data.publishedAt == request.time &&
+          getAfter(/databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId)/content/deck).data.updatedAt == request.time;
+
+        allow update: if (isSchoolMember(schoolId) &&
+            resource.data.authorUid == request.auth.uid &&
+            isValidPublication(request.resource.data, publicationId) &&
+            areImmutableFieldsUnchanged(['publicationId', 'authorUid', 'sourceDeckId',
+              'likeCount', 'useCount', 'publishedAt']) &&
+            getAfter(/databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId)/content/deck).data.updatedAt == request.time) ||
+          // Account removal: the admin clears names and nothing else
+          (isAdmin() &&
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['authorName', 'originalAuthorName']) &&
+            (request.resource.data.authorName == resource.data.authorName ||
+              request.resource.data.authorName == null) &&
+            (request.resource.data.originalAuthorName == resource.data.originalAuthorName ||
+              request.resource.data.originalAuthorName == null));
+
+        allow delete: if (isAdmin() ||
+            (isSchoolMember(schoolId) && resource.data.authorUid == request.auth.uid)) &&
+          !existsAfter(/databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId)/content/deck);
+
+        match /content/{contentId} {
+          allow get: if contentId == 'deck' && canReadLibrary(schoolId);
+          allow list: if false;
+
+          allow create, update: if contentId == 'deck' &&
+            isSchoolMember(schoolId) &&
+            getAfter(/databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId)).data.authorUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId)).data.updatedAt == request.time &&
+            hasOnlyAllowedFields(['gameDeckJson', 'updatedAt']) &&
+            isNonEmptyStringWithin(request.resource.data, 'gameDeckJson', 150000) &&
+            request.resource.data.updatedAt == request.time;
+
+          allow delete: if (isAdmin() ||
+              (isSchoolMember(schoolId) &&
+                get(/databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId)).data.authorUid == request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/schools/$(schoolId)/publications/$(publicationId));
+        }
+      }
+    }
+
+    // Authors whose account was removed: their name may not return to a library
+    match /removedAuthors/{uid} {
+      allow get: if isAuthenticated() && isActiveTeacher();
+      allow list: if false;
+      allow create: if isAdmin() &&
+        hasOnlyAllowedFields(['uid', 'removedAt']) &&
+        request.resource.data.uid == uid &&
+        request.resource.data.removedAt == request.time;
+      allow delete: if isAdmin();
+      allow update: if false;
     }
 
     // Public game rooms by 6-digit PIN (unitary get for anonymous students, no listing, no student PII)

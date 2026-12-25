@@ -23,6 +23,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 
 const HOST = "127.0.0.1";
@@ -236,7 +237,8 @@ for (const [who, db] of [
   ["intruso", intruder],
   ["anônimo", anonymous],
 ]) {
-  await expectRule(`${who} lê escola`, false, readSchool(db));
+  // t1 está ligado a s1, então passa a ler essa escola (biblioteca)
+  await expectRule(`${who} lê escola`, db === teacher, readSchool(db));
   await expectRule(`${who} lista escolas`, false, listSchools(db));
   await expectRule(`${who} cria escola`, false, createSchool(db, "s9", "t1"));
 }
@@ -261,6 +263,163 @@ await expectRule("admin desativa professor com escola", true, () =>
 await expectRule("admin desfaz a ligação", true, () =>
   updateDoc(doc(admin, "teachers", "t1"), { schoolIds: arrayRemove("s1") }),
 );
+
+// Biblioteca da escola: publicações por escola, só para quem é dela
+const link = (uid, schoolIds, extra = {}) =>
+  setDoc(doc(seed, "teachers", uid), profile(uid, `${uid}@escola.test`, { schoolIds, ...extra }));
+for (const [id, active] of [["lib1", true], ["lib2", true], ["off", false]]) {
+  await setDoc(doc(seed, "schools", id), { ...school(id, "admin1"), name: id, nameKey: id, active });
+}
+await link("ana", ["lib1", "off"]);
+await link("bia", ["lib1"]);
+await link("caio", ["lib2"]);
+await link("duda", ["lib1"], { active: false });
+
+const [ana, bia, caio, duda] = ["ana", "bia", "caio", "duda"].map((uid) =>
+  dbAs(uid, `${uid}@escola.test`),
+);
+
+const pubRef = (db, schoolId, id) => doc(db, "schools", schoolId, "publications", id);
+const contentRef = (db, schoolId, id) => doc(pubRef(db, schoolId, id), "content", "deck");
+const card = (uid, extra = {}) => ({
+  publicationId: `${uid}_d1`,
+  authorUid: uid,
+  authorName: "Professor",
+  originalAuthorUid: null,
+  originalAuthorName: null,
+  sourceDeckId: "d1",
+  title: "Aula",
+  subject: null,
+  grade: null,
+  bnccCodes: [],
+  questionCount: 1,
+  sourceUpdatedAt: Timestamp.now(),
+  likeCount: 0,
+  useCount: 0,
+  publishedAt: serverTimestamp(),
+  updatedAt: serverTimestamp(),
+  ...extra,
+});
+const content = () => ({ gameDeckJson: "{}", updatedAt: serverTimestamp() });
+const publish = (db, schoolId, uid, extra = {}) => () => {
+  const data = card(uid, extra);
+  const batch = writeBatch(db);
+  batch.set(pubRef(db, schoolId, data.publicationId), data);
+  batch.set(contentRef(db, schoolId, data.publicationId), content());
+  return batch.commit();
+};
+const republish = (db, schoolId, id, patch = {}) => () => {
+  const batch = writeBatch(db);
+  batch.update(pubRef(db, schoolId, id), { ...patch, updatedAt: serverTimestamp() });
+  batch.set(contentRef(db, schoolId, id), content());
+  return batch.commit();
+};
+const retire = (db, schoolId, id) => () => {
+  const batch = writeBatch(db);
+  batch.delete(pubRef(db, schoolId, id));
+  batch.delete(contentRef(db, schoolId, id));
+  return batch.commit();
+};
+const listPubs = (db, schoolId, max = 20) => () =>
+  getDocs(query(collection(db, "schools", schoolId, "publications"), limit(max)));
+
+await expectRule("professor lê a própria escola", true, () => getDoc(doc(ana, "schools", "lib1")));
+await expectRule("professor lê a própria escola desativada", true, () => getDoc(doc(ana, "schools", "off")));
+await expectRule("professor lê escola alheia", false, () => getDoc(doc(ana, "schools", "lib2")));
+await expectRule("professor vinculado lista escolas", false, listSchools(ana));
+
+await expectRule("professor publica na própria escola", true, publish(ana, "lib1", "ana"));
+await expectRule("professor publica em escola alheia", false, publish(ana, "lib2", "ana"));
+await expectRule("professor publica em escola desativada", false, publish(ana, "off", "ana"));
+await expectRule("professor desativado publica", false, publish(duda, "lib1", "duda"));
+await expectRule("publica em nome de outro", false, publish(bia, "lib1", "ana"));
+await expectRule("publica com nome de autor falso", false, publish(bia, "lib1", "bia", { authorName: "Outra" }));
+await expectRule("publica com contador adulterado", false, publish(bia, "lib1", "bia", { useCount: 9 }));
+await expectRule("publica com campo a mais", false, publish(bia, "lib1", "bia", { email: "bia@escola.test" }));
+await expectRule("publica cartão sem conteúdo", false, () =>
+  setDoc(pubRef(bia, "lib1", "bia_d1"), card("bia")),
+);
+await expectRule("publica conteúdo sem cartão", false, () =>
+  setDoc(contentRef(bia, "lib1", "bia_d1"), content()),
+);
+
+await expectRule("colega lê o cartão", true, () => getDoc(pubRef(bia, "lib1", "ana_d1")));
+await expectRule("colega lê o conteúdo", true, () => getDoc(contentRef(bia, "lib1", "ana_d1")));
+await expectRule("colega lista a biblioteca", true, listPubs(bia, "lib1"));
+await expectRule("lista com mais de 50", false, listPubs(bia, "lib1", 51));
+await expectRule("lista conteúdos", false, () =>
+  getDocs(query(collection(pubRef(bia, "lib1", "ana_d1"), "content"), limit(1))),
+);
+await expectRule("admin lê a biblioteca", true, listPubs(admin, "lib1"));
+for (const [who, db] of [
+  ["professor de outra escola", caio],
+  ["professor desativado", duda],
+  ["intruso", intruder],
+  ["anônimo (aluno ou visitante)", anonymous],
+]) {
+  await expectRule(`${who} lista a biblioteca`, false, listPubs(db, "lib1"));
+  await expectRule(`${who} lê o cartão`, false, () => getDoc(pubRef(db, "lib1", "ana_d1")));
+  await expectRule(`${who} lê o conteúdo`, false, () => getDoc(contentRef(db, "lib1", "ana_d1")));
+  await expectRule(`${who} publica`, false, publish(db, "lib1", "zz"));
+  await expectRule(`${who} atualiza`, false, republish(db, "lib1", "ana_d1"));
+  await expectRule(`${who} retira`, false, retire(db, "lib1", "ana_d1"));
+}
+
+await expectRule("autor atualiza", true, republish(ana, "lib1", "ana_d1", { title: "Nova" }));
+await expectRule("colega atualiza", false, republish(bia, "lib1", "ana_d1"));
+await expectRule("autor muda curtidas", false, republish(ana, "lib1", "ana_d1", { likeCount: 5 }));
+await expectRule("autor muda usos direto", false, () =>
+  updateDoc(pubRef(ana, "lib1", "ana_d1"), { useCount: 5 }),
+);
+await expectRule("colega troca só o conteúdo", false, () =>
+  setDoc(contentRef(bia, "lib1", "ana_d1"), content()),
+);
+await expectRule("autor apaga só o cartão", false, () => deleteDoc(pubRef(ana, "lib1", "ana_d1")));
+await expectRule("autor apaga só o conteúdo", false, () => deleteDoc(contentRef(ana, "lib1", "ana_d1")));
+await expectRule("colega retira", false, retire(bia, "lib1", "ana_d1"));
+
+await expectRule("publica cópia com autor original", true,
+  publish(bia, "lib1", "bia", { originalAuthorUid: "ana", originalAuthorName: "Ana" }),
+);
+await expectRule("admin troca o título", false, () =>
+  updateDoc(pubRef(admin, "lib1", "ana_d1"), { title: "X" }),
+);
+await expectRule("admin põe outro nome de autor", false, () =>
+  updateDoc(pubRef(admin, "lib1", "ana_d1"), { authorName: "Outro" }),
+);
+await expectRule("professor marca autor como excluído", false, () =>
+  setDoc(doc(bia, "removedAuthors", "ana"), { uid: "ana", removedAt: serverTimestamp() }),
+);
+await expectRule("admin marca autor como excluído", true, () =>
+  setDoc(doc(admin, "removedAuthors", "ana"), { uid: "ana", removedAt: serverTimestamp() }),
+);
+await expectRule("admin remove o nome do autor", true, () =>
+  updateDoc(pubRef(admin, "lib1", "ana_d1"), { authorName: null }),
+);
+await expectRule("admin remove o nome do autor original", true, () =>
+  updateDoc(pubRef(admin, "lib1", "bia_d1"), { originalAuthorName: null }),
+);
+await expectRule("cópia antiga devolve o nome removido", false,
+  republish(bia, "lib1", "bia_d1", { originalAuthorName: "Ana" }),
+);
+await expectRule("cópia antiga sai sem o nome", true, republish(bia, "lib1", "bia_d1"));
+
+await expectRule("autor retira", true, retire(bia, "lib1", "bia_d1"));
+await expectRule("admin retira", true, retire(admin, "lib1", "ana_d1"));
+
+// Pior caso de leituras por lote: cópia publicada por quem está em 10 escolas
+await link("eva", ["lib1", ...Array.from({ length: 9 }, (_, i) => `x${i}`)]);
+const eva = dbAs("eva", "eva@escola.test");
+await expectRule("publica cópia estando em 10 escolas", true,
+  publish(eva, "lib1", "eva", { originalAuthorUid: "bia", originalAuthorName: "Bia" }),
+);
+await expectRule("atualiza e retira no mesmo limite", true, async () => {
+  await republish(eva, "lib1", "eva_d1")();
+  await retire(eva, "lib1", "eva_d1")();
+});
+
+await setDoc(doc(seed, "schools", "lib1"), { active: false }, { merge: true });
+await expectRule("escola desativada esconde a biblioteca", false, listPubs(bia, "lib1"));
 
 await Promise.all(apps.map((app) => deleteApp(app)));
 console.log(failures ? `\n${failures} cenário(s) falharam` : "\nTodas as regras ok");

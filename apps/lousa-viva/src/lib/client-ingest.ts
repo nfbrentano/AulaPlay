@@ -1816,6 +1816,7 @@ export function buildTranslatedDeckCopy(
       options: q.options.map((opt) => ({ ...opt })),
     })),
     createdAt: new Date().toISOString(),
+    originalAuthor: translatedDeck.originalAuthor,
   });
 }
 
@@ -1980,5 +1981,6 @@ export async function translateDeckClient(
     metadata: buildTranslatedDeckMetadata(deck.metadata),
     questions: translatedQuestions,
     createdAt: deck.createdAt,
+    originalAuthor: deck.originalAuthor,
   });
 }
