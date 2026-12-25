@@ -9,6 +9,11 @@ import type {
   LiveRoomPacingMode,
 } from "@lousa-viva/contracts";
 import { useLocale } from "@/components/LocaleProvider";
+import {
+  DEFAULT_LIVE_TEAMS,
+  MAX_LIVE_TEAMS,
+  MIN_LIVE_TEAMS,
+} from "@/lib/live-room-teams";
 import { DEFAULT_CRYPTO_HACK_CONFIG } from "@/lib/crypto-hack";
 import type { EditableDeckQuestion, MatchState } from "@/lib/game-engine";
 import { formatMessage } from "@/lib/i18n";
@@ -51,6 +56,8 @@ export function LobbyShareDevicesPanel({
   const [cryptoHacksEnabled, setCryptoHacksEnabled] = useState<boolean>(
     DEFAULT_CRYPTO_HACK_CONFIG.hacksEnabled,
   );
+  const [playInTeams, setPlayInTeams] = useState(false);
+  const [teamCount, setTeamCount] = useState(DEFAULT_LIVE_TEAMS);
   const [pacingMode, setPacingMode] =
     useState<LiveRoomPacingMode>("live_sync");
   const [allowCustomName, setAllowCustomName] = useState(false);
@@ -179,6 +186,7 @@ export function LobbyShareDevicesPanel({
         questions: mergedQuestions,
         totalGames,
         origin,
+        ...(playInTeams && roomDynamic !== "crypto_hack" ? { teamCount } : {}),
       });
 
       setCreatedRoom(result);
@@ -386,6 +394,54 @@ export function LobbyShareDevicesPanel({
               />
               {t.liveRoom.cryptoAllowHacksLabel}
             </label>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
+        <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+          {t.teams.modeTitle}
+        </p>
+        <div role="group" aria-label={t.teams.modeTitle} className="mt-2 flex flex-wrap gap-2">
+          {[false, true].map((inTeams) => (
+            <GameButton
+              key={String(inTeams)}
+              variant="secondary"
+              size="sm"
+              className="min-h-11"
+              disabled={inTeams && roomDynamic === "crypto_hack"}
+              pressed={(playInTeams && roomDynamic !== "crypto_hack") === inTeams}
+              onClick={() => setPlayInTeams(inTeams)}
+            >
+              {inTeams ? t.teams.teams : t.teams.individual}
+            </GameButton>
+          ))}
+        </div>
+        {roomDynamic === "crypto_hack" && (
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+            {t.teams.cryptoUnavailable}
+          </p>
+        )}
+        {playInTeams && roomDynamic !== "crypto_hack" && (
+          <div role="group" aria-label={t.teams.countTitle} className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {t.teams.countTitle}
+            </span>
+            {Array.from(
+              { length: MAX_LIVE_TEAMS - MIN_LIVE_TEAMS + 1 },
+              (_, i) => i + MIN_LIVE_TEAMS,
+            ).map((count) => (
+              <GameButton
+                key={count}
+                variant="secondary"
+                size="sm"
+                className="min-h-11 min-w-11"
+                pressed={teamCount === count}
+                onClick={() => setTeamCount(count)}
+              >
+                {count}
+              </GameButton>
+            ))}
           </div>
         )}
       </div>

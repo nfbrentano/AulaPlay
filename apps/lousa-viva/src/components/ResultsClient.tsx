@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamStandingsBoard } from "@/components/TeamViews";
+import { findLiveTeam } from "@/lib/live-room-teams";
 import { UserMenu } from "@/components/UserMenu";
 import { pickDeckLanguages } from "@/lib/content-language";
 import {
@@ -118,6 +120,7 @@ function ResultsScreen({
   const [reinforcementError, setReinforcementError] = useState<string | null>(
     null,
   );
+  const [showStudents, setShowStudents] = useState(false);
   const [rankingQuery, setRankingQuery] = useState("");
 
   useEffect(() => {
@@ -494,6 +497,8 @@ function ResultsScreen({
       ? "classic"
       : summary.dynamic;
   const playerRankings = summary.playerRankings ?? [];
+  // Team rooms open with the team podium; students only show on request.
+  const teamReport = isQrLive ? summary.teamRankings : undefined;
   const filteredPlayerRankings = rankingQuery.trim()
     ? playerRankings.filter((p) =>
         p.nickname.toLowerCase().includes(rankingQuery.trim().toLowerCase()),
@@ -805,6 +810,31 @@ function ResultsScreen({
               </>
             ) : isQrLive ? (
               <>
+                {teamReport && (
+                  <div className="mb-4">
+                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                      {t.teams.reportHeading}
+                    </h2>
+                    <p className="mb-3 text-xs text-slate-600 dark:text-slate-400">
+                      {t.teams.reportHint}
+                    </p>
+                    <TeamStandingsBoard
+                      standings={teamReport}
+                      noPoints={analysis.hasNoScores}
+                    />
+                    <GameButton
+                      variant="secondary"
+                      size="sm"
+                      className="no-print mt-3 min-h-11"
+                      aria-expanded={showStudents}
+                      onClick={() => setShowStudents((v) => !v)}
+                    >
+                      {showStudents ? t.teams.hideByStudent : t.teams.viewByStudent}
+                    </GameButton>
+                  </div>
+                )}
+                {(!teamReport || showStudents) && (
+                <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -885,6 +915,9 @@ function ResultsScreen({
                             <th className="px-3.5 py-2.5">
                               {t.results.colParticipant}
                             </th>
+                            {teamReport && (
+                              <th className="px-3.5 py-2.5">{t.teams.colTeam}</th>
+                            )}
                             <th className="px-3.5 py-2.5">
                               {t.results.colHits}
                             </th>
@@ -908,6 +941,11 @@ function ResultsScreen({
                               <td data-label={t.results.colParticipant} className="px-3.5 py-2.5 font-bold">
                                 {player.nickname}
                               </td>
+                              {teamReport && (
+                                <td data-label={t.teams.colTeam} className="px-3.5 py-2.5">
+                                  {findLiveTeam(player.teamId, locale)?.name ?? "—"}
+                                </td>
+                              )}
                               <td data-label={t.results.colHits} className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">
                                 {player.correctCount}/{player.answeredCount}
                               </td>
@@ -930,6 +968,8 @@ function ResultsScreen({
                   <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
                     {t.results.noQrParticipants}
                   </p>
+                )}
+                </>
                 )}
               </>
             ) : (
