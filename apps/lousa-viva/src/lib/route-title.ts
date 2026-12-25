@@ -13,6 +13,7 @@ const ROUTES: ReadonlyArray<readonly [RegExp, TitleKey]> = [
   [/^\/dashboard$/, "dashboard"],
   [/^\/history$/, "history"],
   [/^\/admin$/, "admin"],
+  [/^\/library$/, "library"],
   [/^\/launch$/, "launch"],
   [/^\/dev\//, "dev"],
 ];

@@ -150,6 +150,7 @@ describe("Título por rota e foco", () => {
     "/dashboard",
     "/history",
     "/admin",
+    "/library",
     "/nada",
   ];
 
