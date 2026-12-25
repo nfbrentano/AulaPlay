@@ -109,4 +109,4 @@ Feita com o Firebase emulado e dados de teste, nos temas claro e escuro, em pt-B
 - Discussões relacionadas: `SDD/DONE/2026-12-23_ui-ux-cabecalho-home-e-caminho-do-aluno.md`, `SDD/DONE/2026-12-22_frontend-consistencia-telas-de-jogo.md`
 - Referências de design: [awesome-design-systems](https://github.com/alexpate/awesome-design-systems) (voz e tom: [Mailchimp](https://styleguide.mailchimp.com/), [NHS](https://service-manual.nhs.uk/), Shopify Polaris, Atlassian); [awesome-ux-ui](https://github.com/devigor/awesome-ux-ui) (bibliografia geral de UX em pt-BR, ex.: o livro *Não Me Faça Pensar*; não traz guias de acessibilidade nem de componentes)
 - Requisitos originais: pedido de 2026-12-24 — melhoria e padronização da interface web (desktop e mobile)
-- Issue / PR relacionado: preencher após abrir o PR
+- Issue / PR relacionado: [PR 26](https://github.com/nfbrentano/AulaPlay/pull/26)
