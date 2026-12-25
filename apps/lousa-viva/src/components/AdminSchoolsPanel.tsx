@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useLocale } from "@/components/LocaleProvider";
+import { Field, GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
   MAX_SCHOOL_NAME_CHARS,
@@ -15,9 +16,6 @@ import {
 
 const INPUT_CLASS =
   "min-h-[44px] w-full rounded-lg border border-line-control bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-focus dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500";
-const SECONDARY_BUTTON_CLASS =
-  "touch-target justify-center rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700";
-
 export function AdminSchoolsPanel({
   adminUid,
   schools,
@@ -124,31 +122,29 @@ export function AdminSchoolsPanel({
           {t.adminSchools.newDescription}
         </p>
         <form onSubmit={handleCreate} className="mt-5 space-y-4">
-          <div>
-            <label
-              htmlFor="new-school-name"
-              className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300"
-            >
-              {t.adminSchools.nameLabel}
-            </label>
-            <input
-              id="new-school-name"
-              type="text"
-              required
-              maxLength={MAX_SCHOOL_NAME_CHARS}
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={t.adminSchools.namePlaceholder}
-              className={INPUT_CLASS}
-            />
-          </div>
-          <button
+          <Field id="new-school-name" label={t.adminSchools.nameLabel}>
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                required
+                maxLength={MAX_SCHOOL_NAME_CHARS}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder={t.adminSchools.namePlaceholder}
+                className={INPUT_CLASS}
+              />
+            )}
+          </Field>
+          <GameButton
+            variant="primary"
+            loading={busy}
             type="submit"
             disabled={busy}
-            className="touch-target w-full justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
+            className="w-full"
           >
             {t.adminSchools.createBtn}
-          </button>
+          </GameButton>
         </form>
       </section>
 
@@ -163,13 +159,13 @@ export function AdminSchoolsPanel({
         ) : loadFailed ? (
           <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-red-800 dark:text-red-200">
             <p>{t.adminSchools.loadError}</p>
-            <button
-              type="button"
+            <GameButton
+              variant="secondary"
+              size="sm"
               onClick={onReload}
-              className={SECONDARY_BUTTON_CLASS}
             >
               {t.adminSchools.retryBtn}
-            </button>
+            </GameButton>
           </div>
         ) : schools.length === 0 ? (
           <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
@@ -187,35 +183,42 @@ export function AdminSchoolsPanel({
                     }}
                     className="flex flex-col gap-2 sm:flex-row"
                   >
-                    <input
-                      type="text"
-                      required
-                      autoFocus
-                      maxLength={MAX_SCHOOL_NAME_CHARS}
-                      value={editing.name}
-                      onChange={(e) =>
-                        setEditing({ id: school.schoolId, name: e.target.value })
-                      }
-                      aria-label={formatMessage(t.adminSchools.renameAria, {
-                        name: school.name,
-                      })}
-                      className={INPUT_CLASS}
-                    />
+                    <Field
+                      label={formatMessage(t.adminSchools.renameAria, { name: school.name })}
+                      labelHidden
+                      className="flex-1"
+                    >
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="text"
+                          required
+                          autoFocus
+                          maxLength={MAX_SCHOOL_NAME_CHARS}
+                          value={editing.name}
+                          onChange={(e) =>
+                            setEditing({ id: school.schoolId, name: e.target.value })
+                          }
+                        />
+                      )}
+                    </Field>
                     <div className="flex gap-2">
-                      <button
+                      <GameButton
+                        variant="primary"
+                        size="sm"
+                        loading={busy}
                         type="submit"
                         disabled={busy}
-                        className="touch-target justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
                       >
                         {t.adminSchools.saveBtn}
-                      </button>
-                      <button
-                        type="button"
+                      </GameButton>
+                      <GameButton
+                        variant="secondary"
+                        size="sm"
                         onClick={() => closeEditing(school.schoolId)}
-                        className={SECONDARY_BUTTON_CLASS}
                       >
                         {t.adminInvite.cancelDeleteBtn}
-                      </button>
+                      </GameButton>
                     </div>
                   </form>
                 ) : (
@@ -229,21 +232,22 @@ export function AdminSchoolsPanel({
                       )}
                     </p>
                     <div className="flex shrink-0 gap-2">
-                      <button
+                      <GameButton
+                        variant="secondary"
+                        size="sm"
                         id={`rename-school-${school.schoolId}`}
-                        type="button"
                         aria-label={formatMessage(t.adminSchools.renameAria, {
                           name: school.name,
                         })}
                         onClick={() =>
                           setEditing({ id: school.schoolId, name: school.name })
                         }
-                        className={SECONDARY_BUTTON_CLASS}
                       >
                         {t.adminSchools.renameBtn}
-                      </button>
-                      <button
-                        type="button"
+                      </GameButton>
+                      <GameButton
+                        variant="secondary"
+                        size="sm"
                         aria-label={formatMessage(
                           school.active
                             ? t.adminSchools.deactivateAria
@@ -251,12 +255,11 @@ export function AdminSchoolsPanel({
                           { name: school.name },
                         )}
                         onClick={() => handleToggle(school)}
-                        className={SECONDARY_BUTTON_CLASS}
                       >
                         {school.active
-                          ? t.adminInvite.deactivateBtn
-                          : t.adminInvite.activateBtn}
-                      </button>
+                            ? t.adminInvite.deactivateBtn
+                            : t.adminInvite.activateBtn}
+                      </GameButton>
                     </div>
                   </div>
                 )}

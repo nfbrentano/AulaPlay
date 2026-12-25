@@ -60,6 +60,9 @@ Telas antigas ainda usam raios, sombras e cinzas do Tailwind direto. Troque pelo
 | Ação discreta | `GameButton variant="ghost"` |
 | Excluir ou encerrar | `GameButton variant="danger"` |
 | Só ícone (exige `aria-label`) | `GameButton variant="icon"` |
+| Campo de texto, senha, seleção, área de texto ou arquivo | `Field` |
+| Janela | `Dialog` |
+| Confirmar antes de excluir ou encerrar | `ConfirmDialog` |
 | Ícone de interface | `UiIcons` |
 | Ícone de dinâmica | `DynamicIcon` |
 
@@ -72,6 +75,41 @@ Exemplo, um cartão com botão:
   <GameButton variant="primary" className="mt-4">Continuar</GameButton>
 </section>
 ```
+
+### Campo
+
+`Field` liga rótulo, ajuda e erro ao controle. Repasse `control` ao elemento:
+
+```tsx
+<Field label={t.login.emailLabel} hint="Use o e-mail da escola." error={error}>
+  {(control) => <input {...control} type="email" value={email} onChange={onChange} />}
+</Field>
+```
+
+- Rótulo em cima, ajuda e erro embaixo. O erro diz como corrigir.
+- Use `labelHidden` só quando o contexto já mostra o que é o campo, como uma busca.
+- Caixa de marcar, botão de opção e cor não usam `Field`: ponha o controle dentro do `<label>` ou dê a ele um `aria-label`.
+
+### Janela
+
+`Dialog` prende o foco, fecha com Esc ou clique fora e devolve o foco a quem abriu. Abaixo de 640px sobe de baixo; acima, abre no centro ou, com `placement="side"`, na lateral.
+
+- Ações no `footer`, com a principal por último.
+- Passe `busy` enquanto salva ou apaga: a janela não fecha no meio.
+- Toda ação que exclui ou encerra passa por `ConfirmDialog`. O botão diz o que acontece ("Excluir aula", "Manter aula"), nunca só "OK". O que dá para desfazer, como desativar, não precisa.
+
+### Onde `<button>` cru é permitido
+
+A lista por arquivo fica em `src/__tests__/form-and-dialog.test.ts`; um botão cru novo faz o teste falhar.
+
+| Caso | Onde |
+|---|---|
+| Peça de jogo: alternativa, carta, caixa, letra, palavra, roleta, terminal, senha do cofre, equipe no placar | `ArenaStageContent`, `TugOfWarStage`, `StudentControllerClient`, `CryptoHackStudentPanels`, `MemoryBoardClient`, `OpenTheBoxBoard`, `AnagramBoard`, `UnjumbleBoard`, `GameshowBonusStage`, `SpinWheelStage`, `GameScoreBoard` |
+| Imagem que abre ampliada | `ArenaStageContent`, `FlashCardsStage`, `SpeakingCardsStage` |
+| Aba (`role="tab"`) | `AdminClient` |
+| Item de menu | `SavedDecksOrganizer` |
+| Cartão ou linha de escolha (dinâmica, idioma da tradução) | `LobbyClient` |
+| Alternador de tema e de idioma | `ThemeToggle`, `LanguageToggle` |
 
 ## Exceções
 

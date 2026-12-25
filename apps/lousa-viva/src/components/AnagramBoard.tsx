@@ -8,6 +8,7 @@ import {
   normalizeAnagramCharForKey,
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
+import { GameButton } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import { keyBelongsToFocusedControl } from "@/lib/focused-control";
 
@@ -331,32 +332,24 @@ export function AnagramBoard({
 
       {/* Ações do tabuleiro */}
       <div className="flex flex-wrap items-center justify-center gap-2.5">
-        <button
-          type="button"
+        <GameButton
+          variant="secondary"
+          surface="arena"
           onClick={onClear}
           disabled={!hasUnlockedFilled || isRevealed || paused}
-          className={`min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border font-bold text-sm transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-            isDark
-              ? "border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700"
-              : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-          }`}
         >
           <svg viewBox="0 0 24 24" className="w-4 h-4 fill-none stroke-current" strokeWidth={2} aria-hidden="true">
             <path d="M20 20H7L3 16c-.6-.6-.6-1.5 0-2.1l9.9-9.9c.6-.6 1.5-.6 2.1 0l5 5c.6.6.6 1.5 0 2.1L11 20" />
           </svg>
           {t.boards.anagramClearBtn}
-        </button>
+        </GameButton>
 
         {anagram.hintAllowed && (
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            accent="amber"
             onClick={onHint}
             disabled={!canHint}
-            className={`min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border font-bold text-sm transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-              isDark
-                ? "border-amber-500/60 bg-amber-950/60 text-amber-200 hover:bg-amber-900/60"
-                : "border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100"
-            }`}
           >
             <svg viewBox="0 0 24 24" className="w-4 h-4 fill-none stroke-current" strokeWidth={2} aria-hidden="true">
               <path d="M9 18h6" />
@@ -364,12 +357,13 @@ export function AnagramBoard({
               <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
             </svg>
             {formatMessage(t.boards.anagramHint, { count: anagram.hintsUsed })}
-          </button>
+          </GameButton>
         )}
 
         {allFilled && !isRevealed && (
-          <button
-            type="button"
+          <GameButton
+            variant="primary"
+            accent="emerald"
             onClick={onCheck}
             disabled={paused}
             style={
@@ -377,13 +371,12 @@ export function AnagramBoard({
                 ? { backgroundColor: activeTeam.color }
                 : undefined
             }
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-bold text-sm text-white shadow-sm transition hover:opacity-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <svg viewBox="0 0 24 24" className="w-4 h-4 fill-none stroke-current" strokeWidth={2.5} aria-hidden="true">
               <polyline points="20 6 9 17 4 12" />
             </svg>
             {t.boards.anagramCheckBtn}
-          </button>
+          </GameButton>
         )}
       </div>
     </div>

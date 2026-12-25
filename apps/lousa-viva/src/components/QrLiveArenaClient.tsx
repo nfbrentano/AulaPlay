@@ -14,6 +14,7 @@ import type {
 import { useAuth } from "@/components/AuthProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
+import { ConfirmDialog, Dialog, GameButton } from "@/components/ui";
 import {
   computeCryptoReward,
   DEFAULT_CRYPTO_HACK_CONFIG,
@@ -61,7 +62,6 @@ import { buildPlayerRankings } from "@/lib/pedagogical-report";
 import { resolveQrLiveDeck } from "@/lib/realtime-client";
 import { playFinishSound, playRevealSound } from "@/lib/sound-effects";
 import { loadTeacherSession, saveTeacherSession } from "@/lib/teacher-firestore";
-import { useAccessibleDialog } from "@/lib/use-accessible-dialog";
 import { OptionShapeIcon } from "./OptionShapeIcon";
 
 /** Short drops are normal; the teacher is only warned when one lasts. */
@@ -121,21 +121,13 @@ export function QrLiveArenaClient({
   const [busyAction, setBusyAction] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const endDialogRef = useRef<HTMLDialogElement>(null);
   const exitText = useMemo(() => getExitFlowMessages(locale), [locale]);
-  useAccessibleDialog(endDialogRef, endConfirmOpen, () =>
-    setEndConfirmOpen(false),
-  );
 
-  const incompleteDialogRef = useRef<HTMLDialogElement>(null);
   const incompleteOpenRef = useRef(false);
   const showIncompleteDialog = useCallback((open: boolean) => {
     incompleteOpenRef.current = open;
     setIncompleteOpen(open);
   }, []);
-  useAccessibleDialog(incompleteDialogRef, incompleteOpen, () =>
-    showIncompleteDialog(false),
-  );
 
   const processedCryptoReqIdsRef = useRef<Set<string>>(new Set());
   const hackQueueRunningRef = useRef(false);
@@ -1148,13 +1140,15 @@ export function QrLiveArenaClient({
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
           <LanguageToggle />
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
+            accent="indigo"
+            size="sm"
             onClick={() => setQrModalOpen((v) => !v)}
-            className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1 font-mono text-sm font-extrabold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"
+            className="font-mono"
           >
             {formatMessage(t.liveRoom.pinQrButton, { pin })}
-          </button>
+          </GameButton>
           <span className="rounded-lg bg-emerald-100 px-3 py-1 text-xs sm:text-sm font-bold text-emerald-950 dark:bg-emerald-950 dark:text-emerald-200">
             {isLobby || isSelfPaced
               ? formatMessage(t.liveRoom.studentsCount, {
@@ -1179,14 +1173,14 @@ export function QrLiveArenaClient({
             </span>
           )}
           {!isLobby && room.phase !== "FINISHED" && (
-            <button
-              type="button"
+            <GameButton
+              variant="danger"
+              size="sm"
               disabled={busyAction}
               onClick={() => setEndConfirmOpen(true)}
-              className="min-h-[44px] rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800 hover:bg-red-100 disabled:opacity-60 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200 dark:hover:bg-red-900/60"
             >
               {exitText.teacherEndMatchButton}
-            </button>
+            </GameButton>
           )}
         </div>
       </header>
@@ -1226,25 +1220,25 @@ export function QrLiveArenaClient({
               {joinUrl}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
+              <GameButton
+                variant="secondary"
+                size="sm"
                 onClick={handleCopyLink}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
               >
                 {copiedLink ? t.liveRoom.linkCopied : t.liveRoom.copyJoinLink}
-              </button>
-              <button
-                type="button"
+              </GameButton>
+              <GameButton
+                variant="primary"
+                loading={busyAction}
                 disabled={busyAction}
                 onClick={() => void handleStartGame()}
-                className="rounded-xl bg-primary px-6 py-2.5 text-sm font-extrabold text-on-primary shadow hover:bg-primary-hover disabled:opacity-60"
               >
                 {busyAction
-                  ? t.liveRoom.starting
-                  : isSelfPaced
+                    ? t.liveRoom.starting
+                    : isSelfPaced
                     ? t.liveRoom.releaseToStudents
                     : t.liveRoom.startOnBoard}
-              </button>
+              </GameButton>
             </div>
           </section>
 
@@ -1287,16 +1281,17 @@ export function QrLiveArenaClient({
                     <span className="truncate text-sm font-bold">
                       {player.nickname}
                     </span>
-                    <button
-                      type="button"
+                    <GameButton
+                      variant="danger"
+                      size="sm"
                       onClick={() => void kickLiveRoomPlayer(pin, player.playerId)}
                       title={formatMessage(t.liveRoom.removePlayerTitle, {
                         name: player.nickname,
                       })}
-                      className="shrink-0 rounded px-2 py-0.5 text-xs font-bold text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-950"
+                      className="shrink-0"
                     >
                       {t.common.remove}
-                    </button>
+                    </GameButton>
                   </li>
                 ))}
               </ul>
@@ -1334,14 +1329,14 @@ export function QrLiveArenaClient({
                       {String((cryptoSecondsLeft ?? 0) % 60).padStart(2, "0")}
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <GameButton
+                    variant="secondary"
+                    size="sm"
                     disabled={busyAction}
                     onClick={() => void handleToggleCryptoPause()}
-                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
                   >
                     {cryptoIsPaused ? t.common.resume : t.common.pause}
-                  </button>
+                  </GameButton>
                 </>
               ) : (
                 <div className="min-w-[200px] rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 dark:border-emerald-700 dark:bg-emerald-950/60">
@@ -1373,16 +1368,17 @@ export function QrLiveArenaClient({
                 </div>
               )}
 
-              <button
-                type="button"
+              <GameButton
+                variant="primary"
+                accent="emerald"
+                loading={busyAction}
                 disabled={busyAction}
                 onClick={() => void handleFinishRoom()}
-                className="min-h-[44px] rounded-xl bg-success px-5 py-2.5 text-sm font-extrabold text-on-success shadow hover:bg-success-hover disabled:opacity-60"
               >
                 {busyAction
-                  ? t.liveRoom.finishing
-                  : t.liveRoom.finishAndShowPodium}
-              </button>
+                    ? t.liveRoom.finishing
+                    : t.liveRoom.finishAndShowPodium}
+              </GameButton>
             </div>
           </div>
 
@@ -1495,16 +1491,16 @@ export function QrLiveArenaClient({
                 })}
               </p>
             </div>
-            <button
-              type="button"
+            <GameButton
+              variant="primary"
+              loading={busyAction}
               disabled={busyAction}
               onClick={() => void handleFinishRoom()}
-              className="rounded-xl bg-primary px-6 py-3 text-sm font-extrabold text-on-primary shadow hover:bg-primary-hover disabled:opacity-60"
             >
               {busyAction
-                ? t.liveRoom.finishing
-                : t.liveRoom.finishGamesShowRanking}
-            </button>
+                  ? t.liveRoom.finishing
+                  : t.liveRoom.finishGamesShowRanking}
+            </GameButton>
           </div>
 
           <section className="flex-1 rounded-2xl border border-line bg-arena-surface p-5 shadow-sm">
@@ -1571,14 +1567,15 @@ export function QrLiveArenaClient({
               </div>
             ))}
           </div>
-          <button
-            type="button"
+          <GameButton
+            variant="primary"
+            size="lg"
+            loading={busyAction}
             disabled={busyAction}
             onClick={() => void handleNextStep()}
-            className="rounded-xl bg-primary px-8 py-3.5 text-lg font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60"
           >
             {t.common.nextQuestion}
-          </button>
+          </GameButton>
         </main>
       ) : hostQuestion ? (
         /* Live sync active / reveal stage */
@@ -1682,151 +1679,104 @@ export function QrLiveArenaClient({
 
           <footer className="flex shrink-0 items-center justify-end gap-3">
             {room.phase === "QUESTION_ACTIVE" ? (
-              <button
-                type="button"
+              <GameButton
+                variant="primary"
+                accent="slate"
+                loading={busyAction}
                 disabled={busyAction}
                 onClick={() => void handleRevealCurrent()}
-                className="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-slate-800 dark:hover:bg-slate-700"
               >
                 {t.liveRoom.revealAnswerBtn}
-              </button>
+              </GameButton>
             ) : (
-              <button
-                type="button"
+              <GameButton
+                variant="primary"
+                loading={busyAction}
                 disabled={busyAction}
                 onClick={() => void handleNextStep()}
-                className="rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60"
               >
                 {room.currentQuestionIndex >= hostPayload.questions.length - 1
-                  ? t.liveRoom.viewFinalRankingBtn
-                  : isSpeedQuiz
+                    ? t.liveRoom.viewFinalRankingBtn
+                    : isSpeedQuiz
                     ? t.common.nextQuestion
                     : t.liveRoom.viewTop5Btn}
-              </button>
+              </GameButton>
             )}
           </footer>
         </main>
       ) : null}
 
       {/* Quick QR / PIN Overlay */}
-      {qrModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.liveRoom.qrModalAria}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
-        >
-          <div className="w-full max-w-sm rounded-2xl border border-line bg-arena-surface p-6 text-center shadow-2xl">
-            <p className="text-xs font-bold uppercase text-indigo-700 dark:text-indigo-300">
-              {t.liveRoom.joinRoomModalTitle}
-            </p>
-            <p className="mt-1 font-mono text-4xl font-black tracking-widest">
-              {pin}
-            </p>
-            {qrSvg && (
-              <div
-                className="mx-auto mt-4 inline-block rounded-xl bg-white p-2"
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-              />
-            )}
-            <p className="mt-3 break-all text-xs text-slate-600 dark:text-slate-300">
-              {joinUrl}
-            </p>
-            <div className="mt-4 flex justify-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-bold dark:border-slate-600"
-              >
-                {copiedLink ? t.common.copied : t.liveRoom.copyLinkBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => setQrModalOpen(false)}
-                className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-on-primary"
-              >
-                {t.common.close}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      <dialog
-        ref={endDialogRef}
-        aria-labelledby="qr-end-match-title"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-arena-surface p-6 text-content shadow-2xl"
+      <Dialog
+        open={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        title={t.liveRoom.joinRoomModalTitle}
+        size="sm"
+        footer={
+          <GameButton variant="primary" onClick={handleCopyLink}>
+            {copiedLink ? t.common.copied : t.liveRoom.copyLinkBtn}
+          </GameButton>
+        }
       >
-        <h2
-          id="qr-end-match-title"
-          className="text-lg font-extrabold text-slate-900 dark:text-slate-100"
-        >
-          {exitText.teacherEndConfirmTitle}
-        </h2>
-        <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
-          {exitText.teacherEndConfirmBodyLive}
-        </p>
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={() => setEndConfirmOpen(false)}
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
-          >
-            {exitText.teacherEndCancelAction}
-          </button>
-          <button
-            type="button"
-            disabled={busyAction}
-            onClick={() => void handleFinishRoom()}
-            className="min-h-[44px] rounded-xl bg-danger px-4 py-2 text-sm font-bold text-on-danger hover:bg-danger-hover disabled:opacity-60"
-          >
-            {busyAction
-              ? exitText.teacherEndingBusy
-              : exitText.teacherEndConfirmAction}
-          </button>
+        <div className="text-center">
+          <p className="font-mono text-4xl font-black tracking-widest">{pin}</p>
+          {qrSvg && (
+            <div
+              role="img"
+              aria-label={t.liveRoom.qrModalAria}
+              className="mx-auto mt-4 inline-block rounded-control bg-white p-2"
+              dangerouslySetInnerHTML={{ __html: qrSvg }}
+            />
+          )}
+          <p className="mt-3 break-all text-xs text-content-muted">{joinUrl}</p>
         </div>
-      </dialog>
-      <dialog
-        ref={incompleteDialogRef}
-        aria-labelledby="qr-incomplete-title"
-        {...({ closedby: "any" } as Record<string, string>)}
-        className="missed-modal m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-arena-surface p-6 text-content shadow-2xl"
+      </Dialog>
+      <ConfirmDialog
+        open={endConfirmOpen}
+        title={exitText.teacherEndConfirmTitle}
+        confirmLabel={
+          busyAction
+            ? exitText.teacherEndingBusy
+            : exitText.teacherEndConfirmAction
+        }
+        cancelLabel={exitText.teacherEndCancelAction}
+        busy={busyAction}
+        onCancel={() => setEndConfirmOpen(false)}
+        onConfirm={() => void handleFinishRoom()}
       >
-        <h2
-          id="qr-incomplete-title"
-          className="text-lg font-extrabold text-slate-900 dark:text-slate-100"
-        >
-          {t.liveRoom.incompleteAnswersTitle}
-        </h2>
-        <p
-          role="status"
-          className="mt-2 text-sm text-slate-700 dark:text-slate-300"
-        >
+        {exitText.teacherEndConfirmBodyLive}
+      </ConfirmDialog>
+      <Dialog
+        open={incompleteOpen}
+        onClose={() => showIncompleteDialog(false)}
+        title={t.liveRoom.incompleteAnswersTitle}
+        footer={
+          <>
+            <GameButton
+              variant="danger"
+              disabled={busyAction}
+              onClick={() => void handleFinishRoom("force")}
+            >
+              {t.liveRoom.incompleteAnswersFinish}
+            </GameButton>
+            <GameButton
+              variant="primary"
+              loading={busyAction}
+              onClick={() => void handleFinishRoom("retry")}
+            >
+              {busyAction
+                  ? exitText.teacherEndingBusy
+                  : t.liveRoom.incompleteAnswersRetry}
+            </GameButton>
+          </>
+        }
+      >
+        <p role="status">
           {finishWaiting
-            ? t.liveRoom.incompleteAnswersWaiting
-            : t.liveRoom.incompleteAnswersBody}
+              ? t.liveRoom.incompleteAnswersWaiting
+              : t.liveRoom.incompleteAnswersBody}
         </p>
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            disabled={busyAction}
-            onClick={() => void handleFinishRoom("force")}
-            className="min-h-[44px] rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-bold text-red-800 hover:bg-red-50 disabled:opacity-60 dark:border-red-800 dark:bg-slate-800 dark:text-red-200"
-          >
-            {t.liveRoom.incompleteAnswersFinish}
-          </button>
-          <button
-            type="button"
-            disabled={busyAction}
-            onClick={() => void handleFinishRoom("retry")}
-            className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-on-primary hover:bg-primary-hover disabled:opacity-60"
-          >
-            {busyAction
-              ? exitText.teacherEndingBusy
-              : t.liveRoom.incompleteAnswersRetry}
-          </button>
-        </div>
-      </dialog>
+      </Dialog>
     </div>
   );
 }

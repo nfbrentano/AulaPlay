@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRightIcon, GameButton } from "@/components/ui";
+import { ArrowRightIcon, ConfirmDialog, GameButton } from "@/components/ui";
 import type {
   CryptoHackConfig,
   CryptoHackEndCondition,
@@ -58,6 +58,7 @@ export function LobbyShareDevicesPanel({
   const [createdRoom, setCreatedRoom] = useState<CreatedLiveRoomResult | null>(
     null,
   );
+  const [roomToClose, setRoomToClose] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedPin, setCopiedPin] = useState<string | null>(null);
@@ -238,8 +239,7 @@ export function LobbyShareDevicesPanel({
 
       {!userUid && (
         <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-          Faça login como professor (menu superior) para criar salas
-          compartilhadas por QR Code e gerenciar múltiplas salas ativas.
+          {t.liveRoom.loginRequired}
         </p>
       )}
 
@@ -433,7 +433,7 @@ export function LobbyShareDevicesPanel({
 
         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
           <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-            Identificação dos alunos no ranking:
+            {t.liveRoom.nameSectionTitle}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <GameButton
@@ -442,7 +442,7 @@ export function LobbyShareDevicesPanel({
               pressed={!allowCustomName}
               onClick={() => setAllowCustomName(false)}
             >
-              Apelidos Seguros (LGPD)
+              {t.liveRoom.nameSafe}
             </GameButton>
             <GameButton
               variant="secondary"
@@ -450,7 +450,7 @@ export function LobbyShareDevicesPanel({
               pressed={allowCustomName}
               onClick={() => setAllowCustomName(true)}
             >
-              Permitir Nome Curto / Iniciais
+              {t.liveRoom.nameCustom}
             </GameButton>
           </div>
         </div>
@@ -460,7 +460,7 @@ export function LobbyShareDevicesPanel({
       {savedDecks.length > 0 && (
         <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
           <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-            Incluir outros jogos na mesma sala (opcional · soma no mesmo ranking):
+            {t.liveRoom.extraDecksTitle}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {savedDecks.slice(0, 6).map((deck) => {
@@ -493,13 +493,14 @@ export function LobbyShareDevicesPanel({
         <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-5 rounded-2xl border-2 border-indigo-400 bg-indigo-50/60 p-4 sm:p-5 dark:border-indigo-600 dark:bg-indigo-950/40">
           <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
             <div
-              aria-label={`QR Code da sala ${createdRoom.pin}`}
+              role="img"
+              aria-label={formatMessage(t.liveRoom.qrAria, { pin: createdRoom.pin })}
               className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 shadow-xs [&>svg]:h-32 [&>svg]:w-32"
               dangerouslySetInnerHTML={{ __html: createdRoom.qrSvg }}
             />
             <div>
               <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-on-primary">
-                Sala Criada
+                {t.liveRoom.roomCreatedBadge}
               </span>
               <p className="mt-1 font-mono text-3xl sm:text-4xl font-black tracking-widest text-indigo-900 dark:text-indigo-200">
                 {createdRoom.pin}
@@ -517,15 +518,15 @@ export function LobbyShareDevicesPanel({
               onClick={() => handleCopyJoinLink(createdRoom.pin, locale)}
             >
               {copiedPin === createdRoom.pin
-                ? t.liveRoom.linkCopied
-                : t.liveRoom.copyLinkBtn}
+                  ? t.liveRoom.linkCopied
+                  : t.liveRoom.copyLinkBtn}
             </GameButton>
             <GameButton
               variant="primary"
               href={`/play/${createdRoom.sessionId}?livePin=${createdRoom.pin}`}
               rightIcon={<ArrowRightIcon />}
             >
-              Abrir Painel da Sala
+              {t.liveRoom.openPanelBtn}
             </GameButton>
           </div>
         </div>
@@ -535,7 +536,9 @@ export function LobbyShareDevicesPanel({
       {activeRooms.length > 0 && (
         <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
           <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Minhas Salas Ativas ({activeRooms.length})
+            {formatMessage(t.liveRoom.activeRoomsTitle, {
+              count: activeRooms.length,
+            })}
           </h3>
           <ul className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
             {activeRooms.map((room) => (
@@ -549,10 +552,13 @@ export function LobbyShareDevicesPanel({
                       PIN {room.pin}
                     </span>
                     <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      {room.playerCount} aluno(s) ·{" "}
-                      {room.pacingMode === "self_paced"
-                        ? "Ritmo Próprio"
-                        : "Ao Vivo"}
+                      {formatMessage(t.liveRoom.roomMeta, {
+                        count: room.playerCount,
+                        pacing:
+                          room.pacingMode === "self_paced"
+                            ? t.liveRoom.pacingShortSelf
+                            : t.liveRoom.pacingShortLive,
+                      })}
                     </span>
                   </div>
                   <p className="mt-1 truncate text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -566,7 +572,7 @@ export function LobbyShareDevicesPanel({
                     size="sm"
                     onClick={() => handleCopyJoinLink(room.pin, room.locale)}
                   >
-                    {copiedPin === room.pin ? t.common.copied : "Link"}
+                    {copiedPin === room.pin ? t.common.copied : t.liveRoom.linkBtn}
                   </GameButton>
                   <GameButton
                     variant="primary"
@@ -578,9 +584,9 @@ export function LobbyShareDevicesPanel({
                   <GameButton
                     variant="danger"
                     size="sm"
-                    onClick={() => void handleCloseRoom(room.pin)}
+                    onClick={() => setRoomToClose(room.pin)}
                   >
-                    {t.common.close}
+                    {t.launcher.closeRoomBtn}
                   </GameButton>
                 </div>
               </li>
@@ -588,6 +594,21 @@ export function LobbyShareDevicesPanel({
           </ul>
         </div>
       )}
+      <ConfirmDialog
+        open={roomToClose !== null}
+        title={formatMessage(t.confirm.closeRoomTitle, {
+          pin: roomToClose ?? "",
+        })}
+        confirmLabel={t.confirm.closeRoomAction}
+        cancelLabel={t.confirm.keepRoom}
+        onCancel={() => setRoomToClose(null)}
+        onConfirm={() => {
+          if (roomToClose) void handleCloseRoom(roomToClose);
+          setRoomToClose(null);
+        }}
+      >
+        {t.confirm.closeRoomBody}
+      </ConfirmDialog>
     </section>
   );
 }

@@ -236,20 +236,13 @@ describe("Memory Board Long Texts & Card Coordinates (SDD 2026-12-22)", () => {
     expect(html).not.toContain("line-clamp");
   });
 
-  it("CT02 & Dialog Safety: includes accessible <dialog> for enlarged reading without flex/block/grid override", () => {
+  it("CT02 & Dialog Safety: opens the enlarged reading in the shared Dialog", () => {
     const source = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/MemoryBoardClient.tsx"),
       "utf8",
     );
-    const dialogMatch = source.match(/<dialog[\s\S]*?className=\{`([^`]+)`\}/);
-    expect(dialogMatch).not.toBeNull();
-    const classes = dialogMatch![1]!.split(/\s+/);
-    expect(classes).not.toContain("flex");
-    expect(classes).not.toContain("inline-flex");
-    expect(classes).not.toContain("block");
-    expect(classes).not.toContain("grid");
-    expect(source).toContain("text-xl sm:text-2xl lg:text-3xl");
-    expect(source).toContain('closedby: "any"');
+    expect(source).toContain("<Dialog");
+    expect(source).toMatch(/text-xl [^"]*sm:text-2xl lg:text-3xl/);
   });
 
   it("CT03, CT04 & CT06: recalculates grid columns for dense long 8-pair boards and assigns unique coordinates per board size", () => {

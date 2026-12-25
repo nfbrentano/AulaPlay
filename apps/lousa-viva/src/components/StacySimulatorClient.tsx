@@ -1,5 +1,6 @@
 "use client";
 
+import { GameButton } from "@/components/ui";
 import { useState } from "react";
 import { launchLousaViva } from "@lousa-viva/stacy-connector";
 import type { DemoLessonEntry } from "@/data/demo-lessons";
@@ -52,21 +53,19 @@ export function StacySimulatorClient({ demo }: StacySimulatorClientProps) {
         </p>
 
         <div className="mt-6 flex flex-wrap gap-4">
-          <button
-            type="button"
+          <GameButton
+            variant="primary"
             onClick={handleLaunchLevel1}
-            className="rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
           >
             Apps → Lousa Viva (Nível 1: postMessage)
-          </button>
+          </GameButton>
 
-          <button
-            type="button"
+          <GameButton
+            variant="secondary"
             onClick={handleLaunchLevel2}
-            className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
           >
             Apps → Lousa Viva (Nível 2: Deep Link + API)
-          </button>
+          </GameButton>
         </div>
 
         {status && (

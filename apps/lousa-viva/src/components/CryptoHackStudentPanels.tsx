@@ -6,6 +6,7 @@ import type {
   GameSessionPlayerRanking,
 } from "@lousa-viva/contracts";
 import { useLocale } from "@/components/LocaleProvider";
+import { GameButton } from "@/components/ui";
 import {
   computeCryptoReward,
   createMiniChallengePuzzle,
@@ -486,13 +487,14 @@ export function CryptoHackTerminalStage({
           <p className="text-xs text-slate-600 dark:text-slate-300">
             {resultSubtitle}
           </p>
-          <button
-            type="button"
+          <GameButton
+            variant="primary"
+            accent="emerald"
             onClick={onDone}
-            className="min-h-[46px] w-full rounded-xl bg-success px-4 py-2.5 text-sm font-extrabold text-on-success hover:bg-success-hover"
+            className="w-full"
           >
             {t.common.nextQuestion}
-          </button>
+          </GameButton>
         </div>
       )}
     </div>
@@ -572,13 +574,14 @@ export function CryptoHackFeedbackBanner({
       className={`mt-2 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold shadow-xs ${toneClass}`}
     >
       <span>{text}</span>
-      <button
-        type="button"
+      <GameButton
+        variant="ghost"
+        size="sm"
         onClick={onDismiss}
-        className="shrink-0 rounded px-2 py-0.5 text-xs font-extrabold opacity-80 hover:opacity-100"
+        className="shrink-0 !text-current"
       >
         {t.common.ok}
-      </button>
+      </GameButton>
     </div>
   );
 }
