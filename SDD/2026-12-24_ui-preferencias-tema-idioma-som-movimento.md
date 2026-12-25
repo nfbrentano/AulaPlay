@@ -1,7 +1,8 @@
 # [UI] Preferências de exibição: tema automático, idioma, som e movimento
 
 > **Status:** Em validação (implementada; faltam testes manuais com sala real e celular físico)
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Teste no emulador (2026-12-25):** Build estático do código da `main` (sem o PR 26), Firebase emulado, navegador do computador; celular emulado em 375x812. CA03 e CA04 passaram. CA05: passou nas regras de estilo (animações e transições ficam em 0,01ms); falta jogar roleta, memória e cabo de guerra. CA06: passou na emulação; falta celular real e app instalado.
 
 ## Detalhes da Atividade
 
@@ -44,8 +45,8 @@
 
 - [x] **CA01:** Dado que o tema é automático, quando o sistema muda de claro para escuro, então o app muda sem recarregar.
 - [x] **CA02:** Dado que o usuário já tinha claro ou escuro salvo, quando a versão nova carrega, então a escolha é mantida.
-- [ ] **CA03:** Dado que o aluno está em `/j` ou aguardando o início, quando abre as preferências, então consegue mudar tema, idioma, som e movimento.
-- [ ] **CA04:** Dado que a aula é em en-US e o aluno escolheu pt-BR, quando o jogo começa, então os textos do sistema ficam em pt-BR e o conteúdo do baralho não é traduzido.
+- [x] **CA03:** Dado que o aluno está em `/j` ou aguardando o início, quando abre as preferências, então consegue mudar tema, idioma, som e movimento.
+- [x] **CA04:** Dado que a aula é em en-US e o aluno escolheu pt-BR, quando o jogo começa, então os textos do sistema ficam em pt-BR e o conteúdo do baralho não é traduzido.
 - [ ] **CA05:** Dado que o movimento é reduzido, quando um jogo anima cartas, roleta, corda ou carregamento, então a informação aparece sem movimento amplo (hoje `animate-spin` e `animate-pulse` não são cobertos).
 - [ ] **CA06:** Dado que o tema efetivo é escuro, quando a página carrega no celular ou instalada, então a barra do navegador e os controles nativos usam cores escuras.
 - [x] **CA07:** Dado que o armazenamento local está bloqueado, quando o usuário muda uma preferência, então ela vale na sessão e nenhum erro aparece.

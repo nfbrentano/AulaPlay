@@ -5,6 +5,7 @@ import {
   type GameQuestion,
   type GameSessionSummary,
   type OptionId,
+  type OriginalAuthor,
   type PublicGameSession,
   type TimeLimitSeconds,
   type ContentLanguage,
@@ -288,6 +289,7 @@ export interface MatchState {
   language?: ContentLanguage;
   optionsLanguage?: ContentLanguage;
   bnccCodes: string[];
+  originalAuthor?: OriginalAuthor;
   source: CanonicalLessonSource;
   returnUrl?: string;
   mode: GameMode;
@@ -1258,6 +1260,9 @@ export function createInitialMatchState(session: PublicGameSession): MatchState 
       : {}),
     ...pickDeckLanguages(session.gameDeck.metadata),
     bnccCodes: session.gameDeck.metadata.bnccCodes,
+    ...(session.gameDeck.originalAuthor
+      ? { originalAuthor: session.gameDeck.originalAuthor }
+      : {}),
     source: session.source,
     ...(session.returnUrl ? { returnUrl: session.returnUrl } : {}),
     mode: "teams_board",

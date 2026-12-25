@@ -1,5 +1,8 @@
 "use client";
 
+import { AdminLibraryPanel } from "@/components/AdminLibraryPanel";
+import { removeAuthorName } from "@/lib/library-moderation";
+import { isLibraryEnabled } from "@/lib/school-library";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import { AdminSchoolsPanel } from "@/components/AdminSchoolsPanel";
@@ -53,7 +56,7 @@ import {
 } from "@/lib/schools-firestore";
 import { toUserMessage } from "@/lib/user-message";
 
-type AdminTab = "teachers" | "schools" | "ai_keys";
+type AdminTab = "teachers" | "schools" | "ai_keys" | "library";
 type TeacherProvisionMode = "invite" | "manual";
 
 function maskApiKey(key: string): string {
@@ -432,7 +435,22 @@ export function AdminClient() {
     setSuccessMsg(null);
     setDeletingUid(teacher.uid);
     try {
-      await deleteTeacherAccountAsAdmin(teacher.uid);
+      // The name leaves the libraries first; no deletion if that fails.
+      let restoreName: (() => Promise<void>) | null = null;
+      if (isLibraryEnabled()) {
+        try {
+          restoreName = await removeAuthorName(teacher.uid);
+        } catch {
+          setErrorMsg(t.library.removeNameFailed);
+          return;
+        }
+      }
+      try {
+        await deleteTeacherAccountAsAdmin(teacher.uid);
+      } catch (err) {
+        await restoreName?.().catch(() => {});
+        throw err;
+      }
       setTeachers((prev) => prev.filter((item) => item.uid !== teacher.uid));
       if (pendingResendTarget?.uid === teacher.uid) {
         setPendingResendTarget(null);
@@ -690,6 +708,21 @@ export function AdminClient() {
         >
           {formatMessage(t.adminInvite.tabAiKeys, { count: aiKeys.length })}
         </button>
+        {isLibraryEnabled() && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "library"}
+            onClick={() => setTab("library")}
+            className={`flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
+              tab === "library"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+            }`}
+          >
+            {t.library.title}
+          </button>
+        )}
       </div>
 
       {tab === "teachers" ? (
@@ -1067,6 +1100,12 @@ export function AdminClient() {
             )}
           </section>
         </div>
+      ) : tab === "library" ? (
+        <AdminLibraryPanel
+          schools={schools}
+          onError={setErrorMsg}
+          onSuccess={setSuccessMsg}
+        />
       ) : tab === "schools" ? (
         <AdminSchoolsPanel
           adminUid={user.uid}
