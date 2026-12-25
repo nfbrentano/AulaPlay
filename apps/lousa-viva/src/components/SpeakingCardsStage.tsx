@@ -63,7 +63,7 @@ export function SpeakingCardsStage({
       data-testid="speaking-cards-stage"
     >
       {/* Status do Monte e Timer Opcional */}
-      <div className="flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
+      <div className="flex w-full max-w-4xl 2xl:max-w-6xl flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <span
             className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs sm:text-sm font-extrabold shadow-xs ${
@@ -118,7 +118,7 @@ export function SpeakingCardsStage({
       </div>
 
       {/* Carta Ativa com Efeito Visual de Baralho Empilhado */}
-      <div className="relative w-full max-w-4xl">
+      <div className="relative w-full max-w-4xl 2xl:max-w-6xl">
         {remainingCount > 1 && (
           <div
             aria-hidden="true"
@@ -224,7 +224,7 @@ export function SpeakingCardsStage({
       </div>
 
       {/* Controles da Carta */}
-      <div className="flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
+      <div className="flex w-full max-w-4xl 2xl:max-w-6xl flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <GameButton
             variant="secondary"

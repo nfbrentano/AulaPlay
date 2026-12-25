@@ -125,7 +125,7 @@ export function ArenaStageContent({
   return (
     <main id="main"
       className={`mx-auto flex w-full flex-1 flex-col gap-3 px-3 py-3 sm:px-6 sm:py-4 min-h-0 ${
-        isMemoryGame ? "max-w-[1600px]" : "max-w-7xl"
+        isMemoryGame ? "max-w-[1600px]" : "max-w-7xl 2xl:max-w-page-stage"
       } ${isTugOfWar ? "lg:overflow-y-auto" : ""}`}
     >
       {isGameshow && state.phase === "QUESTION_ACTIVE" && (
@@ -417,8 +417,8 @@ export function ArenaStageContent({
             <p
               className={`font-extrabold leading-snug ${
                 isTugOfWar
-                  ? "text-base sm:text-xl lg:text-2xl xl:text-[26px]"
-                  : "text-lg sm:text-2xl lg:text-[30px] xl:text-[34px]"
+                  ? "text-base sm:text-xl lg:text-2xl xl:text-[26px] 2xl:text-4xl"
+                  : "text-lg sm:text-2xl lg:text-[30px] xl:text-[34px] 2xl:text-[clamp(40px,min(3.6vw,6.4vh),72px)] 2xl:leading-snug"
               }`}
             >
               {hideUnjumbleLiteralPrompt
@@ -607,10 +607,10 @@ export function ArenaStageContent({
                         className="h-7 w-7"
                       />
                     </span>
-                    <span className="text-xl sm:text-2xl font-black shrink-0">
+                    <span className="text-xl sm:text-2xl font-black shrink-0 2xl:text-4xl">
                       {option.id}
                     </span>
-                    <span className="line-clamp-3 text-base sm:text-xl font-bold lg:text-2xl">
+                    <span className="line-clamp-3 text-base sm:text-xl font-bold lg:text-2xl 2xl:text-[clamp(28px,min(2.2vw,4vh),44px)] 2xl:leading-tight">
                       {option.text}
                     </span>
                   </div>
