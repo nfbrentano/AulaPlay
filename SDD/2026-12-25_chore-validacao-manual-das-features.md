@@ -27,7 +27,7 @@
 | Jogo da memória (em `DONE/`, CA11 aberto) | Na `main` | CT28 |
 | Headers de segurança (em `DONE/`, todos os CAs abertos) | Headers presentes no `firebase.json` | CT29 |
 | Histórico completo de partidas | **Fora da `main`** (PR 39 aberto) | CT30, CT31, após o merge |
-| Correções da biblioteca | PR 35 na `main`; **PR 38 aberto** | CT15 (PR 35); CT32, após o merge |
+| Correções da biblioteca | Na `main` (PRs 35 e 38) | CT15, CT32 |
 | Chave de IA por escola | **Não implementada** | Fora do escopo |
 
 ## Requisitos da Atividade
@@ -40,7 +40,7 @@
 | RF02 | Validar os fluxos que exigem login real: escolas, biblioteca, criação e salvamento de jogos | P0 | CA04, CA05 |
 | RF03 | Validar teclado, leitor de tela e zoom | P1 | CA06, CA07 |
 | RF04 | Validar o que depende de serviço externo ou de material: IA, e-mail, impressão, planilha e cabeçalhos HTTP | P1 | CA08 |
-| RF05 | Validar, depois do merge, o que ainda está em PR aberto | P1 | CA09 |
+| RF05 | Validar o histórico depois do merge e as correções recém-integradas | P1 | CA09 |
 | RF06 | Registrar cada resultado e atualizar as especificações de origem | P0 | CA10, CA11 |
 
 ### Requisitos não-funcionais
@@ -56,7 +56,7 @@
 - Ambiente: produção (`aulaplay-web`), com escolas e contas de teste apagadas ao final da rodada (D02).
 - Deploy da `main` concluído no commit que for testado.
 - `NEXT_PUBLIC_LIBRARY_ENABLED=true` (já definida no repositório).
-- CT30 a CT32 dependem do merge dos PRs 38 e 39. O PR 39 também exige o índice de `sessions` construído no Firebase.
+- CT30 e CT31 dependem do merge do PR 39, que também exige o índice de `sessions` construído no Firebase.
 
 ### Recursos necessários
 
@@ -172,7 +172,7 @@ Ordem sugerida: P0 primeiro (CT01, CT02, CT14, CT18, CT19, CT22, CT26), depois o
 |---|---------|-----------------------------------|-------|--------|--------------------|
 | CT29 | Cabeçalhos e CSP em produção (Headers CA01 a CA04) | manual | CA08 | `curl -I https://aulaplay-web.web.app`; login com Google, sala com QR Code e imagem de pergunta com o console aberto | HSTS e `X-Frame-Options: DENY` presentes; nenhum erro de CSP |
 
-### Depois do merge dos PRs abertos
+### Depois do merge do PR 39, e correções já integradas (CT32)
 
 | # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
 |---|---------|-----------------------------------|-------|--------|--------------------|
