@@ -54,6 +54,8 @@ jobs:
           NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID || '1:519456372933:web:998ad65c38d8458fced8ac' }}
           NEXT_PUBLIC_REALTIME_WS_URL: ${{ vars.NEXT_PUBLIC_REALTIME_WS_URL }}
           NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
+          # Off until the repository variable is set to "true"
+          NEXT_PUBLIC_LIBRARY_ENABLED: ${{ vars.NEXT_PUBLIC_LIBRARY_ENABLED }}
         run: pnpm --filter @lousa-viva/web build:static
 
       - name: Scan static bundle for leaked secrets
