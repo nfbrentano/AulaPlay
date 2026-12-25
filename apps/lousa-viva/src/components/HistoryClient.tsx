@@ -6,7 +6,6 @@ import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { UserMenu } from "@/components/UserMenu";
 import {
-  ArrowLeftIcon,
   ArrowRightIcon,
   BarChartIcon,
   type DynamicBadgeIconId,
@@ -17,6 +16,8 @@ import {
   GameButton,
   LoadingState,
   RotateCcwIcon,
+  PageHeader,
+  PageShell,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
@@ -157,39 +158,22 @@ export function HistoryClient() {
   }
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-page">
-      <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div>
+    <PageShell className="space-y-6 sm:space-y-8">
+        <PageHeader
+          eyebrow={
             <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
               {t.history.badge}
             </span>
-            <h1 className="mt-2 text-2xl font-bold text-content sm:text-3xl">
-              {t.history.title}
-            </h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              {t.history.subtitle}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <GameButton
-              variant="secondary"
-              accent="indigo"
-              href="/dashboard"
-              leftIcon={<BarChartIcon />}
-            >
-              {t.history.dashboardBtn}
-            </GameButton>
-            <GameButton
-              variant="secondary"
-              href="/"
-              leftIcon={<ArrowLeftIcon />}
-            >
-              {t.common.backHome}
-            </GameButton>
-            <UserMenu />
-          </div>
-        </header>
+          }
+          title={t.history.title}
+          subtitle={t.history.subtitle}
+          back={{
+            href: "/",
+            label: t.lobby.headerBackHomeBtn,
+            shortLabel: t.common.homeShort,
+          }}
+          menu={<UserMenu />}
+        />
 
         {errorMessage && (
           <div
@@ -339,7 +323,7 @@ export function HistoryClient() {
                   }
                 />
               ) : (
-                <ul role="list" className="mt-5 space-y-3">
+                <ul role="list" className="mt-5 space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
                   {filteredSessions.map((entry) => {
                     const summary = entry.summary;
                     const analysis = summary ? analyzeThermometer(summary) : null;
@@ -393,7 +377,7 @@ export function HistoryClient() {
                     return (
                       <li
                         key={entry.sessionId}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
+                        className="flex flex-col sm:flex-row sm:items-center md:flex-col md:items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -485,7 +469,6 @@ export function HistoryClient() {
             </section>
           </>
         )}
-      </div>
-    </main>
+    </PageShell>
   );
 }

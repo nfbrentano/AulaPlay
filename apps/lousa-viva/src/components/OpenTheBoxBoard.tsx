@@ -133,7 +133,7 @@ export function OpenTheBoxBoard({
       : undefined;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 min-h-0">
+    <div className="mx-auto flex w-full max-w-7xl 2xl:max-w-page-stage flex-1 flex-col gap-3 min-h-0">
       <GameStatusBar
         icon={<GiftBoxIcon className="h-5 w-5" />}
         label={t.boards.openBoxOpenedLabel}

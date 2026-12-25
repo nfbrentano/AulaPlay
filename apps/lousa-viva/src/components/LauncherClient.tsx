@@ -31,6 +31,8 @@ import {
   PlayIcon,
   RotateCcwIcon,
   Spinner,
+  PageHeader,
+  PageShell,
 } from "@/components/ui";
 import {
   createEmptyTeacherPreferences,
@@ -744,13 +746,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   }
 
   return (
-    <div className="mobile-safe-shell mx-auto max-w-6xl lg:py-10">
-      <header className="mb-5 sm:mb-8">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-            {t.common.appName}
-          </span>
-          <div className="flex items-center gap-2 sm:gap-3">
+    <PageShell>
+      <PageHeader
+        className="mb-5 sm:mb-8"
+        title={t.launcher.heroTitle}
+        subtitle={t.launcher.heroSubtitle}
+        menu={
+          <>
             <GameButton
               variant="secondary"
               accent="indigo"
@@ -758,7 +760,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               href="/j"
               aria-label={t.launcher.joinWithPinBtn}
             >
-              <span className="sm:hidden">{t.launcher.joinWithPinShort}</span>
+              <span className="whitespace-nowrap sm:hidden">
+                {t.launcher.joinWithPinShort}
+              </span>
               <span className="hidden sm:inline">
                 {t.launcher.joinWithPinBtn}
               </span>
@@ -773,15 +777,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               {t.launcher.dashboardBtn}
             </GameButton>
             <UserMenu />
-          </div>
-        </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-content sm:text-3xl">
-          {t.launcher.heroTitle}
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-sm sm:text-base text-slate-600 dark:text-slate-400">
-          {t.launcher.heroSubtitle}
-        </p>
-      </header>
+          </>
+        }
+      />
 
       {isLoading && (
         <div
@@ -1345,6 +1343,6 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       >
         {t.confirm.closeRoomBody}
       </ConfirmDialog>
-    </div>
+    </PageShell>
   );
 }

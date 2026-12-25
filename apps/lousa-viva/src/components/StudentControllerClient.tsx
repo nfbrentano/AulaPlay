@@ -644,7 +644,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
   }
 
   return (
-    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-arena-page text-content">
+    <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-page-focus flex-col justify-between bg-arena-page text-content">
       <header className="flex items-center justify-between gap-2 rounded-xl border border-line bg-arena-surface px-4 py-3 shadow-sm">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">

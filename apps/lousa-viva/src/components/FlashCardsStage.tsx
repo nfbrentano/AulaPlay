@@ -70,7 +70,7 @@ export function FlashCardsStage({
       data-testid="flashcards-stage"
     >
       {/* Barra de progresso e contagem de revisões */}
-      <div className="w-full max-w-4xl space-y-2">
+      <div className="w-full max-w-4xl 2xl:max-w-6xl space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-extrabold">
           <span
             className={isDark ? "text-slate-100" : "text-slate-900"}
@@ -122,7 +122,7 @@ export function FlashCardsStage({
       </div>
 
       {/* Cartão Central 3D */}
-      <div className="flashcard-perspective w-full max-w-4xl">
+      <div className="flashcard-perspective w-full max-w-4xl 2xl:max-w-6xl">
         <div
           className={`flashcard-inner ${flashCards.isFlipped ? "is-flipped" : ""}`}
         >
@@ -274,7 +274,7 @@ export function FlashCardsStage({
       </div>
 
       {/* Controles de Ação */}
-      <div className="flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
+      <div className="flex w-full max-w-4xl 2xl:max-w-6xl flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <GameButton
             variant="secondary"

@@ -61,7 +61,7 @@ export function ArenaFooter({
       }}
       className="sticky bottom-0 z-10 lg:static shrink-0 border-t lg:border-t-0 py-2.5 lg:py-0 lg:pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 sm:gap-4">
+      <div className="mx-auto flex w-full max-w-7xl 2xl:max-w-page-stage flex-wrap items-center justify-between gap-2 sm:gap-4">
         <p
           style={{ color: "var(--arena-muted)" }}
           className="pointer-fine-only text-xs font-medium"

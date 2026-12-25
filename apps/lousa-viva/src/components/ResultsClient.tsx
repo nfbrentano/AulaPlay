@@ -1,6 +1,6 @@
 "use client";
 
-import { PreferencesButton } from "@/components/PreferencesButton";
+import { UserMenu } from "@/components/UserMenu";
 import {
   createSingleFlight,
   ReinforcementTimeoutError,
@@ -30,6 +30,8 @@ import {
   PrinterIcon,
   RotateCcwIcon,
   StarIcon,
+  PageHeader,
+  PageShell,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
@@ -507,12 +509,12 @@ function ResultsScreen({
   const hasMissed = analysis.allAttentionQuestions.length > 0;
 
   return (
-    <main className="mobile-safe-shell min-h-dvh bg-page text-content">
-      <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell className="space-y-6">
         {/* Cabeçalho e Ações Finais */}
-        <header className="print-card relative flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
+        <PageHeader
+          className="print-card"
+          eyebrow={
+            <>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
                 <DynamicIcon
                   dynamic={badgeIconDynamic}
@@ -566,11 +568,11 @@ function ResultsScreen({
                   {code}
                 </span>
               ))}
-            </div>
-            <h1 className="mt-3 text-2xl font-extrabold text-content sm:text-3xl">
-              {summary.lessonTitle}
-            </h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            </>
+          }
+          title={summary.lessonTitle}
+          subtitle={
+            <>
               {t.results.overallAccuracyLine}{" "}
               <strong className="text-slate-900 dark:text-slate-100">
                 {analysis.hasAnswers
@@ -580,10 +582,24 @@ function ResultsScreen({
               {formatMessage(t.results.questionsAnalyzed, {
                 count: summary.questionStats.length,
               })}
-            </p>
-          </div>
-
-          <div className="no-print flex w-full flex-wrap items-center gap-2.5 sm:relative sm:w-auto">
+            </>
+          }
+          back={
+            safeReturnUrl
+              ? {
+                  href: safeReturnUrl,
+                  label: t.results.backToLesson,
+                  shortLabel: t.common.backShort,
+                }
+              : {
+                  href: "/history",
+                  label: t.userMenu.history,
+                  shortLabel: t.common.backShort,
+                }
+          }
+          menu={<UserMenu />}
+        >
+          <div className="no-print relative mt-4 flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
             {hasMissed ? (
               <GameButton
                 variant="primary"
@@ -618,15 +634,6 @@ function ResultsScreen({
                 {t.results.openNewLesson}
               </GameButton>
             )}
-            {safeReturnUrl && (
-              <GameButton
-                variant="secondary"
-                href={safeReturnUrl}
-                leftIcon={<ArrowLeftIcon />}
-              >
-                {t.results.backToLesson}
-              </GameButton>
-            )}
             <GameButton
               leftIcon={<MenuIcon />}
               variant="secondary"
@@ -649,7 +656,6 @@ function ResultsScreen({
                 optionsOpen ? "flex" : "hidden"
               }`}
             >
-              <PreferencesButton />
               <GameButton
                 variant="secondary"
                 className="w-full"
@@ -674,7 +680,7 @@ function ResultsScreen({
               </GameButton>
             </div>
           </div>
-        </header>
+        </PageHeader>
 
         {/* Pódio Animado ou Desempenho Coletivo da Turma */}
         <section className="grid gap-6 lg:grid-cols-3">
@@ -856,7 +862,7 @@ function ResultsScreen({
                     </div>
 
                     <div className="mt-4 max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                      <table className="w-full text-left text-xs sm:text-sm">
+                      <table className="stack-table w-full text-left text-xs sm:text-sm">
                         <thead className="sticky top-0 bg-slate-100 text-xs font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                           <tr>
                             <th className="px-3.5 py-2.5">
@@ -882,22 +888,22 @@ function ResultsScreen({
                               key={player.playerId}
                               className="bg-white dark:bg-slate-900"
                             >
-                              <td className="px-3.5 py-2.5 font-mono font-black">
+                              <td data-label={t.results.colPos} className="px-3.5 py-2.5 font-mono font-black">
                                 #{player.rank}
                               </td>
-                              <td className="px-3.5 py-2.5 font-bold">
+                              <td data-label={t.results.colParticipant} className="px-3.5 py-2.5 font-bold">
                                 {player.nickname}
                               </td>
-                              <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">
+                              <td data-label={t.results.colHits} className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">
                                 {player.correctCount}/{player.answeredCount}
                               </td>
-                              <td className="px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-400">
+                              <td data-label={t.results.colAvgTime} className="px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-400">
                                 {player.answeredCount > 0 &&
                                 player.avgResponseMs !== undefined
                                   ? `${(player.avgResponseMs / 1000).toFixed(1)}s`
                                   : "—"}
                               </td>
-                              <td className="px-3.5 py-2.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300">
+                              <td data-label={isCryptoHack ? t.common.crypto : t.common.points} className="px-3.5 py-2.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300">
                                 {formatNumber(player.score)}
                               </td>
                             </tr>
@@ -1231,7 +1237,6 @@ function ResultsScreen({
             </table>
           </div>
         </section>
-      </div>
 
       <ReviewMissedModal
         open={reviewOpen}
@@ -1249,6 +1254,6 @@ function ResultsScreen({
             : undefined
         }
       />
-    </main>
+    </PageShell>
   );
 }
