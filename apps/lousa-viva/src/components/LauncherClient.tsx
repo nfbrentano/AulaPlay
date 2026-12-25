@@ -34,6 +34,7 @@ import {
 } from "@lousa-viva/contracts";
 import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
+import { useDeckLibrary } from "@/components/DeckLibrary";
 import { SavedDecksOrganizer } from "@/components/SavedDecksOrganizer";
 import { UserMenu } from "@/components/UserMenu";
 import { formatMessage } from "@/lib/i18n";
@@ -98,6 +99,7 @@ type TargetCountOption = (typeof TARGET_COUNT_OPTIONS)[number];
 export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const router = useRouter();
   const { user } = useAuth();
+  const deckLibrary = useDeckLibrary(user?.uid);
   const { t, formatNumber, locale } = useLocale();
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("");
@@ -1213,6 +1215,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 onApplyPreferences={handleApplyPreferences}
                 onReopenDeck={(saved) => void handleReopenSavedDeck(saved)}
                 onDeleteDeck={(deckId) => void handleDeleteSavedDeck(deckId)}
+                renderDeckExtra={deckLibrary.renderDeckExtra}
               />
             ) : (
             <section
@@ -1331,6 +1334,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       >
         {t.confirm.closeRoomBody}
       </ConfirmDialog>
+      {deckLibrary.dialog}
     </div>
   );
 }

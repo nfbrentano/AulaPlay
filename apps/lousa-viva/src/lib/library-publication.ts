@@ -55,3 +55,13 @@ export function getPublishIssues(deck: GameDeck): PublishIssue[] {
   }
   return issues;
 }
+
+/** Images the site's content policy (or a blob address) hides from colleagues. */
+export function countHiddenImages(deck: GameDeck): number {
+  return deck.questions.filter((q) => {
+    const url = q.imageUrl?.trim();
+    if (!url || url.startsWith("data:")) return false;
+    if (url.startsWith("/") && !url.startsWith("//")) return false;
+    return !/^https:\/\/[^/]+\.googleusercontent\.com\//.test(url);
+  }).length;
+}
