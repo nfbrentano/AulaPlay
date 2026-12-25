@@ -2,6 +2,8 @@ export const PT_BR_MESSAGES = {
   common: {
     retry: "Tentar de novo",
     appName: "AulaPlay",
+    homeShort: "Início",
+    backShort: "Voltar",
     loading: "Carregando…",
     back: "Voltar",
     backHome: "Nova aula",

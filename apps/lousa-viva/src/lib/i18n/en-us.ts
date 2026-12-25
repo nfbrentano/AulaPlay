@@ -7,6 +7,8 @@ export const EN_US_MESSAGES: MessagesDictionary = {
   common: {
     retry: "Try again",
     appName: "AulaPlay",
+    homeShort: "Home",
+    backShort: "Back",
     loading: "Loading…",
     back: "Back",
     backHome: "New lesson",
