@@ -8,17 +8,20 @@ import {
 } from "@lousa-viva/contracts/schemas";
 import { getActiveQuestions, type MatchState } from "./game-engine";
 
+export const DEFAULT_QUESTION_PROMPT = "Pergunta sem título";
+export const defaultOptionText = (id: string) => `Opção ${id}`;
+
 function sanitizeQuestion(q: GameQuestion): GameQuestion {
   const cleanOptions = q.options.map((opt) => ({
     id: opt.id,
-    text: opt.text.trim() || `Opção ${opt.id}`,
+    text: opt.text.trim() || defaultOptionText(opt.id),
   }));
   const hasCorrect = cleanOptions.some((opt) => opt.id === q.correctOptionId);
   return {
     id: q.id.trim() || `q_${Date.now().toString(36)}`,
     ...(q.sourceSlideIndex ? { sourceSlideIndex: q.sourceSlideIndex } : {}),
     type: cleanOptions.length === 2 ? "true_false" : "multiple_choice",
-    prompt: q.prompt.trim() || "Pergunta sem título",
+    prompt: q.prompt.trim() || DEFAULT_QUESTION_PROMPT,
     ...(q.imageUrl?.trim() ? { imageUrl: q.imageUrl.trim() } : {}),
     options: cleanOptions,
     correctOptionId: hasCorrect ? q.correctOptionId : cleanOptions[0]!.id,
@@ -74,6 +77,7 @@ export function buildGameDeckFromMatchState(
     },
     questions: cleanQuestions,
     createdAt: new Date(state.startedAtMs ?? Date.now()).toISOString(),
+    originalAuthor: state.originalAuthor,
   });
 }
 
@@ -91,6 +95,7 @@ export function exportGameDeckToJson(deck: GameDeck): string {
     },
     questions: deck.questions.map((q) => sanitizeQuestion(q)),
     createdAt: deck.createdAt,
+    originalAuthor: deck.originalAuthor,
   });
   return JSON.stringify(validated, null, 2);
 }
@@ -204,5 +209,6 @@ export function buildReinforcementDeckFromSummary(params: {
     },
     questions: selectedQuestions,
     createdAt: new Date().toISOString(),
+    originalAuthor: originalDeck?.originalAuthor,
   });
 }
