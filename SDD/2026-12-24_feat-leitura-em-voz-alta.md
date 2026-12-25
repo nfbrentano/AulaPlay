@@ -148,4 +148,4 @@
 - Discussões relacionadas: `SDD/DONE/2026-12-22_traducao-automatica-baralho.md`, `SDD/DONE/2026-12-22_seletor-idioma-pt-br-en-us.md`, `docs/skills/perguntas-por-ano-de-ensino.md`
 - Referências de design: N/A: segue os padrões atuais da lousa e do celular
 - Requisitos originais: levantamento de features e respostas do PO em 2026-12-24
-- Issue / PR relacionado: a preencher após abrir o PR
+- Issue / PR relacionado: [PR #34](https://github.com/nfbrentano/AulaPlay/pull/34)
