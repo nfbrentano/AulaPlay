@@ -32,12 +32,12 @@ export function matchReportPath(sessionCode: string, matchId: string): string {
 }
 
 export function sessionFromMatchState(state: MatchState): PublicGameSession {
-  const gameDeck = deckFromMatchState(state);
+  const startedAt = new Date(state.startedAtMs ?? Date.now()).toISOString();
   return {
     sessionId: state.sessionId,
     source: state.source,
-    gameDeck,
-    createdAt: gameDeck.createdAt,
+    gameDeck: deckFromMatchState(state),
+    createdAt: startedAt,
     expiresAt: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),
     ...(state.returnUrl ? { returnUrl: state.returnUrl } : {}),
   };
