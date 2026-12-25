@@ -1,3 +1,4 @@
+import { pickDeckLanguages } from "./content-language";
 import {
   GameSessionSummarySchema,
   type CanonicalLessonSource,
@@ -7,6 +8,7 @@ import {
   type OriginalAuthor,
   type PublicGameSession,
   type TimeLimitSeconds,
+  type ContentLanguage,
 } from "@lousa-viva/contracts/schemas";
 
 export type GameMode = "teams_board" | "qr_live";
@@ -284,6 +286,8 @@ export interface MatchState {
   lessonTitle: string;
   subject?: string;
   grade?: string;
+  language?: ContentLanguage;
+  optionsLanguage?: ContentLanguage;
   bnccCodes: string[];
   originalAuthor?: OriginalAuthor;
   source: CanonicalLessonSource;
@@ -374,6 +378,12 @@ export type GameAction =
       type: "REPLACE_TRANSLATED_DECK";
       title: string;
       questions: readonly GameQuestion[];
+      language?: ContentLanguage;
+    }
+  | {
+      type: "SET_DECK_LANGUAGE";
+      language: ContentLanguage;
+      optionsLanguage?: ContentLanguage;
     }
   | { type: "START_GAME"; nowMs?: number }
   | { type: "SET_ACTIVE_TEAM"; teamId: string }
@@ -1248,6 +1258,7 @@ export function createInitialMatchState(session: PublicGameSession): MatchState 
     ...(session.gameDeck.metadata.grade
       ? { grade: session.gameDeck.metadata.grade }
       : {}),
+    ...pickDeckLanguages(session.gameDeck.metadata),
     bnccCodes: session.gameDeck.metadata.bnccCodes,
     ...(session.gameDeck.originalAuthor
       ? { originalAuthor: session.gameDeck.originalAuthor }
@@ -2037,11 +2048,24 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       return { ...state, questions: copy };
     }
 
+    case "SET_DECK_LANGUAGE": {
+      if (state.phase !== "LOBBY") return state;
+      return {
+        ...state,
+        language: action.language,
+        optionsLanguage: action.optionsLanguage,
+      };
+    }
+
     case "REPLACE_TRANSLATED_DECK": {
       if (state.phase !== "LOBBY") return state;
       const byId = new Map(action.questions.map((q) => [q.id, q]));
       return {
         ...state,
+        // The translation covers the answers too.
+        ...(action.language
+          ? { language: action.language, optionsLanguage: undefined }
+          : {}),
         lessonTitle: action.title.trim() || state.lessonTitle,
         questions: state.questions.map((existing) => {
           const translated = byId.get(existing.id);
@@ -3894,6 +3918,7 @@ export function buildGameSessionSummary(
     lessonTitle: state.lessonTitle,
     ...(state.subject ? { subject: state.subject } : {}),
     ...(state.grade ? { grade: state.grade } : {}),
+    ...pickDeckLanguages(state),
     bnccCodes: state.bnccCodes,
     mode: state.mode,
     dynamic: state.dynamic,
@@ -3933,6 +3958,7 @@ export type ArenaKeyboardCommand =
   | { kind: "TOGGLE_PAUSE" }
   | { kind: "REVEAL_ANSWER" }
   | { kind: "ADVANCE_STEP" }
+  | { kind: "TOGGLE_READ_ALOUD" }
   | { kind: "TOGGLE_MUTE" }
   | { kind: "TOGGLE_FULLSCREEN" }
   | { kind: "SPEAKING_TOGGLE_HINT" }
@@ -3975,6 +4001,10 @@ export function mapArenaKeyToCommand(
   }
   if (normalized === "f") {
     return { kind: "TOGGLE_FULLSCREEN" };
+  }
+
+  if (normalized === "l") {
+    return { kind: "TOGGLE_READ_ALOUD" };
   }
 
   if (state.dynamic === "memory_game") {

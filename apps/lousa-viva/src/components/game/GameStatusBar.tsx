@@ -51,7 +51,7 @@ export function GameStatusBar({
         borderColor: "var(--arena-border)",
         color: "var(--arena-text)",
       }}
-      className={`mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 shadow-xs ${className}`}
+      className={`mx-auto flex w-full max-w-7xl 2xl:max-w-page-stage flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 shadow-xs ${className}`}
     >
       <div className="flex items-center gap-2 min-w-0">
         {icon && (

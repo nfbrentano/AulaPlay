@@ -1,5 +1,7 @@
 "use client";
 
+import { boardReadAloudContent } from "@/lib/read-aloud-content";
+import { useReadAloud } from "@/lib/use-read-aloud";
 import {
   useSingleKeyShortcuts,
   useSoundMuted,
@@ -169,6 +171,32 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   }, [initialSession, sessionId, user?.uid]);
 
   const currentQuestion = state ? getCurrentQuestion(state) : undefined;
+  const readingView =
+    state && currentQuestion
+      ? computeArenaViewModel(state, imageFailed)
+      : null;
+  const readingContent =
+    state && currentQuestion && readingView
+      ? boardReadAloudContent(state, currentQuestion, {
+          isOpenBoxGrid: readingView.isOpenBoxGrid,
+          isWheelSpinScreen: readingView.isWheelSpinScreen,
+          ...(readingView.hideUnjumbleLiteralPrompt
+            ? {
+                // The instruction is interface text, in the app's language.
+                instruction: {
+                  text: t.arena.unjumbleOrderPrompt,
+                  language: locale === "en-US" ? "en" : "pt",
+                } as const,
+              }
+            : {}),
+        })
+      : null;
+  const reading = useReadAloud({
+    segments: readingContent?.segments ?? [],
+    contentKey: readingContent?.contentKey ?? "none",
+    autoKey: readingContent?.autoKey ?? null,
+    onlineVoice: "teacher",
+  });
 
   useEffect(() => {
     setImageFailed(false);
@@ -192,6 +220,8 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       !state ||
       state.phase !== "QUESTION_ACTIVE" ||
       state.paused ||
+      // The clock waits for the voice; never persisted, unlike `paused`.
+      reading.speaking ||
       state.dynamic === "memory_game" ||
       (state.dynamic === "speaking_cards" && !state.speakingState?.useTimer) ||
       (state.dynamic === "open_the_box" &&
@@ -212,6 +242,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
   }, [
     state?.phase,
     state?.paused,
+    reading.speaking,
     state?.dynamic,
     state?.openBoxBoard?.activeBoxNumber,
     state?.speakingState?.useTimer,
@@ -237,6 +268,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       gameshowDynamic !== "gameshow_quiz" ||
       gameshowPhase !== "QUESTION_ACTIVE" ||
       gameshowPaused ||
+      reading.speaking ||
       gameshowTimeLeft === undefined ||
       gameshowTimeLeft <= 0 ||
       gameshowTimeLeft > 10
@@ -250,6 +282,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
     gameshowPaused,
     gameshowPhase,
     gameshowTimeLeft,
+    reading.speaking,
   ]);
 
   function dispatchAction(action: GameAction) {
@@ -284,6 +317,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
         dispatchAction,
         toggleMute,
         toggleFullscreen,
+        toggleReadAloud: reading.toggle,
         openShortcuts: () => setShortcutsOpen(true),
       });
     };
@@ -405,6 +439,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
             onImageError={() => setImageFailed(true)}
             onOpenEndConfirm={() => setEndConfirmOpen(true)}
             dispatchAction={dispatchAction}
+            reading={reading}
           />
           <ArenaFooter
             state={state}

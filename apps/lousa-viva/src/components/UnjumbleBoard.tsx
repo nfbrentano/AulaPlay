@@ -184,7 +184,7 @@ export function UnjumbleBoard({
 
       {/* Banco de palavras embaralhadas */}
       <div
-        className="flex flex-wrap items-center justify-center gap-2.5 max-w-4xl"
+        className="flex flex-wrap items-center justify-center gap-2.5 max-w-4xl 2xl:max-w-6xl"
         role="group"
         aria-label={t.boards.unjumbleBankAria}
       >

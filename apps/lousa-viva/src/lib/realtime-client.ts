@@ -1,3 +1,4 @@
+import { pickDeckLanguages } from "./content-language";
 import type {
   GameDeck,
   GameQuestion,
@@ -81,6 +82,7 @@ export function resolveQrLiveDeck(params: {
         metadata: {
           ...(matchState.subject ? { subject: matchState.subject } : {}),
           ...(matchState.grade ? { grade: matchState.grade } : {}),
+          ...pickDeckLanguages(matchState),
           bnccCodes: matchState.bnccCodes,
           extractionMode: "deterministic",
         },

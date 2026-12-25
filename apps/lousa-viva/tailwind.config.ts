@@ -24,6 +24,13 @@ const config: Config = {
       borderRadius: RADIUS_TOKENS,
       boxShadow: SHADOW_TOKENS,
       zIndex: LAYER_TOKENS,
+      maxWidth: {
+        "page-focus": "28rem",
+        "page-reading": "48rem",
+        "page-panel": "72rem",
+        "page-wide": "90rem",
+        "page-stage": "112rem",
+      },
     },
   },
   plugins: [

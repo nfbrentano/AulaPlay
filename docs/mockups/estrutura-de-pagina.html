@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: estrutura de página do AulaPlay</title>
+<style>
+body{margin:0;padding:24px 16px;font:15px/1.5 ui-sans-serif,system-ui,sans-serif;background:#e2e8f0;color:#0f172a}
+main{max-width:1100px;margin:0 auto}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:32px 0 4px}p{margin:4px 0;color:#475569}
+button{font:600 14px inherit;font-family:inherit;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #64748b;background:#fff;color:#0f172a;cursor:pointer}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}
+th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;vertical-align:top}
+.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-top:8px}
+figure{margin:0;max-width:100%}figcaption{font-size:13px;color:#475569;margin-bottom:4px}
+.frame{overflow:hidden;border:1px solid #64748b;border-radius:12px;background:#fff}
+iframe{border:0;transform-origin:0 0;display:block}
+</style>
+</head>
+<body>
+<main>
+<h1>Estrutura de página</h1>
+<p>Proposta para aprovação. Cada quadro é desenhado na largura real do aparelho e reduzido para caber aqui.</p>
+<p><button id="theme" type="button">Ver no tema escuro</button></p>
+
+<h2>Quatro larguras no lugar de oito</h2>
+<table>
+<tr><th>Nome</th><th>Largura máxima</th><th>Telas</th><th>Hoje</th></tr>
+<tr><td>foco</td><td>448px</td><td>Login, concluir cadastro, PIN, aluno</td><td>md, lg</td></tr>
+<tr><td>leitura</td><td>768px</td><td>Avisos e textos longos, simulador</td><td>xl, 2xl, 3xl</td></tr>
+<tr><td>painel</td><td>1152px (1440px a partir de 1536px)</td><td>Início, Dashboard, Histórico, Resultados, Lobby, Admin</td><td>5xl, 6xl</td></tr>
+<tr><td>palco</td><td>tela toda, até 1792px</td><td>Arena e jogos</td><td>4xl, 7xl</td></tr>
+</table>
+
+<h2>Cabeçalho único</h2>
+<p>Voltar sempre à esquerda, menu sempre à direita, título na linha de baixo. Ações da tela ficam abaixo do cabeçalho; atalhos para outras telas passam para o menu.</p>
+<div class="row" data-screen="history"></div>
+
+<h2>Tablet e tabelas</h2>
+<p>Em 768px o conteúdo vira grade. Abaixo de 640px cada linha da tabela vira um cartão com o rótulo de cada valor.</p>
+<div class="row" data-screen="results"></div>
+
+<h2>Formulário no celular</h2>
+<p>A ação principal aparece sem rolar em 360x740. Preferências ficam no mesmo canto do cabeçalho.</p>
+<div class="row" data-screen="form"></div>
+
+<h2>Arena no projetor (1920x1080)</h2>
+<p>Hoje o enunciado vai até 34px e as alternativas até 24px. A proposta cresce com a tela a partir de 1536px; em 1366x768 nada muda.</p>
+<div class="row" data-screen="arena"></div>
+</main>
+
+<script>
+const CSS = `
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 ui-sans-serif,system-ui,sans-serif;background:var(--page);color:var(--text)}
+body{--page:#F8FAFC;--surface:#fff;--text:#0F172A;--muted:#475569;--line:#E2E8F0;--primary:#4F46E5}
+body.dark{--page:#020617;--surface:#0F172A;--text:#F1F5F9;--muted:#CBD5E1;--line:#334155}
+.shell{max-width:1152px;margin:0 auto;padding:20px 16px}
+.focus{max-width:448px}
+header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+header b{justify-self:center;color:var(--muted)}
+header .m{justify-self:end}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-weight:600}
+.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+h1{font-size:24px;margin:12px 0 2px}.sub{color:var(--muted);margin:0}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.grid{display:grid;gap:12px;margin-top:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+.n{font-size:24px;font-weight:700}
+table{width:100%;border-collapse:collapse;background:var(--surface);margin-top:12px}
+th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line)}
+label{display:block;font-weight:600;margin:14px 0 4px}
+.input{height:48px;border:1px solid #64748B;border-radius:12px;background:var(--surface)}
+@media (min-width:640px){.shell{padding:32px 24px}.grid{grid-template-columns:repeat(2,1fr)}}
+@media (min-width:1024px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media (min-width:1536px){.shell{max-width:1440px}}
+@media (max-width:639px){
+ thead{display:none}
+ table,tbody,tr,td{display:block}table{background:none}
+ tr{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:8px 12px;margin-bottom:8px}
+ td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0}
+ td::before{content:attr(data-l);color:var(--muted)}
+}
+.arena{height:100vh;display:flex;flex-direction:column;gap:2vh;padding:3vh 3vw;max-width:1792px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center}
+.q{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:34px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.opt{border-radius:16px;color:#fff;font-weight:700;font-size:24px;padding:24px}
+@media (min-width:1536px){.q{font-size:clamp(48px,3.6vw,72px)}.opt{font-size:clamp(32px,2.2vw,44px);padding:5vh 32px}.arena .btn{font-size:22px;min-height:56px}}
+`;
+
+const header = (back, title, sub) => `<header><span>${back ? `<span class="btn">← ${back}</span>` : ""}</span><b>AulaPlay</b><span class="btn m">☰ Menu</span></header><h1>${title}</h1><p class="sub">${sub}</p>`;
+const card = (a, b) => `<div class="card"><div class="sub">${a}</div><div class="n">${b}</div></div>`;
+const rows = [["Ana", "9 de 10", "90%", "8 s"], ["Bruno", "7 de 10", "70%", "11 s"], ["Carla", "6 de 10", "60%", "9 s"]];
+const labels = ["Aluno", "Acertos", "Aproveitamento", "Tempo médio"];
+
+const SCREENS = {
+  history: `<div class="shell">${header("Início", "Histórico", "Partidas finalizadas")}
+    <div class="grid">${["Frações", "Sistema solar", "Verbos", "Biomas", "Revolução Francesa", "Ângulos"].map((n) => `<div class="card"><b>${n}</b><p class="sub">6º ano · 24/12 · 72%</p><p><span class="btn">Ver resultados</span></p></div>`).join("")}</div></div>`,
+  results: `<div class="shell">${header("Histórico", "Frações", "Aproveitamento geral: 72% · 10 perguntas")}
+    <div class="actions"><span class="btn pri">Revisar 3 perguntas</span><span class="btn">Jogar de novo</span><span class="btn">Imprimir</span></div>
+    <div class="grid">${card("Alunos", "24")}${card("Acertos", "72%")}${card("Tempo médio", "9 s")}</div>
+    <table><thead><tr>${labels.map((l) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v, i) => `<td data-l="${labels[i]}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`,
+  form: `<div class="shell focus">${header("Início", "Entrar", "Use o e-mail da escola.")}
+    <div class="card" style="margin-top:16px"><label>E-mail</label><div class="input"></div><label>Senha</label><div class="input"></div><div class="actions"><span class="btn pri" style="width:100%">Entrar</span></div></div></div>`,
+  arena: `<div class="arena"><div class="top"><span class="btn">Sair</span><b>Frações · pergunta 3 de 10</b><span class="btn">0:24</span></div>
+    <div class="q">Qual fração representa a metade de uma pizza dividida em oito fatias iguais?</div>
+    <div class="opts"><div class="opt" style="background:#0369A1">▲ 4/8</div><div class="opt" style="background:#C2410C">◆ 2/8</div><div class="opt" style="background:#4D7C0F">● 6/8</div><div class="opt" style="background:#BE185D">■ 8/4</div></div>
+    <div class="top"><span class="btn">Anterior</span><span class="btn pri">Revelar resposta</span></div></div>`,
+};
+
+// [rótulo, largura, altura, largura exibida]
+const SIZES = {
+  history: [["Celular 360", 360, 740, 240], ["Tablet 768", 768, 1024, 330], ["Desktop 1366", 1366, 768, 640]],
+  results: [["Celular 360", 360, 900, 240], ["Tablet 768", 768, 1024, 330], ["Desktop 1366", 1366, 768, 640]],
+  form: [["Celular 360x740", 360, 740, 240]],
+  arena: [["Projetor 1920x1080", 1920, 1080, 860], ["Notebook 1366x768", 1366, 768, 640]],
+};
+
+let dark = false;
+for (const row of document.querySelectorAll("[data-screen]")) {
+  const name = row.dataset.screen;
+  for (const [label, w, h, shown] of SIZES[name]) {
+    const figure = document.createElement("figure");
+    figure.innerHTML = `<figcaption>${label}</figcaption><div class="frame"><iframe title="${name} ${label}"></iframe></div>`;
+    row.append(figure);
+    const scale = Math.min(shown, row.clientWidth - 2) / w;
+    const frame = figure.querySelector(".frame");
+    const iframe = figure.querySelector("iframe");
+    frame.style.width = `${w * scale}px`;
+    frame.style.height = `${h * scale}px`;
+    iframe.style.width = `${w}px`;
+    iframe.style.height = `${h}px`;
+    iframe.style.transform = `scale(${scale})`;
+    iframe.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><style>${CSS}</style><body>${SCREENS[name]}</body>`;
+    iframe.addEventListener("load", () => iframe.contentDocument.body.classList.toggle("dark", dark));
+  }
+}
+document.getElementById("theme").addEventListener("click", (event) => {
+  dark = !dark;
+  event.target.textContent = dark ? "Ver no tema claro" : "Ver no tema escuro";
+  for (const f of document.querySelectorAll("iframe")) f.contentDocument.body.classList.toggle("dark", dark);
+});
+</script>
+</body>
+</html>

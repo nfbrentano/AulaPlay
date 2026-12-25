@@ -84,7 +84,7 @@ export function ArenaHeader({
       }}
       className="relative shrink-0 border-b px-3 sm:px-5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+      <div className="mx-auto flex w-full max-w-7xl 2xl:max-w-page-stage flex-wrap items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex w-full sm:w-auto sm:min-w-[220px] sm:flex-1 items-center gap-2 sm:gap-3">
           <span className="shrink-0 whitespace-nowrap rounded-lg bg-primary px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold text-on-primary">
             {isOpenTheBox && openBoxBoard

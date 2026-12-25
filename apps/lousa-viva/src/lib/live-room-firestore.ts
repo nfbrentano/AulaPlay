@@ -1,5 +1,6 @@
 "use client";
 
+import { pickDeckLanguages } from "./content-language";
 import {
   collection,
   deleteDoc,
@@ -36,6 +37,7 @@ import {
   type LiveRoomPublicQuestion,
   type OptionId,
   type RealtimeRoomPhase,
+  type ContentLanguage,
 } from "@lousa-viva/contracts";
 import {
   DEFAULT_CRYPTO_HACK_CONFIG,
@@ -72,6 +74,8 @@ export type LiveRoomLocale = "pt-BR" | "en-US";
 
 export interface LiveRoomHostQuestion extends GameQuestion {
   gameTitle?: string;
+  language?: ContentLanguage;
+  optionsLanguage?: ContentLanguage;
 }
 
 export interface LiveRoomHostPayload {
@@ -103,6 +107,9 @@ export interface LiveRoomDoc {
   locale: LiveRoomLocale | null;
   pacingMode: LiveRoomPacingMode;
   allowCustomName: boolean;
+  /** Missing in rooms opened before read aloud: listening is on. */
+  studentReadAloud?: boolean;
+  studentOnlineVoice?: boolean;
   phase: RealtimeRoomPhase;
   currentQuestionIndex: number;
   totalQuestions: number;
@@ -187,6 +194,7 @@ export function toLiveRoomPublicQuestions(
     questionNumber: idx + 1,
     totalQuestions: total,
     ...(q.gameTitle ? { gameTitle: q.gameTitle } : {}),
+    ...pickDeckLanguages(q),
     type: q.type,
     prompt: q.prompt,
     options: q.options.map((opt) => ({ id: opt.id, text: opt.text })),
@@ -208,6 +216,7 @@ export function toLiveRoomCurrentQuestion(
     questionNumber,
     totalQuestions,
     ...(question.gameTitle ? { gameTitle: question.gameTitle } : {}),
+    ...pickDeckLanguages(question),
     type: question.type,
     prompt: question.prompt,
     options: question.options.map((opt) => ({ id: opt.id, text: opt.text })),
@@ -503,6 +512,8 @@ function parseLiveRoomDoc(
     pacingMode:
       data.pacingMode === "self_paced" ? "self_paced" : "live_sync",
     allowCustomName: Boolean(data.allowCustomName),
+    studentReadAloud: data.studentReadAloud !== false,
+    studentOnlineVoice: data.studentOnlineVoice === true,
     phase: (data.phase as RealtimeRoomPhase) ?? "LOBBY",
     currentQuestionIndex:
       typeof data.currentQuestionIndex === "number"
@@ -606,6 +617,8 @@ export async function createLiveRoom(params: {
   locale?: LiveRoomLocale;
   pacingMode: LiveRoomPacingMode;
   allowCustomName: boolean;
+  studentReadAloud?: boolean;
+  studentOnlineVoice?: boolean;
   questions: readonly LiveRoomHostQuestion[];
   totalGames: number;
   origin: string;
@@ -672,6 +685,9 @@ export async function createLiveRoom(params: {
     ...(params.locale ? { locale: params.locale } : {}),
     pacingMode: effectivePacingMode,
     allowCustomName: params.allowCustomName,
+    // Written only when they differ from the default.
+    ...(params.studentReadAloud === false ? { studentReadAloud: false } : {}),
+    ...(params.studentOnlineVoice ? { studentOnlineVoice: true } : {}),
     phase: "LOBBY",
     currentQuestionIndex: 0,
     totalQuestions: params.questions.length,
