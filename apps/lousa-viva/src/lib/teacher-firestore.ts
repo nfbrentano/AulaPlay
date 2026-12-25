@@ -25,6 +25,7 @@ import {
   type TeacherPreferences,
 } from "@lousa-viva/contracts";
 import {
+  assertListReachedServer,
   getFirebaseAuth,
   getFirebaseDb,
   isFirebaseClientConfigured,
@@ -231,6 +232,7 @@ export async function listRecentTeacherDecks(
   );
 
   const snap = await getDocs(decksQuery);
+  assertListReachedServer(snap);
   const items: SavedTeacherDeck[] = [];
 
   for (const docSnap of snap.docs) {
@@ -452,6 +454,7 @@ export async function listTeacherSessions(
   );
 
   const snap = await getDocs(sessionsQuery);
+  assertListReachedServer(snap);
   const items: SavedTeacherSessionEntry[] = [];
 
   for (const docSnap of snap.docs) {

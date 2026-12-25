@@ -11,7 +11,7 @@ import {
   GameStatusBar,
   TrophySparkIcon,
 } from "@/components/game";
-import { ArrowRightIcon, GameButton } from "@/components/ui";
+import { ArrowRightIcon, CheckIcon, GameButton } from "@/components/ui";
 
 interface GameshowBonusStageProps {
   gameshow: GameshowState;
@@ -179,6 +179,7 @@ export function GameshowBonusStage({
               }`}
             >
               <span className="rounded-full bg-black/15 px-3 py-0.5 text-xs font-black uppercase tracking-wider dark:bg-white/15">
+                {isPicked && <CheckIcon className="mr-1 inline h-3 w-3" />}
                 {isPicked
                   ? t.boards.gameshowPickedTag
                   : t.boards.gameshowUnpickedTag}{" "}

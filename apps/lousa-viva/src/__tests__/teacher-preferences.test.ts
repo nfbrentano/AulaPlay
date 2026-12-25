@@ -304,15 +304,15 @@ describe("Teacher Favorites & Folders (SDD 2026-12-22)", () => {
       }),
     );
 
-    expect(html).toContain("★ Favoritos");
+    expect(html).toContain("Favoritos");
     expect(html).toContain("Baralho Favorito");
     expect(html).toContain("Português 7º Ano");
     expect(html).toContain("Baralho na Pasta");
     expect(html).toContain("Pasta Vazia");
-    expect(html).toContain("Nenhuma aula nesta pasta");
+    expect(html).toContain("Pasta vazia");
     expect(html).toContain("Lista geral (1)");
     expect(html).toContain("Baralho Geral");
-    expect(html).toContain("+ Nova Pasta");
+    expect(html).toContain("Nova pasta");
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-pressed="true"');
   });

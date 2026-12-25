@@ -162,6 +162,17 @@ progress.collective-progress::-moz-progress-bar {
   initial-value: , progress-dash 3s ease-in-out infinite;
 }
 
+/* Loading content keeps its space and shows only after 300ms. */
+@keyframes state-appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+.state-delayed {
+  animation: state-appear 300ms step-end backwards;
+}
+
 progress.loading-spinner:indeterminate::-webkit-progress-bar {
   display: none;
   background: none;

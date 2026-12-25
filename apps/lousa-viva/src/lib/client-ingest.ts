@@ -59,6 +59,12 @@ import {
 } from "./fact-store-idb";
 import { coerceFlexibleLessonInput } from "./mapStacyResponse";
 import { hydrateMatchFromIngest } from "./match-storage";
+import {
+  AiServiceError,
+  MissingAiKeyError,
+  toUserMessage,
+} from "./user-message";
+import { getMessages, resolveInitialAppLocale } from "./i18n";
 
 export const STATIC_VISION_GUIDANCE_MESSAGE =
   "Nenhuma chave de IA ativa foi encontrada para sua conta. Peça ao administrador para cadastrar uma chave em /admin (aba Chaves de IA), ou exporte seus slides como .pptx, .pdf com texto selecionável ou cole o texto/JSON da aula.";
@@ -350,8 +356,9 @@ export async function ingestCanonicalPayloadClient(
         extractionMode = combined.length > 0 ? "ai_assisted" : "ai_generated";
       }
     } catch (err) {
-      const detail = err instanceof Error ? err.message : "Falha na geração com IA.";
-      aiWarning = `${detail} Usando extração local dos slides como alternativa.`;
+      const locale = resolveInitialAppLocale();
+      const { aiFailed, aiFallbackUsed } = getMessages(locale).errors;
+      aiWarning = `${toUserMessage(err, aiFailed, locale)} ${aiFallbackUsed}`;
     }
   }
 
@@ -365,7 +372,7 @@ export async function ingestCanonicalPayloadClient(
 
   if (questions.length === 0) {
     throw new Error(
-      "Não foi possível extrair perguntas do material enviado. Tente incluir mais conteúdo textual ou questões.",
+      "Não foi possível extrair perguntas do material enviado. Tente incluir mais texto ou perguntas.",
     );
   }
 
@@ -839,14 +846,12 @@ function resolveRetryBackoffMs(attemptIndex: number): number {
   return base + Math.floor(Math.random() * 250);
 }
 
-class GeminiHttpCallError extends Error {
-  readonly status: number;
+class GeminiHttpCallError extends AiServiceError {
   readonly apiDetail: string;
   readonly transient: boolean;
 
   constructor(status: number, apiDetail: string, message: string) {
-    super(message);
-    this.status = status;
+    super(status, message);
     this.apiDetail = apiDetail;
     this.transient = isTransientGeminiStatus(status);
   }
@@ -1065,11 +1070,12 @@ async function callNvidiaProxyTextJson<T = GeminiQuizRawResponse>(
       throw createAbortError("Operação cancelada.");
     }
     if (timedOut || (err instanceof Error && err.name === "AbortError")) {
-      throw new Error(
+      throw new AiServiceError(
+        408,
         "O serviço NVIDIA NIM demorou mais de 30s para responder. Tente novamente em instantes.",
       );
     }
-    throw new Error("Falha de conexão ao chamar o proxy NVIDIA NIM.");
+    throw new AiServiceError(503, "Falha de conexão ao chamar o proxy NVIDIA NIM.");
   } finally {
     clearTimeout(timeoutId);
     options.signal?.removeEventListener("abort", onExternalAbort);
@@ -1086,7 +1092,7 @@ async function callNvidiaProxyTextJson<T = GeminiQuizRawResponse>(
     const safeDetail = payload.error
       ? redactAiSecrets(payload.error)
       : `Erro HTTP ${res.status} ao consultar NVIDIA NIM.`;
-    throw new Error(safeDetail);
+    throw new AiServiceError(res.status, safeDetail);
   }
 
   const textResponse = String(payload.text ?? "").trim();
@@ -1324,7 +1330,7 @@ export async function regenerateSingleQuestionWithKeyClient(
 
   const valid = filterValidAiRawQuestions(parsed.questions, grade);
   if (valid.length === 0) {
-    throw new Error("A IA não retornou uma questão válida para substituição.");
+    throw new Error("A IA não retornou uma pergunta válida para substituir.");
   }
 
   return mapAiRawToGameQuestion(valid[0]!, {
@@ -1426,7 +1432,7 @@ export async function generateReinforcementQuestionsWithKeyClient(
 
   if (questions.length === 0) {
     throw new Error(
-      "A IA não conseguiu gerar questões inéditas de reforço agora.",
+      "A IA não conseguiu gerar perguntas novas de reforço agora.",
     );
   }
 
@@ -1843,7 +1849,7 @@ export async function translateDeckClient(
         };
 
   if (!resolvedKey.apiKey) {
-    throw new Error(STATIC_VISION_GUIDANCE_MESSAGE);
+    throw new MissingAiKeyError(STATIC_VISION_GUIDANCE_MESSAGE);
   }
 
   const lang = resolveDeckTranslationLanguage(targetLanguage);

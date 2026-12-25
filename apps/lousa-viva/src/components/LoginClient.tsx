@@ -36,7 +36,7 @@ interface LoginClientProps {
 export function LoginClient({ rawNext }: LoginClientProps) {
   const router = useRouter();
   const { user, loading, syncServerSession } = useAuth();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [resolvedRawNext, setResolvedRawNext] = useState<string | undefined>(
     rawNext,
   );
@@ -142,7 +142,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         err && typeof err === "object" && "code" in err
           ? String((err as { code?: unknown }).code ?? "")
           : "";
-      const baseMsg = translateFirebaseAuthError(err);
+      const baseMsg = translateFirebaseAuthError(err, locale);
       if (
         code === "auth/invalid-credential" ||
         code === "auth/wrong-password" ||
@@ -179,7 +179,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         err && typeof err === "object" && "code" in err
           ? String((err as { code?: unknown }).code ?? "")
           : "";
-      const baseMsg = translateFirebaseAuthError(err);
+      const baseMsg = translateFirebaseAuthError(err, locale);
       if (
         code === "auth/invalid-credential" ||
         code === "auth/wrong-password" ||
@@ -218,10 +218,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
             role="alert"
             className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
           >
-            {t.login.firebaseMissingPrefix}{" "}
-            <code>NEXT_PUBLIC_FIREBASE_*</code>{" "}
-            {t.login.firebaseMissingMiddle}{" "}
-            <code>apps/lousa-viva/.env.local</code>.
+            {t.login.configMissing}
           </div>
         )}
 

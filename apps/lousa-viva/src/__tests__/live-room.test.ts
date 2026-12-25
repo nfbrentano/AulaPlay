@@ -345,9 +345,9 @@ describe("Live Rooms (Spark Free Firestore) & Player Ranking", () => {
 
     const enMsgs = getExitFlowMessages("en-US");
     expect(enMsgs.studentExitButton).toBe("Leave game");
-    expect(enMsgs.studentConfirmAction).toBe("Confirm leave");
-    expect(enMsgs.teacherEndMatchButton).toBe("End match");
-    expect(enMsgs.studentJoinAnotherClass).toBe("Join another class");
+    expect(enMsgs.studentConfirmAction).toBe("Leave game");
+    expect(enMsgs.teacherEndMatchButton).toBe("End game");
+    expect(enMsgs.studentJoinAnotherClass).toBe("Join another room");
 
     const defaultMsgs = getExitFlowMessages();
     expect(defaultMsgs.studentExitButton).toBe("Sair do jogo");

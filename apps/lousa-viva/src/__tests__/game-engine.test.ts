@@ -1029,19 +1029,19 @@ describe("Gameshow Quiz (gameshow_quiz) FSM Engine", () => {
         bonusCards: [
           {
             id: "bonus_card_1",
-            label: "2x na Próxima",
+            label: "2x na próxima",
             effect: "double_next",
             revealed: false,
           },
           {
             id: "bonus_card_2",
-            label: "+500 Pontos",
+            label: "+500 pontos",
             effect: "plus_500",
             revealed: false,
           },
           {
             id: "bonus_card_3",
-            label: "Tente de Novo",
+            label: "Fica para a próxima",
             effect: "zero",
             revealed: false,
           },
@@ -1125,19 +1125,19 @@ describe("Gameshow Quiz (gameshow_quiz) FSM Engine", () => {
         bonusCards: [
           {
             id: "bonus_card_1",
-            label: "+500 Pontos",
+            label: "+500 pontos",
             effect: "plus_500",
             revealed: false,
           },
           {
             id: "bonus_card_2",
-            label: "+300 Pontos",
+            label: "+300 pontos",
             effect: "plus_300",
             revealed: false,
           },
           {
             id: "bonus_card_3",
-            label: "Tente de Novo",
+            label: "Fica para a próxima",
             effect: "zero",
             revealed: false,
           },

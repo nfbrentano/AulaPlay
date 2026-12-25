@@ -354,7 +354,8 @@ describe("Static export client-side ingest & Firebase Hosting config", () => {
         aiKey: { apiKey: "fake-key", model: "gemini-2.5-flash" },
       });
       expect(fallbackResult.gameDeck.questions.length).toBeGreaterThan(0);
-      expect(fallbackResult.aiWarning).toContain("Quota exhausted");
+      expect(fallbackResult.aiWarning).toContain("A IA está ocupada agora");
+      expect(fallbackResult.aiWarning).not.toContain("Quota exhausted");
     } finally {
       vi.unstubAllGlobals();
     }

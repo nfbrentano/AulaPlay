@@ -4,7 +4,7 @@ import { ShortcutLabel } from "@/components/ui/ShortcutLabel";
 import type { MatchState } from "@/lib/game-engine";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
-import { ArrowLeftIcon, GameButton } from "@/components/ui";
+import { ArrowLeftIcon, GameButton, MenuIcon, StarIcon } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import type { ExitFlowMessages } from "@/lib/exit-flow-i18n";
 
@@ -110,6 +110,7 @@ export function ArenaHeader({
                   : "border-amber-500 bg-amber-100 text-amber-950"
               }`}
             >
+              <StarIcon filled className="h-3 w-3 shrink-0" />
               {t.arena.gameshowTag}
             </span>
           )}
@@ -219,6 +220,7 @@ export function ArenaHeader({
           {/* No celular o painel se ancora no cabeçalho, para não sair da tela. */}
           <div className="sm:relative">
             <GameButton
+              leftIcon={<MenuIcon />}
               variant="secondary"
               surface="arena"
               size="sm"
@@ -227,7 +229,7 @@ export function ArenaHeader({
               aria-controls="arena-secondary-controls"
               onClick={onToggleControls}
             >
-              <span aria-hidden="true">☰</span> {t.arena.settingsMobileBtn}
+              {t.arena.settingsMobileBtn}
             </GameButton>
             {controlsOpen && (
               <div

@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Field, GameButton } from "@/components/ui";
+import { ErrorState, Field, GameButton, LoadingState } from "@/components/ui";
 import {
   CompleteSignupDomainError,
   resolveCompleteSignupLink,
@@ -30,7 +29,7 @@ const FIELD_BY_ERROR: Record<string, string | undefined> = {
 export function CompleteSignupClient() {
   const router = useRouter();
   const { user, loading, syncServerSession } = useAuth();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const firebaseReady = isFirebaseClientConfigured();
 
   const [status, setStatus] = useState<PageStatus>(
@@ -181,7 +180,7 @@ export function CompleteSignupClient() {
       ) {
         setErrorMessage(t.completeSignup.disabledAccountMessage);
       } else {
-        setErrorMessage(translateFirebaseAuthError(err));
+        setErrorMessage(translateFirebaseAuthError(err, locale));
       }
     } finally {
       setSubmitting(false);
@@ -222,42 +221,30 @@ export function CompleteSignupClient() {
             role="alert"
             className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
           >
-            {t.login.firebaseMissingPrefix}{" "}
-            <code>NEXT_PUBLIC_FIREBASE_*</code>{" "}
-            {t.login.firebaseMissingMiddle}{" "}
-            <code>apps/lousa-viva/.env.local</code>.
+            {t.login.configMissing}
           </div>
         )}
 
         {status === "checking" && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
-          >
-            {t.completeSignup.checkingLink}
-          </div>
+          <LoadingState layout="inline" label={t.completeSignup.checkingLink} />
         )}
 
         {status === "invalid_link" && (
-          <div className="mt-6 space-y-4">
-            <div
-              role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
-            >
-              <p className="font-semibold">{t.completeSignup.invalidLinkTitle}</p>
-              <p className="mt-1">{invalidDescription}</p>
-              <p className="mt-2 text-xs text-red-800 dark:text-red-300">
-                {t.completeSignup.invalidLinkGuidance}
-              </p>
-            </div>
-            <Link
-              href="/login"
-              className="touch-target flex min-h-[44px] w-full items-center justify-center rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-            >
-              {t.completeSignup.backToLoginBtn}
-            </Link>
-          </div>
+          <ErrorState
+            layout="inline"
+            title={t.completeSignup.invalidLinkTitle}
+            description={
+              <>
+                <p>{invalidDescription}</p>
+                <p className="mt-2">{t.completeSignup.invalidLinkGuidance}</p>
+              </>
+            }
+            actions={
+              <GameButton variant="primary" href="/login">
+                {t.completeSignup.backToLoginBtn}
+              </GameButton>
+            }
+          />
         )}
 
         {status === "ready" && (

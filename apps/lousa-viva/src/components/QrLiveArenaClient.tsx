@@ -14,7 +14,15 @@ import type {
 import { useAuth } from "@/components/AuthProvider";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
-import { ConfirmDialog, Dialog, GameButton } from "@/components/ui";
+import {
+  ArrowLeftIcon,
+  ConfirmDialog,
+  ConnectionNotice,
+  Dialog,
+  ErrorState,
+  GameButton,
+  LoadingState,
+} from "@/components/ui";
 import {
   computeCryptoReward,
   DEFAULT_CRYPTO_HACK_CONFIG,
@@ -63,6 +71,7 @@ import { resolveQrLiveDeck } from "@/lib/realtime-client";
 import { playFinishSound, playRevealSound } from "@/lib/sound-effects";
 import { loadTeacherSession, saveTeacherSession } from "@/lib/teacher-firestore";
 import { OptionShapeIcon } from "./OptionShapeIcon";
+import { useConnectionNotice } from "@/lib/connection-status";
 
 /** Short drops are normal; the teacher is only warned when one lasts. */
 const ANSWERS_WARNING_DELAY_MS = 5_000;
@@ -232,6 +241,8 @@ export function QrLiveArenaClient({
     );
     return () => clearTimeout(timer);
   }, [answersLive]);
+
+  const answersNotice = useConnectionNotice(answersDelayed);
 
   const isRoomCryptoHack =
     (room?.dynamic ?? hostPayload?.dynamic) === "crypto_hack";
@@ -1054,33 +1065,29 @@ export function QrLiveArenaClient({
 
   if (loadError || (roomLoaded && !room)) {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center bg-arena-page text-center">
-        <div className="w-full rounded-2xl border border-red-200 bg-arena-surface p-8 shadow-sm dark:border-red-900/70">
-          <h1 className="text-xl font-bold text-red-900 dark:text-red-300">
-            {formatMessage(t.liveRoom.arenaNotFoundTitle, { pin })}
-          </h1>
-          <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
-            {loadError ?? t.liveRoom.arenaNotFoundHint}
-          </p>
-          <Link
+      <ErrorState
+        layout="page"
+        title={formatMessage(t.liveRoom.arenaNotFoundTitle, { pin })}
+        description={loadError ?? t.liveRoom.arenaNotFoundHint}
+        actions={
+          <GameButton
+            variant="primary"
             href={`/lobby/${sessionId}`}
-            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover"
+            leftIcon={<ArrowLeftIcon />}
           >
             {t.common.backToLobby}
-          </Link>
-        </div>
-      </main>
+          </GameButton>
+        }
+      />
     );
   }
 
   if (!roomLoaded || !room || !hostPayload) {
     return (
-      <main className="mobile-safe-shell flex min-h-dvh flex-col items-center justify-center gap-3 bg-arena-page">
-        <progress aria-label={t.liveRoom.arenaLoadingAria} className="loading-spinner" />
-        <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-          {formatMessage(t.liveRoom.arenaLoadingText, { pin })}
-        </p>
-      </main>
+      <LoadingState
+        layout="page"
+        label={formatMessage(t.liveRoom.arenaLoadingText, { pin })}
+      />
     );
   }
 
@@ -1185,13 +1192,14 @@ export function QrLiveArenaClient({
         </div>
       </header>
 
-      {answersDelayed && room.phase !== "FINISHED" && (
-        <p
-          role="status"
-          className="shrink-0 bg-amber-100 px-4 py-2 text-center text-sm font-bold text-amber-950 dark:bg-amber-950 dark:text-amber-200"
-        >
-          {t.liveRoom.answersDelayedWarning}
-        </p>
+      {answersNotice && room.phase !== "FINISHED" && (
+        <div className="shrink-0 px-4 pt-2">
+          <ConnectionNotice state={answersNotice}>
+            {answersNotice === "lost"
+              ? t.liveRoom.answersDelayedWarning
+              : t.liveRoom.answersRestored}
+          </ConnectionNotice>
+        </div>
       )}
 
       {/* Main Content */}

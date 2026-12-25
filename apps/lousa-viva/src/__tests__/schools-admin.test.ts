@@ -59,6 +59,7 @@ vi.mock("firebase/firestore", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/firebase-client", () => ({
+  assertListReachedServer: () => {},
   isFirebaseClientConfigured: () => true,
   getFirebaseDb: () => ({}),
 }));

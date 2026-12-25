@@ -12,7 +12,7 @@ import {
   GameStatusBar,
   TrophySparkIcon,
 } from "@/components/game";
-import { Dialog, ZoomInIcon } from "@/components/ui";
+import { CheckIcon, Dialog, ZoomInIcon } from "@/components/ui";
 
 interface MemoryBoardClientProps {
   board: MemoryBoardState;
@@ -298,6 +298,7 @@ function CardFace({
                         : "bg-emerald-700/15 text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200"
                     }`}
                   >
+                    <CheckIcon className="mr-0.5 inline h-3 w-3" />
                     {t.boards.memoryMatchedTag}
                   </span>
                 ) : (

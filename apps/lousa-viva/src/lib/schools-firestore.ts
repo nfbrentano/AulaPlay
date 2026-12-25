@@ -15,8 +15,12 @@ import {
   updateDoc,
   where,
   type QueryDocumentSnapshot,
+  type QuerySnapshot,
 } from "firebase/firestore";
-import { getFirebaseDb } from "./firebase-client";
+import {
+  assertListReachedServer,
+  getFirebaseDb,
+} from "./firebase-client";
 
 export const MAX_SCHOOLS_PER_TEACHER = 10;
 export const MAX_SCHOOL_NAME_CHARS = 120;
@@ -61,7 +65,7 @@ export async function listSchoolsForAdmin(): Promise<SchoolRecord[]> {
   const schools: SchoolRecord[] = [];
   let cursor: QueryDocumentSnapshot | null = null;
   do {
-    const snap: { docs: QueryDocumentSnapshot[] } = await getDocs(
+    const snap: QuerySnapshot = await getDocs(
       query(
         collection(getFirebaseDb(), "schools"),
         orderBy("nameKey"),
@@ -69,6 +73,7 @@ export async function listSchoolsForAdmin(): Promise<SchoolRecord[]> {
         limit(PAGE_SIZE),
       ),
     );
+    assertListReachedServer(snap);
     for (const item of snap.docs) {
       const data = item.data() as { name?: string; active?: boolean };
       schools.push({

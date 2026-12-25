@@ -15,11 +15,15 @@ import {
   Dialog,
   DownloadIcon,
   DynamicIcon,
+  ErrorState,
   Field,
   GameButton,
   LanguagesIcon,
   ListChecksIcon,
+  LoadingState,
+  MenuIcon,
   PlayIcon,
+  Spinner,
 } from "@/components/ui";
 import { formatMessage, type MessagesDictionary } from "@/lib/i18n";
 import { useEscapeKey } from "@/lib/use-escape-key";
@@ -31,7 +35,6 @@ import {
   DECK_TRANSLATION_LANGUAGES,
   regenerateSingleQuestionWithKeyClient,
   shouldUseClientSideIngest,
-  STATIC_VISION_GUIDANCE_MESSAGE,
   translateDeckClient,
   type ClientAiKey,
   type DeckTranslationLanguageCode,
@@ -75,6 +78,11 @@ import {
 import { DeckTranslationModal } from "./DeckTranslationModal";
 import { LobbyShareDevicesPanel } from "./LobbyShareDevicesPanel";
 import { QuestionReviewDrawer } from "./QuestionReviewDrawer";
+import {
+  MissingAiKeyError,
+  UserMessageError,
+  toUserMessage,
+} from "@/lib/user-message";
 
 interface LobbyClientProps {
   sessionId: string;
@@ -253,7 +261,7 @@ function LobbyScreen({
 }: LobbyClientProps) {
   const router = useRouter();
   const { user } = useAuth();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   useEscapeKey(optionsOpen, () => setOptionsOpen(false));
@@ -416,7 +424,7 @@ function LobbyScreen({
 
   async function handleSaveDeckToAccount(asCopy: boolean) {
     if (!current || !user?.uid) {
-      throw new Error(t.lobby.saveLoginRequired);
+      throw new UserMessageError(t.lobby.saveLoginRequired);
     }
     const deck = buildGameDeckFromMatchState(current, { asCopy });
     await saveTeacherDeck(user.uid, deck, current.source);
@@ -439,7 +447,7 @@ function LobbyScreen({
       ? await getActiveAiKeyForTeacher(user.uid)
       : null;
     if (!aiKey) {
-      throw new Error(STATIC_VISION_GUIDANCE_MESSAGE);
+      throw new MissingAiKeyError();
     }
     const fresh = await regenerateSingleQuestionWithKeyClient(
       question,
@@ -479,9 +487,7 @@ function LobbyScreen({
       }
     } catch (err) {
       setExportError(
-        err instanceof Error
-          ? err.message
-          : t.lobby.exportErrorFallback,
+        toUserMessage(err, t.lobby.exportErrorFallback, locale),
       );
     } finally {
       setExportingFormat(null);
@@ -582,9 +588,7 @@ function LobbyScreen({
         return;
       }
       setTranslationError(
-        err instanceof Error && err.message.trim()
-          ? err.message
-          : t.lobby.translateErrorFallback,
+        toUserMessage(err, t.lobby.translateErrorFallback, locale),
       );
     } finally {
       if (translationAbortRef.current === controller) {
@@ -625,7 +629,7 @@ function LobbyScreen({
       );
     } catch (err) {
       setTranslationSaveError(
-        err instanceof Error ? err.message : t.lobby.translateErrorFallback,
+        toUserMessage(err, t.lobby.translateErrorFallback, locale),
       );
     } finally {
       setSavingTranslationMode(null);
@@ -683,7 +687,7 @@ function LobbyScreen({
       );
     } catch (err) {
       setTranslationSaveError(
-        err instanceof Error ? err.message : t.lobby.translateErrorFallback,
+        toUserMessage(err, t.lobby.translateErrorFallback, locale),
       );
     } finally {
       setSavingTranslationMode(null);
@@ -692,32 +696,22 @@ function LobbyScreen({
 
   if (loadFailed) {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <h1 className="text-xl font-bold text-content">
-            {t.lobby.notFoundTitle}
-          </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            {t.lobby.notFoundHint}
-          </p>
-          <GameButton
-            variant="primary"
-            href="/"
-            leftIcon={<ArrowLeftIcon />}
-            className="mt-6"
-          >
+      <ErrorState
+        layout="page"
+        title={t.lobby.notFoundTitle}
+        description={t.lobby.notFoundHint}
+        actions={
+          <GameButton variant="primary" href="/" leftIcon={<ArrowLeftIcon />}>
             {t.lobby.backHomeBtn}
           </GameButton>
-        </div>
-      </main>
+        }
+      />
     );
   }
 
   if (!current) {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg items-center justify-center">
-        <progress aria-label={t.lobby.loadingAria} className="loading-spinner" />
-      </main>
+      <LoadingState layout="page" label={t.lobby.loadingAria} />
     );
   }
 
@@ -775,12 +769,13 @@ function LobbyScreen({
             )}
             <div className="relative">
               <GameButton
+                leftIcon={<MenuIcon />}
                 variant="secondary"
                 aria-expanded={optionsOpen}
                 aria-controls="lobby-options"
                 onClick={() => setOptionsOpen((value) => !value)}
               >
-                <span aria-hidden="true">☰</span> {t.lobby.optionsBtn}
+                {t.lobby.optionsBtn}
               </GameButton>
               {optionsOpen && (
                 <div
@@ -981,10 +976,7 @@ function LobbyScreen({
             className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-violet-300 bg-violet-50 px-4 py-3 text-sm text-violet-950 shadow-sm dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-100"
           >
             <div className="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="h-5 w-5 animate-spin rounded-full border-2 border-violet-600 border-t-transparent dark:border-violet-300 dark:border-t-transparent"
-              />
+              <Spinner size={20} inherit />
               <div>
                 <p className="font-bold">
                   {formatMessage(t.lobby.translatingProgress, {

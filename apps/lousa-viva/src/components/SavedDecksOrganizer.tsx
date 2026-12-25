@@ -16,10 +16,12 @@ import {
 } from "@lousa-viva/contracts";
 import { useLocale } from "@/components/LocaleProvider";
 import {
+  ChevronDownIcon,
   CloseIcon,
   ConfirmDialog,
   Field,
   GameButton,
+  LoadingState,
   MoreVerticalIcon,
   StarIcon,
 } from "@/components/ui";
@@ -136,7 +138,7 @@ export function SavedDecksOrganizer({
     }
     void onApplyPreferences(
       result.next,
-      "Não foi possível salvar favorito. Alteração desfeita.",
+      t.decks.errFavorite,
     );
   }
 
@@ -151,7 +153,7 @@ export function SavedDecksOrganizer({
     setNewFolderName("");
     void onApplyPreferences(
       result.next,
-      "Não foi possível criar a pasta. Alteração desfeita.",
+      t.decks.errCreateFolder,
     );
   }
 
@@ -187,7 +189,7 @@ export function SavedDecksOrganizer({
     cancelRenamingFolder();
     void onApplyPreferences(
       result.next,
-      "Não foi possível renomear a pasta. Alteração desfeita.",
+      t.decks.errRenameFolder,
     );
   }
 
@@ -218,7 +220,7 @@ export function SavedDecksOrganizer({
     }
     void onApplyPreferences(
       next,
-      "Não foi possível remover a pasta. Alteração desfeita.",
+      t.decks.errDeleteFolder,
     );
   }
 
@@ -229,7 +231,7 @@ export function SavedDecksOrganizer({
     const next = moveDeckToFolder(preferences, deckId, folderId);
     void onApplyPreferences(
       next,
-      "Não foi possível mover o baralho para a pasta. Alteração desfeita.",
+      t.decks.errMove,
     );
   }
 
@@ -239,7 +241,7 @@ export function SavedDecksOrganizer({
     const next = removeDeckFromFolder(preferences, deckId);
     void onApplyPreferences(
       next,
-      "Não foi possível remover o baralho da pasta. Alteração desfeita.",
+      t.decks.errRemoveFromFolder,
     );
   }
 
@@ -366,9 +368,9 @@ export function SavedDecksOrganizer({
                   className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
                 >
                   <span>{t.decks.moveToFolder}</span>
-                  <span className="text-xs text-slate-400">
-                    {moveSubmenuOpen ? "▾" : "▸"}
-                  </span>
+                  <ChevronDownIcon
+                    className={`h-4 w-4 transition-transform ${moveSubmenuOpen ? "" : "-rotate-90"}`}
+                  />
                 </button>
 
                 {moveSubmenuOpen && (
@@ -523,15 +525,14 @@ export function SavedDecksOrganizer({
       )}
 
       {loadingDecks ? (
-        <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-          {t.decks.loadingDecks}
-        </p>
+        <LoadingState layout="inline" label={t.decks.loadingDecks} />
       ) : (
         <div className="mt-4 space-y-5">
           {hasFavorites && (
             <div aria-label={t.decks.favoritesAria}>
               <div className="mb-2 flex items-center gap-2">
-                <span className="text-sm font-bold text-amber-700 dark:text-amber-300">
+                <span className="inline-flex items-center gap-1 text-sm font-bold text-amber-700 dark:text-amber-300">
+                  <StarIcon filled className="h-4 w-4" />
                   {t.decks.favoritesLabel}
                 </span>
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
@@ -578,9 +579,9 @@ export function SavedDecksOrganizer({
                           onClick={() => toggleFolderCollapsed(folder.id)}
                           className="shrink-0"
                         >
-                          <span aria-hidden="true" className="text-xs">
-                            {isCollapsed ? "▸" : "▾"}
-                          </span>
+                          <ChevronDownIcon
+                    className={`h-4 w-4 transition-transform ${!isCollapsed ? "" : "-rotate-90"}`}
+                  />
                         </GameButton>
 
                         {isEditing ? (

@@ -13,7 +13,7 @@ function resolveDeckTitle(deck: GameDeck, title?: string): string {
 function assertExportableDeck(deck: GameDeck): void {
   if (!deck.questions || deck.questions.length === 0) {
     throw new Error(
-      "O baralho precisa ter ao menos 1 questão ativa para exportar.",
+      "O baralho precisa ter ao menos 1 pergunta ativa para exportar.",
     );
   }
 }
@@ -214,7 +214,7 @@ export async function buildDeckPptxBytes(
         slide.addText(
           [
             {
-              text: "✓ GABARITO",
+              text: "RESPOSTA CORRETA",
               options: {
                 fontSize: 9.5,
                 bold: true,
@@ -283,7 +283,7 @@ export async function buildDeckPptxBytes(
     });
 
     if (q.explanation) {
-      slide.addNotes(`Gabarito: ${q.correctOptionId}\n${q.explanation}`);
+      slide.addNotes(`Resposta correta: ${q.correctOptionId}\n${q.explanation}`);
     }
   });
 
@@ -394,7 +394,7 @@ export async function buildDeckPdfBytes(
       body: q.options.map((opt) => [
         opt.id,
         opt.id === q.correctOptionId
-          ? `${opt.text}  [GABARITO]`
+          ? `${opt.text}  [RESPOSTA CORRETA]`
           : opt.text,
       ]),
       headStyles: {
@@ -436,7 +436,7 @@ export async function buildDeckPdfBytes(
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10);
       doc.setTextColor(51, 65, 85);
-      doc.text("Explicação do gabarito:", marginX, boxY);
+      doc.text("Explicação da resposta:", marginX, boxY);
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);

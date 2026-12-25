@@ -46,7 +46,11 @@ import {
   LIVE_ANSWERS_PAGE_SIZE,
   type LiveAnswersState,
 } from "./live-room-answer-feed";
-import { getFirebaseDb, isFirebaseClientConfigured } from "./firebase-client";
+import {
+  assertListReachedServer,
+  getFirebaseDb,
+  isFirebaseClientConfigured,
+} from "./firebase-client";
 import { buildPlayerRankings } from "./pedagogical-report";
 import { validatePin } from "./pin";
 import { findAvailableRoomPin } from "./realtime-client";
@@ -528,6 +532,7 @@ export async function listTeacherActiveLiveRooms(
     limit(safeLimit),
   );
   const snap = await getDocs(roomsQuery);
+  assertListReachedServer(snap);
   const now = Date.now();
   const rooms: LiveRoomDoc[] = [];
   for (const docSnap of snap.docs) {
@@ -561,10 +566,10 @@ export async function createLiveRoom(params: {
   origin: string;
 }): Promise<CreatedLiveRoomResult> {
   if (!isFirebaseClientConfigured()) {
-    throw new Error("Firebase não configurado neste ambiente.");
+    throw new Error("As salas não estão disponíveis neste ambiente.");
   }
   if (params.questions.length === 0) {
-    throw new Error("É necessário pelo menos 1 questão ativa para criar uma sala.");
+    throw new Error("É necessário pelo menos 1 pergunta ativa para criar uma sala.");
   }
 
   const pin = await findAvailableRoomPin({
@@ -573,7 +578,7 @@ export async function createLiveRoom(params: {
   });
   if (!pin) {
     throw new Error(
-      "Não foi possível alocar um PIN livre de 6 dígitos agora. Tente novamente.",
+      "Não foi possível gerar um PIN agora. Tente de novo.",
     );
   }
 
@@ -779,7 +784,7 @@ export function subscribeToLiveRoomPlayers(
           playerId:
             typeof d.playerId === "string" ? d.playerId : docSnap.id,
           nickname:
-            typeof d.nickname === "string" ? d.nickname : "Participante",
+            typeof d.nickname === "string" ? d.nickname : "Aluno",
           score: typeof d.score === "number" ? d.score : 0,
           correctCount:
             typeof d.correctCount === "number" ? d.correctCount : 0,
@@ -934,7 +939,7 @@ export function subscribeToSinglePlayer(
       onData({
         playerId: typeof d.playerId === "string" ? d.playerId : snap.id,
         nickname:
-          typeof d.nickname === "string" ? d.nickname : "Participante",
+          typeof d.nickname === "string" ? d.nickname : "Aluno",
         score: typeof d.score === "number" ? d.score : 0,
         correctCount: typeof d.correctCount === "number" ? d.correctCount : 0,
         answeredCount:
@@ -1150,7 +1155,7 @@ export async function lookupLiveRoomTargetPlayerOptions(params: {
   if (d.kicked || d.left) return null;
   return {
     playerId: typeof d.playerId === "string" ? d.playerId : snap.id,
-    nickname: typeof d.nickname === "string" ? d.nickname : "Participante",
+    nickname: typeof d.nickname === "string" ? d.nickname : "Aluno",
     score: typeof d.score === "number" ? d.score : 0,
     shieldActive: Boolean(d.shieldActive),
     passwordOptions: parseJsonSafe<string[]>(d.passwordOptionsJson, []),
@@ -1215,7 +1220,7 @@ export function subscribeToCryptoHackRequests(
           attackerNickname:
             typeof d.attackerNickname === "string"
               ? d.attackerNickname
-              : "Participante",
+              : "Aluno",
           kind:
             d.kind === "hack_attempt" ? "hack_attempt" : "terminal_reward",
           terminalIndex:
@@ -1295,7 +1300,7 @@ export function subscribeToCryptoEvents(
           actorNickname:
             typeof d.actorNickname === "string"
               ? d.actorNickname
-              : "Participante",
+              : "Aluno",
           targetId: typeof d.targetId === "string" ? d.targetId : null,
           targetNickname:
             typeof d.targetNickname === "string" ? d.targetNickname : null,

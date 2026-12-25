@@ -169,7 +169,7 @@ describe("Reforço de uma pergunta só", () => {
     stubAi([good(missed.prompt)]);
     await expect(
       generateReinforcementQuestionsWithKeyClient([missed], "Plantas", aiKey),
-    ).rejects.toThrow("inéditas");
+    ).rejects.toThrow("perguntas novas");
   });
 
   it("CA06: desiste depois de 30 segundos", async () => {

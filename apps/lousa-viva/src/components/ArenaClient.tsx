@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftIcon, GameButton } from "@/components/ui";
+import {
+  ArrowLeftIcon,
+  ErrorState,
+  GameButton,
+  LoadingState,
+} from "@/components/ui";
 import type { PublicGameSession } from "@lousa-viva/contracts";
 import { useEscapeKey } from "@/lib/use-escape-key";
 import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
@@ -312,29 +317,22 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
 
   if (loadFailed) {
     return (
-      <main className="mobile-safe-shell mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center text-center">
-        <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <h1 className="text-xl font-bold text-content">
-            {t.arena.notFoundTitle}
-          </h1>
-          <GameButton
-            variant="primary"
-            href="/"
-            leftIcon={<ArrowLeftIcon />}
-            className="mt-4"
-          >
+      <ErrorState
+        layout="page"
+        title={t.arena.notFoundTitle}
+        description={t.arena.notFoundHint}
+        actions={
+          <GameButton variant="primary" href="/" leftIcon={<ArrowLeftIcon />}>
             {t.arena.backHomeBtn}
           </GameButton>
-        </div>
-      </main>
+        }
+      />
     );
   }
 
   if (!state || !currentQuestion) {
     return (
-      <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
-        <progress aria-label={t.arena.loadingAria} className="loading-spinner" />
-      </main>
+      <LoadingState layout="page" label={t.arena.loadingAria} />
     );
   }
 

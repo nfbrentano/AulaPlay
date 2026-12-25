@@ -84,7 +84,7 @@ describe("Deck Export (PPTX & PDF)", () => {
     const slide1Xml = await zip.file("ppt/slides/slide1.xml")!.async("text");
     expect(slide1Xml).toContain("Q1");
     expect(slide1Xml).toContain("Pergunta 1");
-    expect(slide1Xml).toContain("GABARITO");
+    expect(slide1Xml).toContain("RESPOSTA CORRETA");
     expect(slide1Xml).toContain("DCFCE7");
     expect(slide1Xml).toContain("BNCC: EF06LP01");
 
@@ -150,13 +150,13 @@ describe("Deck Export (PPTX & PDF)", () => {
     expect(pages[0]).toContain("Q1");
     expect(pages[0]).toContain("Letra");
     expect(pages[0]).toContain("Texto");
-    expect(pages[0]).toContain("[GABARITO]");
+    expect(pages[0]).toContain("[RESPOSTA CORRETA]");
     expect(pages[0]).toContain("BNCC: EF06MA01");
 
     expect(pages[1]).toContain("Q2");
     expect(pages[1]).toContain("Verdadeiro");
     expect(pages[1]).toContain("Falso");
-    expect(pages[1]).toContain("[GABARITO]");
+    expect(pages[1]).toContain("[RESPOSTA CORRETA]");
     expect(pages[1]).not.toContain("BNCC:");
 
     expect(pages[2]).toContain("Q3");
@@ -242,8 +242,8 @@ describe("Deck Export (PPTX & PDF)", () => {
     expect(elapsedMs).toBeLessThan(10_000);
 
     const emptyDeck = { ...deck, questions: [] } as unknown as GameDeck;
-    await expect(buildDeckPptxBytes(emptyDeck)).rejects.toThrow(/1 questão ativa/);
-    await expect(buildDeckPdfBytes(emptyDeck)).rejects.toThrow(/1 questão ativa/);
+    await expect(buildDeckPptxBytes(emptyDeck)).rejects.toThrow(/1 pergunta ativa/);
+    await expect(buildDeckPdfBytes(emptyDeck)).rejects.toThrow(/1 pergunta ativa/);
   });
 
   it("CT03 (CA05): keeps pptxgenjs and jspdf lazy-loaded out of LobbyClient and deck-export top-level imports", () => {

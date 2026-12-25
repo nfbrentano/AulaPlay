@@ -111,7 +111,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
 
     expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv).toContain("Fotossíntese e Ecologia");
-    expect(csv).toContain("Taxa Geral de Acerto (%),72");
+    expect(csv).toContain("Taxa geral de acerto (%),72");
     expect(csv).toContain("EF06CI02");
     expect(csv).not.toContain("Coruja Criativa");
 
@@ -154,7 +154,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     );
 
     const csv = buildSummaryCsv(collectiveSummary);
-    expect(csv).toContain("Modo,Turma Toda na Lousa");
+    expect(csv).toContain("Modo,Turma toda na lousa");
   });
 
   it("CT05 (tug_of_war): preserves 2-team rankings, knockout badge, CSV label, and webhook sanitization", () => {
@@ -179,7 +179,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     );
 
     const csv = buildSummaryCsv(tugSummary);
-    expect(csv).toContain("Modo,Cabo de Guerra na Lousa");
+    expect(csv).toContain("Modo,Cabo de Guerra na lousa");
     expect(csv).toContain("Dinâmica,tug_of_war");
   });
 
@@ -293,7 +293,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(analysis.attentionPoints).toHaveLength(1);
 
     const csv = buildSummaryCsv(memorySummary);
-    expect(csv).toContain("Modo,Jogo da Memória na Lousa");
+    expect(csv).toContain("Modo,Jogo da Memória na lousa");
     expect(csv).toContain("Dinâmica,memory_game");
   });
 
@@ -319,7 +319,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     );
 
     const csv = buildSummaryCsv(gameshowSummary);
-    expect(csv).toContain("Modo,Gameshow Quiz na Lousa");
+    expect(csv).toContain("Modo,Gameshow Quiz na lousa");
     expect(csv).toContain("Dinâmica,gameshow_quiz");
 
     const sanitized = sanitizeWebhookSummaryPayload(gameshowSummary);
@@ -346,7 +346,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(analysis.attentionPoints).toHaveLength(1);
 
     const csv = buildSummaryCsv(openBoxSummary);
-    expect(csv).toContain("Modo,Abrir a Caixa na Lousa");
+    expect(csv).toContain("Modo,Abrir a Caixa na lousa");
     expect(csv).toContain("Dinâmica,open_the_box");
   });
 
@@ -366,7 +366,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(analysis.attentionPoints).toHaveLength(1);
 
     const csv = buildSummaryCsv(anagramSummary);
-    expect(csv).toContain("Modo,Anagrama na Lousa");
+    expect(csv).toContain("Modo,Anagrama na lousa");
     expect(csv).toContain("Dinâmica,anagram");
   });
 
@@ -401,7 +401,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(analysis.attentionPoints).toHaveLength(1);
 
     const csv = buildSummaryCsv(speedSummary);
-    expect(csv).toContain("Modo,QR Code Ao Vivo — Contrarrelógio Individual");
+    expect(csv).toContain("Modo,QR Code ao vivo — Contrarrelógio individual");
     expect(csv).toContain("Dinâmica,speed_quiz");
   });
 
@@ -418,7 +418,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     };
 
     const csv = buildSummaryCsv(fixedSummary);
-    expect(csv).toContain("Modo,Cartas de Fala na Lousa");
+    expect(csv).toContain("Modo,Cartas de Fala na lousa");
     expect(csv).toContain("Dinâmica,speaking_cards");
     // Cards never shown have no accuracy rate, so the cell stays empty.
     expect(csv).toContain(",0,0,\r\n");
@@ -439,7 +439,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(analysis.attentionPoints).toHaveLength(1);
 
     const csv = buildSummaryCsv(unjumbleSummary);
-    expect(csv).toContain("Modo,Desembaralhar Frases na Lousa");
+    expect(csv).toContain("Modo,Desembaralhar Frases na lousa");
     expect(csv).toContain("Dinâmica,unjumble");
   });
 
@@ -455,7 +455,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(analysis.podium).toHaveLength(0);
 
     const csv = buildSummaryCsv(flashSummary);
-    expect(csv).toContain("Modo,Flash Cards na Lousa");
+    expect(csv).toContain("Modo,Flash Cards na lousa");
     expect(csv).toContain("Dinâmica,flash_cards");
   });
 
@@ -474,7 +474,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(analysis.attentionPoints).toHaveLength(1);
 
     const csv = buildSummaryCsv(wheelSummary);
-    expect(csv).toContain("Modo,Roleta da Sorte na Lousa");
+    expect(csv).toContain("Modo,Roleta da Sorte na lousa");
     expect(csv).toContain("Dinâmica,spin_the_wheel");
   });
 
@@ -509,7 +509,7 @@ describe("Pedagogical Report, Podium & CSV Export", () => {
     expect(analysis.attentionPoints).toHaveLength(1);
 
     const csv = buildSummaryCsv(cryptoSummary);
-    expect(csv).toContain("Modo,QR Code Ao Vivo — Crypto Hack");
+    expect(csv).toContain("Modo,QR Code ao vivo — Crypto Hack");
     expect(csv).toContain("Dinâmica,crypto_hack");
   });
 });

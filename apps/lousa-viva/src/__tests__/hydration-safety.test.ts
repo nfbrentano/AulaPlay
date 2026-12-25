@@ -177,7 +177,7 @@ describe("SSR vs Client Hydration Parity (React #418 prevention)", () => {
       }),
     );
     expect(ssrHtml).toContain("Fotossíntese no Ensino Fundamental");
-    expect(ssrHtml).toContain("Iniciar Jogo");
+    expect(ssrHtml).toContain("Começar o jogo");
 
     installSimulatedBrowserWindow("/lobby/sess_ssr_1");
     const clientHtml = renderToString(

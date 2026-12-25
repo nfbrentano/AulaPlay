@@ -174,7 +174,7 @@ describe("GameButton & 12 Dynamic SVG Icons (SDD 2026-12-22)", () => {
     );
     expect(loadingHtml).toContain('aria-busy="true"');
     expect(loadingHtml).toContain("disabled");
-    expect(loadingHtml).toContain("animate-spin");
+    expect(loadingHtml).toContain("loading-spinner");
 
     const linkHtml = renderToString(
       createElement(GameButton, { variant: "secondary", href: "/dashboard" }, "Dashboard"),

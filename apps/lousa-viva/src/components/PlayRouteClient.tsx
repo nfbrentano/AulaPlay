@@ -7,6 +7,7 @@ import { QrLiveArenaClient } from "@/components/QrLiveArenaClient";
 import { useLocale } from "@/components/LocaleProvider";
 import { validatePin } from "@/lib/pin";
 import { useDynamicRouteParam } from "@/lib/route-params";
+import { LoadingState } from "@/components/ui";
 
 interface PlayRouteClientProps {
   sessionId: string;
@@ -39,9 +40,7 @@ export function PlayRouteClient({
 
   if (!checkedQuery || !sessionId) {
     return (
-      <main className="mobile-safe-shell flex min-h-dvh items-center justify-center">
-        <progress aria-label={t.liveRoom.playLoadingAria} className="loading-spinner" />
-      </main>
+      <LoadingState layout="page" label={t.liveRoom.playLoadingAria} />
     );
   }
 

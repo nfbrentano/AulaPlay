@@ -7,7 +7,7 @@ import {
   tokenizeUnjumbleSentence,
 } from "@/lib/game-engine";
 import { useLocale } from "@/components/LocaleProvider";
-import { GameButton } from "@/components/ui";
+import { CheckIcon, GameButton, RotateCcwIcon } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 
 interface UnjumbleBoardProps {
@@ -220,6 +220,7 @@ export function UnjumbleBoard({
           onClick={onClear}
           disabled={!hasUnlockedFilled || isRevealed || paused}
         >
+          <RotateCcwIcon />
           {t.boards.anagramClear}
         </GameButton>
 
@@ -244,6 +245,7 @@ export function UnjumbleBoard({
               activeTeam ? { backgroundColor: activeTeam.color } : undefined
             }
           >
+            <CheckIcon />
             {t.boards.unjumbleCheck}
           </GameButton>
         )}

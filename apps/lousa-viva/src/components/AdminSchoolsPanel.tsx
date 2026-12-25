@@ -2,7 +2,14 @@
 
 import { useState, type FormEvent } from "react";
 import { useLocale } from "@/components/LocaleProvider";
-import { Field, GameButton } from "@/components/ui";
+import {
+  EmptyState,
+  ErrorState,
+  Field,
+  GameButton,
+  LoadingState,
+  RotateCcwIcon,
+} from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
   MAX_SCHOOL_NAME_CHARS,
@@ -153,24 +160,30 @@ export function AdminSchoolsPanel({
           {t.adminSchools.listTitle}
         </h2>
         {loading ? (
-          <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
-            {t.adminInvite.loadingList}
-          </p>
+          <LoadingState layout="inline" label={t.adminInvite.loadingList} />
         ) : loadFailed ? (
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-red-800 dark:text-red-200">
-            <p>{t.adminSchools.loadError}</p>
-            <GameButton
-              variant="secondary"
-              size="sm"
-              onClick={onReload}
-            >
-              {t.adminSchools.retryBtn}
-            </GameButton>
-          </div>
+          <ErrorState
+            layout="inline"
+            heading="h3"
+            title={t.adminSchools.loadError}
+            description={t.errors.checkConnection}
+            actions={
+              <GameButton
+                variant="secondary"
+                leftIcon={<RotateCcwIcon />}
+                onClick={onReload}
+              >
+                {t.common.retry}
+              </GameButton>
+            }
+          />
         ) : schools.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
-            {t.adminSchools.empty}
-          </p>
+          <EmptyState
+            layout="inline"
+            heading="h3"
+            title={t.adminSchools.empty}
+            description={t.adminSchools.emptyHint}
+          />
         ) : (
           <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
             {schools.map((school) => (

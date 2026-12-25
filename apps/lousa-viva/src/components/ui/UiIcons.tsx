@@ -345,3 +345,109 @@ export function ZoomInIcon({ className = "h-4 w-4", ...props }: UiIconProps) {
     </svg>
   );
 }
+
+/** Three lines, for buttons that open a menu. */
+export function MenuIcon({ className = "h-4 w-4", ...props }: UiIconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...props}
+    >
+      <path d="M4 6h16" />
+      <path d="M4 12h16" />
+      <path d="M4 18h16" />
+    </svg>
+  );
+}
+
+/** Check mark for right answers and finished steps. */
+export function CheckIcon({ className = "h-4 w-4", ...props }: UiIconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...props}
+    >
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
+/** Points down; rotate it for a closed section. */
+export function ChevronDownIcon({ className = "h-4 w-4", ...props }: UiIconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...props}
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+/** Connection is back. */
+export function WifiIcon({ className = "h-4 w-4", ...props }: UiIconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...props}
+    >
+      <path d="M12 20h.01" />
+      <path d="M2 8.8a15 15 0 0 1 20 0" />
+      <path d="M5 12.9a10 10 0 0 1 14 0" />
+      <path d="M8.5 16.4a5 5 0 0 1 7 0" />
+    </svg>
+  );
+}
+
+/** No connection. */
+export function WifiOffIcon({ className = "h-4 w-4", ...props }: UiIconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...props}
+    >
+      <path d="M12 20h.01" />
+      <path d="M8.5 16.4a5 5 0 0 1 7 0" />
+      <path d="M5 12.9a10 10 0 0 1 5.2-2.7" />
+      <path d="M19 12.9a10 10 0 0 0-2-1.5" />
+      <path d="M2 8.8a15 15 0 0 1 4.2-2.6" />
+      <path d="M22 8.8a15 15 0 0 0-11.3-3.8" />
+      <path d="m2 2 20 20" />
+    </svg>
+  );
+}
