@@ -1,8 +1,8 @@
 # [FIX] Menu Opções deslocado na tela de resultados
 
-> **Status:** Implementada, aguardando conferência visual após deploy
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-25 · **Atualizada em:** 2026-12-25
-> **Validação:** `tsc --noEmit`, `eslint` nos arquivos alterados e `page-structure.test.ts` (11/11) passaram localmente; falta CT02 (conferência visual após deploy).
+> **Status:** Integrada na `main` (PR #44), aguardando conferência visual em produção (CT02)
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-25 · **Atualizada em:** 2026-12-26
+> **Validação:** `tsc --noEmit`, `eslint` nos arquivos alterados, `page-structure.test.ts` (11/11) e CI do PR #44 (2/2) passaram; mergeado na `main` em `641f35d`. Falta CT02 (conferência visual em produção após deploy).
 
 ## Detalhes da Atividade
 
@@ -74,4 +74,4 @@
 - Discussões relacionadas: validação manual da biblioteca em 2026-12-25
 - Referências de design: menu de opções em `apps/lousa-viva/src/components/LobbyClient.tsx`
 - Requisitos originais: relato do PO com print em 2026-12-25 ("baixar e imprimir ficaram deslocados")
-- Issue / PR relacionado: a preencher após abrir o PR
+- Issue / PR relacionado: PR #44 (merge `641f35dabf89673f62bc8e6ccd599248d103be3d`)

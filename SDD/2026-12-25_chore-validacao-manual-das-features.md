@@ -1,7 +1,7 @@
 # [CHORE] Validação manual das funcionalidades já entregues
 
-> **Status:** Rascunho
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-25 · **Atualizada em:** 2026-12-25
+> **Status:** Em andamento
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-25 · **Atualizada em:** 2026-12-26
 
 ## Detalhes da Atividade
 
@@ -27,7 +27,8 @@
 | Jogo da memória (em `DONE/`, CA11 aberto) | Na `main` | CT28 |
 | Headers de segurança (em `DONE/`, todos os CAs abertos) | Headers presentes no `firebase.json` | CT29 |
 | Histórico completo de partidas | Na `main` (PR 39) | CT30, CT31, CT34 a CT36 |
-| Correções da biblioteca | Na `main` (PRs 35 e 38) | CT15, CT32 |
+| Correções da biblioteca | Na `main` (PRs 35, 38, 41 e 43) | CT15, CT32 |
+| Menu Opções nos resultados | Na `main` (PR #44, merge `641f35d`) | Conferência visual após deploy |
 | Chave de IA por escola | **Não implementada** | Fora do escopo |
 
 ## Requisitos da Atividade
@@ -100,7 +101,7 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | A Cloud Function de exclusão de conta está publicada? O deploy atual usa o plano gratuito. Sem ela, o CT17 fica bloqueado | dev | Não | | |
+| D01 | A Cloud Function de exclusão de conta está publicada? O deploy atual usa o plano gratuito. Sem ela, o CT17 fica bloqueado | dev | Não | Não. Cloud Functions API desabilitada em `aulaplay-web` (HTTP 403). CT17 permanece bloqueado. | 2026-12-25 |
 | D02 | Os testes podem ser feitos em produção com escolas de teste, ou deve haver um projeto separado? | PO | Sim | Em produção, com escolas e contas de teste, apagadas ao final (RNF01, CA12, CT33) | 2026-12-25 |
 | D03 | Há uma turma de 1º ou 2º ano e autorização da escola para o CT21? | PO | Não | | |
 
@@ -195,7 +196,11 @@ Já conferido no emulador local em 2026-12-25, sem substituir a rodada em produ�
 
 | CT | Situação (passou/falhou/bloqueado) | Data | Versão (commit) | Aparelho, sistema e navegador | Observação ou `[FIX]` |
 |----|------------------------------------|------|-----------------|--------------------------------|----------------------|
-| | | | | | |
+| CT14 | parcial | 2026-12-25 / 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmados em produção: escola vazia (`TESTE`), publicação na hora (`O Lugar do Agora`), visão do autor (`Jogar`, `Ver perguntas`, `Retirar`, sem `Curtir`), visão do colega (`Jogar`, `Copiar para mim`, `Ver perguntas`, `Curtido`, `Avisar um problema`, sem `Retirar`), `Usos: 1 · Curtidas: 1` após jogar e copiar, prévia de publicação da cópia com `Autor original: nfgbrentano`, busca vazia com "Limpar filtros", aviso enviado (`Direito autoral`) e exibido no Admin → Biblioteca → Avisos, e selo `Na biblioteca` / `Ver na biblioteca` nos baralhos do autor. Falta conferir: salvar/traduzir no lobby, ausência da partida no histórico do autor, retirada/atualização e professor de outra escola isolado. Achado em outra tela durante a rodada: menu `Opções` deslocado nos resultados → corrigido em PR #44 (`2026-12-25_fix-menu-opcoes-resultados.md`). Detalhe visual menor fora do escopo: botão `Preferências` estreito/alinhado à esquerda no `UserMenu` (`flex-wrap items-center` vs `flex-col items-stretch` no lobby). |
+| CT15 | parcial | 2026-12-25 / 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmado em produção: reforço direto criado a partir da partida da biblioteca (`Reforço (Direto): O Lugar do Agora`) salvou nos baralhos de `NB` e exibiu `Autor original: nfgbrentano` na prévia de publicação. Faltam testar export/import da cópia e falha ao salvar o resultado com rede Offline. |
+| CT16 | parcial | 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmado em produção: desativar `São Miguel` manteve vínculos com aviso no Admin, removeu a escola de `NB` exibindo `"Você ainda não está em uma escola"`, e reativar `São Miguel` trouxe o jogo de volta com `Usos: 1 · Curtidas: 1` e `Curtido` preservados. Falta conferir regressão de importação, pastas e favoritos sem escola. |
+| CT17 | bloqueado | 2026-12-25 | `2f6868c` | Firebase `aulaplay-web` | Cloud Functions API desabilitada (HTTP 403) — sem função publicada para exclusão de conta (ver D01). Lógica e rollback cobertos por testes unitários e emulador no PR #43. |
+| CT32 | parcial | 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmado `Autor original: nfgbrentano` na cópia e no reforço direto. Falta conferir foco com leitor de tela real (VoiceOver/TalkBack/NVDA) e republicação após exclusão real de autor (bloqueada por D01). |
 
 ## URL Complementar
 
