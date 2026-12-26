@@ -1,8 +1,8 @@
 # [FIX] Menu Opções deslocado na tela de resultados
 
-> **Status:** Integrada na `main` (PR #44), aguardando conferência visual em produção (CT02)
+> **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-25 · **Atualizada em:** 2026-12-26
-> **Validação:** `tsc --noEmit`, `eslint` nos arquivos alterados, `page-structure.test.ts` (11/11) e CI do PR #44 (2/2) passaram; mergeado na `main` em `641f35d`. Falta CT02 (conferência visual em produção após deploy).
+> **Validação:** `tsc --noEmit`, `eslint`, `page-structure.test.ts` (11/11), CI do PR #44 (2/2) e conferência visual em produção (`641f35d`, macOS Chrome desktop e janela estreita) aprovados: menu abre alinhado abaixo de `Opções`, fecha com `Esc`, ao clicar fora e após acionar download.
 
 ## Detalhes da Atividade
 
@@ -41,9 +41,9 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que estou na tela de resultados em desktop (`>= 1024px`), quando clico em "Opções", então o popover com `Baixar CSV` e `Imprimir / salvar PDF` abre alinhado abaixo do botão "Opções" (e não na borda direita da página).
-- [ ] **CA02:** Dado que estou na tela de resultados em tablet (`768px`) ou celular (`360px`), quando clico em "Opções", então o popover abre logo abaixo da área do botão sem gerar rolagem horizontal nem vazar da tela.
-- [ ] **CA03:** Dado que o popover está aberto, quando clico fora, pressiono `Esc`, ou escolho uma ação, então o popover fecha e a ação executa normalmente.
+- [x] **CA01:** Dado que estou na tela de resultados em desktop (`>= 1024px`), quando clico em "Opções", então o popover com `Baixar CSV` e `Imprimir / salvar PDF` abre alinhado abaixo do botão "Opções" (e não na borda direita da página).
+- [x] **CA02:** Dado que estou na tela de resultados em tablet (`768px`) ou celular (`360px`), quando clico em "Opções", então o popover abre logo abaixo da área do botão sem gerar rolagem horizontal nem vazar da tela.
+- [x] **CA03:** Dado que o popover está aberto, quando clico fora, pressiono `Esc`, ou escolho uma ação, então o popover fecha e a ação executa normalmente.
 
 ## O que a atividade não inclui
 

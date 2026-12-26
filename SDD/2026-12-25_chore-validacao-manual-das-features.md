@@ -28,7 +28,7 @@
 | Headers de segurança (em `DONE/`, todos os CAs abertos) | Headers presentes no `firebase.json` | CT29 |
 | Histórico completo de partidas | Na `main` (PR 39) | CT30, CT31, CT34 a CT36 |
 | Correções da biblioteca | Na `main` (PRs 35, 38, 41 e 43) | CT15, CT32 |
-| Menu Opções nos resultados | Na `main` (PR #44, merge `641f35d`) | Conferência visual após deploy |
+| Menu Opções nos resultados | Concluída (`DONE/`, PR #44, merge `641f35d`) | Validada em produção (desktop e janela estreita) |
 | Chave de IA por escola | **Não implementada** | Fora do escopo |
 
 ## Requisitos da Atividade
