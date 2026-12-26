@@ -99,4 +99,15 @@ describe("estrutura de página", () => {
       expect(source, file).not.toMatch(/max-w-(md|5xl|6xl|7xl)\b/);
     }
   });
+
+  it("o menu Opções dos resultados fica ancorado ao próprio botão em tablet e desktop", () => {
+    const source = readFileSync(
+      resolve(process.cwd(), "src/components/ResultsClient.tsx"),
+      "utf8",
+    );
+    expect(source).toContain('<div className="md:relative">');
+    expect(source).toMatch(
+      /id="results-options"[\s\S]{0,220}lg:left-0 lg:right-auto/,
+    );
+  });
 });
