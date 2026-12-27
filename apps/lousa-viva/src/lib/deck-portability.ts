@@ -28,6 +28,9 @@ function sanitizeQuestion(q: GameQuestion): GameQuestion {
     // Never picked on the teacher's behalf: the schema rejects a wrong id.
     correctOptionId: q.correctOptionId,
     ...(q.explanation?.trim() ? { explanation: q.explanation.trim() } : {}),
+    ...(q.targetAnswer?.trim()
+      ? { targetAnswer: q.targetAnswer.trim() }
+      : {}),
     ...(q.bnccCode?.trim()
       ? { bnccCode: q.bnccCode.trim().toUpperCase().slice(0, 32) }
       : {}),

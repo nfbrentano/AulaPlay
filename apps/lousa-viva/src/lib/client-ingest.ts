@@ -2149,3 +2149,78 @@ export async function translateDeckClient(
     originalAuthor: deck.originalAuthor,
   });
 }
+
+function countAnagramLetters(text: string): number {
+  return (text.match(/[\p{L}\p{N}]/gu) ?? []).length;
+}
+
+export interface ShortAnagramAnswerCandidate {
+  id: string;
+  currentText: string;
+}
+
+/** Keeps only non-empty, strictly shorter terms within the Anagram board limit. */
+export function filterValidShortAnagramAnswers(
+  originals: readonly ShortAnagramAnswerCandidate[],
+  rawItems: unknown,
+  maxChars: number = 28,
+): Map<string, string> {
+  const result = new Map<string, string>();
+  if (!Array.isArray(rawItems)) return result;
+  const origById = new Map(originals.map((item) => [item.id, item.currentText]));
+
+  for (const entry of rawItems) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as { id?: unknown; shortAnswer?: unknown };
+    if (typeof record.id !== "string" || typeof record.shortAnswer !== "string") {
+      continue;
+    }
+    const origText = origById.get(record.id);
+    if (origText === undefined) continue;
+    const candidate = record.shortAnswer.trim().replace(/\s+/g, " ");
+    const candidateLen = countAnagramLetters(candidate);
+    const origLen = countAnagramLetters(origText);
+    if (candidateLen < 2 || candidateLen > maxChars || candidateLen >= origLen) {
+      continue;
+    }
+    result.set(record.id, candidate);
+  }
+  return result;
+}
+
+/** Asks AI for concise 1–2 word answers for long Anagram questions only. */
+export async function shortenAnagramAnswersWithKeyClient(
+  items: readonly { id: string; prompt: string; currentText: string }[],
+  aiKey: ClientAiKey,
+  options: { maxChars?: number } = {},
+): Promise<Map<string, string>> {
+  const maxChars = options.maxChars ?? 28;
+  if (items.length === 0) return new Map();
+
+  const promptText = [
+    "Para cada pergunta abaixo, gere uma resposta CURTA (idealmente 1 a 2 palavras, no máximo 16 letras e nunca acima de " +
+      `${maxChars} letras) para o jogo Anagrama.`,
+    "Regras obrigatórias:",
+    "1. Mantenha o MESMO idioma de cada pergunta e resposta.",
+    "2. Use apenas o termo principal/conceito-chave que responde fielmente à pergunta (sem ponto final, sem artigos desnecessários e sem frases longas).",
+    `3. Cada "shortAnswer" deve ter entre 2 e ${maxChars} letras e ser bem mais curta que "currentAnswer".`,
+    "4. Mantenha exatamente os mesmos valores de \"id\".",
+    "Itens:",
+    JSON.stringify(
+      items.map((item) => ({
+        id: item.id,
+        prompt: item.prompt,
+        currentAnswer: item.currentText,
+      })),
+    ),
+    'Responda APENAS com JSON válido no formato: {"items":[{"id":"...","shortAnswer":"..."}]}',
+  ].join("\n");
+
+  const parsed = await callAiTextJson<{ items?: unknown }>(promptText, {
+    apiKey: aiKey.apiKey,
+    model: aiKey.model,
+    provider: aiKey.provider,
+  });
+
+  return filterValidShortAnagramAnswers(items, parsed.items, maxChars);
+}
