@@ -393,3 +393,33 @@ export async function commitPreferencesOptimistically(options: {
     return false;
   }
 }
+
+export type DeckDropAction =
+  | { kind: "move"; folderId: string }
+  | { kind: "remove" }
+  | null;
+
+/** Decides what happens when a dragged deck is dropped onto a folder or the general list. */
+export function resolveDeckDropAction(params: {
+  deckId: string;
+  targetFolderId: string | null;
+  knownDeckIds: ReadonlySet<string>;
+  folderIdByDeckId: ReadonlyMap<string, string>;
+  knownFolderIds: ReadonlySet<string>;
+}): DeckDropAction {
+  const {
+    deckId,
+    targetFolderId,
+    knownDeckIds,
+    folderIdByDeckId,
+    knownFolderIds,
+  } = params;
+  if (!deckId || !knownDeckIds.has(deckId)) return null;
+  const currentFolderId = folderIdByDeckId.get(deckId) ?? null;
+  if (targetFolderId === null) {
+    return currentFolderId ? { kind: "remove" } : null;
+  }
+  if (!knownFolderIds.has(targetFolderId)) return null;
+  if (currentFolderId === targetFolderId) return null;
+  return { kind: "move", folderId: targetFolderId };
+}
