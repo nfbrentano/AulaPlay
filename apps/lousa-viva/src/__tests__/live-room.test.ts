@@ -26,6 +26,7 @@ import {
   type LiveRoomHostPayload,
 } from "@/lib/live-room-firestore";
 import { buildPlayerRankings } from "@/lib/pedagogical-report";
+import { hasAllActivePlayersAnswered } from "@/lib/live-room-grading";
 import { findAvailableRoomPin } from "@/lib/realtime-client";
 
 const SAMPLE_HOST: LiveRoomHostPayload = {
@@ -696,5 +697,47 @@ describe("Live Rooms (Spark Free Firestore) & Player Ranking", () => {
     expect(cryptoSummary.questionStats[0]?.totalAnswers).toBe(2);
     expect(cryptoSummary.questionStats[0]?.correctAnswers).toBe(2);
     expect(cryptoSummary.durationSeconds).toBe(300);
+  });
+
+  it("hasAllActivePlayersAnswered só retorna true quando há ativos e todos responderam à pergunta atual", () => {
+    expect(
+      hasAllActivePlayersAnswered({
+        activePlayers: [],
+        answers: [],
+        questionId: "q1",
+      }),
+    ).toBe(false);
+
+    expect(
+      hasAllActivePlayersAnswered({
+        activePlayers: [{ playerId: "p1" }, { playerId: "p2" }],
+        answers: [
+          { playerId: "p1", questionId: "q1" },
+          { playerId: "p2", questionId: "q0" },
+          { playerId: "p1", questionId: "q1" },
+        ],
+        questionId: "q1",
+      }),
+    ).toBe(false);
+
+    expect(
+      hasAllActivePlayersAnswered({
+        activePlayers: [{ playerId: "p1" }, { playerId: "p2" }],
+        answers: [
+          { playerId: "p1", questionId: "q1" },
+          { playerId: "p2", questionId: "q1" },
+        ],
+        questionId: "q1",
+      }),
+    ).toBe(true);
+
+    // Excludes kicked/left player when caller passes only activePlayers.
+    expect(
+      hasAllActivePlayersAnswered({
+        activePlayers: [{ playerId: "p1" }],
+        answers: [{ playerId: "p1", questionId: "q1" }],
+        questionId: "q1",
+      }),
+    ).toBe(true);
   });
 });
