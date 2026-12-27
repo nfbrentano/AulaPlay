@@ -1,6 +1,6 @@
 "use client";
 
-import { PreferencesButton } from "@/components/PreferencesButton";
+import { LanguageSelector } from "@/components/LanguageSelector";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -208,7 +208,7 @@ export function LoginClient({ rawNext }: LoginClientProps) {
         }
         title={t.login.title}
         subtitle={t.login.subtitle}
-        menu={<PreferencesButton />}
+        menu={<LanguageSelector />}
       />
       <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm dark:border-slate-800 dark:bg-slate-900">
 

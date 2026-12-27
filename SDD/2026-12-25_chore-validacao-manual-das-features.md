@@ -34,7 +34,7 @@
 | Arrastar aula para dentro da pasta | Concluída (`DONE/`, PR #49, `3036941`) | Conferência de arraste no navegador |
 | Upload único de imagens e arquivos | Concluída (`DONE/`, PR #50, `8e5479d`) | Conferência visual no navegador |
 | Respostas curtas com IA para Anagrama | Concluída (`DONE/`, PR #51, `c1fa905`) | Teste real com IA no lobby |
-| Chave de IA por escola | **Não implementada** | Fora do escopo |
+| Chave de IA por escola | Concluída (`DONE/`) | CT37 a CT40 |
 
 ## Requisitos da Atividade
 
@@ -93,7 +93,7 @@
 - Corrigir os defeitos encontrados: motivo: cada um segue o fluxo SDD próprio.
 - Testes automatizados e de emulador pendentes no momento da criação desta spec: **concluídos em 2026-12-26** na branch `chore/fechar-entrega-sdds-e-testes` (`test-firestore-rules.mjs`: 165 ok incluindo CT09 da leitura em voz alta; `live-room-teams-emulator.test.ts`: 3/3; `school-library.emulator.test.ts`: 11/11 incluindo 200 jogos; `match-history.emulator.test.ts`: 7/7 incluindo CT05/CA08, CT11/CA19 e CT18/CA26; suítes unitárias: 59 arquivos / 501 testes, incluindo CT04 da leitura em voz alta e CT04 de precedência de idioma do aluno). Não são manuais, portanto seguem fora dos CTs abaixo.
 - Bateria interativa de navegador local em 2026-12-26: **bloqueada** por permissão do macOS (`EPERM` ao ler `DevToolsActivePort` do Google Chrome via Chrome DevTools MCP). Os itens visuais e interativos que dependem do navegador permanecem registrados nos CTs e nas notas de conclusão das especificações movidas para `SDD/DONE/`.
-- Chave de IA por escola: motivo: não implementada.
+- Chave de IA por escola: **implementada em 2026-12-27** (`DONE/2026-12-24_feat-chave-de-ia-por-escola.md`); os itens manuais e de emulador seguem abaixo em CT37 a CT40.
 - Vídeo do cabo de guerra (CA14): motivo: dispensado pelo usuário em 2026-12-23.
 - Sala aberta antes da correção do limite de respostas (CA11 daquela especificação): motivo: exige a versão anterior, que não está mais publicada.
 - `nonce` na CSP (CA05 dos headers): motivo: o site é estático, e `layout.tsx` não usa nonce nesse modo. O PO precisa registrar o CA como N/A.
@@ -192,6 +192,15 @@ Já conferido no emulador local em 2026-12-25, sem substituir a rodada em produ�
 | CT35 | Falha ao gravar (Histórico) | manual | CA09 | Cortar a rede antes do fim do jogo; no relatório, religar e usar "Tentar de novo" | Aviso de falha; depois de tentar, a partida aparece uma única vez no histórico |
 | CT36 | Turma e exclusão (Histórico) | manual | CA09 | Editar a turma de uma partida; filtrar por ela no histórico e no painel; apagar uma partida de sala com celulares | Turma atualizada nos dois; partida some da lista e do painel; apelidos e respostas da sala são apagados |
 
+### Chave de IA por escola e controle de consumo
+
+| # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
+|---|---------|-----------------------------------|-------|--------|--------------------|
+| CT37 | Regras no emulador e deploy de índices | integração / manual | CA13 | Rodar `RULES_EMULATOR_PORT=8089 pnpm --filter @lousa-viva/web vitest run school-ai-keys.emulator` e publicar `firestore.rules` e `firestore.indexes.json`. | 2/2 testes passam no emulador; índices ficam `READY` no Firebase. |
+| CT38 | Chave por escola, troca e "Escola em uso" | manual | CA01–CA06 | No `/admin`, cadastrar chave por escola (confirmando projeto/limite), tentar duplicar, usar "Trocar chave" e alternar "Escola em uso" em Início, Lobby, Resultados e Biblioteca. | Troca sem queda; escola sem chave não cai na chave geral. |
+| CT39 | Consumo real vs. Google AI Studio e limites | manual | CA08–CA12 | Usar 2 chaves de projetos diferentes por um dia; testar limite 80%/100% e corte de rede; exportar CSV com nome iniciado por `=`. | Diferença de tokens <= 10% sem vazamento entre projetos; alerta 80%/100% sem bloquear; CSV sem fórmulas nem chave. |
+| CT40 | Acessibilidade da gestão de IA | manual | CA16 | Percorrer seletor de escola, cadastro/troca de chave e painel "Consumo de IA" só com teclado e leitor de tela em `pt-BR` e `en-US`. | Fluxo completo concluído e anunciado nos dois idiomas. |
+
 ### Encerramento da rodada
 
 | # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
@@ -220,5 +229,5 @@ Já conferido no emulador local em 2026-12-25, sem substituir a rodada em produ�
 - Protótipo / mockup: N/A, não há interface nova
 - Discussões relacionadas: seções "não validado" dos PRs 29, 34, 36, 37 e 39
 - Referências de design: N/A, não há interface nova
-- Requisitos originais: [biblioteca](DONE/2026-12-24_feat-biblioteca-da-escola.md), [cadastro de escolas](DONE/2026-12-24_feat-cadastro-de-escolas.md), [equipes](DONE/2026-12-24_feat-equipes-na-sala-por-qr-code.md), [histórico](DONE/2026-12-24_feat-historico-completo-de-partidas.md), [leitura em voz alta](DONE/2026-12-24_feat-leitura-em-voz-alta.md), [Verdadeiro ou Falso](DONE/2026-12-24_feat-verdadeiro-ou-falso-e-criar-do-zero.md), [acessibilidade](DONE/2026-12-24_ui-acessibilidade-e-atalhos-de-teclado.md), [estrutura de página](DONE/2026-12-24_ui-estrutura-de-pagina-responsiva.md), [preferências](DONE/2026-12-24_ui-preferencias-tema-idioma-som-movimento.md), [memória](DONE/2026-12-22_frontend-jogo-memoria-textos-longos-e-identificacao-de-cards.md), [headers](DONE/2026-12-22_hardening-seguranca-headers-csp.md), [arrastar para pasta](DONE/2026-12-26_feat-arrastar-aula-para-pasta.md), [quantidade IA](DONE/2026-12-26_feat-quantidade-personalizada-perguntas-ia.md), [revelar todos](DONE/2026-12-26_feat-revelar-quando-todos-responderam.md), [upload único](DONE/2026-12-26_ui-upload-unico-imagens-e-arquivos.md), [anagrama curto](DONE/2026-12-26_feat-anagrama-respostas-curtas.md)
+- Requisitos originais: [biblioteca](DONE/2026-12-24_feat-biblioteca-da-escola.md), [cadastro de escolas](DONE/2026-12-24_feat-cadastro-de-escolas.md), [chave de IA por escola](DONE/2026-12-24_feat-chave-de-ia-por-escola.md), [equipes](DONE/2026-12-24_feat-equipes-na-sala-por-qr-code.md), [histórico](DONE/2026-12-24_feat-historico-completo-de-partidas.md), [leitura em voz alta](DONE/2026-12-24_feat-leitura-em-voz-alta.md), [Verdadeiro ou Falso](DONE/2026-12-24_feat-verdadeiro-ou-falso-e-criar-do-zero.md), [acessibilidade](DONE/2026-12-24_ui-acessibilidade-e-atalhos-de-teclado.md), [estrutura de página](DONE/2026-12-24_ui-estrutura-de-pagina-responsiva.md), [preferências](DONE/2026-12-24_ui-preferencias-tema-idioma-som-movimento.md), [memória](DONE/2026-12-22_frontend-jogo-memoria-textos-longos-e-identificacao-de-cards.md), [headers](DONE/2026-12-22_hardening-seguranca-headers-csp.md), [arrastar para pasta](DONE/2026-12-26_feat-arrastar-aula-para-pasta.md), [quantidade IA](DONE/2026-12-26_feat-quantidade-personalizada-perguntas-ia.md), [revelar todos](DONE/2026-12-26_feat-revelar-quando-todos-responderam.md), [upload único](DONE/2026-12-26_ui-upload-unico-imagens-e-arquivos.md), [anagrama curto](DONE/2026-12-26_feat-anagrama-respostas-curtas.md)
 - Issue / PR relacionado: a preencher

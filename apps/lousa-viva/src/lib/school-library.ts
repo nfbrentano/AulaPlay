@@ -16,7 +16,7 @@ import {
   type Firestore,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
-import { getFirebaseDb } from "./firebase-client";
+import { getFirebaseDb, isFirebaseClientConfigured } from "./firebase-client";
 import {
   getPublishIssues,
   serializeDeckForLibrary,
@@ -25,6 +25,7 @@ import {
 import { sortSchools, type SchoolRecord } from "./schools-firestore";
 
 const PAGE_SIZE = 50;
+export const ACTIVE_SCHOOL_CHANGED_EVENT = "aulaplay:active-school-changed";
 
 /** Off until the library screen exists, so nobody publishes into a void. */
 export function isLibraryEnabled(): boolean {
@@ -55,12 +56,24 @@ export class DeckNotPublishableError extends Error {
 export const publicationIdFor = (authorUid: string, deckId: string) =>
   `${authorUid}_${deckId}`;
 
-export async function loadLibraryContext(
+export interface TeacherSchoolsContext {
+  authorName: string;
+  schools: SchoolRecord[];
+  hasLinkedSchools: boolean;
+}
+
+/** Loads active schools linked to the teacher regardless of library flag. */
+export async function loadTeacherSchoolsContext(
   uid: string,
   db: Firestore = getFirebaseDb(),
-): Promise<LibraryContext> {
+): Promise<TeacherSchoolsContext> {
+  if (!uid || !isFirebaseClientConfigured()) {
+    return { authorName: "", schools: [], hasLinkedSchools: false };
+  }
   const profile = (await getDoc(doc(db, "teachers", uid))).data();
-  const ids: string[] = profile?.schoolIds ?? [];
+  const ids: string[] = Array.isArray(profile?.schoolIds)
+    ? profile.schoolIds.filter((id): id is string => typeof id === "string")
+    : [];
   const snaps = await Promise.all(ids.map((id) => getDoc(doc(db, "schools", id))));
   const schools = snaps.flatMap((snap) =>
     snap.data()?.active === true
@@ -70,6 +83,18 @@ export async function loadLibraryContext(
   return {
     authorName: String(profile?.displayName ?? "").trim(),
     schools: sortSchools(schools),
+    hasLinkedSchools: ids.length > 0,
+  };
+}
+
+export async function loadLibraryContext(
+  uid: string,
+  db: Firestore = getFirebaseDb(),
+): Promise<LibraryContext> {
+  const ctx = await loadTeacherSchoolsContext(uid, db);
+  return {
+    authorName: ctx.authorName,
+    schools: ctx.schools,
   };
 }
 
@@ -300,6 +325,13 @@ export function pickSchool(
 export function rememberSchool(uid: string, schoolId: string): void {
   try {
     globalThis.localStorage?.setItem(lastSchoolKey(uid), schoolId);
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(
+        new CustomEvent(ACTIVE_SCHOOL_CHANGED_EVENT, {
+          detail: { uid, schoolId },
+        }),
+      );
+    }
   } catch {
     // Same as above.
   }

@@ -12,11 +12,14 @@ import {
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
+  MAX_MONTHLY_AI_LIMIT_USES,
   MAX_SCHOOL_NAME_CHARS,
   SchoolNameError,
   createSchool,
+  normalizeMonthlyAiLimitUses,
   renameSchool,
   setSchoolActive,
+  setSchoolMonthlyAiLimit,
   sortSchools,
   type SchoolRecord,
 } from "@/lib/schools-firestore";
@@ -45,6 +48,10 @@ export function AdminSchoolsPanel({
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(
     null,
   );
+  const [editingLimit, setEditingLimit] = useState<{
+    id: string;
+    value: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function run(action: () => Promise<string>) {
@@ -98,6 +105,39 @@ export function AdminSchoolsPanel({
       );
       closeEditing(id);
       return formatMessage(t.adminSchools.renamed, { name: saved });
+    });
+  }
+
+  function closeLimitEditing(schoolId: string) {
+    setEditingLimit(null);
+    requestAnimationFrame(() =>
+      document.getElementById(`limit-school-${schoolId}`)?.focus(),
+    );
+  }
+
+  function handleSaveLimit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingLimit) return;
+    const { id, value } = editingLimit;
+    const target = schools.find((s) => s.schoolId === id);
+    let parsedLimit: number | null;
+    try {
+      parsedLimit = normalizeMonthlyAiLimitUses(value);
+    } catch {
+      onError(t.adminSchools.errMonthlyLimit);
+      return;
+    }
+    void run(async () => {
+      const saved = await setSchoolMonthlyAiLimit(id, parsedLimit);
+      onChange((prev) =>
+        prev.map((s) =>
+          s.schoolId === id ? { ...s, monthlyAiLimitUses: saved } : s,
+        ),
+      );
+      closeLimitEditing(id);
+      return formatMessage(t.adminSchools.monthlyLimitSaved, {
+        name: target?.name ?? id,
+      });
     });
   }
 
@@ -231,17 +271,93 @@ export function AdminSchoolsPanel({
                       </GameButton>
                     </div>
                   </form>
+                ) : editingLimit?.id === school.schoolId ? (
+                  <form
+                    onSubmit={handleSaveLimit}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") closeLimitEditing(school.schoolId);
+                    }}
+                    className="flex flex-col gap-2 sm:flex-row sm:items-end"
+                  >
+                    <Field
+                      label={t.adminSchools.monthlyLimitLabel}
+                      hint={t.adminSchools.monthlyLimitHint}
+                      className="flex-1"
+                    >
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={MAX_MONTHLY_AI_LIMIT_USES}
+                          step={1}
+                          autoFocus
+                          placeholder={t.adminSchools.monthlyLimitPlaceholder}
+                          value={editingLimit.value}
+                          onChange={(e) =>
+                            setEditingLimit({
+                              id: school.schoolId,
+                              value: e.target.value,
+                            })
+                          }
+                        />
+                      )}
+                    </Field>
+                    <div className="flex gap-2">
+                      <GameButton
+                        variant="primary"
+                        size="sm"
+                        loading={busy}
+                        type="submit"
+                        disabled={busy}
+                      >
+                        {t.adminSchools.saveBtn}
+                      </GameButton>
+                      <GameButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => closeLimitEditing(school.schoolId)}
+                      >
+                        {t.adminInvite.cancelDeleteBtn}
+                      </GameButton>
+                    </div>
+                  </form>
                 ) : (
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {school.name}{" "}
-                      {!school.active && (
-                        <span className="ml-1 inline-flex rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          {t.adminSchools.inactiveBadge}
-                        </span>
-                      )}
-                    </p>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="min-w-0">
+                      <p className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {school.name}{" "}
+                        {!school.active && (
+                          <span className="ml-1 inline-flex rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            {t.adminSchools.inactiveBadge}
+                          </span>
+                        )}
+                      </p>
+                      {school.monthlyAiLimitUses ? (
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                          {formatMessage(t.adminSchools.monthlyLimitBadge, {
+                            limit: school.monthlyAiLimitUses,
+                          })}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap shrink-0 gap-2">
+                      <GameButton
+                        variant="secondary"
+                        size="sm"
+                        id={`limit-school-${school.schoolId}`}
+                        onClick={() =>
+                          setEditingLimit({
+                            id: school.schoolId,
+                            value: school.monthlyAiLimitUses
+                              ? String(school.monthlyAiLimitUses)
+                              : "",
+                          })
+                        }
+                      >
+                        {t.adminSchools.monthlyLimitBtn}
+                      </GameButton>
                       <GameButton
                         variant="secondary"
                         size="sm"

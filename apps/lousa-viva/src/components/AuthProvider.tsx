@@ -25,6 +25,7 @@ import {
   sanitizeNextPath,
 } from "@/lib/firebase-auth-shared";
 import { checkTeacherAccountActive } from "@/lib/teacher-firestore";
+import { flushPendingAiUsage } from "@/lib/ai-usage-firestore";
 
 interface AuthContextValue {
   user: User | null;
@@ -132,6 +133,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsubscribe();
     };
   }, [isConfigured, isStudentPath, pathname, router, syncServerSession]);
+
+  useEffect(() => {
+    if (!isConfigured || !user?.uid) return;
+    const uid = user.uid;
+    void flushPendingAiUsage(uid);
+    const onOnline = () => {
+      void flushPendingAiUsage(uid);
+    };
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+    };
+  }, [isConfigured, user?.uid]);
 
   const signOutTeacher = useCallback(async () => {
     lastSyncedTokenRef.current = null;

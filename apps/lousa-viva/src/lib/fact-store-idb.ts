@@ -6,6 +6,7 @@ import {
   formatRetrievedFactsForPrompt,
   type FactBankSnapshot,
   type FactStorePersistence,
+  type GeminiRestEmbeddingUsage,
 } from "@lousa-viva/quiz-extractor";
 
 const IDB_NAME = "lousa_viva_fact_bank_v1";
@@ -169,11 +170,15 @@ export const browserFactPersistence = new IndexedDbFactPersistence();
 export function createClientFactStore(options: {
   apiKey?: string | null;
   useRemoteEmbeddings?: boolean;
+  onEmbeddingUsage?: (usage: GeminiRestEmbeddingUsage) => void;
 } = {}): VectorFactStore {
   const cleanKey = options.apiKey?.trim();
   const embedder =
     options.useRemoteEmbeddings && cleanKey
-      ? new GeminiRestEmbeddingProvider({ apiKey: cleanKey })
+      ? new GeminiRestEmbeddingProvider({
+          apiKey: cleanKey,
+          onUsage: options.onEmbeddingUsage,
+        })
       : null;
 
   return new VectorFactStore({
@@ -212,6 +217,7 @@ export async function queryDeckFactContext(
     apiKey?: string | null;
     topK?: number;
     maxChars?: number;
+    onEmbeddingUsage?: (usage: GeminiRestEmbeddingUsage) => void;
   } = {},
 ): Promise<string> {
   if (!deckId || !queryText.trim()) return "";
@@ -226,6 +232,7 @@ export async function queryDeckFactContext(
   const store = createClientFactStore({
     apiKey: options.apiKey,
     useRemoteEmbeddings: useRemote,
+    onEmbeddingUsage: options.onEmbeddingUsage,
   });
 
   const hits = await store.queryFacts(snapshot, queryText, {

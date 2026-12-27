@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: menu principal e navegabilidade do AulaPlay</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    background: #e2e8f0;
+    color: #0f172a;
+  }
+  main { max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 28px 0 6px; }
+  p { margin: 4px 0 12px; color: #475569; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+  button.ctrl {
+    font: 600 14px inherit;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 12px;
+    border: 1px solid #64748b;
+    background: #fff;
+    color: #0f172a;
+    cursor: pointer;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; }
+  figcaption { font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; }
+  .frame {
+    overflow: hidden;
+    border: 1px solid #64748b;
+    border-radius: 12px;
+    background: #fff;
+  }
+  iframe { border: 0; transform-origin: 0 0; display: block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Menu principal e navegabilidade (SDD 2026-12-27)</h1>
+  <p>
+    Navegação unificada com única árvore semântica <code>&lt;nav&gt;</code>, marca clicável para <code>/</code>,
+    indicador de rota ativa (<code>aria-current="page"</code>), atalho secundário <code>Entrar com PIN</code>
+    e <code>UserMenu</code> focado exclusivamente na conta e preferências.
+  </p>
+  <div class="toolbar">
+    <button id="theme" class="ctrl" type="button">Ver no tema escuro</button>
+    <button id="route" class="ctrl" type="button">Rota ativa: Início (/)</button>
+  </div>
+
+  <h2>Desktop (1280px) e Tablet (768px) — barra inline</h2>
+  <div class="row" data-group="wide"></div>
+
+  <h2>Celular (375px) — recolhido, expandido e conta</h2>
+  <div class="row" data-group="mobile"></div>
+</main>
+
+<script>
+const FRAME_CSS = `
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --page: #F8FAFC;
+    --surface: #FFFFFF;
+    --text: #0F172A;
+    --muted: #475569;
+    --line: #E2E8F0;
+    --line-control: #64748B;
+    --primary: #4F46E5;
+    --on-primary: #FFFFFF;
+    --focus: #4F46E5;
+    background: var(--page);
+    color: var(--text);
+  }
+  body.dark {
+    --page: #020617;
+    --surface: #0F172A;
+    --text: #F1F5F9;
+    --muted: #CBD5E1;
+    --line: #334155;
+    --line-control: #64748B;
+    --focus: #A5B4FC;
+  }
+  .shell { max-width: 1152px; margin: 0 auto; padding: 20px 16px; }
+  @media (min-width: 640px) { .shell { padding: 28px 24px; } }
+  .topbar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+  }
+  .left { justify-self: start; display: flex; align-items: center; gap: 8px; }
+  .brand {
+    justify-self: center;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 12px;
+    font-weight: 800;
+    font-size: 15px;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .right { justify-self: end; display: flex; align-items: center; gap: 8px; position: relative; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line-control);
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 700;
+    font-size: 12px;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+  .btn-pin {
+    border-color: #A5B4FC;
+    background: #EEF2FF;
+    color: #312E81;
+  }
+  body.dark .btn-pin {
+    border-color: #3730A3;
+    background: rgba(30, 27, 75, 0.7);
+    color: #C7D2FE;
+  }
+  .avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .nav-wrap {
+    margin-top: 12px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .nav-drawer {
+    margin-top: 12px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 8px;
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .nav-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .nav-link.active {
+    background: var(--surface);
+    border-color: var(--line-control);
+    color: var(--text);
+    font-weight: 700;
+  }
+  .nav-link.active::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 4px;
+    height: 2px;
+    border-radius: 9999px;
+    background: var(--focus);
+  }
+  .nav-drawer .nav-link.active::after {
+    left: 4px;
+    right: auto;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    height: auto;
+  }
+  .divider { border-top: 1px solid var(--line); margin: 6px 0 4px; padding-top: 8px; }
+  .popover {
+    position: absolute;
+    right: 0;
+    top: 52px;
+    width: 240px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 12px;
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.15);
+  }
+  .popover-head { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 10px; }
+  .popover-name { font-weight: 700; font-size: 14px; }
+  .popover-email { font-size: 12px; color: var(--muted); }
+  h1 { margin: 16px 0 4px; font-size: 24px; }
+  .sub { margin: 0 0 16px; color: var(--muted); }
+  .card {
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 18px;
+  }
+`;
+
+const ITEMS = [
+  { id: "home", label: "Início" },
+  { id: "library", label: "Biblioteca" },
+  { id: "dashboard", label: "Progresso BNCC" },
+  { id: "history", label: "Histórico" },
+  { id: "admin", label: "Administração" },
+];
+
+let dark = false;
+let activeId = "home";
+
+function navLinks(active) {
+  return ITEMS.map(
+    (item) =>
+      `<a class="nav-link ${item.id === active ? "active" : ""}" href="#">${item.label}</a>`
+  ).join("");
+}
+
+function renderWide(showBack, active) {
+  return `
+    <div class="shell">
+      <header>
+        <div class="topbar">
+          <div class="left">${showBack ? `<span class="btn">← Histórico</span>` : ""}</div>
+          <a class="brand" href="#">AulaPlay</a>
+          <div class="right">
+            <a class="btn btn-pin" href="#">Entrar com PIN</a>
+            <span class="btn"><span class="avatar">NF</span> Conta</span>
+          </div>
+        </div>
+        <nav class="nav-wrap" aria-label="Navegação principal">${navLinks(active)}</nav>
+        <h1>${ITEMS.find((i) => i.id === active).label}</h1>
+        <p class="sub">Cabeçalho uniforme com indicação da rota atual e zero duplicação no menu da conta.</p>
+      </header>
+      <div class="card">Área principal da tela</div>
+    </div>
+  `;
+}
+
+function renderMobile(mode, active) {
+  const drawer =
+    mode === "drawer"
+      ? `<div class="nav-drawer"><nav style="display:flex;flex-direction:column;gap:4px">${navLinks(active)}</nav><div class="divider"><a class="btn btn-pin" style="width:100%" href="#">Entrar com PIN</a></div></div>`
+      : "";
+  const popover =
+    mode === "account"
+      ? `<div class="popover"><div class="popover-head"><div class="popover-name">Natanael Professor</div><div class="popover-email">prof@escola.edu.br</div></div><div style="display:flex;flex-direction:column;gap:8px"><span class="btn">Preferências</span><span class="btn">Sair</span></div></div>`
+      : "";
+  return `
+    <div class="shell">
+      <header>
+        <div class="topbar">
+          <div class="left"><span class="btn">${mode === "drawer" ? "✕ Menu" : "☰ Menu"}</span></div>
+          <a class="brand" href="#">AulaPlay</a>
+          <div class="right"><span class="btn"><span class="avatar">NF</span></span>${popover}</div>
+        </div>
+        ${drawer}
+        <h1>${ITEMS.find((i) => i.id === active).label}</h1>
+        <p class="sub">${mode === "drawer" ? "Menu principal expandido (< 768px)." : mode === "account" ? "UserMenu exclusivo de conta e preferências." : "Menu recolhido (< 768px)."}</p>
+      </header>
+      <div class="card">Conteúdo em largura 375px sem rolagem horizontal</div>
+    </div>
+  `;
+}
+
+const SPECS = {
+  wide: [
+    ["Desktop 1280px (Home)", 1280, 340, 560, (a) => renderWide(false, a)],
+    ["Desktop 1280px (Resultados com Voltar)", 1280, 340, 560, (a) => renderWide(true, a)],
+    ["Tablet 768px", 768, 340, 420, (a) => renderWide(false, a)],
+  ],
+  mobile: [
+    ["Mobile 375px (Recolhido)", 375, 420, 300, (a) => renderMobile("closed", a)],
+    ["Mobile 375px (Nav aberta)", 375, 500, 300, (a) => renderMobile("drawer", a)],
+    ["Mobile 375px (Conta aberta)", 375, 420, 300, (a) => renderMobile("account", a)],
+  ],
+};
+
+function mountAll() {
+  for (const [group, items] of Object.entries(SPECS)) {
+    const row = document.querySelector(`[data-group="${group}"]`);
+    row.innerHTML = "";
+    for (const [caption, w, h, shown, renderFn] of items) {
+      const fig = document.createElement("figure");
+      fig.innerHTML = `<figcaption>${caption}</figcaption><div class="frame"><iframe title="${caption}"></iframe></div>`;
+      row.append(fig);
+      const scale = Math.min(shown, row.clientWidth - 2) / w;
+      const frame = fig.querySelector(".frame");
+      const iframe = fig.querySelector("iframe");
+      frame.style.width = `${w * scale}px`;
+      frame.style.height = `${h * scale}px`;
+      iframe.style.width = `${w}px`;
+      iframe.style.height = `${h}px`;
+      iframe.style.transform = `scale(${scale})`;
+      iframe.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><style>${FRAME_CSS}</style><body class="${dark ? "dark" : ""}">${renderFn(activeId)}</body>`;
+    }
+  }
+}
+
+document.getElementById("theme").addEventListener("click", (e) => {
+  dark = !dark;
+  e.target.textContent = dark ? "Ver no tema claro" : "Ver no tema escuro";
+  mountAll();
+});
+
+document.getElementById("route").addEventListener("click", (e) => {
+  const idx = (ITEMS.findIndex((i) => i.id === activeId) + 1) % ITEMS.length;
+  activeId = ITEMS[idx].id;
+  e.target.textContent = `Rota ativa: ${ITEMS[idx].label}`;
+  mountAll();
+});
+
+mountAll();
+</script>
+</body>
+</html>
