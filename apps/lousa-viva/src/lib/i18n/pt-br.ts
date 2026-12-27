@@ -1449,7 +1449,17 @@ export const PT_BR_MESSAGES = {
     anagramHint:
       "Os alunos clicam nas letras embaralhadas (ou digitam no teclado) para montar a palavra ou expressão correspondente à pergunta.",
     anagramLongWarning:
-      "Atenção: há {count} pergunta(s) com resposta acima de {max} letras. Respostas curtas funcionam melhor na lousa; edite em “Revisar perguntas” se preferir.",
+      "Atenção: há {count} pergunta(s) com resposta acima de {max} letras. Respostas curtas funcionam melhor na lousa; use “Encurtar com IA” ou edite em “Revisar perguntas”.",
+    anagramShortenBtn: "Encurtar com IA",
+    anagramShorteningBtn: "Encurtando…",
+    anagramShortenSuccess:
+      "{count} resposta(s) encurtada(s) para o Anagrama. As alternativas completas foram mantidas nos outros modos.",
+    anagramShortenPartial:
+      "{updated} de {total} resposta(s) encurtada(s). As demais ainda passaram do limite; tente de novo ou edite em “Revisar perguntas”.",
+    anagramShortenNoKey:
+      "Nenhuma chave de IA ativa encontrada na sua conta. Peça ao administrador para vincular uma chave.",
+    anagramShortenError:
+      "Não foi possível encurtar as respostas agora. Tente de novo em instantes.",
     flashShuffleLabel: "Embaralhar cartões ao iniciar:",
     shuffleCardsBtn: "Embaralhar cartões",
     deckOrderBtn: "Ordem do baralho",

@@ -37,6 +37,7 @@ import {
   consumeClientIngestWarning,
   DECK_TRANSLATION_LANGUAGES,
   regenerateSingleQuestionWithKeyClient,
+  shortenAnagramAnswersWithKeyClient,
   shouldUseClientSideIngest,
   translateDeckClient,
   type ClientAiKey,
@@ -323,6 +324,11 @@ function LobbyScreen({
   const [translationSaveError, setTranslationSaveError] = useState<
     string | null
   >(null);
+  const [shorteningAnagram, setShorteningAnagram] = useState(false);
+  const [anagramShortenMessage, setAnagramShortenMessage] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const translationAbortRef = useRef<AbortController | null>(null);
   const activeAiKeyRef = useRef<ClientAiKey | null>(null);
 
@@ -520,6 +526,78 @@ function LobbyScreen({
         bnccCode: fresh.bnccCode,
       },
     });
+  }
+
+  async function handleShortenAnagramAnswers() {
+    if (!current || shorteningAnagram) return;
+    const longQuestions = activeQuestions
+      .map((q) => ({
+        id: q.id,
+        prompt: q.prompt,
+        currentText: resolveAnagramTargetText(q),
+      }))
+      .filter(
+        (item) =>
+          extractAnagramChars(item.currentText).length >
+          ANAGRAM_MAX_RECOMMENDED_CHARS,
+      );
+    if (longQuestions.length === 0) return;
+
+    setAnagramShortenMessage(null);
+    setShorteningAnagram(true);
+    try {
+      const aiKey = user?.uid
+        ? await getActiveAiKeyForTeacher(user.uid)
+        : null;
+      if (!aiKey) {
+        setAnagramShortenMessage({
+          kind: "error",
+          text: t.lobby.anagramShortenNoKey,
+        });
+        return;
+      }
+
+      const shortened = await shortenAnagramAnswersWithKeyClient(
+        longQuestions,
+        aiKey,
+        { maxChars: ANAGRAM_MAX_RECOMMENDED_CHARS },
+      );
+      if (shortened.size === 0) {
+        setAnagramShortenMessage({
+          kind: "error",
+          text: t.lobby.anagramShortenError,
+        });
+        return;
+      }
+
+      for (const [questionId, targetAnswer] of shortened.entries()) {
+        safeDispatch({
+          type: "UPDATE_QUESTION",
+          questionId,
+          patch: { targetAnswer },
+        });
+      }
+
+      setAnagramShortenMessage({
+        kind: "success",
+        text:
+          shortened.size === longQuestions.length
+            ? formatMessage(t.lobby.anagramShortenSuccess, {
+                count: shortened.size,
+              })
+            : formatMessage(t.lobby.anagramShortenPartial, {
+                updated: shortened.size,
+                total: longQuestions.length,
+              }),
+      });
+    } catch {
+      setAnagramShortenMessage({
+        kind: "error",
+        text: t.lobby.anagramShortenError,
+      });
+    } finally {
+      setShorteningAnagram(false);
+    }
   }
 
   async function handleExportDeck(format: "pptx" | "pdf") {
@@ -1558,18 +1636,46 @@ function LobbyScreen({
                     extractAnagramChars(resolveAnagramTargetText(q)).length >
                     ANAGRAM_MAX_RECOMMENDED_CHARS,
                 ) && (
+                  <div className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950 sm:flex-row sm:items-center sm:justify-between dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200">
+                    <p role="status">
+                      {formatMessage(t.lobby.anagramLongWarning, {
+                        count: activeQuestions.filter(
+                          (q) =>
+                            extractAnagramChars(resolveAnagramTargetText(q))
+                              .length > ANAGRAM_MAX_RECOMMENDED_CHARS,
+                        ).length,
+                        max: ANAGRAM_MAX_RECOMMENDED_CHARS,
+                      })}
+                    </p>
+                    <GameButton
+                      variant="secondary"
+                      accent="indigo"
+                      size="sm"
+                      disabled={shorteningAnagram}
+                      loading={shorteningAnagram}
+                      onClick={() => void handleShortenAnagramAnswers()}
+                      className="shrink-0"
+                    >
+                      {shorteningAnagram
+                        ? t.lobby.anagramShorteningBtn
+                        : t.lobby.anagramShortenBtn}
+                    </GameButton>
+                  </div>
+                )}
+                {anagramShortenMessage && (
                   <p
-                    role="status"
-                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
+                    role={
+                      anagramShortenMessage.kind === "error"
+                        ? "alert"
+                        : "status"
+                    }
+                    className={
+                      anagramShortenMessage.kind === "error"
+                        ? "rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+                        : "rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+                    }
                   >
-                    {formatMessage(t.lobby.anagramLongWarning, {
-                      count: activeQuestions.filter(
-                        (q) =>
-                          extractAnagramChars(resolveAnagramTargetText(q))
-                            .length > ANAGRAM_MAX_RECOMMENDED_CHARS,
-                      ).length,
-                      max: ANAGRAM_MAX_RECOMMENDED_CHARS,
-                    })}
+                    {anagramShortenMessage.text}
                   </p>
                 )}
               </div>

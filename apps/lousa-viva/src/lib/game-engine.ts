@@ -385,6 +385,7 @@ export type GameAction =
           | "correctOptionId"
           | "timeLimitSeconds"
           | "explanation"
+          | "targetAnswer"
           | "bnccCode"
         >
       >;

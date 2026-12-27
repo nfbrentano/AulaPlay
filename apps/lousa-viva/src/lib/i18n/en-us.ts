@@ -1435,7 +1435,17 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     anagramHint:
       "Students click scrambled letter tiles (or type on the keyboard) to spell the matching word or phrase.",
     anagramLongWarning:
-      "Note: {count} question(s) have answers over {max} letters. Short answers work better on the board; edit them in “Review questions” if you like.",
+      "Note: {count} question(s) have answers over {max} letters. Short answers work better on the board; use “Shorten with AI” or edit them in “Review questions”.",
+    anagramShortenBtn: "Shorten with AI",
+    anagramShorteningBtn: "Shortening…",
+    anagramShortenSuccess:
+      "{count} answer(s) shortened for Anagram. Full options are kept for the other game modes.",
+    anagramShortenPartial:
+      "{updated} of {total} answer(s) shortened. The rest still exceeded the limit; try again or edit them in “Review questions”.",
+    anagramShortenNoKey:
+      "No active AI key found on your account. Ask the administrator to assign a key.",
+    anagramShortenError:
+      "Could not shorten the answers right now. Try again in a moment.",
     flashShuffleLabel: "Shuffle cards on start:",
     shuffleCardsBtn: "Shuffle cards",
     deckOrderBtn: "Deck order",
