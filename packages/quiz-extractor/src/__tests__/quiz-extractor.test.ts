@@ -336,7 +336,7 @@ describe("QuizExtractor 3-layer pipeline", () => {
     ]);
   });
 
-  it("CT04 (UX): respects per-call targetCount (clamped 1..10) and isolates cache entries by targetCount", async () => {
+  it("CT04 (UX): respects per-call targetCount (clamped 1..50) and isolates cache entries by targetCount", async () => {
     const requestedCounts: number[] = [];
     const store = new InMemorySessionStore({ sweepIntervalMs: 0 });
     const extractor = new QuizExtractor({
@@ -367,16 +367,34 @@ describe("QuizExtractor 3-layer pipeline", () => {
     });
     expect(deck4.questions).toHaveLength(4);
 
-    const deck10 = await extractor.extract(fixtureExpository12, {
-      targetCount: 18, // clamped to 10
+    const deck15 = await extractor.extract(fixtureExpository12, {
+      targetCount: 15,
     });
-    expect(deck10.questions).toHaveLength(10);
+    expect(deck15.questions).toHaveLength(15);
+
+    const deck50 = await extractor.extract(fixtureExpository12, {
+      targetCount: 60, // clamped to 50
+    });
+    expect(deck50.questions).toHaveLength(50);
 
     // Repeating targetCount: 4 hits cache without invoking AI again
     const deck4Cached = await extractor.extract(fixtureExpository12, {
       targetCount: 4,
     });
     expect(deck4Cached.questions).toHaveLength(4);
-    expect(requestedCounts).toEqual([4, 10]);
+    expect(requestedCounts).toEqual([4, 15, 50]);
+  });
+
+  it("valida quantidade personalizada de perguntas (1..50)", async () => {
+    const { parseCustomAiTargetCount } = await import("../types.js");
+    expect(parseCustomAiTargetCount("1")).toBe(1);
+    expect(parseCustomAiTargetCount(" 15 ")).toBe(15);
+    expect(parseCustomAiTargetCount("50")).toBe(50);
+    expect(parseCustomAiTargetCount("")).toBeNull();
+    expect(parseCustomAiTargetCount("0")).toBeNull();
+    expect(parseCustomAiTargetCount("51")).toBeNull();
+    expect(parseCustomAiTargetCount("3.5")).toBeNull();
+    expect(parseCustomAiTargetCount("-5")).toBeNull();
+    expect(parseCustomAiTargetCount("abc")).toBeNull();
   });
 });

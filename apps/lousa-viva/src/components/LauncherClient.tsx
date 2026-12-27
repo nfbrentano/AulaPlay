@@ -8,7 +8,13 @@ import {
   gradeNotAdaptedWarning,
   parseGradeLevel,
 } from "@/lib/grade-levels";
-import type { QuestionStyle } from "@lousa-viva/quiz-extractor";
+import {
+  AI_TARGET_COUNT_OPTIONS,
+  MAX_AI_TARGET_COUNT,
+  MIN_AI_TARGET_COUNT,
+  parseCustomAiTargetCount,
+  type QuestionStyle,
+} from "@lousa-viva/quiz-extractor";
 import {
   useCallback,
   useEffect,
@@ -105,8 +111,8 @@ interface SelectedSlideImage {
   previewUrl: string;
 }
 
-const TARGET_COUNT_OPTIONS = [4, 6, 10] as const;
-type TargetCountOption = (typeof TARGET_COUNT_OPTIONS)[number];
+type TargetCountOption = (typeof AI_TARGET_COUNT_OPTIONS)[number];
+type TargetCountMode = TargetCountOption | "custom";
 
 export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const router = useRouter();
@@ -133,7 +139,13 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const [lessonTitle, setLessonTitle] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedImages, setSelectedImages] = useState<SelectedSlideImage[]>([]);
-  const [targetCount, setTargetCount] = useState<TargetCountOption>(6);
+  const [targetCountMode, setTargetCountMode] = useState<TargetCountMode>(6);
+  const [customTargetCount, setCustomTargetCount] = useState("");
+  const parsedCustomTargetCount = parseCustomAiTargetCount(customTargetCount);
+  const displayTargetCount =
+    targetCountMode === "custom"
+      ? (parsedCustomTargetCount ?? 6)
+      : targetCountMode;
   const [grade, setGrade] = useState("");
   const [questionStyle, setQuestionStyle] =
     useState<QuestionStyle>("multiple_choice");
@@ -497,6 +509,21 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     event.preventDefault();
     setIngestError(null);
     setImageRejectionError(null);
+
+    if (targetCountMode === "custom" && parsedCustomTargetCount === null) {
+      setIngestError(
+        formatMessage(t.launcher.questionCountCustomError, {
+          min: MIN_AI_TARGET_COUNT,
+          max: MAX_AI_TARGET_COUNT,
+        }),
+      );
+      return;
+    }
+
+    const targetCount =
+      targetCountMode === "custom"
+        ? parsedCustomTargetCount!
+        : targetCountMode;
     setIsLoading(true);
 
     try {
@@ -1115,15 +1142,15 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                   {t.launcher.questionCountLegend}
                 </legend>
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  {TARGET_COUNT_OPTIONS.map((qty) => {
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  {AI_TARGET_COUNT_OPTIONS.map((qty) => {
                     const radioId = `target-count-${qty}`;
-                    const isSelected = targetCount === qty;
+                    const isSelected = targetCountMode === qty;
                     return (
                       <label
                         key={qty}
                         htmlFor={radioId}
-                        className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${isSelected
+                        className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${isSelected
                           ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-200"
                           : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                           }`}
@@ -1134,7 +1161,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                           name="targetCount"
                           value={qty}
                           checked={isSelected}
-                          onChange={() => setTargetCount(qty)}
+                          onChange={() => setTargetCountMode(qty)}
                           className="accent-indigo-600"
                         />
                         <span>
@@ -1144,7 +1171,56 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       </label>
                     );
                   })}
+                  <label
+                    htmlFor="target-count-custom"
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${targetCountMode === "custom"
+                      ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-200"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                      }`}
+                  >
+                    <input
+                      id="target-count-custom"
+                      type="radio"
+                      name="targetCount"
+                      value="custom"
+                      checked={targetCountMode === "custom"}
+                      onChange={() => setTargetCountMode("custom")}
+                      className="accent-indigo-600"
+                    />
+                    <span>{t.launcher.questionCountCustomOption}</span>
+                  </label>
                 </div>
+                {targetCountMode === "custom" && (
+                  <Field
+                    id="target-count-custom-input"
+                    label={formatMessage(
+                      t.launcher.questionCountCustomInputLabel,
+                      {
+                        min: MIN_AI_TARGET_COUNT,
+                        max: MAX_AI_TARGET_COUNT,
+                      },
+                    )}
+                    hint={formatMessage(t.launcher.questionCountCustomHint, {
+                      min: MIN_AI_TARGET_COUNT,
+                      max: MAX_AI_TARGET_COUNT,
+                    })}
+                    className="mt-2.5 max-w-[16rem]"
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="number"
+                        inputMode="numeric"
+                        min={MIN_AI_TARGET_COUNT}
+                        max={MAX_AI_TARGET_COUNT}
+                        step={1}
+                        value={customTargetCount}
+                        placeholder={t.launcher.questionCountCustomPlaceholder}
+                        onChange={(e) => setCustomTargetCount(e.target.value)}
+                      />
+                    )}
+                  </Field>
+                )}
               </fieldset>
 
               <Field id="lesson-text" label={t.launcher.pasteLabel}>
@@ -1165,7 +1241,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
                     {formatMessage(t.launcher.imagesReadyStatus, {
                       count: selectedImages.length,
-                      target: targetCount,
+                      target: displayTargetCount,
                     })}
                   </span>
                 ) : selectedFile ? (

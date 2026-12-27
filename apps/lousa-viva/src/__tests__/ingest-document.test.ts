@@ -285,7 +285,7 @@ describe("Document parser & /api/ingest/document", () => {
     expect(blankRes.status).toBe(422);
   });
 
-  it("CT04 (UX): forwards targetCount (clamped 1..10) from /api/ingest/document to QuizExtractor and multimodal PDF fallback", async () => {
+  it("CT04 (UX): forwards targetCount (clamped 1..50) from /api/ingest/document to QuizExtractor and multimodal PDF fallback", async () => {
     const receivedTargetCounts: number[] = [];
     const mockAiGenerator = {
       generate: vi.fn(async (req: { targetCount: number }) => {
@@ -320,7 +320,7 @@ describe("Document parser & /api/ingest/document", () => {
       quizExtractor: extractor,
     });
 
-    // 1. JSON text ingest with targetCount: 10
+    // 1. JSON text ingest with targetCount: 15
     const textRes = await handler(
       new Request("http://localhost:3000/api/ingest/document", {
         method: "POST",
@@ -330,14 +330,14 @@ describe("Document parser & /api/ingest/document", () => {
         },
         body: JSON.stringify({
           title: "Fotossíntese",
-          targetCount: 10,
+          targetCount: 15,
           text: "Slide 1: Fotossíntese\nAs plantas convertem energia solar, água e gás carbônico em glicose e oxigênio.\n---\nSlide 2: Clorofila\nPigmento verde presente nos cloroplastos responsável por absorver luz.",
         }),
       }),
     );
     expect(textRes.status).toBe(201);
 
-    // 2. Multipart FormData with targetCount: 99 (clamped to 10)
+    // 2. Multipart FormData with targetCount: 99 (clamped to 50)
     const formData = new FormData();
     formData.set(
       "file",
@@ -359,6 +359,6 @@ describe("Document parser & /api/ingest/document", () => {
     );
     expect(formRes.status).toBe(201);
 
-    expect(receivedTargetCounts).toEqual([10, 10]);
+    expect(receivedTargetCounts).toEqual([15, 50]);
   });
 });

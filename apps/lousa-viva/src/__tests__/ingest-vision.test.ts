@@ -286,7 +286,7 @@ describe("Vision & Visual PDF Ingestion", () => {
     expect(capped.truncatedCount).toBe(1);
   });
 
-  it("CT04 (UX): forwards targetCount (clamped 1..10) through POST /api/ingest/vision to the multimodal extractor", async () => {
+  it("CT04 (UX): forwards targetCount (clamped 1..50) through POST /api/ingest/vision to the multimodal extractor", async () => {
     const receivedTargetCounts: Array<number | undefined> = [];
     const mockExtract = vi.fn(async (input: { targetCount?: number }) => {
       receivedTargetCounts.push(input.targetCount);
@@ -341,7 +341,7 @@ describe("Vision & Visual PDF Ingestion", () => {
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
     ]).toString("base64");
 
-    // 1. Explicit targetCount = 10
+    // 1. Explicit targetCount = 15
     const res10 = await handler(
       new Request("http://localhost:3000/api/ingest/vision", {
         method: "POST",
@@ -351,14 +351,14 @@ describe("Vision & Visual PDF Ingestion", () => {
         },
         body: JSON.stringify({
           title: "Revolução Industrial",
-          targetCount: 10,
+          targetCount: 15,
           images: [{ dataUrl: `data:image/png;base64,${tinyPngBase64}` }],
         }),
       }),
     );
     expect(res10.status).toBe(201);
 
-    // 2. Overflow targetCount = 25 -> clamped to 10
+    // 2. Overflow targetCount = 60 -> clamped to 50
     const res25 = await handler(
       new Request("http://localhost:3000/api/ingest/vision", {
         method: "POST",
@@ -368,13 +368,13 @@ describe("Vision & Visual PDF Ingestion", () => {
         },
         body: JSON.stringify({
           title: "Revolução Industrial",
-          targetCount: 25,
+          targetCount: 60,
           images: [{ dataUrl: `data:image/png;base64,${tinyPngBase64}` }],
         }),
       }),
     );
     expect(res25.status).toBe(201);
 
-    expect(receivedTargetCounts).toEqual([10, 10]);
+    expect(receivedTargetCounts).toEqual([15, 50]);
   });
 });
