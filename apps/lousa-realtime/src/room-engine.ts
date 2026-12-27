@@ -285,6 +285,13 @@ export class RoomEngine {
           });
           this.transport.close(target.connectionId, 1000, "Kicked by host");
         }
+        if (
+          this.phase === "QUESTION_ACTIVE" &&
+          this.haveAllActivePlayersAnswered()
+        ) {
+          this.revealCurrentQuestion();
+          break;
+        }
         this.sendHostSync();
         break;
       }
@@ -477,6 +484,10 @@ export class RoomEngine {
         questionId: question.id,
         optionId: message.optionId,
       });
+      if (this.haveAllActivePlayersAnswered()) {
+        this.revealCurrentQuestion();
+        return;
+      }
       this.sendHostSync();
       return;
     }
@@ -505,6 +516,14 @@ export class RoomEngine {
         remainingActive.length === 0
       ) {
         this.finishGame();
+        return;
+      }
+
+      if (
+        this.phase === "QUESTION_ACTIVE" &&
+        this.haveAllActivePlayersAnswered()
+      ) {
+        this.revealCurrentQuestion();
         return;
       }
 
@@ -545,6 +564,14 @@ export class RoomEngine {
       this.transport.send(player.connectionId, serialized);
     }
     this.sendHostSync();
+  }
+
+  private haveAllActivePlayersAnswered(): boolean {
+    const activePlayers = [...this.playersById.values()].filter((p) => !p.left);
+    if (activePlayers.length === 0) return false;
+    return activePlayers.every((player) =>
+      this.currentAnswers.has(player.playerId),
+    );
   }
 
   private revealCurrentQuestion(): void {

@@ -684,4 +684,127 @@ describe("RoomEngine (PartyKit authoritative realtime)", () => {
     expect(sync2.players).toHaveLength(0);
     void tokenC;
   });
+
+  it("revela automaticamente quando todos os alunos ativos responderam, saíram ou foram removidos", () => {
+    const { engine, getLastMessage } = createHarness();
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_INIT_ROOM",
+        hostToken: "host_secret",
+        sessionId: "sess_auto_reveal",
+        gameDeck: makeDeck(3),
+      }),
+    );
+    engine.handleRawMessage("s1", JSON.stringify({ type: "STUDENT_JOIN" }));
+    engine.handleRawMessage("s2", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const s1 = getLastMessage("s1") as { playerId: string; playerToken: string };
+    const s2 = getLastMessage("s2") as { playerId: string; playerToken: string };
+
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_START_GAME", hostToken: "host_secret" }),
+    );
+
+    // 1 of 2 answers -> stays QUESTION_ACTIVE
+    engine.handleRawMessage(
+      "s1",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: s1.playerToken,
+        questionId: "q1",
+        optionId: "A",
+      }),
+    );
+    expect((getLastMessage("host_1") as { phase: string }).phase).toBe(
+      "QUESTION_ACTIVE",
+    );
+
+    // 2 of 2 answers -> immediately transitions to REVEAL_ANSWER
+    engine.handleRawMessage(
+      "s2",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: s2.playerToken,
+        questionId: "q1",
+        optionId: "B",
+      }),
+    );
+    expect((getLastMessage("host_1") as { phase: string }).phase).toBe(
+      "REVEAL_ANSWER",
+    );
+    expect((getLastMessage("s1") as { type: string }).type).toBe(
+      "ANSWER_REVEALED",
+    );
+    expect((getLastMessage("s2") as { type: string }).type).toBe(
+      "ANSWER_REVEALED",
+    );
+
+    // Move to Q2; s1 answers and s2 leaves -> reveals immediately
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "s1",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: s1.playerToken,
+        questionId: "q2",
+        optionId: "A",
+      }),
+    );
+    expect((getLastMessage("host_1") as { phase: string }).phase).toBe(
+      "QUESTION_ACTIVE",
+    );
+    engine.handleRawMessage(
+      "s2",
+      JSON.stringify({
+        type: "STUDENT_LEAVE",
+        playerToken: s2.playerToken,
+      }),
+    );
+    expect((getLastMessage("host_1") as { phase: string }).phase).toBe(
+      "REVEAL_ANSWER",
+    );
+
+    // Join s3 on Q3; s1 answers and host kicks s3 -> reveals immediately
+    engine.handleRawMessage("s3", JSON.stringify({ type: "STUDENT_JOIN" }));
+    const s3 = getLastMessage("s3") as { playerId: string };
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({ type: "HOST_NEXT_STEP", hostToken: "host_secret" }),
+    );
+    engine.handleRawMessage(
+      "s1",
+      JSON.stringify({
+        type: "STUDENT_SUBMIT_ANSWER",
+        playerToken: s1.playerToken,
+        questionId: "q3",
+        optionId: "A",
+      }),
+    );
+    expect((getLastMessage("host_1") as { phase: string }).phase).toBe(
+      "QUESTION_ACTIVE",
+    );
+    engine.handleRawMessage(
+      "host_1",
+      JSON.stringify({
+        type: "HOST_KICK_PLAYER",
+        hostToken: "host_secret",
+        playerId: s3.playerId,
+      }),
+    );
+    expect((getLastMessage("host_1") as { phase: string }).phase).toBe(
+      "REVEAL_ANSWER",
+    );
+  });
 });

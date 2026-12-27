@@ -41,6 +41,7 @@ import {
 } from "@/lib/live-room-answer-feed";
 import { createLatestWriter } from "@/lib/latest-writer";
 import {
+  hasAllActivePlayersAnswered,
   regradePlayers,
   type LivePlayerTotals,
   type RegradedPlayer,
@@ -751,6 +752,8 @@ export function QrLiveArenaClient({
     const hostQ = hostPayload.questions[room.currentQuestionIndex];
     if (!hostQ) return;
 
+    autoRevealedQuestionRef.current = hostQ.id;
+    setSecondsLeft(0);
     setBusyAction(true);
     try {
       const startedAtMs = room.currentQuestion?.startedAtMs ?? Date.now();
@@ -863,6 +866,45 @@ export function QrLiveArenaClient({
     const timer = setInterval(updateTimer, 500);
     return () => clearInterval(timer);
   }, [busyAction, handleRevealCurrent, room]);
+
+  // End the countdown and reveal immediately once every active student has answered.
+  useEffect(() => {
+    if (
+      !room ||
+      !answersLive ||
+      room.phase !== "QUESTION_ACTIVE" ||
+      room.pacingMode !== "live_sync" ||
+      !room.currentQuestion ||
+      isRoomCryptoHack ||
+      busyAction
+    ) {
+      return;
+    }
+
+    const questionId = room.currentQuestion.id;
+    if (autoRevealedQuestionRef.current === questionId) return;
+    if (
+      !hasAllActivePlayersAnswered({
+        activePlayers,
+        answers,
+        questionId,
+      })
+    ) {
+      return;
+    }
+
+    autoRevealedQuestionRef.current = questionId;
+    setSecondsLeft(0);
+    void handleRevealCurrent();
+  }, [
+    activePlayers,
+    answers,
+    answersLive,
+    busyAction,
+    handleRevealCurrent,
+    isRoomCryptoHack,
+    room,
+  ]);
 
   async function handleStartGame() {
     if (

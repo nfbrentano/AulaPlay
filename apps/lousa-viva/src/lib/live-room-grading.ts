@@ -215,3 +215,19 @@ export function regradePlayers(params: {
     };
   });
 }
+
+/** True only when there is at least one active player and all have answered `questionId`. */
+export function hasAllActivePlayersAnswered(params: {
+  activePlayers: readonly Pick<LiveRoomPlayerDoc, "playerId">[];
+  answers: readonly Pick<LiveRoomAnswerDoc, "playerId" | "questionId">[];
+  questionId: string;
+}): boolean {
+  if (params.activePlayers.length === 0) return false;
+  const answeredIds = new Set<string>();
+  for (const ans of params.answers) {
+    if (ans.questionId === params.questionId) {
+      answeredIds.add(ans.playerId);
+    }
+  }
+  return params.activePlayers.every((player) => answeredIds.has(player.playerId));
+}
