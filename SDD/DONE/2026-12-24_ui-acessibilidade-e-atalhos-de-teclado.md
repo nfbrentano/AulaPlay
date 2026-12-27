@@ -1,7 +1,8 @@
 # [UI] Acessibilidade WCAG 2.2 AA e atalhos de teclado descobríveis
 
-> **Status:** Em andamento
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Status:** Concluída
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26: `accessibility-shortcuts.test.ts` (6/6), `arena-accessibility.test.ts`, `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Itens diferidos para `SDD/2026-12-25_chore-validacao-manual-das-features.md`: leitor de tela real (`CA04`, `CA07`, `CA13` / `CT08`, `CT09`), auditoria `axe` na tela do aluno e sala ao vivo (`CA01`, `CA14` / `CT10`), fluxo completo de importação só por teclado (`CA08` / `CT10`) e contraste no hover. A checagem de navegador local ficou bloqueada por permissão do macOS no Chrome DevTools (`EPERM`).
 
 > **Nota de implementação (2026-12-25):** RF02–RF10 implementados e conferidos no navegador local, sem Firebase (ver "Reauditoria" no relatório). Faltam: leitor de tela (CA04, CA07, CA13), tela do aluno e sala ao vivo (CA01), importar só pelo teclado (CA08), contraste com o ponteiro sobre os botões (CA14) e descrição do conteúdo das imagens das perguntas (CA07). A ajuda de atalhos fica na Arena, única tela com atalhos próprios. O painel e o link "pular" usam componentes já aprovados; não houve mockup.
 

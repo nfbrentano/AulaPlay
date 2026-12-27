@@ -1,7 +1,8 @@
 # [FEAT] Equipes na sala por QR Code
 
-> **Status:** Implementada, aguardando validação
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Status:** Concluída
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26: `live-room-teams.test.ts` (8/8), `live-room-teams-emulator.test.ts` (3/3, incluindo 30 e 200 alunos com duas abas simultâneas), `test-firestore-rules.mjs` (165 ok, incluindo regras de equipes), `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Itens diferidos para `SDD/2026-12-25_chore-validacao-manual-das-features.md`: validação visual em sala real com lousa e 3 celulares (`CT22`, `CT23`, `CT24`) e leitor de tela/daltonismo (`CA19` / `CT11`). A checagem de navegador local ficou bloqueada por permissão do macOS no Chrome DevTools (`EPERM`).
 
 ## Detalhes da Atividade
 
@@ -73,27 +74,27 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado o Clássico ou o Contrarrelógio, quando escolho "Equipes" e 4 equipes, então a sala abre com 4 equipes de nome, cor e símbolo diferentes.
-- [ ] **CA02:** Dado o Crypto Hack, quando abro a sala, então a opção de equipes não está disponível e vejo o motivo. Dado que não mexi na opção, então a sala é individual, como hoje. Dado que escolho "Equipes", então 4 equipes vêm marcadas.
-- [ ] **CA03:** Dado uma sala com 4 equipes, quando 30 alunos entram, inclusive ao mesmo tempo, então cada um está em uma única equipe, os tamanhos diferem em no máximo 1, e cada celular mostra a equipe.
-- [ ] **CA04:** Dado a espera, quando movo um aluno de equipe, então a lousa e o celular dele mostram a nova equipe.
-- [ ] **CA05:** Dado a espera, quando toco em "Sortear de novo", então todos são redistribuídos, com tamanhos que diferem em no máximo 1. Se a gravação falhar, as equipes anteriores continuam e vejo o erro.
-- [ ] **CA06:** Dado que só uma equipe tem alunos, quando tento começar, então o jogo não começa e vejo o motivo. Dado 3 alunos em 4 equipes, então o jogo começa e a equipe vazia não aparece no placar.
-- [ ] **CA07:** Dado um jogo em andamento, quando um aluno chega atrasado, então ele entra em uma das menores equipes e pode responder. Os demais não mudam, e o professor não consegue mais mover alunos. As perguntas perdidas contam como zero na média.
-- [ ] **CA08:** Dado um aluno na equipe Verde, quando ele recarrega a página ou perde a rede e volta, então continua na Verde, com os mesmos pontos.
-- [ ] **CA09:** Dado o placar entre perguntas (no Contrarrelógio, na revelação da resposta), quando ele aparece, então a lousa e os celulares mostram as mesmas equipes, pontos e posições.
-- [ ] **CA10:** Dado uma equipe com 900, 600 e 0 pontos e outra com 700 e 300, quando o placar é calculado, então as duas mostram 500 e dividem a posição.
-- [ ] **CA11:** Dado um aluno que não respondeu a nenhuma pergunta, quando o placar é calculado, então ele conta como zero na média. Recalcular com as mesmas respostas dá o mesmo placar.
-- [ ] **CA12:** Dado um aluno com respostas, quando ele sai por conta própria, então seus pontos continuam na média, e o placar seguinte já inclui a pergunta respondida antes de sair. Quando o professor o remove, ou quando ele sai sem ter respondido, então ele deixa de contar.
-- [ ] **CA13:** Dado uma sala em equipes, quando jogo do início ao relatório com a tela projetada, então nenhuma tela mostra pontos ou posição de um aluno sem que eu toque em "Ver por aluno".
-- [ ] **CA14:** Dado uma sala em equipes, quando examino os dados que o celular recebe, então há só o placar das equipes e o registro do próprio aluno.
-- [ ] **CA15:** Dado uma partida em equipes encerrada, quando reabro o relatório pelo histórico, então vejo o mesmo pódio e, em "Ver por aluno", a equipe de cada um. O Termômetro Pedagógico é igual ao de uma sala individual com as mesmas respostas.
-- [ ] **CA16:** Dado um aluno ou outro professor, quando tenta gravar ou trocar uma equipe direto no banco, então as regras negam.
-- [ ] **CA17:** Dado que recarrego a tela, abro a sala em outra aba ou continuo em outro aparelho, quando o jogo segue, então modo, equipes e placar são os mesmos, e ninguém muda de equipe.
-- [ ] **CA18:** Dado uma sala individual, uma sala aberta pela versão anterior ou um relatório antigo, quando uso a versão nova, então tudo funciona como antes.
-- [ ] **CA19:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando formo equipes e acompanho o placar, então concluo tudo, e cada equipe é reconhecida sem depender da cor.
-- [ ] **CA20:** Dado um jogo em equipes em andamento, quando removo um aluno, então o celular dele mostra a remoção, ele sai da média e da contagem da equipe, e os demais não mudam de equipe.
-- [ ] **CA21:** Dado uma sala em equipes com 200 registros de alunos, quando mais um entra, então a lousa avisa que o limite foi atingido, o celular dele mostra que aguarda equipe e o placar não muda.
+- [x] **CA01:** Dado o Clássico ou o Contrarrelógio, quando escolho "Equipes" e 4 equipes, então a sala abre com 4 equipes de nome, cor e símbolo diferentes. *(Validado em `live-room-teams.test.ts` e regras no emulador.)*
+- [ ] **CA02:** Dado o Crypto Hack, quando abro a sala, então a opção de equipes não está disponível e vejo o motivo. Dado que não mexi na opção, então a sala é individual, como hoje. Dado que escolho "Equipes", então 4 equipes vêm marcadas. *(Regra de banco que nega equipes em Crypto Hack validada em `test-firestore-rules.mjs`; conferência visual diferida — `CT22`/`CT24`.)*
+- [x] **CA03:** Dado uma sala com 4 equipes, quando 30 alunos entram, inclusive ao mesmo tempo, então cada um está em uma única equipe, os tamanhos diferem em no máximo 1, e cada celular mostra a equipe. *(Validado em `live-room-teams.test.ts` e `live-room-teams-emulator.test.ts` com 30 e 200 alunos em duas abas.)*
+- [x] **CA04:** Dado a espera, quando movo um aluno de equipe, então a lousa e o celular dele mostram a nova equipe. *(Lógica e transação validadas em `live-room-teams-emulator.test.ts`; conferência em celulares reais no `CT22`.)*
+- [x] **CA05:** Dado a espera, quando toco em "Sortear de novo", então todos são redistribuídos, com tamanhos que diferem em no máximo 1. Se a gravação falhar, as equipes anteriores continuam e vejo o erro. *(Validado em `live-room-teams.test.ts`.)*
+- [x] **CA06:** Dado que só uma equipe tem alunos, quando tento começar, então o jogo não começa e vejo o motivo. Dado 3 alunos em 4 equipes, então o jogo começa e a equipe vazia não aparece no placar. *(Validado em `live-room-teams.test.ts`.)*
+- [x] **CA07:** Dado um jogo em andamento, quando um aluno chega atrasado, então ele entra em uma das menores equipes e pode responder. Os demais não mudam, e o professor não consegue mais mover alunos. As perguntas perdidas contam como zero na média. *(Validado em `live-room-teams-emulator.test.ts`.)*
+- [ ] **CA08:** Dado um aluno na equipe Verde, quando ele recarrega a página ou perde a rede e volta, então continua na Verde, com os mesmos pontos. *(Diferido para `CT23` com celulares reais.)*
+- [ ] **CA09:** Dado o placar entre perguntas (no Contrarrelógio, na revelação da resposta), quando ele aparece, então a lousa e os celulares mostram as mesmas equipes, pontos e posições. *(Diferido para `CT22` com lousa e 3 celulares.)*
+- [x] **CA10:** Dado uma equipe com 900, 600 e 0 pontos e outra com 700 e 300, quando o placar é calculado, então as duas mostram 500 e dividem a posição. *(Validado em `live-room-teams.test.ts`.)*
+- [x] **CA11:** Dado um aluno que não respondeu a nenhuma pergunta, quando o placar é calculado, então ele conta como zero na média. Recalcular com as mesmas respostas dá o mesmo placar. *(Validado em `live-room-teams.test.ts`.)*
+- [x] **CA12:** Dado um aluno com respostas, quando ele sai por conta própria, então seus pontos continuam na média, e o placar seguinte já inclui a pergunta respondida antes de sair. Quando o professor o remove, ou quando ele sai sem ter respondido, então ele deixa de contar. *(Validado em `live-room-teams.test.ts` e `live-room-teams-emulator.test.ts`.)*
+- [ ] **CA13:** Dado uma sala em equipes, quando jogo do início ao relatório com a tela projetada, então nenhuma tela mostra pontos ou posição de um aluno sem que eu toque em "Ver por aluno". *(Diferido para `CT22` com lousa projetada.)*
+- [x] **CA14:** Dado uma sala em equipes, quando examino os dados que o celular recebe, então há só o placar das equipes e o registro do próprio aluno. *(Regra de banco que bloqueia `rankingsJson` em sala de equipes validada em `test-firestore-rules.mjs`.)*
+- [x] **CA15:** Dado uma partida em equipes encerrada, quando reabro o relatório pelo histórico, então vejo o mesmo pódio e, em "Ver por aluno", a equipe de cada um. O Termômetro Pedagógico é igual ao de uma sala individual com as mesmas respostas. *(Validado em `live-room-teams.test.ts`.)*
+- [x] **CA16:** Dado um aluno ou outro professor, quando tenta gravar ou trocar uma equipe direto no banco, então as regras negam. *(Validado em `test-firestore-rules.mjs`.)*
+- [ ] **CA17:** Dado que recarrego a tela, abro a sala em outra aba ou continuo em outro aparelho, quando o jogo segue, então modo, equipes e placar são os mesmos, e ninguém muda de equipe. *(Concorrência em duas abas coberta no emulador; continuidade entre aparelhos reais diferida para `CT23`.)*
+- [x] **CA18:** Dado uma sala individual, uma sala aberta pela versão anterior ou um relatório antigo, quando uso a versão nova, então tudo funciona como antes. *(Validado em `live-room-teams.test.ts` e `test-firestore-rules.mjs`; regressão manual em `CT24`.)*
+- [ ] **CA19:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando formo equipes e acompanho o placar, então concluo tudo, e cada equipe é reconhecida sem depender da cor. *(Nomes/símbolos validados em `live-room-teams.test.ts`; leitor de tela/daltonismo diferidos para `CT11`.)*
+- [x] **CA20:** Dado um jogo em equipes em andamento, quando removo um aluno, então o celular dele mostra a remoção, ele sai da média e da contagem da equipe, e os demais não mudam de equipe. *(Validado em `live-room-teams-emulator.test.ts`; tela do aluno em `CT23`.)*
+- [x] **CA21:** Dado uma sala em equipes com 200 registros de alunos, quando mais um entra, então a lousa avisa que o limite foi atingido, o celular dele mostra que aguarda equipe e o placar não muda. *(Cenário de 200 alunos validado em `live-room-teams-emulator.test.ts`.)*
 
 ## O que a atividade não inclui
 

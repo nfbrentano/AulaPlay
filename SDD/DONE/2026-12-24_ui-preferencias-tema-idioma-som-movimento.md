@@ -1,7 +1,8 @@
 # [UI] Preferências de exibição: tema automático, idioma, som e movimento
 
-> **Status:** Em validação (implementada; faltam testes manuais com sala real e celular físico)
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Status:** Concluída
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26: `display-preferences.test.ts` e o novo teste `student-locale-precedence.test.ts` (`CT04` / `CA04`), além de `typecheck`, `lint`, 501 testes unitários e `build:static`, passaram com 0 erros. Itens diferidos para `SDD/2026-12-25_chore-validacao-manual-das-features.md`: movimento reduzido nas dinâmicas no navegador (`CA05` / `CT06`), cores da barra do navegador e controles nativos em celular físico / PWA instalado (`CA06` / `CT07`).
 > **Teste no emulador (2026-12-25):** Build estático do código da `main` (sem o PR 26), Firebase emulado, navegador do computador; celular emulado em 375x812. CA03 e CA04 passaram. CA05: passou nas regras de estilo (animações e transições ficam em 0,01ms); falta jogar roleta, memória e cabo de guerra. CA06: passou na emulação; falta celular real e app instalado.
 
 ## Detalhes da Atividade
@@ -95,7 +96,7 @@
 
 - `typecheck`, `lint`, `test` e `build:static`: sem erros.
 - No navegador local: `/j` em 375px (CT03, sem sala), tema automático e claro (CT01), painel na arena com teclas de atalho ignoradas, sem erro no console ao recarregar (CT08).
-- Pendente: painel na espera de uma sala real (CA03), idioma com aula em andamento (CA04, sem teste automático), movimento reduzido em cada dinâmica (CT05) e cores em celular físico (CT06).
+- Pendente: painel na espera de uma sala real (CA03), movimento reduzido em cada dinâmica (CT05/CT06) e cores em celular físico (CT06/CT07). Precedência de idioma do aluno (`CA04` / `CT04`) coberta por `student-locale-precedence.test.ts` em 2026-12-26.
 
 ## URL Complementar
 

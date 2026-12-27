@@ -1,7 +1,8 @@
 # [FEAT] Arrastar aula para dentro da pasta
 
-> **Status:** Implementada, aguardando conferência manual no preview (CT02)
+> **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-26 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26 na `main` (PR #49, `3036941`): `teacher-preferences.test.ts`, `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Conferência manual de arraste no navegador (`CA01`, `CA03` / `CT02`) ficou diferida para `SDD/2026-12-25_chore-validacao-manual-das-features.md` (checagem local bloqueada por `EPERM` no Chrome DevTools).
 > **Validação:** `tsc --noEmit`, `eslint` e 37/37 testes (`teacher-preferences`, `form-and-dialog`, `i18n`, `page-structure`) passaram localmente; falta CT02 (arraste real no navegador).
 
 ## Detalhes da Atividade
