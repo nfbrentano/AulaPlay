@@ -6,7 +6,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { BnccEvolutionChart } from "@/components/BnccEvolutionChart";
 import { useLocale } from "@/components/LocaleProvider";
 import { useFinishedMatches } from "@/components/useFinishedMatches";
-import { UserMenu } from "@/components/UserMenu";
+import { TeacherPageHeader } from "@/components/TeacherPageHeader";
 import {
   ArrowRightIcon,
   BarChartIcon,
@@ -16,7 +16,6 @@ import {
   GameButton,
   LoadingState,
   RotateCcwIcon,
-  PageHeader,
   PageShell,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
@@ -126,7 +125,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
 
   return (
     <PageShell className="space-y-6 sm:space-y-8">
-        <PageHeader
+        <TeacherPageHeader
           eyebrow={
             <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
               {t.dashboard.badge}
@@ -134,12 +133,6 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
           }
           title={t.dashboard.title}
           subtitle={t.dashboard.subtitle}
-          back={{
-            href: "/",
-            label: t.lobby.headerBackHomeBtn,
-            shortLabel: t.common.homeShort,
-          }}
-          menu={<UserMenu />}
         />
 
         {loading || (isConfigured && authLoading) ? (
@@ -216,8 +209,8 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                   )}
                 </Field>
 
-                <div className="grid grid-cols-3 gap-3 sm:gap-4">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-2.5 sm:grid-cols-3 sm:gap-4">
+                  <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       {t.dashboard.metricSessions}
                     </p>
@@ -225,7 +218,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                       {formatNumber(periodSessions.length)}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
+                  <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       {t.dashboard.metricBnccs}
                     </p>
@@ -233,7 +226,7 @@ export function DashboardClient({ initialSessions }: DashboardClientProps) {
                       {formatNumber(evolution.series.length)}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
+                  <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       {t.dashboard.metricAverage}
                     </p>

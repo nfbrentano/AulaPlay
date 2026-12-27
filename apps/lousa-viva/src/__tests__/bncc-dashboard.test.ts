@@ -308,7 +308,7 @@ describe("Dashboard de Progresso BNCC (SDD 2026-12-22)", () => {
     const emptyHtml = renderToString(
       createElement(DashboardClient, { initialSessions: [] }),
     );
-    expect(emptyHtml).toContain("Dashboard de progresso");
+    expect(emptyHtml).toContain("Progresso BNCC");
     expect(emptyHtml).toContain("Nenhuma habilidade BNCC registrada ainda");
   });
 

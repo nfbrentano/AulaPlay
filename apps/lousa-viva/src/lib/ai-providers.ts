@@ -55,11 +55,18 @@ export function resolveNvidiaProxyEndpoint(isStaticExport: boolean): string | nu
   return null;
 }
 
-export function redactAiSecrets(text: string): string {
-  return text
+export function redactAiSecrets(text: string, extraSecret?: string): string {
+  let out = text
     .replace(/nvapi-[A-Za-z0-9_-]{8,}/g, "nvapi-[REDACTED]")
     .replace(/AIza[A-Za-z0-9_-]{12,}/g, "AIza[REDACTED]")
+    .replace(/\bAQ[A-Za-z0-9._-]{10,}/g, "AQ[REDACTED]")
+    .replace(/([?&]key=)[A-Za-z0-9._-]{8,}/gi, "$1[REDACTED]")
     .replace(/Bearer\s+[A-Za-z0-9._-]{8,}/gi, "Bearer [REDACTED]");
+  const cleanedExtra = extraSecret?.trim();
+  if (cleanedExtra && cleanedExtra.length >= 6 && out.includes(cleanedExtra)) {
+    out = out.split(cleanedExtra).join("[REDACTED]");
+  }
+  return out;
 }
 
 export function stripMarkdownCodeFence(rawText: string): string {

@@ -30,7 +30,10 @@ export interface SchoolRecord {
   schoolId: string;
   name: string;
   active: boolean;
+  monthlyAiLimitUses?: number | null;
 }
+
+export const MAX_MONTHLY_AI_LIMIT_USES = 1_000_000;
 
 export type SchoolNameErrorReason = "empty_name" | "duplicate_name";
 
@@ -75,11 +78,24 @@ export async function listSchoolsForAdmin(): Promise<SchoolRecord[]> {
     );
     assertListReachedServer(snap);
     for (const item of snap.docs) {
-      const data = item.data() as { name?: string; active?: boolean };
+      const data = item.data() as {
+        name?: string;
+        active?: boolean;
+        monthlyAiLimitUses?: unknown;
+      };
+      const rawLimit = data.monthlyAiLimitUses;
+      const monthlyAiLimitUses =
+        typeof rawLimit === "number" &&
+        Number.isInteger(rawLimit) &&
+        rawLimit >= 1 &&
+        rawLimit <= MAX_MONTHLY_AI_LIMIT_USES
+          ? rawLimit
+          : null;
       schools.push({
         schoolId: item.id,
         name: data.name ?? item.id,
         active: data.active !== false,
+        monthlyAiLimitUses,
       });
     }
     cursor =
@@ -150,6 +166,27 @@ export async function setSchoolActive(
     active,
     updatedAt: serverTimestamp(),
   });
+}
+
+export function normalizeMonthlyAiLimitUses(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = typeof raw === "number" ? raw : Number(String(raw).trim());
+  if (!Number.isInteger(num) || num < 1 || num > MAX_MONTHLY_AI_LIMIT_USES) {
+    throw new Error("Informe um limite mensal inteiro positivo.");
+  }
+  return num;
+}
+
+export async function setSchoolMonthlyAiLimit(
+  schoolId: string,
+  monthlyAiLimitUses: number | null,
+): Promise<number | null> {
+  const normalized = normalizeMonthlyAiLimitUses(monthlyAiLimitUses);
+  await updateDoc(doc(getFirebaseDb(), "schools", schoolId), {
+    monthlyAiLimitUses: normalized,
+    updatedAt: serverTimestamp(),
+  });
+  return normalized;
 }
 
 /** Changes one link only, so two admins editing the same teacher do not undo each other. */

@@ -70,9 +70,17 @@ import {
 import { coerceFlexibleLessonInput } from "./mapStacyResponse";
 import { hydrateMatchFromIngest } from "./match-storage";
 import {
+  buildAiUsageId,
+  getCurrentUsageMonth,
+  recordAiUsageWithRetry,
+  type AiUsageScopeType,
+  type AiUsageType,
+} from "./ai-usage-firestore";
+import {
   AiServiceError,
   MissingAiKeyError,
   toUserMessage,
+  type AiServiceErrorReason,
 } from "./user-message";
 import { getMessages, resolveInitialAppLocale } from "./i18n";
 
@@ -121,6 +129,96 @@ export interface ClientAiKey {
   apiKey: string;
   model: string;
   provider?: AiProviderId;
+  keyId?: string;
+  scopeType?: AiUsageScopeType;
+  schoolId?: string | null;
+}
+
+export interface ClientUsageContext {
+  teacherUid: string;
+  usageType?: AiUsageType;
+}
+
+interface TokenSample {
+  inputTokens: number;
+  outputTokens: number;
+  model?: string;
+}
+
+class AiUsageTracker {
+  private readonly usageId = buildAiUsageId();
+  private readonly month = getCurrentUsageMonth();
+  private inputTokens = 0;
+  private outputTokens = 0;
+  private responseCount = 0;
+  private lastModel: string;
+
+  constructor(
+    private readonly aiKey: ClientAiKey,
+    private readonly teacherUid: string,
+    private readonly usageType: AiUsageType,
+  ) {
+    this.lastModel = aiKey.model;
+  }
+
+  record(sample: TokenSample): void {
+    this.responseCount += 1;
+    this.inputTokens += Math.max(0, Math.round(sample.inputTokens));
+    this.outputTokens += Math.max(0, Math.round(sample.outputTokens));
+    if (sample.model?.trim()) {
+      this.lastModel = sample.model.trim();
+    }
+  }
+
+  flush(succeeded: boolean): void {
+    if (!this.teacherUid || (!succeeded && this.responseCount === 0)) {
+      return;
+    }
+    void recordAiUsageWithRetry({
+      usageId: this.usageId,
+      month: this.month,
+      schoolId: this.aiKey.scopeType === "school" ? (this.aiKey.schoolId ?? null) : null,
+      scopeType: this.aiKey.scopeType ?? "all_teachers",
+      teacherUid: this.teacherUid,
+      keyId: this.aiKey.keyId ?? "inline_key",
+      provider: this.aiKey.provider ?? "gemini",
+      model: this.lastModel || this.aiKey.model,
+      usageType: this.usageType,
+      inputTokens: this.inputTokens,
+      outputTokens: this.outputTokens,
+    });
+  }
+}
+
+function createTracker(
+  aiKey: ClientAiKey | null | undefined,
+  teacherUid: string | undefined,
+  usageType: AiUsageType,
+): AiUsageTracker | null {
+  if (!aiKey?.apiKey || !teacherUid) return null;
+  return new AiUsageTracker(aiKey, teacherUid, usageType);
+}
+
+function flushEmbeddingTracker(
+  aiKey: ClientAiKey | null | undefined,
+  teacherUid: string | undefined,
+  tokens: number,
+  model: string,
+): void {
+  if (!aiKey?.apiKey || !teacherUid || tokens <= 0) return;
+  void recordAiUsageWithRetry({
+    usageId: buildAiUsageId(),
+    month: getCurrentUsageMonth(),
+    schoolId: aiKey.scopeType === "school" ? (aiKey.schoolId ?? null) : null,
+    scopeType: aiKey.scopeType ?? "all_teachers",
+    teacherUid,
+    keyId: aiKey.keyId ?? "inline_key",
+    provider: aiKey.provider ?? "gemini",
+    model: model || "gemini-embedding-2",
+    usageType: "fact_search",
+    inputTokens: tokens,
+    outputTokens: 0,
+  });
 }
 
 export interface ClientIngestResult {
@@ -198,6 +296,7 @@ export async function ingestUnknownJsonClient(
     source?: CanonicalLessonSource;
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
+    usageContext?: ClientUsageContext;
     onProgress?: (message: string) => void;
     /** Year picked by the teacher; wins over the grade found in the material. */
     grade?: string;
@@ -246,6 +345,7 @@ export async function ingestCanonicalPayloadClient(
     source?: CanonicalLessonSource;
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
+    usageContext?: ClientUsageContext;
     onProgress?: (message: string) => void;
     /** Year picked by the teacher; wins over the grade found in the material. */
     grade?: string;
@@ -308,6 +408,8 @@ export async function ingestCanonicalPayloadClient(
   const needsAi = combined.length < targetCount && Boolean(options.aiKey?.apiKey);
 
   let factBankContext: string | undefined;
+  let embeddingTokens = 0;
+  let embeddingModelName = "gemini-embedding-2";
 
   try {
     const isGeminiProvider = (options.aiKey?.provider ?? "gemini") === "gemini";
@@ -320,6 +422,10 @@ export async function ingestCanonicalPayloadClient(
     const factStore = createClientFactStore({
       apiKey: options.aiKey?.apiKey,
       useRemoteEmbeddings,
+      onEmbeddingUsage: (usage) => {
+        embeddingTokens += usage.inputTokens;
+        embeddingModelName = usage.model;
+      },
     });
     const { snapshot } = await factStore.indexLessonPayload(sanitized, {
       deckId,
@@ -352,10 +458,23 @@ export async function ingestCanonicalPayloadClient(
     }
   } catch {
     // Non-blocking: vector indexing failure never blocks deck ingestion
+  } finally {
+    flushEmbeddingTracker(
+      options.aiKey,
+      options.usageContext?.teacherUid,
+      embeddingTokens,
+      embeddingModelName,
+    );
   }
 
   if (needsAi && options.aiKey?.apiKey) {
     const neededCount = Math.max(1, targetCount - combined.length);
+    const tracker = createTracker(
+      options.aiKey,
+      options.usageContext?.teacherUid,
+      options.usageContext?.usageType ?? "import_text",
+    );
+    let succeeded = false;
     try {
       const aiQuestions = await generateQuestionsFromSlidesWithKeyClient(
         sanitized,
@@ -367,11 +486,13 @@ export async function ingestCanonicalPayloadClient(
           existingPrompts: combined.map((q) => q.prompt),
           factBankContext,
           onProgress: options.onProgress,
+          onTokens: (sample) => tracker?.record(sample),
           grade,
           questionStyle: options.questionStyle,
         },
       );
       if (aiQuestions.length > 0) {
+        succeeded = true;
         generatedByAi = true;
         questions = [...combined, ...aiQuestions].slice(0, targetCount);
         extractionMode = combined.length > 0 ? "ai_assisted" : "ai_generated";
@@ -380,6 +501,8 @@ export async function ingestCanonicalPayloadClient(
       const locale = resolveInitialAppLocale();
       const { aiFailed, aiFallbackUsed } = getMessages(locale).errors;
       aiWarning = `${toUserMessage(err, aiFailed, locale)} ${aiFallbackUsed}`;
+    } finally {
+      tracker?.flush(succeeded);
     }
   }
 
@@ -520,6 +643,7 @@ export async function ingestPlainTextClient(
     source?: CanonicalLessonSource;
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
+    usageContext?: ClientUsageContext;
     onProgress?: (message: string) => void;
     /** Year picked by the teacher; wins over the grade found in the material. */
     grade?: string;
@@ -538,6 +662,12 @@ export async function ingestPlainTextClient(
     grade: options.grade,
     questionStyle: options.questionStyle,
     aiKey: options.aiKey,
+    usageContext: options.usageContext
+      ? {
+          teacherUid: options.usageContext.teacherUid,
+          usageType: options.usageContext.usageType ?? "import_text",
+        }
+      : undefined,
     onProgress: options.onProgress,
   });
 }
@@ -678,6 +808,7 @@ export async function ingestDocumentFileClient(
     source?: CanonicalLessonSource;
     returnUrl?: string;
     aiKey?: ClientAiKey | null;
+    usageContext?: ClientUsageContext;
     onProgress?: (message: string) => void;
     /** Year picked by the teacher; wins over the grade found in the material. */
     grade?: string;
@@ -697,6 +828,12 @@ export async function ingestDocumentFileClient(
     file.name.replace(/\.[^.]+$/, "").trim() ||
     "Aula importada";
   const resolvedSource = options.source ?? "manual_import";
+  const docUsageContext: ClientUsageContext | undefined = options.usageContext
+    ? {
+        teacherUid: options.usageContext.teacherUid,
+        usageType: options.usageContext.usageType ?? "import_file",
+      }
+    : undefined;
 
   if (ext === "json") {
     const rawText = await file.text();
@@ -714,6 +851,7 @@ export async function ingestDocumentFileClient(
       grade: options.grade,
       questionStyle: options.questionStyle,
       aiKey: options.aiKey,
+      usageContext: docUsageContext,
       onProgress: options.onProgress,
     });
   }
@@ -728,6 +866,7 @@ export async function ingestDocumentFileClient(
       grade: options.grade,
       questionStyle: options.questionStyle,
       aiKey: options.aiKey,
+      usageContext: docUsageContext,
       onProgress: options.onProgress,
     });
   }
@@ -743,6 +882,7 @@ export async function ingestDocumentFileClient(
       grade: options.grade,
       questionStyle: options.questionStyle,
       aiKey: options.aiKey,
+      usageContext: docUsageContext,
       onProgress: options.onProgress,
     });
   }
@@ -798,6 +938,7 @@ export async function ingestDocumentFileClient(
         grade: options.grade,
         questionStyle: options.questionStyle,
         aiKey: options.aiKey,
+        usageContext: docUsageContext,
         onProgress: options.onProgress,
       });
     } catch (err) {
@@ -856,16 +997,60 @@ export function buildCandidateGeminiModels(preferredModel: string): string[] {
   return ordered.slice(0, 4);
 }
 
-function isTransientGeminiStatus(status: number): boolean {
-  return (
-    status === 404 ||
-    status === 408 ||
-    status === 429 ||
-    status === 500 ||
-    status === 502 ||
-    status === 503 ||
-    status === 504
-  );
+const QUOTA_OR_BILLING_PATTERN =
+  /exceeded.*quota|quota.*exceeded|current quota|spending.?cap|billing|payment|plan and billing|project.*limit|monthly.*limit|daily.*limit|per.?day|credit/i;
+
+const TRANSIENT_RATE_PATTERN =
+  /temporar|overload|rate.?limit|per.?minute|\brpm\b|\btpm\b|few seconds|try again/i;
+
+export type GeminiFailureKind =
+  | "quota_or_billing"
+  | "invalid_key"
+  | "transient_overload"
+  | "other";
+
+export function classifyGeminiHttpFailure(
+  status: number,
+  errorStatus: string,
+  detail: string,
+): { kind: GeminiFailureKind; transient: boolean; reason: AiServiceErrorReason } {
+  const combined = `${errorStatus} ${detail}`.trim();
+
+  if (status === 400 || status === 401 || status === 403) {
+    if (/billing|quota|spending|disabled|suspended|payment/i.test(combined)) {
+      return {
+        kind: "quota_or_billing",
+        transient: false,
+        reason: "quota_limit",
+      };
+    }
+    return { kind: "invalid_key", transient: false, reason: "key" };
+  }
+
+  if (status === 429) {
+    if (
+      QUOTA_OR_BILLING_PATTERN.test(combined) ||
+      (errorStatus.toUpperCase() === "RESOURCE_EXHAUSTED" &&
+        !TRANSIENT_RATE_PATTERN.test(combined))
+    ) {
+      return {
+        kind: "quota_or_billing",
+        transient: false,
+        reason: "quota_limit",
+      };
+    }
+    return { kind: "transient_overload", transient: true, reason: "busy" };
+  }
+
+  if (status === 404 || status === 408 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return {
+      kind: status === 404 ? "other" : "transient_overload",
+      transient: true,
+      reason: status === 404 ? "key" : "busy",
+    };
+  }
+
+  return { kind: "other", transient: false, reason: "busy" };
 }
 
 function sleepMs(ms: number): Promise<void> {
@@ -883,11 +1068,18 @@ function resolveRetryBackoffMs(attemptIndex: number): number {
 class GeminiHttpCallError extends AiServiceError {
   readonly apiDetail: string;
   readonly transient: boolean;
+  readonly kind: GeminiFailureKind;
 
-  constructor(status: number, apiDetail: string, message: string) {
-    super(status, message);
+  constructor(
+    status: number,
+    apiDetail: string,
+    message: string,
+    classified: { kind: GeminiFailureKind; transient: boolean; reason: AiServiceErrorReason },
+  ) {
+    super(status, message, classified.reason);
     this.apiDetail = apiDetail;
-    this.transient = isTransientGeminiStatus(status);
+    this.transient = classified.transient;
+    this.kind = classified.kind;
   }
 }
 
@@ -913,6 +1105,7 @@ async function attemptGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
   apiKey: string,
   model: string,
   externalSignal?: AbortSignal,
+  onTokens?: (sample: TokenSample) => void,
 ): Promise<T> {
   throwIfAborted(externalSignal);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -951,12 +1144,14 @@ async function attemptGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
         408,
         "",
         "O serviço de IA demorou mais de 30s para responder. Tente novamente em instantes.",
+        { kind: "transient_overload", transient: true, reason: "busy" },
       );
     }
     throw new GeminiHttpCallError(
       503,
       "",
       "Falha de conexão ao chamar o serviço de IA.",
+      { kind: "transient_overload", transient: true, reason: "busy" },
     );
   } finally {
     clearTimeout(timeoutId);
@@ -964,25 +1159,41 @@ async function attemptGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
   }
 
   if (!res.ok) {
-    let apiErrorDetail = "";
+    let rawErrMessage = "";
+    let rawErrStatus = "";
     try {
       const errBody = (await res.json()) as {
-        error?: { message?: string };
+        error?: { message?: string; status?: string };
       };
       if (errBody?.error?.message) {
-        apiErrorDetail = `: ${errBody.error.message}`;
+        rawErrMessage = redactAiSecrets(String(errBody.error.message), apiKey);
+      }
+      if (errBody?.error?.status) {
+        rawErrStatus = String(errBody.error.status);
       }
     } catch {
       // Ignore non-JSON error body
     }
-    const isCapacity = res.status === 503 || res.status === 429;
-    const hint = isCapacity
-      ? "O modelo está temporariamente sobrecarregado; tente novamente em instantes."
-      : "Verifique a chave e o modelo no painel Admin.";
+    const apiErrorDetail = rawErrMessage ? `: ${rawErrMessage}` : "";
+    const classified = classifyGeminiHttpFailure(
+      res.status,
+      rawErrStatus,
+      rawErrMessage,
+    );
+    const hint =
+      classified.kind === "quota_or_billing"
+        ? "A escola atingiu o limite de uso ou cobrança no projeto do Google."
+        : classified.kind === "transient_overload"
+          ? "O modelo está temporariamente sobrecarregado; tente novamente em instantes."
+          : "Verifique a chave e o modelo no painel Admin.";
     throw new GeminiHttpCallError(
       res.status,
       apiErrorDetail,
-      `O serviço de IA retornou erro (${res.status})${apiErrorDetail}. ${hint}`,
+      redactAiSecrets(
+        `O serviço de IA retornou erro (${res.status})${apiErrorDetail}. ${hint}`,
+        apiKey,
+      ),
+      classified,
     );
   }
 
@@ -990,7 +1201,32 @@ async function attemptGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
     candidates?: Array<{
       content?: { parts?: Array<{ text?: string }> };
     }>;
+    usageMetadata?: {
+      promptTokenCount?: number;
+      candidatesTokenCount?: number;
+      thoughtsTokenCount?: number;
+      totalTokenCount?: number;
+    };
   };
+
+  if (onTokens) {
+    const promptTokens = Number(rawJson.usageMetadata?.promptTokenCount ?? 0);
+    const candTokens = Number(rawJson.usageMetadata?.candidatesTokenCount ?? 0);
+    const thoughtsTokens = Number(rawJson.usageMetadata?.thoughtsTokenCount ?? 0);
+    const totalTokens = Number(rawJson.usageMetadata?.totalTokenCount ?? 0);
+    const outTokens =
+      candTokens > 0 || thoughtsTokens > 0
+        ? candTokens + thoughtsTokens
+        : totalTokens > promptTokens
+          ? totalTokens - promptTokens
+          : 0;
+    onTokens({
+      inputTokens: Number.isFinite(promptTokens) ? Math.max(0, promptTokens) : 0,
+      outputTokens: Number.isFinite(outTokens) ? Math.max(0, outTokens) : 0,
+      model,
+    });
+  }
+
   const textResponse = (rawJson.candidates?.[0]?.content?.parts ?? [])
     .map((part) => part.text ?? "")
     .join("\n")
@@ -1012,6 +1248,7 @@ async function callGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
     model: string;
     signal?: AbortSignal;
     onProgress?: (message: string) => void;
+    onTokens?: (sample: TokenSample) => void;
   },
 ): Promise<T> {
   const candidates = buildCandidateGeminiModels(options.model);
@@ -1028,6 +1265,7 @@ async function callGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
         options.apiKey,
         candidateModel,
         options.signal,
+        options.onTokens,
       );
     } catch (err) {
       if (
@@ -1065,6 +1303,7 @@ async function callNvidiaProxyTextJson<T = GeminiQuizRawResponse>(
     apiKey: string;
     model: string;
     signal?: AbortSignal;
+    onTokens?: (sample: TokenSample) => void;
   },
 ): Promise<T> {
   throwIfAborted(options.signal);
@@ -1115,19 +1354,34 @@ async function callNvidiaProxyTextJson<T = GeminiQuizRawResponse>(
     options.signal?.removeEventListener("abort", onExternalAbort);
   }
 
-  let payload: { text?: string; error?: string } = {};
+  let payload: {
+    text?: string;
+    error?: string;
+    usage?: { inputTokens?: number; outputTokens?: number };
+  } = {};
   try {
-    payload = (await res.json()) as { text?: string; error?: string };
+    payload = (await res.json()) as {
+      text?: string;
+      error?: string;
+      usage?: { inputTokens?: number; outputTokens?: number };
+    };
   } catch {
     payload = {};
   }
 
   if (!res.ok) {
     const safeDetail = payload.error
-      ? redactAiSecrets(payload.error)
+      ? redactAiSecrets(payload.error, options.apiKey)
       : `Erro HTTP ${res.status} ao consultar NVIDIA NIM.`;
-    throw new AiServiceError(res.status, safeDetail);
+    const classified = classifyGeminiHttpFailure(res.status, "", safeDetail);
+    throw new AiServiceError(res.status, safeDetail, classified.reason);
   }
+
+  options.onTokens?.({
+    inputTokens: Number(payload.usage?.inputTokens ?? 0),
+    outputTokens: Number(payload.usage?.outputTokens ?? 0),
+    model: options.model,
+  });
 
   const textResponse = String(payload.text ?? "").trim();
   try {
@@ -1147,6 +1401,7 @@ async function callAiTextJson<T = GeminiQuizRawResponse>(
     provider?: AiProviderId;
     signal?: AbortSignal;
     onProgress?: (message: string) => void;
+    onTokens?: (sample: TokenSample) => void;
   },
 ): Promise<T> {
   if (options.provider === "nvidia_nim") {
@@ -1154,6 +1409,7 @@ async function callAiTextJson<T = GeminiQuizRawResponse>(
       apiKey: options.apiKey,
       model: options.model,
       signal: options.signal,
+      onTokens: options.onTokens,
     });
   }
   return callGeminiGenerateContentJson<T>([{ text: promptText }], options);
@@ -1169,6 +1425,7 @@ async function generateQuestionsFromSlidesWithKeyClient(
     existingPrompts?: string[];
     factBankContext?: string;
     onProgress?: (message: string) => void;
+    onTokens?: (sample: TokenSample) => void;
     grade?: GradeLevel | null;
     questionStyle?: QuestionStyle;
   },
@@ -1237,6 +1494,7 @@ async function generateQuestionsFromSlidesWithKeyClient(
     model: options.model,
     provider: options.provider,
     onProgress: options.onProgress,
+    onTokens: options.onTokens,
   });
 
   const valid = selectByStyle(
@@ -1394,9 +1652,11 @@ export async function regenerateSingleQuestionWithKeyClient(
   question: GameQuestion,
   lessonTitle: string,
   aiKey: ClientAiKey,
-  options: { deckId?: string; grade?: string } = {},
+  options: { deckId?: string; grade?: string; teacherUid?: string } = {},
 ): Promise<GameQuestion> {
   const grade = parseGradeLevel(options.grade);
+  let embeddingTokens = 0;
+  let embeddingModelName = "gemini-embedding-2";
   const retrievedFacts = options.deckId
     ? await queryDeckFactContext(
         options.deckId,
@@ -1406,9 +1666,19 @@ export async function regenerateSingleQuestionWithKeyClient(
             (aiKey.provider ?? "gemini") === "gemini" ? aiKey.apiKey : null,
           topK: 5,
           maxChars: 4_000,
+          onEmbeddingUsage: (usage) => {
+            embeddingTokens += usage.inputTokens;
+            embeddingModelName = usage.model;
+          },
         },
       ).catch(() => "")
     : "";
+  flushEmbeddingTracker(
+    aiKey,
+    options.teacherUid,
+    embeddingTokens,
+    embeddingModelName,
+  );
 
   const factsSection = retrievedFacts
     ? `\nFatos de referência do material original (use-os para manter total fidelidade):\n${retrievedFacts}`
@@ -1428,34 +1698,43 @@ export async function regenerateSingleQuestionWithKeyClient(
     .filter(Boolean)
     .join("\n");
 
-  const parsed = await callAiTextJson(promptText, {
-    apiKey: aiKey.apiKey,
-    model: aiKey.model,
-    provider: aiKey.provider,
-  });
+  const tracker = createTracker(aiKey, options.teacherUid, "regenerate");
+  let succeeded = false;
+  let parsed: GeminiQuizRawResponse;
+  try {
+    parsed = await callAiTextJson(promptText, {
+      apiKey: aiKey.apiKey,
+      model: aiKey.model,
+      provider: aiKey.provider,
+      onTokens: (sample) => tracker?.record(sample),
+    });
 
-  const valid = filterValidAiRawQuestions(parsed.questions, grade).filter(
-    (raw) => isRawTrueFalse(raw) === (style === "true_false"),
-  );
-  if (valid.length === 0) {
-    throw new Error("A IA não retornou uma pergunta válida para substituir.");
+    const valid = filterValidAiRawQuestions(parsed.questions, grade).filter(
+      (raw) => isRawTrueFalse(raw) === (style === "true_false"),
+    );
+    if (valid.length === 0) {
+      throw new Error("A IA não retornou uma pergunta válida para substituir.");
+    }
+    succeeded = true;
+
+    return mapAiRawToGameQuestion(valid[0]!, {
+      grade,
+      id: question.id,
+      sourceSlideIndex: question.sourceSlideIndex,
+      bnccFallback: question.bnccCode,
+      timeLimitSeconds: question.timeLimitSeconds,
+      points: question.points,
+    });
+  } finally {
+    tracker?.flush(succeeded);
   }
-
-  return mapAiRawToGameQuestion(valid[0]!, {
-    grade,
-    id: question.id,
-    sourceSlideIndex: question.sourceSlideIndex,
-    bnccFallback: question.bnccCode,
-    timeLimitSeconds: question.timeLimitSeconds,
-    points: question.points,
-  });
 }
 
 export async function generateReinforcementQuestionsWithKeyClient(
   attentionStats: readonly GameSessionQuestionStat[],
   lessonTitle: string,
   aiKey: ClientAiKey,
-  options: { deckId?: string; grade?: string; subject?: string } = {},
+  options: { deckId?: string; grade?: string; subject?: string; teacherUid?: string } = {},
 ): Promise<GameQuestion[]> {
   if (attentionStats.length === 0) {
     return [];
@@ -1474,6 +1753,8 @@ export async function generateReinforcementQuestionsWithKeyClient(
     )
     .join("\n");
 
+  let embeddingTokens = 0;
+  let embeddingModelName = "gemini-embedding-2";
   const retrievedFacts = options.deckId
     ? await queryDeckFactContext(
         options.deckId,
@@ -1486,9 +1767,19 @@ export async function generateReinforcementQuestionsWithKeyClient(
             (aiKey.provider ?? "gemini") === "gemini" ? aiKey.apiKey : null,
           topK: 8,
           maxChars: 6_000,
+          onEmbeddingUsage: (usage) => {
+            embeddingTokens += usage.inputTokens;
+            embeddingModelName = usage.model;
+          },
         },
       ).catch(() => "")
     : "";
+  flushEmbeddingTracker(
+    aiKey,
+    options.teacherUid,
+    embeddingTokens,
+    embeddingModelName,
+  );
 
   const factsSection = retrievedFacts
     ? `Fatos relevantes recuperados do arquivo original para embasar as questões de reforço:\n${retrievedFacts}`
@@ -1516,35 +1807,43 @@ export async function generateReinforcementQuestionsWithKeyClient(
     .filter(Boolean)
     .join("\n\n");
 
-  const parsed = await callAiTextJson(promptText, {
-    apiKey: aiKey.apiKey,
-    model: aiKey.model,
-    provider: aiKey.provider,
-  });
+  const tracker = createTracker(aiKey, options.teacherUid, "reinforcement");
+  let succeeded = false;
+  try {
+    const parsed = await callAiTextJson(promptText, {
+      apiKey: aiKey.apiKey,
+      model: aiKey.model,
+      provider: aiKey.provider,
+      onTokens: (sample) => tracker?.record(sample),
+    });
 
-  const valid = filterValidAiRawQuestions(parsed.questions, grade);
-  const questions = dropRepeatedQuestions(
-    valid.map((raw, idx) =>
-      mapAiRawToGameQuestion(
-        // Same concept, so the new questions keep the missed one's BNCC code.
-        singleMiss ? { ...raw, bnccCode: undefined } : raw,
-        {
-          id: `q_ref_ai_${idx + 1}`,
-          bnccFallback: attentionStats[singleMiss ? 0 : idx]?.bnccCode,
-          grade,
-        },
+    const valid = filterValidAiRawQuestions(parsed.questions, grade);
+    const questions = dropRepeatedQuestions(
+      valid.map((raw, idx) =>
+        mapAiRawToGameQuestion(
+          // Same concept, so the new questions keep the missed one's BNCC code.
+          singleMiss ? { ...raw, bnccCode: undefined } : raw,
+          {
+            id: `q_ref_ai_${idx + 1}`,
+            bnccFallback: attentionStats[singleMiss ? 0 : idx]?.bnccCode,
+            grade,
+          },
+        ),
       ),
-    ),
-    attentionStats.map((stat) => stat.prompt),
-  ).slice(0, desiredCount);
+      attentionStats.map((stat) => stat.prompt),
+    ).slice(0, desiredCount);
 
-  if (questions.length === 0) {
-    throw new Error(
-      "A IA não conseguiu gerar perguntas novas de reforço agora.",
-    );
+    if (questions.length === 0) {
+      throw new Error(
+        "A IA não conseguiu gerar perguntas novas de reforço agora.",
+      );
+    }
+    succeeded = true;
+
+    return questions;
+  } finally {
+    tracker?.flush(succeeded);
   }
-
-  return questions;
 }
 
 export async function ingestSlideImagesWithKeyClient(
@@ -1553,6 +1852,10 @@ export async function ingestSlideImagesWithKeyClient(
     apiKey: string;
     model: string;
     provider?: AiProviderId;
+    keyId?: string;
+    scopeType?: AiUsageScopeType;
+    schoolId?: string | null;
+    teacherUid?: string;
     targetCount?: number;
     titleOverride?: string;
     source?: CanonicalLessonSource;
@@ -1602,78 +1905,95 @@ export async function ingestSlideImagesWithKeyClient(
     throw new Error("Nenhuma imagem válida foi encontrada para processar.");
   }
 
-  const parsed = await callGeminiGenerateContentJson(parts, {
+  const visionKey: ClientAiKey = {
     apiKey: options.apiKey,
     model: options.model,
-  });
-
-  const validQuestions = selectByStyle(
-    filterValidAiRawQuestions(parsed.questions, grade),
-    style,
-    targetCount,
-    isRawTrueFalse,
-  );
-
-  if (validQuestions.length === 0) {
-    throw new Error("A IA não conseguiu extrair perguntas válidas das imagens.");
-  }
-
-  const slides: CanonicalSlide[] = validQuestions.map((q, idx) => {
-    const trueFalse = readTrueFalseAnswer(q);
-    const fitted =
-      trueFalse === null
-        ? fitOptionsToGrade(
-            q.options!.slice(0, 4).map((o) => String(o).trim() || "Opção"),
-            typeof q.correctIndex === "number" &&
-              q.correctIndex >= 0 &&
-              q.correctIndex <= 3
-              ? q.correctIndex
-              : 0,
-            grade,
-          )
-        : {
-            options: trueFalseOptions("pt-BR").map((o) => o.text),
-            correctIndex: trueFalse ? 0 : 1,
-          };
-    return {
-      index: idx + 1,
-      kind: "quiz",
-      title: `Questão ${idx + 1}`,
-      bodyText: q.prompt!.trim(),
-      structuredQuiz: {
-        question: q.prompt!.trim(),
-        options: fitted.options,
-        correctIndex: fitted.correctIndex,
-        ...(q.explanation?.trim()
-          ? { explanation: q.explanation.trim().slice(0, 280) }
-          : {}),
-      },
-    };
-  });
-
-  const payload: CanonicalLessonPayload = {
-    schemaVersion: "1.0",
-    source: "manual_import",
-    lesson: {
-      id: `vision_${Date.now().toString(36)}`,
-      title:
-        options.titleOverride?.trim() ||
-        parsed.title?.trim() ||
-        "Slides capturados com IA",
-      language: "pt-BR",
-    },
-    slides,
+    provider: options.provider,
+    keyId: options.keyId,
+    scopeType: options.scopeType,
+    schoolId: options.schoolId,
   };
+  const tracker = createTracker(visionKey, options.teacherUid, "import_images");
+  let succeeded = false;
+  let parsed: GeminiQuizRawResponse;
+  try {
+    parsed = await callGeminiGenerateContentJson(parts, {
+      apiKey: options.apiKey,
+      model: options.model,
+      onTokens: (sample) => tracker?.record(sample),
+    });
 
-  return ingestCanonicalPayloadClient(payload, {
-    targetCount,
-    titleOverride: options.titleOverride,
-    source: options.source ?? "manual_import",
-    returnUrl: options.returnUrl,
-    grade: options.grade,
-    gradeAdapted: true,
-    questionStyle: options.questionStyle,
-  });
+    const validQuestions = selectByStyle(
+      filterValidAiRawQuestions(parsed.questions, grade),
+      style,
+      targetCount,
+      isRawTrueFalse,
+    );
+
+    if (validQuestions.length === 0) {
+      throw new Error("A IA não conseguiu extrair perguntas válidas das imagens.");
+    }
+    succeeded = true;
+
+    const slides: CanonicalSlide[] = validQuestions.map((q, idx) => {
+      const trueFalse = readTrueFalseAnswer(q);
+      const fitted =
+        trueFalse === null
+          ? fitOptionsToGrade(
+              q.options!.slice(0, 4).map((o) => String(o).trim() || "Opção"),
+              typeof q.correctIndex === "number" &&
+                q.correctIndex >= 0 &&
+                q.correctIndex <= 3
+                ? q.correctIndex
+                : 0,
+              grade,
+            )
+          : {
+              options: trueFalseOptions("pt-BR").map((o) => o.text),
+              correctIndex: trueFalse ? 0 : 1,
+            };
+      return {
+        index: idx + 1,
+        kind: "quiz",
+        title: `Questão ${idx + 1}`,
+        bodyText: q.prompt!.trim(),
+        structuredQuiz: {
+          question: q.prompt!.trim(),
+          options: fitted.options,
+          correctIndex: fitted.correctIndex,
+          ...(q.explanation?.trim()
+            ? { explanation: q.explanation.trim().slice(0, 280) }
+            : {}),
+        },
+      };
+    });
+
+    const payload: CanonicalLessonPayload = {
+      schemaVersion: "1.0",
+      source: "manual_import",
+      lesson: {
+        id: `vision_${Date.now().toString(36)}`,
+        title:
+          options.titleOverride?.trim() ||
+          parsed.title?.trim() ||
+          "Slides capturados com IA",
+        language: "pt-BR",
+      },
+      slides,
+    };
+
+    return ingestCanonicalPayloadClient(payload, {
+      targetCount,
+      titleOverride: options.titleOverride,
+      source: options.source ?? "manual_import",
+      returnUrl: options.returnUrl,
+      grade: options.grade,
+      gradeAdapted: true,
+      questionStyle: options.questionStyle,
+    });
+  } finally {
+    tracker?.flush(succeeded);
+  }
 }
 
 export const DECK_TRANSLATION_SINGLE_CALL_LIMIT = 30;
@@ -1717,6 +2037,7 @@ export interface TranslateDeckClientOptions {
   signal?: AbortSignal;
   onProgress?: (progress: TranslateDeckProgress) => void;
   onStatus?: (message: string) => void;
+  teacherUid?: string;
 }
 
 interface TranslatedDeckRawOption {
@@ -1998,6 +2319,9 @@ export async function translateDeckClient(
             apiKey.model?.trim() ||
             getDefaultModelForProvider(apiKey.provider ?? "gemini"),
           provider: apiKey.provider ?? "gemini",
+          keyId: apiKey.keyId,
+          scopeType: apiKey.scopeType,
+          schoolId: apiKey.schoolId,
         };
 
   if (!resolvedKey.apiKey) {
@@ -2024,7 +2348,10 @@ export async function translateDeckClient(
 
   let translatedTitle = deck.title;
   const translatedQuestions: GameQuestion[] = [];
+  const tracker = createTracker(resolvedKey, options.teacherUid, "translate");
+  let succeeded = false;
 
+  try {
   for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex += 1) {
     throwIfAborted(options.signal);
     const batch = chunks[chunkIndex]!;
@@ -2062,6 +2389,7 @@ export async function translateDeckClient(
       provider: resolvedKey.provider,
       signal: options.signal,
       onProgress: options.onStatus,
+      onTokens: (sample) => tracker?.record(sample),
     });
 
     throwIfAborted(options.signal);
@@ -2138,6 +2466,7 @@ export async function translateDeckClient(
     });
   }
 
+  succeeded = true;
   return GameDeckSchema.parse({
     deckId: deck.deckId,
     lessonId: deck.lessonId,
@@ -2148,6 +2477,9 @@ export async function translateDeckClient(
     createdAt: deck.createdAt,
     originalAuthor: deck.originalAuthor,
   });
+  } finally {
+    tracker?.flush(succeeded);
+  }
 }
 
 function countAnagramLetters(text: string): number {
@@ -2192,7 +2524,7 @@ export function filterValidShortAnagramAnswers(
 export async function shortenAnagramAnswersWithKeyClient(
   items: readonly { id: string; prompt: string; currentText: string }[],
   aiKey: ClientAiKey,
-  options: { maxChars?: number } = {},
+  options: { maxChars?: number; teacherUid?: string } = {},
 ): Promise<Map<string, string>> {
   const maxChars = options.maxChars ?? 28;
   if (items.length === 0) return new Map();
@@ -2216,11 +2548,20 @@ export async function shortenAnagramAnswersWithKeyClient(
     'Responda APENAS com JSON válido no formato: {"items":[{"id":"...","shortAnswer":"..."}]}',
   ].join("\n");
 
-  const parsed = await callAiTextJson<{ items?: unknown }>(promptText, {
-    apiKey: aiKey.apiKey,
-    model: aiKey.model,
-    provider: aiKey.provider,
-  });
+  const tracker = createTracker(aiKey, options.teacherUid, "shorten_anagram");
+  let succeeded = false;
+  try {
+    const parsed = await callAiTextJson<{ items?: unknown }>(promptText, {
+      apiKey: aiKey.apiKey,
+      model: aiKey.model,
+      provider: aiKey.provider,
+      onTokens: (sample) => tracker?.record(sample),
+    });
 
-  return filterValidShortAnagramAnswers(items, parsed.items, maxChars);
+    const mapped = filterValidShortAnagramAnswers(items, parsed.items, maxChars);
+    succeeded = true;
+    return mapped;
+  } finally {
+    tracker?.flush(succeeded);
+  }
 }

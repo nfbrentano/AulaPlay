@@ -2,7 +2,7 @@
 
 import { TeamStandingsBoard } from "@/components/TeamViews";
 import { findLiveTeam } from "@/lib/live-room-teams";
-import { UserMenu } from "@/components/UserMenu";
+import { TeacherPageHeader } from "@/components/TeacherPageHeader";
 import {
   createSingleFlight,
   ReinforcementTimeoutError,
@@ -17,6 +17,10 @@ import type {
   GameSessionSummary,
   PublicGameSession,
 } from "@lousa-viva/contracts/schemas";
+import {
+  ActiveSchoolSelector,
+  useActiveSchool,
+} from "@/components/ActiveSchoolSelector";
 import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import {
@@ -32,11 +36,10 @@ import {
   PrinterIcon,
   RotateCcwIcon,
   StarIcon,
-  PageHeader,
   PageShell,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
-import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
+import { resolveActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
   generateReinforcementQuestionsWithKeyClient,
@@ -132,6 +135,7 @@ function ResultsScreen({
 }: ResultsClientProps & { matchId: string }) {
   const router = useRouter();
   const { user, loading: authLoading, isConfigured } = useAuth();
+  const activeSchool = useActiveSchool(user?.uid);
   const { locale, t, formatNumber } = useLocale();
   // The server only keeps the lobby's latest summary.
   const serverSummary = matchId ? null : initialSummary;
@@ -353,12 +357,24 @@ function ResultsScreen({
         }
       }
 
+      const capturedSchoolId = activeSchool.schoolId;
       let aiQuestions: GameQuestion[] | undefined;
       if (needsAi) {
-        const aiKey = user?.uid
-          ? await getActiveAiKeyForTeacher(user.uid)
-          : null;
-        if (!aiKey) {
+        const resolution = user?.uid
+          ? await resolveActiveAiKeyForTeacher(user.uid, {
+              schoolId: capturedSchoolId,
+            })
+          : { status: "missing_key" as const };
+        if (resolution.status === "missing_school_key") {
+          setReinforcementError(
+            formatMessage(t.errors.missingSchoolAiKey, {
+              school: resolution.schoolName,
+            }),
+          );
+          setCanPlayOriginalOnly(singleMiss);
+          return;
+        }
+        if (resolution.status !== "ok") {
           setReinforcementError(
             singleMiss
               ? t.results.missingAiKeySingleError
@@ -372,11 +388,12 @@ function ResultsScreen({
             generateReinforcementQuestionsWithKeyClient(
               currentAnalysis.allAttentionQuestions,
               summary.lessonTitle,
-              aiKey,
+              resolution.key,
               {
                 deckId: summary.deckId,
                 grade: summary.grade ?? originalDeck?.metadata.grade,
                 subject: summary.subject ?? originalDeck?.metadata.subject,
+                teacherUid: user?.uid,
               },
             ),
           );
@@ -562,8 +579,9 @@ function ResultsScreen({
         </div>
 
         {/* Cabeçalho e Ações Finais */}
-        <PageHeader
+        <TeacherPageHeader
           className="print-card"
+          showNavigation={!isConfigured || Boolean(user)}
           eyebrow={
             <>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
@@ -649,11 +667,10 @@ function ResultsScreen({
                 }
               : {
                   href: "/history",
-                  label: t.userMenu.history,
+                  label: t.nav.history,
                   shortLabel: t.common.backShort,
                 }
           }
-          menu={<UserMenu />}
         >
           <div className="no-print relative mt-4 flex w-full flex-wrap items-center gap-2.5">
             {hasMissed ? (
@@ -738,7 +755,7 @@ function ResultsScreen({
               </div>
             </div>
           </div>
-        </PageHeader>
+        </TeacherPageHeader>
 
         {/* Pódio Animado ou Desempenho Coletivo da Turma */}
         <section className="grid gap-6 lg:grid-cols-3">
@@ -1189,7 +1206,11 @@ function ResultsScreen({
                   </article>
                 ))}
 
-                <div className="pt-2">
+                <div className="space-y-3 pt-2">
+                  <ActiveSchoolSelector
+                    state={activeSchool}
+                    id="results-active-school"
+                  />
                   <div className="flex flex-wrap gap-2">
                     <GameButton
                       variant="secondary"

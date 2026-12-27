@@ -27,7 +27,6 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BarChartIcon,
   ConfirmDialog,
   DownloadIcon,
   EmptyState,
@@ -38,7 +37,6 @@ import {
   PlayIcon,
   RotateCcwIcon,
   Spinner,
-  PageHeader,
   PageShell,
 } from "@/components/ui";
 import {
@@ -46,15 +44,18 @@ import {
   type GameDeck,
   type TeacherPreferences,
 } from "@lousa-viva/contracts";
+import {
+  ActiveSchoolSelector,
+  useActiveSchool,
+} from "@/components/ActiveSchoolSelector";
 import { useAuth } from "@/components/AuthProvider";
 import { DraftGames } from "@/components/DraftGames";
 import { StartFromScratch } from "@/components/StartFromScratch";
 import { useLocale } from "@/components/LocaleProvider";
 import { useDeckLibrary } from "@/components/DeckLibrary";
 import { SavedDecksOrganizer } from "@/components/SavedDecksOrganizer";
-import { UserMenu } from "@/components/UserMenu";
+import { TeacherPageHeader } from "@/components/TeacherPageHeader";
 import { formatMessage } from "@/lib/i18n";
-import { isLibraryEnabled } from "@/lib/school-library";
 import {
   classifyUnifiedUploadFiles,
   compressImageFileToJpegDataUrl,
@@ -76,7 +77,10 @@ import {
   type ClientAiKey,
   type ClientIngestResult,
 } from "@/lib/client-ingest";
-import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
+import {
+  getActiveAiKeyForTeacher,
+  resolveActiveAiKeyForTeacher,
+} from "@/lib/admin-firestore";
 import {
   isPortableGameDeckShape,
   parseImportedGameDeckJson,
@@ -119,6 +123,7 @@ type TargetCountMode = TargetCountOption | "custom";
 export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const router = useRouter();
   const { user } = useAuth();
+  const activeSchool = useActiveSchool(user?.uid);
   const deckLibrary = useDeckLibrary(user?.uid);
   const { t, formatNumber, locale } = useLocale();
   const [isLoading, setIsLoading] = useState(false);
@@ -589,6 +594,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       targetCountMode === "custom"
         ? parsedCustomTargetCount!
         : targetCountMode;
+    const capturedSchoolId = activeSchool.schoolId;
     setIsLoading(true);
 
     try {
@@ -611,6 +617,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             apiKey: aiKey.apiKey,
             model: aiKey.model,
             provider: aiKey.provider,
+            keyId: aiKey.keyId,
+            scopeType: aiKey.scopeType,
+            schoolId: aiKey.schoolId,
+            teacherUid: user?.uid,
             targetCount,
             titleOverride: lessonTitle.trim() || undefined,
             grade: grade || undefined,
@@ -621,11 +631,23 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       };
 
       if (shouldUseClientSideIngest()) {
-        const aiKey = user?.uid
-          ? await getActiveAiKeyForTeacher(user.uid)
-          : null;
+        const keyResolution = user?.uid
+          ? await resolveActiveAiKeyForTeacher(user.uid, {
+              schoolId: capturedSchoolId,
+            })
+          : { status: "missing_key" as const };
+        const aiKey = keyResolution.status === "ok" ? keyResolution.key : null;
 
         if (selectedImages.length > 0) {
+          if (keyResolution.status === "missing_school_key") {
+            setIngestError(
+              formatMessage(t.errors.missingSchoolAiKey, {
+                school: keyResolution.schoolName,
+              }),
+            );
+            setIsLoading(false);
+            return;
+          }
           if (!aiKey) {
             setIngestError(STATIC_VISION_GUIDANCE_MESSAGE);
             setIsLoading(false);
@@ -645,6 +667,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             questionStyle,
             titleOverride: lessonTitle.trim() || undefined,
             aiKey,
+            usageContext: user?.uid
+              ? { teacherUid: user.uid, usageType: "import_file" }
+              : undefined,
             onProgress: setLoadingMessage,
           });
         } else {
@@ -671,6 +696,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               titleOverride: lessonTitle.trim() || undefined,
               source: "manual_import",
               aiKey,
+              usageContext: user?.uid
+                ? { teacherUid: user.uid, usageType: "import_text" }
+                : undefined,
               onProgress: setLoadingMessage,
             });
           } else {
@@ -680,9 +708,28 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               questionStyle,
               titleOverride: lessonTitle.trim() || undefined,
               aiKey,
+              usageContext: user?.uid
+                ? { teacherUid: user.uid, usageType: "import_text" }
+                : undefined,
               onProgress: setLoadingMessage,
             });
           }
+        }
+
+        if (
+          keyResolution.status === "missing_school_key" &&
+          clientResult.gameDeck.metadata.extractionMode === "deterministic" &&
+          clientResult.gameDeck.questions.length < targetCount
+        ) {
+          const schoolWarn = formatMessage(t.errors.missingSchoolAiKey, {
+            school: keyResolution.schoolName,
+          });
+          clientResult = {
+            ...clientResult,
+            aiWarning: [clientResult.aiWarning, schoolWarn]
+              .filter(Boolean)
+              .join(" "),
+          };
         }
 
         finishClientIngest(clientResult, "manual_import");
@@ -694,7 +741,9 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
 
       if (selectedImages.length > 0) {
         const aiKey = user?.uid
-          ? await getActiveAiKeyForTeacher(user.uid)
+          ? await getActiveAiKeyForTeacher(user.uid, {
+              schoolId: capturedSchoolId,
+            })
           : null;
         if (aiKey) {
           await runVisionWithFirestoreKey(aiKey);
@@ -860,48 +909,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
 
   return (
     <PageShell>
-      <PageHeader
+      <TeacherPageHeader
         className="mb-5 sm:mb-8"
         title={t.launcher.heroTitle}
         subtitle={t.launcher.heroSubtitle}
-        menu={
-          <>
-            <GameButton
-              variant="secondary"
-              accent="indigo"
-              size="sm"
-              href="/j"
-              aria-label={t.launcher.joinWithPinBtn}
-            >
-              <span className="whitespace-nowrap sm:hidden">
-                {t.launcher.joinWithPinShort}
-              </span>
-              <span className="hidden sm:inline">
-                {t.launcher.joinWithPinBtn}
-              </span>
-            </GameButton>
-            {isLibraryEnabled() && (
-              <GameButton
-                variant="secondary"
-                size="sm"
-                href="/library"
-                className="hidden sm:inline-flex"
-              >
-                {t.library.title}
-              </GameButton>
-            )}
-            <GameButton
-              variant="secondary"
-              size="sm"
-              href="/dashboard"
-              leftIcon={<BarChartIcon />}
-              className="hidden sm:inline-flex"
-            >
-              {t.launcher.dashboardBtn}
-            </GameButton>
-            <UserMenu />
-          </>
-        }
       />
 
       {isLoading && (
@@ -950,6 +961,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
               aria-labelledby="import-heading"
               className="mt-5 space-y-4"
             >
+              <ActiveSchoolSelector
+                state={activeSchool}
+                id="launcher-active-school"
+              />
               {/* Upload e Colagem direta de Imagens de Slides (RF02 + RNF01 + RNF02) */}
               <div
                 onPaste={handleImageDropZonePaste}

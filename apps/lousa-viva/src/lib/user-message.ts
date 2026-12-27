@@ -10,20 +10,29 @@ export class UserMessageError extends Error {
 
 /** Provider, protocol and code words that mean nothing to a teacher or student. */
 const TECHNICAL =
-  /firestore|firebase|nvidia|gemini|google|api[\s_-]?key|chave de api|proxy|cors|coop|http|next_public|localhost|servidor node|ooxml|zod|undefined|null|function|identificador|\blote\b|permission|\bfetch|\bnetwork\b|\bat .+:\d+|\/api\/|\(\d{3}\)|AIza|nvapi/i;
+  /firestore|firebase|nvidia|gemini|google|api[\s_-]?key|chave de api|proxy|cors|coop|http|next_public|localhost|servidor node|ooxml|zod|undefined|null|function|identificador|\blote\b|permission|\bfetch|\bnetwork\b|\bat .+:\d+|\/api\/|\(\d{3}\)|AIza|nvapi|\bAQ[A-Za-z0-9._-]{10,}/i;
 
 /** Our own messages are full Portuguese sentences. */
 const OWN_SENTENCE = /^(["“]?\p{Lu}).*[.!]$/su;
 const PORTUGUESE = /[ãõçáéíóúâê]|\b(não|arquivo|imagem|falha|sala|aula|baralho)\b/i;
 
+export type AiServiceErrorReason = "key" | "busy" | "quota_limit";
+
 /** The AI service answered with an error or did not answer. */
 export class AiServiceError extends Error {
   readonly status: number;
+  readonly reason: AiServiceErrorReason;
 
-  constructor(status: number, message: string) {
+  constructor(
+    status: number,
+    message: string,
+    reason?: AiServiceErrorReason,
+  ) {
     super(message);
     this.name = "AiServiceError";
     this.status = status;
+    this.reason =
+      reason ?? ([400, 401, 403, 404].includes(status) ? "key" : "busy");
   }
 }
 
@@ -67,8 +76,9 @@ export function toUserMessage(
   }
   if (error) console.error(error);
   if (error instanceof AiServiceError) {
-    const { aiKey, aiBusy } = getMessages(locale).errors;
-    return [400, 401, 403, 404].includes(error.status) ? aiKey : aiBusy;
+    const { aiKey, aiBusy, aiQuotaLimit } = getMessages(locale).errors;
+    if (error.reason === "quota_limit") return aiQuotaLimit;
+    return error.reason === "key" ? aiKey : aiBusy;
   }
   if (locale !== "pt-BR" || error instanceof TypeError) return fallback;
   const message = (

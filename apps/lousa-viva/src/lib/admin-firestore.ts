@@ -24,8 +24,11 @@ import {
   startAfter,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
+  type Firestore,
   type QueryDocumentSnapshot,
+  type QuerySnapshot,
   type Timestamp,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
@@ -33,6 +36,7 @@ import {
   getDefaultModelForProvider,
   type AiProviderId,
 } from "./ai-providers";
+import { loadTeacherSchoolsContext, pickSchool } from "./school-library";
 import {
   buildCompleteSignupUrl,
   extractFirebaseFunctionErrorInfo,
@@ -149,18 +153,52 @@ export function getTeacherInviteStatus(
   };
 }
 
+export type AdminAiKeyScope = "all_teachers" | "teacher" | "school";
+
 export interface AdminAiKeyRecord {
   keyId: string;
   label: string;
   provider: AiProviderId;
   model: string;
   apiKey: string;
-  scope: "all_teachers" | "teacher";
+  scope: AdminAiKeyScope;
   assignedToUid: string | null;
+  schoolId: string | null;
   active: boolean;
   createdAtIso: string;
   updatedAtIso: string;
 }
+
+export type AiKeyDomainErrorReason =
+  | "school_required"
+  | "school_already_has_active_key"
+  | "duplicate_school_api_key"
+  | "invalid_key_target";
+
+export class AiKeyDomainError extends Error {
+  readonly reason: AiKeyDomainErrorReason;
+
+  constructor(reason: AiKeyDomainErrorReason, message: string) {
+    super(message);
+    this.name = "AiKeyDomainError";
+    this.reason = reason;
+  }
+}
+
+export interface ResolvedTeacherAiKey {
+  keyId: string;
+  apiKey: string;
+  model: string;
+  label: string;
+  provider: AiProviderId;
+  scopeType: "teacher" | "school" | "all_teachers";
+  schoolId: string | null;
+}
+
+export type TeacherAiKeyResolution =
+  | { status: "ok"; key: ResolvedTeacherAiKey }
+  | { status: "missing_school_key"; schoolId: string; schoolName: string }
+  | { status: "missing_key" };
 
 function getSecondaryProvisioningAuth() {
   const primaryApp = getFirebaseApp();
@@ -773,6 +811,117 @@ export async function sendTeacherPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(getFirebaseAuth(), email.trim());
 }
 
+function mapAiKeyDoc(docSnap: QueryDocumentSnapshot): AdminAiKeyRecord {
+  const data = docSnap.data() as {
+    keyId?: string;
+    label?: string;
+    provider?: string;
+    model?: string;
+    apiKey?: string;
+    scope?: AdminAiKeyScope;
+    assignedToUid?: string | null;
+    schoolId?: string | null;
+    active?: boolean;
+    createdAt?: Timestamp;
+    updatedAt?: Timestamp;
+  };
+  const provider: AiProviderId =
+    data.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
+  const scope: AdminAiKeyScope =
+    data.scope === "teacher" || data.scope === "school"
+      ? data.scope
+      : "all_teachers";
+  return {
+    keyId: data.keyId ?? docSnap.id,
+    label: data.label ?? "Chave IA",
+    provider,
+    model: data.model ?? getDefaultModelForProvider(provider),
+    apiKey: data.apiKey ?? "",
+    scope,
+    assignedToUid: scope === "teacher" ? (data.assignedToUid ?? null) : null,
+    schoolId: scope === "school" ? (data.schoolId ?? null) : null,
+    active: data.active !== false,
+    createdAtIso:
+      data.createdAt && typeof data.createdAt.toDate === "function"
+        ? data.createdAt.toDate().toISOString()
+        : new Date().toISOString(),
+    updatedAtIso:
+      data.updatedAt && typeof data.updatedAt.toDate === "function"
+        ? data.updatedAt.toDate().toISOString()
+        : new Date().toISOString(),
+  };
+}
+
+function buildGeneratedKeyId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? `key_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`
+    : `key_${Date.now().toString(36)}`;
+}
+
+export async function listAllAiKeysForAdmin(
+  db: Firestore = getFirebaseDb(),
+): Promise<AdminAiKeyRecord[]> {
+  if (!isFirebaseClientConfigured() && db === undefined) return [];
+  const all: AdminAiKeyRecord[] = [];
+  let cursor: QueryDocumentSnapshot | null = null;
+  do {
+    const snap: QuerySnapshot = await getDocs(
+      query(
+        collection(db, "aiKeys"),
+        orderBy("updatedAt", "desc"),
+        ...(cursor ? [startAfter(cursor)] : []),
+        limit(50),
+      ),
+    );
+    assertListReachedServer(snap);
+    for (const item of snap.docs) {
+      all.push(mapAiKeyDoc(item));
+    }
+    cursor = snap.docs.length === 50 ? snap.docs[49]! : null;
+  } while (cursor);
+  return all;
+}
+
+function assertSchoolKeyConstraints(
+  existingKeys: readonly AdminAiKeyRecord[],
+  target: {
+    schoolId: string;
+    apiKey: string;
+    ignoreKeyIds?: readonly string[];
+    requireUniqueActiveForSchool?: boolean;
+  },
+): void {
+  const ignore = new Set(target.ignoreKeyIds ?? []);
+  const cleanSecret = target.apiKey.trim();
+
+  for (const existing of existingKeys) {
+    if (ignore.has(existing.keyId)) continue;
+    if (existing.scope !== "school") continue;
+
+    if (
+      target.requireUniqueActiveForSchool !== false &&
+      existing.active &&
+      existing.schoolId === target.schoolId
+    ) {
+      throw new AiKeyDomainError(
+        "school_already_has_active_key",
+        "Esta escola já possui uma chave ativa. Troque a chave existente ou desative-a antes de ativar outra.",
+      );
+    }
+
+    if (
+      existing.schoolId &&
+      existing.schoolId !== target.schoolId &&
+      existing.apiKey.trim() === cleanSecret
+    ) {
+      throw new AiKeyDomainError(
+        "duplicate_school_api_key",
+        "Esta chave já está cadastrada em outra escola. Cada escola precisa da própria chave e projeto.",
+      );
+    }
+  }
+}
+
 export async function createAiKey(
   adminUid: string,
   input: {
@@ -780,9 +929,11 @@ export async function createAiKey(
     provider?: AiProviderId;
     model: string;
     apiKey: string;
-    scope: "all_teachers" | "teacher";
+    scope: AdminAiKeyScope;
     assignedToUid?: string | null;
+    schoolId?: string | null;
   },
+  db: Firestore = getFirebaseDb(),
 ): Promise<AdminAiKeyRecord> {
   const provider: AiProviderId =
     input.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
@@ -797,15 +948,28 @@ export async function createAiKey(
     throw new Error("Informe uma chave de API válida (mínimo 10 caracteres).");
   }
 
-  const keyId =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? `key_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`
-      : `key_${Date.now().toString(36)}`;
-
   const assignedToUid =
     input.scope === "teacher" ? input.assignedToUid?.trim() || null : null;
+  const schoolId =
+    input.scope === "school" ? input.schoolId?.trim() || null : null;
 
-  const db = getFirebaseDb();
+  if (input.scope === "school") {
+    if (!schoolId) {
+      throw new AiKeyDomainError(
+        "school_required",
+        "Selecione uma escola para a chave.",
+      );
+    }
+    const existingKeys = await listAllAiKeysForAdmin(db);
+    assertSchoolKeyConstraints(existingKeys, {
+      schoolId,
+      apiKey,
+      requireUniqueActiveForSchool: true,
+    });
+  }
+
+  const keyId = buildGeneratedKeyId();
+
   await setDoc(doc(db, "aiKeys", keyId), {
     keyId,
     label,
@@ -814,6 +978,7 @@ export async function createAiKey(
     apiKey,
     scope: input.scope,
     assignedToUid,
+    schoolId,
     active: true,
     createdBy: adminUid,
     createdAt: serverTimestamp(),
@@ -829,6 +994,113 @@ export async function createAiKey(
     apiKey,
     scope: input.scope,
     assignedToUid,
+    schoolId,
+    active: true,
+    createdAtIso: nowIso,
+    updatedAtIso: nowIso,
+  };
+}
+
+/**
+ * Replaces a school's key atomically so active classes suffer zero interruption
+ * while historical usage records keep referencing the previous keyId.
+ */
+export async function replaceSchoolAiKey(
+  adminUid: string,
+  oldKeyId: string,
+  input: {
+    label?: string;
+    provider?: AiProviderId;
+    model?: string;
+    apiKey: string;
+  },
+  db: Firestore = getFirebaseDb(),
+): Promise<AdminAiKeyRecord> {
+  const oldRef = doc(db, "aiKeys", oldKeyId);
+  const oldSnap = await getDoc(oldRef);
+  if (!oldSnap.exists()) {
+    throw new AiKeyDomainError(
+      "invalid_key_target",
+      "A chave anterior não foi encontrada.",
+    );
+  }
+  const oldData = oldSnap.data() as {
+    scope?: AdminAiKeyScope;
+    schoolId?: string | null;
+    label?: string;
+    provider?: string;
+    model?: string;
+  };
+  if (oldData.scope !== "school" || !oldData.schoolId) {
+    throw new AiKeyDomainError(
+      "invalid_key_target",
+      "Somente chaves vinculadas a uma escola podem ser substituídas por aqui.",
+    );
+  }
+
+  const provider: AiProviderId =
+    input.provider === "nvidia_nim"
+      ? "nvidia_nim"
+      : input.provider === "gemini"
+        ? "gemini"
+        : oldData.provider === "nvidia_nim"
+          ? "nvidia_nim"
+          : "gemini";
+  const label = (input.label ?? oldData.label ?? "Chave da escola")
+    .trim()
+    .slice(0, 120);
+  const model =
+    (input.model ?? oldData.model ?? getDefaultModelForProvider(provider))
+      .trim()
+      .slice(0, 80) || getDefaultModelForProvider(provider);
+  const apiKey = input.apiKey.trim();
+  if (!label) {
+    throw new Error("Informe um nome/rótulo para a chave de IA.");
+  }
+  if (apiKey.length < 10) {
+    throw new Error("Informe uma chave de API válida (mínimo 10 caracteres).");
+  }
+
+  const existingKeys = await listAllAiKeysForAdmin(db);
+  assertSchoolKeyConstraints(existingKeys, {
+    schoolId: oldData.schoolId,
+    apiKey,
+    ignoreKeyIds: [oldKeyId],
+    requireUniqueActiveForSchool: true,
+  });
+
+  const newKeyId = buildGeneratedKeyId();
+  const batch = writeBatch(db);
+  batch.update(oldRef, {
+    active: false,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, "aiKeys", newKeyId), {
+    keyId: newKeyId,
+    label,
+    provider,
+    model,
+    apiKey,
+    scope: "school",
+    assignedToUid: null,
+    schoolId: oldData.schoolId,
+    active: true,
+    createdBy: adminUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+
+  const nowIso = new Date().toISOString();
+  return {
+    keyId: newKeyId,
+    label,
+    provider,
+    model,
+    apiKey,
+    scope: "school",
+    assignedToUid: null,
+    schoolId: oldData.schoolId,
     active: true,
     createdAtIso: nowIso,
     updatedAtIso: nowIso,
@@ -836,10 +1108,13 @@ export async function createAiKey(
 }
 
 export async function listAiKeysForAdmin(
-  maxItems: number = 30,
+  maxItems: number = 50,
+  db: Firestore = getFirebaseDb(),
 ): Promise<AdminAiKeyRecord[]> {
-  if (!isFirebaseClientConfigured()) return [];
-  const db = getFirebaseDb();
+  if (!isFirebaseClientConfigured() && db === undefined) return [];
+  if (maxItems > 50) {
+    return listAllAiKeysForAdmin(db);
+  }
   const safeLimit = Math.max(1, Math.min(50, maxItems));
   const snap = await getDocs(
     query(
@@ -849,127 +1124,198 @@ export async function listAiKeysForAdmin(
     ),
   );
   assertListReachedServer(snap);
-
-  return snap.docs.map((docSnap) => {
-    const data = docSnap.data() as {
-      keyId?: string;
-      label?: string;
-      provider?: string;
-      model?: string;
-      apiKey?: string;
-      scope?: "all_teachers" | "teacher";
-      assignedToUid?: string | null;
-      active?: boolean;
-      createdAt?: Timestamp;
-      updatedAt?: Timestamp;
-    };
-    const provider: AiProviderId =
-      data.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
-    return {
-      keyId: data.keyId ?? docSnap.id,
-      label: data.label ?? "Chave IA",
-      provider,
-      model: data.model ?? getDefaultModelForProvider(provider),
-      apiKey: data.apiKey ?? "",
-      scope: data.scope ?? "all_teachers",
-      assignedToUid: data.assignedToUid ?? null,
-      active: data.active !== false,
-      createdAtIso:
-        data.createdAt && typeof data.createdAt.toDate === "function"
-          ? data.createdAt.toDate().toISOString()
-          : new Date().toISOString(),
-      updatedAtIso:
-        data.updatedAt && typeof data.updatedAt.toDate === "function"
-          ? data.updatedAt.toDate().toISOString()
-          : new Date().toISOString(),
-    };
-  });
+  return snap.docs.map(mapAiKeyDoc);
 }
 
 export async function toggleAiKeyActive(
   keyId: string,
   active: boolean,
+  db: Firestore = getFirebaseDb(),
 ): Promise<void> {
-  const db = getFirebaseDb();
-  await updateDoc(doc(db, "aiKeys", keyId), {
+  const ref = doc(db, "aiKeys", keyId);
+  if (active) {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const data = snap.data() as {
+        scope?: AdminAiKeyScope;
+        schoolId?: string | null;
+        apiKey?: string;
+      };
+      if (data.scope === "school" && data.schoolId) {
+        const existingKeys = await listAllAiKeysForAdmin(db);
+        assertSchoolKeyConstraints(existingKeys, {
+          schoolId: data.schoolId,
+          apiKey: data.apiKey ?? "",
+          ignoreKeyIds: [keyId],
+          requireUniqueActiveForSchool: true,
+        });
+      }
+    }
+  }
+  await updateDoc(ref, {
     active,
     updatedAt: serverTimestamp(),
   });
 }
 
-export async function deleteAiKey(keyId: string): Promise<void> {
-  const db = getFirebaseDb();
+export async function deleteAiKey(
+  keyId: string,
+  db: Firestore = getFirebaseDb(),
+): Promise<void> {
   await deleteDoc(doc(db, "aiKeys", keyId));
 }
 
-export async function getActiveAiKeyForTeacher(uid: string): Promise<{
-  apiKey: string;
-  model: string;
-  label: string;
-  provider: AiProviderId;
-} | null> {
-  if (!isFirebaseClientConfigured() || !uid) {
-    return null;
+function pickDeterministicKeyDoc(
+  docs: readonly QueryDocumentSnapshot[],
+  filter?: (data: DocumentData) => boolean,
+): QueryDocumentSnapshot | null {
+  const matching = docs.filter((docSnap) => {
+    const data = docSnap.data() as { apiKey?: string };
+    return Boolean(data.apiKey) && (!filter || filter(data));
+  });
+  if (matching.length === 0) return null;
+  matching.sort((a, b) => {
+    const aUpdated = a.data().updatedAt?.toMillis?.() ?? 0;
+    const bUpdated = b.data().updatedAt?.toMillis?.() ?? 0;
+    if (aUpdated !== bUpdated) return bUpdated - aUpdated;
+    return a.id.localeCompare(b.id);
+  });
+  return matching[0]!;
+}
+
+function mapDocToResolvedKey(
+  docSnap: QueryDocumentSnapshot,
+  scopeType: "teacher" | "school" | "all_teachers",
+  schoolId: string | null,
+  fallbackLabel: string,
+): ResolvedTeacherAiKey {
+  const data = docSnap.data() as {
+    keyId?: string;
+    apiKey?: string;
+    model?: string;
+    label?: string;
+    provider?: string;
+  };
+  const provider: AiProviderId =
+    data.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
+  return {
+    keyId: data.keyId ?? docSnap.id,
+    apiKey: data.apiKey ?? "",
+    model: data.model ?? getDefaultModelForProvider(provider),
+    label: data.label ?? fallbackLabel,
+    provider,
+    scopeType,
+    schoolId,
+  };
+}
+
+export async function resolveActiveAiKeyForTeacher(
+  uid: string,
+  options: { schoolId?: string | null; db?: Firestore } = {},
+): Promise<TeacherAiKeyResolution> {
+  if (!uid || (!options.db && !isFirebaseClientConfigured())) {
+    return { status: "missing_key" };
   }
-  const db = getFirebaseDb();
+  const db = options.db ?? getFirebaseDb();
 
   try {
+    // 1. Personal teacher key wins over school and general keys.
     const personalSnap = await getDocs(
       query(
         collection(db, "aiKeys"),
         where("active", "==", true),
+        where("scope", "==", "teacher"),
         where("assignedToUid", "==", uid),
         limit(5),
       ),
     );
-    for (const docSnap of personalSnap.docs) {
-      const data = docSnap.data() as {
-        apiKey?: string;
-        model?: string;
-        label?: string;
-        provider?: string;
+    const personalDoc = pickDeterministicKeyDoc(
+      personalSnap.docs,
+      (d) => d.scope === "teacher",
+    );
+    if (personalDoc) {
+      return {
+        status: "ok",
+        key: mapDocToResolvedKey(personalDoc, "teacher", null, "Chave pessoal"),
       };
-      if (data.apiKey) {
-        const provider: AiProviderId =
-          data.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
-        return {
-          apiKey: data.apiKey,
-          model: data.model ?? getDefaultModelForProvider(provider),
-          label: data.label ?? "Chave pessoal",
-          provider,
-        };
-      }
     }
 
+    // 2. Teacher's linked schools: resolve key for active school in use, never falling back to general.
+    const schoolsCtx = await loadTeacherSchoolsContext(uid, db);
+    if (schoolsCtx.schools.length > 0) {
+      const requestedSchool = options.schoolId
+        ? schoolsCtx.schools.find((s) => s.schoolId === options.schoolId)
+        : undefined;
+      const fallbackSchoolId = pickSchool(uid, schoolsCtx.schools);
+      const effectiveSchool =
+        requestedSchool ??
+        schoolsCtx.schools.find((s) => s.schoolId === fallbackSchoolId) ??
+        schoolsCtx.schools[0]!;
+
+      const schoolSnap = await getDocs(
+        query(
+          collection(db, "aiKeys"),
+          where("active", "==", true),
+          where("scope", "==", "school"),
+          where("schoolId", "==", effectiveSchool.schoolId),
+          limit(5),
+        ),
+      );
+      const schoolDoc = pickDeterministicKeyDoc(schoolSnap.docs);
+      if (schoolDoc) {
+        return {
+          status: "ok",
+          key: mapDocToResolvedKey(
+            schoolDoc,
+            "school",
+            effectiveSchool.schoolId,
+            effectiveSchool.name,
+          ),
+        };
+      }
+      return {
+        status: "missing_school_key",
+        schoolId: effectiveSchool.schoolId,
+        schoolName: effectiveSchool.name,
+      };
+    }
+
+    if (schoolsCtx.hasLinkedSchools) {
+      return { status: "missing_key" };
+    }
+
+    // 3. General key applies only to teachers without linked schools.
     const sharedSnap = await getDocs(
       query(
         collection(db, "aiKeys"),
         where("active", "==", true),
         where("scope", "==", "all_teachers"),
-        limit(5),
+        limit(10),
       ),
     );
-    for (const docSnap of sharedSnap.docs) {
-      const data = docSnap.data() as {
-        apiKey?: string;
-        model?: string;
-        label?: string;
-        provider?: string;
+    const sharedDoc = pickDeterministicKeyDoc(sharedSnap.docs);
+    if (sharedDoc) {
+      return {
+        status: "ok",
+        key: mapDocToResolvedKey(
+          sharedDoc,
+          "all_teachers",
+          null,
+          "Chave compartilhada",
+        ),
       };
-      if (data.apiKey) {
-        const provider: AiProviderId =
-          data.provider === "nvidia_nim" ? "nvidia_nim" : "gemini";
-        return {
-          apiKey: data.apiKey,
-          model: data.model ?? getDefaultModelForProvider(provider),
-          label: data.label ?? "Chave compartilhada",
-          provider,
-        };
-      }
     }
   } catch {
-    return null;
+    return { status: "missing_key" };
   }
 
-  return null;
+  return { status: "missing_key" };
+}
+
+export async function getActiveAiKeyForTeacher(
+  uid: string,
+  options: { schoolId?: string | null; db?: Firestore } = {},
+): Promise<ResolvedTeacherAiKey | null> {
+  const res = await resolveActiveAiKeyForTeacher(uid, options);
+  return res.status === "ok" ? res.key : null;
 }
