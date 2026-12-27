@@ -1087,7 +1087,20 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     errorPrefix: "Could not proceed:",
     section1Title: "Import a lesson (images, PDF, PPTX, text or JSON)",
     section1Subtitle:
-      "Upload up to {max} slide images, pick a file (.pdf, .pptx, .txt, .json), or paste content below.",
+      "Upload up to {max} slide images or one file (.pdf, .pptx, .txt, .json), or paste content below.",
+    uploadLabel: "Lesson images or file",
+    uploadHintMobile:
+      "Accepts up to {max} images (.png, .jpg, .webp) or 1 file (.pdf, .pptx, .txt, .json).",
+    uploadBtn: "Upload images or file",
+    uploadAddImagesBtn: "Add more images ({count}/{max})",
+    uploadMixedWarning:
+      "Upload images or 1 file at a time. \"{name}\" was selected.",
+    uploadExtraDocsWarning:
+      "Only 1 file can be uploaded at a time. {count} extra file(s) ignored.",
+    uploadUnsupportedError:
+      "Unsupported format: {names}. Upload images (.png, .jpg, .webp) or a file (.pdf, .pptx, .txt, .json).",
+    uploadFileSelectedStatus: "Selected file: {name}.",
+    uploadFileRemovedStatus: "File removed.",
     imagesLabel: "Slide images or screenshots (up to {max})",
     imagesHintMobile:
       "Accepts .png, .jpg and .webp. Choose from your gallery or take a photo.",

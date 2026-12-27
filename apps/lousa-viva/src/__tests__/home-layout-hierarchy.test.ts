@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 
+import { UNIFIED_UPLOAD_ACCEPT } from "@/lib/client-image-ingest";
 import { AuthProvider } from "@/components/AuthProvider";
 import { LauncherClient } from "@/components/LauncherClient";
 import { LocaleProvider } from "@/components/LocaleProvider";
@@ -64,12 +65,12 @@ describe("Home Layout Hierarchy & Visual Disposition (SDD 2026-12-22)", () => {
     expect(html).toContain("sticky bottom-0");
   });
 
-  it("replaces the browser file picker with a translated button", () => {
+  it("replaces separate pickers with one unified translated upload button", () => {
     const html = renderHome(false);
 
-    expect(html).toContain(PT_BR_MESSAGES.launcher.chooseFileBtn);
-    expect(html).toContain(PT_BR_MESSAGES.launcher.noFileChosen);
+    expect(html).toContain(PT_BR_MESSAGES.launcher.uploadBtn);
     expect(html).toMatch(/id="lesson-file"[^>]*class="sr-only"/);
+    expect(html.match(/type="file"/g) ?? []).toHaveLength(1);
   });
 
   it("CT02: keeps Integration Simulator (Dev) out of the professor header and places it in a dedicated dev footer only when enabled", () => {
@@ -119,7 +120,7 @@ describe("Home Layout Hierarchy & Visual Disposition (SDD 2026-12-22)", () => {
 
     // Import limits preserved
     expect(html).toContain(PT_BR_MESSAGES.launcher.uploadLimitsHint);
-    expect(html).toContain('accept=".pdf,.pptx,.txt,.json,.aulaplay.json"');
+    expect(html).toContain(`accept="${UNIFIED_UPLOAD_ACCEPT}"`);
   });
 
   it("CT10 & CA11: preserves 1:1 pt-BR/en-US dictionary parity for all launcher keys", () => {

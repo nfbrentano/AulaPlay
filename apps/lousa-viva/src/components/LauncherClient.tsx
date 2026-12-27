@@ -56,10 +56,12 @@ import { UserMenu } from "@/components/UserMenu";
 import { formatMessage } from "@/lib/i18n";
 import { isLibraryEnabled } from "@/lib/school-library";
 import {
+  classifyUnifiedUploadFiles,
   compressImageFileToJpegDataUrl,
   extractClipboardFiles,
   filterSlideImageBatch,
   MAX_LAUNCHER_IMAGES,
+  UNIFIED_UPLOAD_ACCEPT,
 } from "@/lib/client-image-ingest";
 import {
   buildApiUrl,
@@ -157,8 +159,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
 
   const [extensionDetailsOpen, setExtensionDetailsOpen] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
   const selectedImagesRef = useRef<SelectedSlideImage[]>([]);
   const preferencesRef = useRef<TeacherPreferences>(preferences);
   const prefsMutationSeqRef = useRef(0);
@@ -408,8 +409,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
       }));
 
       setSelectedFile(null);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
+      if (uploadInputRef.current) {
+        uploadInputRef.current.value = "";
       }
       setIngestError(null);
 
@@ -448,9 +449,73 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     };
   }, [appendSlideImages]);
 
-  function handleImageFileChange(event: ChangeEvent<HTMLInputElement>) {
+  function handleUnifiedUpload(
+    incomingFiles: File[],
+    sourceLabel: "selecionada" | "colada",
+  ) {
+    if (incomingFiles.length === 0) return;
+
+    const result = classifyUnifiedUploadFiles(incomingFiles);
+    const warnings: string[] = [];
+
+    if (result.rejectedNames.length > 0) {
+      warnings.push(
+        formatMessage(t.launcher.uploadUnsupportedError, {
+          names: result.rejectedNames.join(", "),
+        }),
+      );
+    }
+
+    if (result.kind === "document" && result.document) {
+      if (selectedImagesRef.current.length > 0) {
+        for (const item of selectedImagesRef.current) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+        setSelectedImages([]);
+      }
+      setSelectedFile(result.document);
+      setIngestError(null);
+      if (result.mixedWarning) {
+        warnings.push(
+          formatMessage(t.launcher.uploadMixedWarning, {
+            name: result.document.name,
+          }),
+        );
+      }
+      if (result.extraDocumentsCount > 0) {
+        warnings.push(
+          formatMessage(t.launcher.uploadExtraDocsWarning, {
+            count: result.extraDocumentsCount,
+          }),
+        );
+      }
+      setImageRejectionError(warnings.length > 0 ? warnings.join(" ") : null);
+      setImageStatusAnnouncement(
+        formatMessage(t.launcher.uploadFileSelectedStatus, {
+          name: result.document.name,
+        }),
+      );
+      return;
+    }
+
+    if (result.kind === "images") {
+      appendSlideImages(result.images, sourceLabel);
+      if (warnings.length > 0) {
+        setImageRejectionError((prev) =>
+          [prev, ...warnings].filter(Boolean).join(" "),
+        );
+      }
+      return;
+    }
+
+    if (warnings.length > 0) {
+      setImageRejectionError(warnings.join(" "));
+    }
+  }
+
+  function handleUnifiedFileChange(event: ChangeEvent<HTMLInputElement>) {
     const files = event.target.files ? Array.from(event.target.files) : [];
-    appendSlideImages(files, "selecionada");
+    handleUnifiedUpload(files, "selecionada");
     event.target.value = "";
   }
 
@@ -477,7 +542,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     const files = event.dataTransfer?.files
       ? Array.from(event.dataTransfer.files)
       : [];
-    appendSlideImages(files, "selecionada");
+    handleUnifiedUpload(files, "selecionada");
   }
 
   function handleRemoveImage(imageId: string) {
@@ -899,18 +964,18 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <label
-                      htmlFor="lesson-images"
+                      htmlFor="lesson-file"
                       className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
                     >
-                      {formatMessage(t.launcher.imagesLabel, {
-                        max: MAX_LAUNCHER_IMAGES,
-                      })}
+                      {t.launcher.uploadLabel}
                     </label>
                     <p
-                      id="lesson-images-hint"
+                      id="lesson-file-hint"
                       className="mt-0.5 text-xs text-slate-600 dark:text-slate-400"
                     >
-                      {t.launcher.imagesHintMobile}
+                      {formatMessage(t.launcher.uploadHintMobile, {
+                        max: MAX_LAUNCHER_IMAGES,
+                      })}
                       <span className="pointer-fine-only">
                         {" "}
                         {t.launcher.imagesHintDesktopPrefix}{" "}
@@ -927,29 +992,29 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                   </div>
                   <div className="flex flex-wrap shrink-0 items-center gap-2">
                     <input
-                      ref={imageInputRef}
-                      id="lesson-images"
-                      name="images"
+                      ref={uploadInputRef}
+                      id="lesson-file"
+                      name="file"
                       type="file"
-                      accept="image/png,image/jpeg,image/webp"
+                      accept={UNIFIED_UPLOAD_ACCEPT}
                       multiple
-                      aria-describedby="lesson-images-hint"
-                      onChange={handleImageFileChange}
+                      aria-describedby="lesson-file-hint"
+                      onChange={handleUnifiedFileChange}
                       className="sr-only"
                     />
                     <GameButton
                       variant="secondary"
                       accent="indigo"
                       size="sm"
-                      disabled={
-                        isLoading || selectedImages.length >= MAX_LAUNCHER_IMAGES
-                      }
-                      onClick={() => imageInputRef.current?.click()}
+                      disabled={isLoading}
+                      onClick={() => uploadInputRef.current?.click()}
                     >
-                      {formatMessage(t.launcher.selectPhotosBtn, {
-                        count: selectedImages.length,
-                        max: MAX_LAUNCHER_IMAGES,
-                      })}
+                      {selectedImages.length > 0
+                        ? formatMessage(t.launcher.uploadAddImagesBtn, {
+                            count: selectedImages.length,
+                            max: MAX_LAUNCHER_IMAGES,
+                          })
+                        : t.launcher.uploadBtn}
                     </GameButton>
                     {selectedImages.length > 0 && (
                       <GameButton
@@ -1024,60 +1089,44 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     ))}
                   </ul>
                 )}
+                {selectedFile && selectedImages.length === 0 && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+                    <span className="min-w-0 truncate text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      {selectedFile.name}
+                    </span>
+                    <GameButton
+                      variant="danger"
+                      size="sm"
+                      disabled={isLoading}
+                      onClick={() => {
+                        setSelectedFile(null);
+                        setImageRejectionError(null);
+                        setImageStatusAnnouncement(
+                          t.launcher.uploadFileRemovedStatus,
+                        );
+                        if (uploadInputRef.current) {
+                          uploadInputRef.current.value = "";
+                        }
+                      }}
+                    >
+                      {t.common.remove}
+                    </GameButton>
+                  </div>
+                )}
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field id="lesson-title" label={t.launcher.titleOptionalLabel}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      name="title"
-                      type="text"
-                      value={lessonTitle}
-                      onChange={(e) => setLessonTitle(e.target.value)}
-                      placeholder={t.launcher.titlePlaceholder}
-                    />
-                  )}
-                </Field>
-
-                <Field id="lesson-file" label={t.launcher.fileInputLabel}>
-                  {(control) => (
-                    <>
-                      <input
-                        {...control}
-                        ref={fileInputRef}
-                        name="file"
-                        type="file"
-                        accept=".pdf,.pptx,.txt,.json,.aulaplay.json"
-                        onChange={(e) => {
-                          const nextFile = e.target.files?.[0] ?? null;
-                          setSelectedFile(nextFile);
-                          if (nextFile && selectedImages.length > 0) {
-                            handleClearAllImages();
-                          }
-                        }}
-                        tabIndex={-1}
-                        className="sr-only"
-                      />
-                      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                        <GameButton
-                          variant="secondary"
-                          accent="indigo"
-                          size="sm"
-                          disabled={isLoading}
-                          onClick={() => fileInputRef.current?.click()}
-                          className="shrink-0"
-                        >
-                          {t.launcher.chooseFileBtn}
-                        </GameButton>
-                        <span className="max-w-full truncate text-sm text-slate-600 dark:text-slate-400">
-                          {selectedFile?.name ?? t.launcher.noFileChosen}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </Field>
-              </div>
+              <Field id="lesson-title" label={t.launcher.titleOptionalLabel}>
+                {(control) => (
+                  <input
+                    {...control}
+                    name="title"
+                    type="text"
+                    value={lessonTitle}
+                    onChange={(e) => setLessonTitle(e.target.value)}
+                    placeholder={t.launcher.titlePlaceholder}
+                  />
+                )}
+              </Field>
 
               <Field
                 id="lesson-grade"
@@ -1250,7 +1299,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                     size="sm"
                     onClick={() => {
                       setSelectedFile(null);
-                      if (fileInputRef.current) fileInputRef.current.value = "";
+                      if (uploadInputRef.current) uploadInputRef.current.value = "";
                     }}
                   >
                     {formatMessage(t.launcher.removeFileBtn, {

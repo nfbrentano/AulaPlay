@@ -3,6 +3,87 @@ export const MAX_CLIENT_IMAGE_DIMENSION = 1280;
 export const CLIENT_IMAGE_JPEG_QUALITY = 0.78;
 export const MAX_CLIENT_RAW_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MB pre-compression safety guard
 
+export const SUPPORTED_DOCUMENT_EXTENSIONS = [
+  ".pdf",
+  ".pptx",
+  ".txt",
+  ".json",
+] as const;
+
+export const UNIFIED_UPLOAD_ACCEPT =
+  "image/png,image/jpeg,image/webp,.pdf,.pptx,.txt,.json,.aulaplay.json";
+
+export function isSupportedLessonDocument(file: { name: string }): boolean {
+  const lower = file.name.trim().toLowerCase();
+  return SUPPORTED_DOCUMENT_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+export interface UnifiedUploadClassification<
+  T extends { name: string; type: string; size?: number },
+> {
+  kind: "document" | "images" | "empty";
+  document: T | null;
+  images: T[];
+  rejectedNames: string[];
+  mixedWarning: boolean;
+  extraDocumentsCount: number;
+}
+
+/** Splits a mixed selection/drop into a single lesson document or a batch of slide images. */
+export function classifyUnifiedUploadFiles<
+  T extends { name: string; type: string; size?: number },
+>(files: readonly T[]): UnifiedUploadClassification<T> {
+  const documents: T[] = [];
+  const images: T[] = [];
+  const rejectedNames: string[] = [];
+
+  for (const file of files) {
+    if (isSupportedLessonDocument(file)) {
+      documents.push(file);
+      continue;
+    }
+    const ext = extractExtension(file.name);
+    const normalizedType = file.type?.trim().toLowerCase() || "";
+    const looksLikeSupportedImage =
+      (ext && ext in EXTENSION_TO_MIME && (!normalizedType || ALLOWED_MIME_SET.has(normalizedType))) ||
+      (!ext && ALLOWED_MIME_SET.has(normalizedType));
+    if (looksLikeSupportedImage) {
+      images.push(file);
+    } else {
+      rejectedNames.push(file.name?.trim() || "arquivo");
+    }
+  }
+
+  if (documents.length > 0) {
+    return {
+      kind: "document",
+      document: documents[0]!,
+      images: [],
+      rejectedNames,
+      mixedWarning: images.length > 0,
+      extraDocumentsCount: Math.max(0, documents.length - 1),
+    };
+  }
+  if (images.length > 0) {
+    return {
+      kind: "images",
+      document: null,
+      images,
+      rejectedNames,
+      mixedWarning: false,
+      extraDocumentsCount: 0,
+    };
+  }
+  return {
+    kind: "empty",
+    document: null,
+    images: [],
+    rejectedNames,
+    mixedWarning: false,
+    extraDocumentsCount: 0,
+  };
+}
+
 export type SupportedClientImageMime =
   | "image/png"
   | "image/jpeg"
