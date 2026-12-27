@@ -20,7 +20,7 @@
 | ID | Descrição | Prioridade | CAs |
 |----|-----------|------------|-----|
 | RF01 | Manter as opções rápidas `4`, `6 (padrão)` e `10` e adicionar uma quarta opção de rádio ("Outra" / "Custom") com campo numérico para digitar a quantidade desejada (`1` a `50`) | P0 | CA01, CA02 |
-| RF02 | Ao focar ou digitar no campo numérico da quarta opção, selecioná-la automaticamente | P1 | CA01 |
+| RF02 | Exibir o campo numérico padronizado via componente `Field` logo abaixo do grupo quando a quarta opção está selecionada | P1 | CA01 |
 | RF03 | Validar que a quantidade digitada é um número inteiro entre `1` e `50`; se vazia ou inválida ao enviar, exibir erro claro em pt-BR e en-US sem disparar a geração | P0 | CA03 |
 | RF04 | Elevar `MAX_AI_TARGET_COUNT` de `10` para `50` (alinhado a `MAX_QUESTIONS_PER_GAME = 50` e `MAX_PUBLISHED_QUESTIONS = 50`), preservando o padrão `6` e o mínimo `1` | P0 | CA04 |
 | RF05 | Garantir compatibilidade de `i18n` em pt-BR e en-US e usabilidade por teclado | P0 | CA05 |
@@ -29,7 +29,7 @@
 
 | ID | Descrição | Prioridade | CAs |
 |----|-----------|------------|-----|
-| RNF01 | Campo numérico com `font-size: 16px` no celular (`text-base sm:text-xs`) para evitar zoom automático no iOS | P1 | CA05 |
+| RNF01 | Campo numérico via componente `Field` (`min-h-[44px]` e `text-base` para evitar zoom automático no iOS) | P1 | CA05 |
 | RNF02 | Não altera `firestore.rules`, `firestore.indexes.json` nem o comportamento padrão da extensão do Chrome | P0 | CA04 |
 | RNF03 | Não altera o comportamento quando o professor escolhe `4`, `6` ou `10` | P0 | CA01 |
 

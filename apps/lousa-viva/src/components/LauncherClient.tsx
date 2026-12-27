@@ -1171,59 +1171,55 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                       </label>
                     );
                   })}
-                  <div
-                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition ${targetCountMode === "custom"
+                  <label
+                    htmlFor="target-count-custom"
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${targetCountMode === "custom"
                       ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-200"
                       : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                       }`}
                   >
-                    <label
-                      htmlFor="target-count-custom"
-                      className="inline-flex cursor-pointer items-center gap-2"
-                    >
-                      <input
-                        id="target-count-custom"
-                        type="radio"
-                        name="targetCount"
-                        value="custom"
-                        checked={targetCountMode === "custom"}
-                        onChange={() => setTargetCountMode("custom")}
-                        className="accent-indigo-600"
-                      />
-                      <span>{t.launcher.questionCountCustomOption}</span>
-                    </label>
                     <input
-                      id="target-count-custom-input"
-                      type="number"
-                      inputMode="numeric"
-                      min={MIN_AI_TARGET_COUNT}
-                      max={MAX_AI_TARGET_COUNT}
-                      step={1}
-                      value={customTargetCount}
-                      aria-label={formatMessage(
-                        t.launcher.questionCountCustomInputLabel,
-                        {
-                          min: MIN_AI_TARGET_COUNT,
-                          max: MAX_AI_TARGET_COUNT,
-                        },
-                      )}
-                      placeholder={t.launcher.questionCountCustomPlaceholder}
-                      onFocus={() => setTargetCountMode("custom")}
-                      onChange={(e) => {
-                        setTargetCountMode("custom");
-                        setCustomTargetCount(e.target.value);
-                      }}
-                      className="w-20 rounded-md border border-slate-300 bg-white px-2 py-1 text-base font-semibold text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 sm:text-xs dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100"
+                      id="target-count-custom"
+                      type="radio"
+                      name="targetCount"
+                      value="custom"
+                      checked={targetCountMode === "custom"}
+                      onChange={() => setTargetCountMode("custom")}
+                      className="accent-indigo-600"
                     />
-                  </div>
+                    <span>{t.launcher.questionCountCustomOption}</span>
+                  </label>
                 </div>
                 {targetCountMode === "custom" && (
-                  <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-                    {formatMessage(t.launcher.questionCountCustomHint, {
+                  <Field
+                    id="target-count-custom-input"
+                    label={formatMessage(
+                      t.launcher.questionCountCustomInputLabel,
+                      {
+                        min: MIN_AI_TARGET_COUNT,
+                        max: MAX_AI_TARGET_COUNT,
+                      },
+                    )}
+                    hint={formatMessage(t.launcher.questionCountCustomHint, {
                       min: MIN_AI_TARGET_COUNT,
                       max: MAX_AI_TARGET_COUNT,
                     })}
-                  </p>
+                    className="mt-2.5 max-w-[16rem]"
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="number"
+                        inputMode="numeric"
+                        min={MIN_AI_TARGET_COUNT}
+                        max={MAX_AI_TARGET_COUNT}
+                        step={1}
+                        value={customTargetCount}
+                        placeholder={t.launcher.questionCountCustomPlaceholder}
+                        onChange={(e) => setCustomTargetCount(e.target.value)}
+                      />
+                    )}
+                  </Field>
                 )}
               </fieldset>
 
