@@ -1199,7 +1199,7 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     createBtn: "Create",
     deleteFolderAria: "Delete folder {name}",
     emptyFolderHint:
-      "Empty folder. To keep a deck here, use \"Move to folder\" in its menu.",
+      "Empty folder. Drag a deck here or use \"Move to folder\" in its menu.",
     ungroupedTitle: "Other decks",
     questionsMeta: "{count} question(s)",
     toggleFavoriteAddAria: "Add {title} to favorites",

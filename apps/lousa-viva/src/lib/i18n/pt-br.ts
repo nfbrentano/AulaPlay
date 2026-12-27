@@ -1211,7 +1211,7 @@ export const PT_BR_MESSAGES = {
     createBtn: "Criar",
     deleteFolderAria: "Excluir pasta {name}",
     emptyFolderHint:
-      "Pasta vazia. Para guardar um baralho aqui, use \"Mover para pasta\" no menu dele.",
+      "Pasta vazia. Arraste um baralho para cá ou use \"Mover para pasta\" no menu dele.",
     ungroupedTitle: "Lista geral",
     questionsMeta: "{count} pergunta(s)",
     toggleFavoriteAddAria: "Adicionar {title} aos favoritos",

@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -35,8 +36,12 @@ import {
   partitionDecksByPreferences,
   removeDeckFromFolder,
   renameFolder,
+  resolveDeckDropAction,
   toggleFavoriteDeck,
 } from "@/lib/teacher-preferences";
+
+const DECK_DRAG_MIME = "application/x-aulaplay-deck-id";
+const GENERAL_DROP_KEY = "__general__";
 
 interface SavedDecksOrganizerProps {
   decks: SavedTeacherDeck[];
@@ -83,6 +88,8 @@ export function SavedDecksOrganizer({
   // Keyed by `${sectionPrefix}:${deckId}` so Favorites and Folder cards track menu state independently.
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [moveSubmenuOpen, setMoveSubmenuOpen] = useState(false);
+  const [draggingDeckId, setDraggingDeckId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
 
   const newFolderInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
@@ -91,6 +98,14 @@ export function SavedDecksOrganizer({
   const partitioned = useMemo(
     () => partitionDecksByPreferences(decks, preferences),
     [decks, preferences],
+  );
+  const knownDeckIds = useMemo(
+    () => new Set(decks.map((d) => d.deckId)),
+    [decks],
+  );
+  const knownFolderIds = useMemo(
+    () => new Set(preferences.folders.map((f) => f.id)),
+    [preferences.folders],
   );
 
   useEffect(() => {
@@ -255,16 +270,79 @@ export function SavedDecksOrganizer({
     }));
   }
 
+  function hasDeckDrag(event: DragEvent<HTMLElement>): boolean {
+    if (draggingDeckId) return true;
+    return Array.from(event.dataTransfer.types).includes(DECK_DRAG_MIME);
+  }
+
+  function clearDragState() {
+    setDraggingDeckId(null);
+    setDropTarget(null);
+  }
+
+  function handleDeckDragStart(
+    event: DragEvent<HTMLLIElement>,
+    deckId: string,
+  ) {
+    if (isLoading || !hasFolders) {
+      event.preventDefault();
+      return;
+    }
+    setOpenMenuKey(null);
+    setMoveSubmenuOpen(false);
+    setDraggingDeckId(deckId);
+    event.dataTransfer.setData(DECK_DRAG_MIME, deckId);
+    event.dataTransfer.setData("text/plain", deckId);
+    event.dataTransfer.effectAllowed = "move";
+  }
+
+  function handleDropOnTarget(
+    event: DragEvent<HTMLElement>,
+    targetFolderId: string | null,
+  ) {
+    if (!hasDeckDrag(event)) return;
+    event.preventDefault();
+    const deckId =
+      event.dataTransfer.getData(DECK_DRAG_MIME) || draggingDeckId || "";
+    clearDragState();
+    const action = resolveDeckDropAction({
+      deckId,
+      targetFolderId,
+      knownDeckIds,
+      folderIdByDeckId: partitioned.folderIdByDeckId,
+      knownFolderIds,
+    });
+    if (!action) return;
+    if (action.kind === "move") {
+      handleMoveToFolder(deckId, action.folderId);
+    } else {
+      handleRemoveFromFolder(deckId);
+    }
+  }
+
+  function handleDragLeaveZone(event: DragEvent<HTMLElement>) {
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    setDropTarget(null);
+  }
+
   function renderDeckCard(saved: SavedTeacherDeck, sectionKey: string) {
     const isFavorite = partitioned.favoriteSet.has(saved.deckId);
     const currentFolderId = partitioned.folderIdByDeckId.get(saved.deckId);
     const menuKey = `${sectionKey}:${saved.deckId}`;
     const isMenuOpen = openMenuKey === menuKey;
+    const canDrag = hasFolders && !isLoading;
+    const isDragging = draggingDeckId === saved.deckId;
 
     return (
       <li
         key={menuKey}
-        className="flex flex-col sm:flex-row sm:items-center lg:flex-col lg:items-stretch justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50"
+        draggable={canDrag}
+        onDragStart={(e) => handleDeckDragStart(e, saved.deckId)}
+        onDragEnd={clearDragState}
+        className={`flex flex-col sm:flex-row sm:items-center lg:flex-col lg:items-stretch justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition dark:border-slate-800 dark:bg-slate-800/50 ${
+          canDrag ? "cursor-grab active:cursor-grabbing" : ""
+        } ${isDragging ? "opacity-60" : ""}`}
       >
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
           <GameButton
@@ -557,12 +635,25 @@ export function SavedDecksOrganizer({
                 const isCollapsed = Boolean(collapsedFolderIds[folder.id]);
                 const isEditing = editingFolderId === folder.id;
                 const panelId = `folder-panel-${folder.id}`;
+                const isDropActive = dropTarget === folder.id;
 
                 return (
                   <div
                     key={folder.id}
                     data-folder-id={folder.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/40 p-3 dark:border-slate-800 dark:bg-slate-950/40"
+                    onDragOver={(e) => {
+                      if (!hasDeckDrag(e) || isLoading) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dropTarget !== folder.id) setDropTarget(folder.id);
+                    }}
+                    onDragLeave={handleDragLeaveZone}
+                    onDrop={(e) => handleDropOnTarget(e, folder.id)}
+                    className={`rounded-xl border p-3 transition ${
+                      isDropActive
+                        ? "border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-500/40 dark:border-indigo-400 dark:bg-indigo-950/40"
+                        : "border-slate-200 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-950/40"
+                    }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -679,7 +770,30 @@ export function SavedDecksOrganizer({
             </div>
           )}
 
-          <div>
+          <div
+            onDragOver={(e) => {
+              if (
+                !hasDeckDrag(e) ||
+                isLoading ||
+                !draggingDeckId ||
+                !partitioned.folderIdByDeckId.has(draggingDeckId)
+              ) {
+                return;
+              }
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (dropTarget !== GENERAL_DROP_KEY) {
+                setDropTarget(GENERAL_DROP_KEY);
+              }
+            }}
+            onDragLeave={handleDragLeaveZone}
+            onDrop={(e) => handleDropOnTarget(e, null)}
+            className={`rounded-xl transition ${
+              dropTarget === GENERAL_DROP_KEY
+                ? "bg-indigo-50/70 p-2 ring-2 ring-indigo-500/40 dark:bg-indigo-950/40"
+                : ""
+            }`}
+          >
             {(hasFavorites || hasFolders) && (
               <div className="mb-2 flex items-center gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">

@@ -23,6 +23,7 @@ import {
   pruneDeletedDeckFromPreferences,
   removeDeckFromFolder,
   renameFolder,
+  resolveDeckDropAction,
   toggleFavoriteDeck,
 } from "@/lib/teacher-preferences";
 
@@ -315,5 +316,82 @@ describe("Teacher Favorites & Folders (SDD 2026-12-22)", () => {
     expect(html).toContain("Nova pasta");
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('draggable="true"');
+  });
+
+  it("resolveDeckDropAction cobre todos os destinos válidos e inválidos de arrastar e soltar", () => {
+    const knownDeckIds = new Set(["d_general", "d_f1"]);
+    const knownFolderIds = new Set(["f1", "f2"]);
+    const folderIdByDeckId = new Map([["d_f1", "f1"]]);
+
+    expect(
+      resolveDeckDropAction({
+        deckId: "d_general",
+        targetFolderId: "f1",
+        knownDeckIds,
+        folderIdByDeckId,
+        knownFolderIds,
+      }),
+    ).toEqual({ kind: "move", folderId: "f1" });
+
+    expect(
+      resolveDeckDropAction({
+        deckId: "d_f1",
+        targetFolderId: "f2",
+        knownDeckIds,
+        folderIdByDeckId,
+        knownFolderIds,
+      }),
+    ).toEqual({ kind: "move", folderId: "f2" });
+
+    expect(
+      resolveDeckDropAction({
+        deckId: "d_f1",
+        targetFolderId: "f1",
+        knownDeckIds,
+        folderIdByDeckId,
+        knownFolderIds,
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveDeckDropAction({
+        deckId: "d_f1",
+        targetFolderId: null,
+        knownDeckIds,
+        folderIdByDeckId,
+        knownFolderIds,
+      }),
+    ).toEqual({ kind: "remove" });
+
+    expect(
+      resolveDeckDropAction({
+        deckId: "d_general",
+        targetFolderId: null,
+        knownDeckIds,
+        folderIdByDeckId,
+        knownFolderIds,
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveDeckDropAction({
+        deckId: "desconhecido",
+        targetFolderId: "f1",
+        knownDeckIds,
+        folderIdByDeckId,
+        knownFolderIds,
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveDeckDropAction({
+        deckId: "d_general",
+        targetFolderId: "pasta_inexistente",
+        knownDeckIds,
+        folderIdByDeckId,
+        knownFolderIds,
+      }),
+    ).toBeNull();
   });
 });
