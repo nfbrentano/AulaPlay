@@ -1432,7 +1432,7 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     anagramShortenNoKey:
       "No active AI key found on your account. Ask the administrator to assign a key.",
     anagramShortenError:
-      "Could not shorten the answers right now. Please try again in a moment.",
+      "Could not shorten the answers right now. Try again in a moment.",
     flashShuffleLabel: "Shuffle cards on start:",
     shuffleCardsBtn: "Shuffle cards",
     deckOrderBtn: "Deck order",

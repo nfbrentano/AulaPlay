@@ -1442,11 +1442,11 @@ export const PT_BR_MESSAGES = {
     anagramShortenSuccess:
       "{count} resposta(s) encurtada(s) para o Anagrama. As alternativas completas foram mantidas nos outros modos.",
     anagramShortenPartial:
-      "{updated} de {total} resposta(s) encurtada(s). As demais ainda passaram do limite; tente novamente ou edite em “Revisar perguntas”.",
+      "{updated} de {total} resposta(s) encurtada(s). As demais ainda passaram do limite; tente de novo ou edite em “Revisar perguntas”.",
     anagramShortenNoKey:
       "Nenhuma chave de IA ativa encontrada na sua conta. Peça ao administrador para vincular uma chave.",
     anagramShortenError:
-      "Não foi possível encurtar as respostas agora. Tente novamente em instantes.",
+      "Não foi possível encurtar as respostas agora. Tente de novo em instantes.",
     flashShuffleLabel: "Embaralhar cartões ao iniciar:",
     shuffleCardsBtn: "Embaralhar cartões",
     deckOrderBtn: "Ordem do baralho",
