@@ -1098,7 +1098,20 @@ export const PT_BR_MESSAGES = {
     errorPrefix: "Não foi possível continuar:",
     section1Title: "Importar aula (imagens, PDF, PPTX, texto ou JSON)",
     section1Subtitle:
-      "Envie fotos/prints dos slides (até {max} imagens), suba um arquivo (.pdf, .pptx, .txt, .json) ou cole o texto abaixo.",
+      "Envie fotos/prints dos slides (até {max} imagens) ou um arquivo (.pdf, .pptx, .txt, .json), ou cole o texto abaixo.",
+    uploadLabel: "Imagens ou arquivo da aula",
+    uploadHintMobile:
+      "Aceita até {max} imagens (.png, .jpg, .webp) ou 1 arquivo (.pdf, .pptx, .txt, .json).",
+    uploadBtn: "Enviar imagens ou arquivo",
+    uploadAddImagesBtn: "Adicionar mais imagens ({count}/{max})",
+    uploadMixedWarning:
+      "Envie imagens ou 1 arquivo por vez. O arquivo \"{name}\" foi selecionado.",
+    uploadExtraDocsWarning:
+      "Apenas 1 arquivo pode ser enviado por vez. {count} arquivo(s) adicional(is) ignorado(s).",
+    uploadUnsupportedError:
+      "Formato não suportado: {names}. Envie imagens (.png, .jpg, .webp) ou um arquivo (.pdf, .pptx, .txt, .json).",
+    uploadFileSelectedStatus: "Arquivo selecionado: {name}.",
+    uploadFileRemovedStatus: "Arquivo removido.",
     imagesLabel: "Imagens ou prints de slides (até {max})",
     imagesHintMobile:
       "Aceita .png, .jpg e .webp. Escolha da galeria ou tire uma foto.",
