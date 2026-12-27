@@ -1,7 +1,8 @@
 # [FEAT] Respostas curtas com IA para o jogo Anagrama
 
-> **Status:** Implementada, aguardando conferência manual com IA real (CT03)
+> **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-26 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26 na `main` (PR #51, `c1fa905`): `anagram-short-answer.test.ts`, `game-engine.test.ts`, `deck-translation.test.ts`, `form-and-dialog.test.ts`, `i18n.test.ts`, `page-structure.test.ts`, `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Conferência visual do aviso no lobby e teste real com chave de IA ativa (`CA01`, `CA02` / `CT03`) ficaram diferidos para `SDD/2026-12-25_chore-validacao-manual-das-features.md`.
 > **Validação:** `tsc --noEmit`, `eslint` e 80/80 testes (`anagram-short-answer`, `game-engine`, `deck-translation`, `form-and-dialog`, `i18n`, `page-structure`) passaram localmente; falta CT03 (teste real com IA no preview).
 
 ## Detalhes da Atividade
@@ -84,4 +85,4 @@
 - Discussões relacionadas: solicitação do PO em 2026-12-26
 - Referências de design: botão de aviso existente em `apps/lousa-viva/src/components/LobbyClient.tsx`
 - Requisitos originais: "criar uma opção quando usar anagrama para que as respostas fiquem menores, pois com respostas grandes o jogo [e muito ruim"
-- Issue / PR relacionado: a preencher após abrir o PR
+- Issue / PR relacionado: PR #51 (`c1fa905`)

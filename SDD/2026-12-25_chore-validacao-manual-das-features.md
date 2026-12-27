@@ -12,23 +12,28 @@
 - **História de usuário:** Como responsável pelo AulaPlay, quero um único roteiro de validação manual, para saber o que já pode ser usado em aula e o que ainda precisa de correção.
 - **Como saberemos que deu certo:** 100% dos casos P0 executados e com resultado registrado; todo caso que falhar tem uma especificação `[FIX]`; toda especificação sem pendência está em `SDD/DONE/`.
 
-### Situação das especificações em 2026-12-25
+### Situação das especificações em 2026-12-26
 
 | Especificação | Situação do código | O que entra neste roteiro |
 |---|---|---|
-| Estrutura de página responsiva | Na `main` (PR 32) | CT01 a CT05 |
-| Preferências de tema, idioma, som e movimento | Na `main` (PR 25) | CT06, CT07 |
-| Acessibilidade e atalhos | Na `main` (PR 33) | CT08 a CT11 |
-| Cadastro de escolas | Na `main` | CT12, CT13 |
-| Biblioteca da escola | Na `main` (PRs 29 e 31), ligada em produção | CT14 a CT17 |
-| Leitura em voz alta | Na `main` (PR 34) | CT18 a CT21 |
-| Equipes na sala por QR Code | Na `main` (PR 37) | CT22 a CT24 |
-| Verdadeiro ou Falso e criar do zero | Na `main` (PR 36, integrado hoje) | CT25 a CT27 |
-| Jogo da memória (em `DONE/`, CA11 aberto) | Na `main` | CT28 |
-| Headers de segurança (em `DONE/`, todos os CAs abertos) | Headers presentes no `firebase.json` | CT29 |
-| Histórico completo de partidas | Na `main` (PR 39) | CT30, CT31, CT34 a CT36 |
-| Correções da biblioteca | Na `main` (PRs 35, 38, 41 e 43) | CT15, CT32 |
+| Estrutura de página responsiva | Concluída (`DONE/`, PR 32) | CT01 a CT05 |
+| Preferências de tema, idioma, som e movimento | Concluída (`DONE/`, PR 25) | CT06, CT07 |
+| Acessibilidade e atalhos | Concluída (`DONE/`, PR 33) | CT08 a CT11 |
+| Cadastro de escolas | Concluída (`DONE/`) | CT12, CT13 |
+| Biblioteca da escola | Concluída (`DONE/`, PRs 29, 31, 35, 38, 41 e 43), ligada em produção | CT14 a CT17 |
+| Leitura em voz alta | Concluída (`DONE/`, PR 34) | CT18 a CT21 |
+| Equipes na sala por QR Code | Concluída (`DONE/`, PR 37) | CT22 a CT24 |
+| Verdadeiro ou Falso e criar do zero | Concluída (`DONE/`, PR 36) | CT25 a CT27 |
+| Jogo da memória (em `DONE/`, CA11 aberto) | Concluída (`DONE/`) | CT28 |
+| Headers de segurança (`DONE/`, CA04/CA05 N/A) | Concluída (`DONE/`), headers validados via `curl -I` | CT29 (console após login/QR) |
+| Histórico completo de partidas | Concluída (`DONE/`, PR 39) | CT30, CT31, CT34 a CT36 |
+| Correções da biblioteca | Concluída (`DONE/`, PRs 35, 38, 41 e 43) | CT15, CT32 |
 | Menu Opções nos resultados | Concluída (`DONE/`, PR #44, merge `641f35d`) | Validada em produção (desktop e janela estreita) |
+| Revelar quando todos responderam | Concluída (`DONE/`, PR #47, `ec92533`) | Conferência em sala real com celulares |
+| Quantidade personalizada de perguntas IA | Concluída (`DONE/`, PR #48, `2312e12`) | Conferência visual no navegador |
+| Arrastar aula para dentro da pasta | Concluída (`DONE/`, PR #49, `3036941`) | Conferência de arraste no navegador |
+| Upload único de imagens e arquivos | Concluída (`DONE/`, PR #50, `8e5479d`) | Conferência visual no navegador |
+| Respostas curtas com IA para Anagrama | Concluída (`DONE/`, PR #51, `c1fa905`) | Teste real com IA no lobby |
 | Chave de IA por escola | **Não implementada** | Fora do escopo |
 
 ## Requisitos da Atividade
@@ -57,7 +62,7 @@
 - Ambiente: produção (`aulaplay-web`), com escolas e contas de teste apagadas ao final da rodada (D02).
 - Deploy da `main` concluído no commit que for testado.
 - `NEXT_PUBLIC_LIBRARY_ENABLED=true` (já definida no repositório).
-- CT30, CT31 e CT34 a CT36 exigem o índice de `sessions` construído no Firebase (PR 39 já integrado).
+- CT30, CT31 e CT34 a CT36 exigem o índice de `sessions` construído no Firebase (PR 39 já integrado; índice `sessions` confirmado `READY` em 2026-12-25).
 
 ### Recursos necessários
 
@@ -86,7 +91,8 @@
 ## O que a atividade não inclui
 
 - Corrigir os defeitos encontrados: motivo: cada um segue o fluxo SDD próprio.
-- Testes automatizados e de emulador pendentes (leitura em voz alta CT04 e CT09, busca da biblioteca com 200 jogos, cenários de regras das demais especificações): motivo: não são manuais e devem entrar no CI em outra atividade.
+- Testes automatizados e de emulador pendentes no momento da criação desta spec: **concluídos em 2026-12-26** na branch `chore/fechar-entrega-sdds-e-testes` (`test-firestore-rules.mjs`: 165 ok incluindo CT09 da leitura em voz alta; `live-room-teams-emulator.test.ts`: 3/3; `school-library.emulator.test.ts`: 11/11 incluindo 200 jogos; `match-history.emulator.test.ts`: 7/7 incluindo CT05/CA08, CT11/CA19 e CT18/CA26; suítes unitárias: 59 arquivos / 501 testes, incluindo CT04 da leitura em voz alta e CT04 de precedência de idioma do aluno). Não são manuais, portanto seguem fora dos CTs abaixo.
+- Bateria interativa de navegador local em 2026-12-26: **bloqueada** por permissão do macOS (`EPERM` ao ler `DevToolsActivePort` do Google Chrome via Chrome DevTools MCP). Os itens visuais e interativos que dependem do navegador permanecem registrados nos CTs e nas notas de conclusão das especificações movidas para `SDD/DONE/`.
 - Chave de IA por escola: motivo: não implementada.
 - Vídeo do cabo de guerra (CA14): motivo: dispensado pelo usuário em 2026-12-23.
 - Sala aberta antes da correção do limite de respostas (CA11 daquela especificação): motivo: exige a versão anterior, que não está mais publicada.
@@ -196,10 +202,15 @@ Já conferido no emulador local em 2026-12-25, sem substituir a rodada em produ�
 
 | CT | Situação (passou/falhou/bloqueado) | Data | Versão (commit) | Aparelho, sistema e navegador | Observação ou `[FIX]` |
 |----|------------------------------------|------|-----------------|--------------------------------|----------------------|
+| CT03 | parcial | 2026-12-25 | `94676bd` (deploy `12:09:08 GMT`) | macOS, Chrome DevTools (`1052px` e emulação `iPhone SE 375×667`) | Incorporado de `docs/registro-validacao-manual` (`6687b33`). `/` sem rolagem lateral em `1052px` (`scrollWidth === innerWidth`). `/j/000000` legível, centralizado e sem cortes em `375×667`. Faltam telas com login, `768×1024`, `360px` e demais rotas. |
+| CT07 | parcial | 2026-12-25 | `94676bd` (deploy `12:09:08 GMT`) | macOS, Chrome DevTools (`/` e `/j/000000`) | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Estado inicial claro em `/` (`bgColor: rgb(248, 250, 252)`, `theme-color: #4F46E5`) e `/j/000000` (`color-scheme: light`). Faltam alternar tema e testar no celular instalado. |
+| CT10 | parcial | 2026-12-25 | `94676bd` (deploy `12:09:08 GMT`) | macOS, Chrome DevTools (`/` e `/j/000000`) | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Em `/`: `skipLink: true` e `unnamedInteractive: []`. Em `/j/000000`: `<html lang="pt-BR">`, skip link, `<main id="main">` e `<dialog aria-labelledby="...">`. Faltam fluxo completo por teclado, contraste/hover e axe nas telas logadas e sala ao vivo. |
 | CT14 | parcial | 2026-12-25 / 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmados em produção: escola vazia (`TESTE`), publicação na hora (`O Lugar do Agora`), visão do autor (`Jogar`, `Ver perguntas`, `Retirar`, sem `Curtir`), visão do colega (`Jogar`, `Copiar para mim`, `Ver perguntas`, `Curtido`, `Avisar um problema`, sem `Retirar`), `Usos: 1 · Curtidas: 1` após jogar e copiar, prévia de publicação da cópia e da tradução (`The Place of Now (EN)`) com `Autor original: nfgbrentano`, isolamento do histórico (`NF` não vê as partidas de `NB`), busca vazia com "Limpar filtros", aviso enviado (`Direito autoral`) e exibido no Admin → Biblioteca → Avisos, e selo `Na biblioteca` / `Ver na biblioteca` nos baralhos do autor. Falta conferir: retirada/atualização em produção e professor de outra escola isolado. Achado em outra tela durante a rodada: menu `Opções` deslocado nos resultados → corrigido em PR #44 (`2026-12-25_fix-menu-opcoes-resultados.md`). Detalhe visual menor fora do escopo: botão `Preferências` estreito/alinhado à esquerda no `UserMenu` (`flex-wrap items-center` vs `flex-col items-stretch` no lobby). |
 | CT15 | passou | 2026-12-25 / 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop e `iPhone SE 375×667` (`aulaplay-web.web.app`) | Confirmados em produção: reforço direto (`Reforço (Direto): O Lugar do Agora`) e tradução (`The Place of Now (EN)`) mantiveram `Autor original: nfgbrentano` na prévia de publicação; falha Offline ao finalizar partida exibiu aviso + `Tentar de novo` e salvou ao religar a rede. Exportações PPTX (4 slides) e PDF (4 páginas, resposta correta e explicação) conferidas visualmente; a exportação/importação JSON com `originalAuthor` segue coberta por testes unitários (sem botão JSON na UI desde `SDD/DONE/2026-12-15_remover-export-json-e-mencao-gemini-tela.md`). |
 | CT16 | parcial | 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmado em produção: desativar `São Miguel` manteve vínculos com aviso no Admin, removeu a escola de `NB` exibindo `"Você ainda não está em uma escola"`, e reativar `São Miguel` trouxe o jogo de volta com `Usos: 1 · Curtidas: 1` e `Curtido` preservados. Falta conferir regressão de importação, pastas e favoritos sem escola. |
-| CT17 | bloqueado | 2026-12-25 | `2f6868c` | Firebase `aulaplay-web` | Cloud Functions API desabilitada (HTTP 403) — sem função publicada para exclusão de conta (ver D01). Lógica e rollback cobertos por testes unitários e emulador no PR #43. |
+| CT17 | bloqueado | 2026-12-25 | `2f6868c` | Firebase `aulaplay-web` | Cloud Functions API desabilitada (HTTP 403) — sem função publicada para exclusão de conta (ver D01). Lógica e rollback cobertos por testes unitários e emulador no PR #43 (11/11 em 2026-12-26). |
+| CT29 | parcial | 2026-12-25 / 2026-12-26 | `94676bd` e `c1fa905` (deploy `2026-12-27 01:41:15 GMT`) | `curl -I` + macOS Chrome DevTools (`/` e `/j/000000`) | Incorporado de `docs/registro-validacao-manual` (`6687b33`) e reconfirmado em 2026-12-26 via `curl -sS -I https://aulaplay-web.web.app`: HTTP/2 200, `X-Frame-Options: DENY`, `Strict-Transport-Security: max-age=31556926; includeSubDomains; preload`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, `permissions-policy: camera=(), microphone=(), geolocation=()`, `cross-origin-opener-policy: same-origin-allow-popups` e CSP com `connect-src` restrito (`wss://*.firebaseio.com wss://*.googleapis.com`) e `frame-ancestors 'none'`. Em 2026-12-25, `wss://evil.example.com/` foi bloqueado e não houve erros no console em `/` e `/j/000000`. `blob:` segue em `img-src` (`URL.createObjectURL` em `LauncherClient.tsx` — CA04 N/A) e nonce é incompatível com build estático (CA05 N/A). Faltam checar console com login Google, sala QR e imagem de pergunta. |
+| CT30 | parcial | 2026-12-25 / 2026-12-26 | `94676bd` / `c1fa905` | Firebase `aulaplay-web` + emulador local `127.0.0.1:8189` | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Todos os 4 índices compostos estão `READY`, incluindo `sessions` (`status` ASC, `createdAt` DESC). No emulador local em 2026-12-26, `match-history.emulator.test.ts` passou 7/7 (incluindo CA08, CA19 legado e CA26 período por término). Faltam testes logados em produção e corte de rede. |
 | CT32 | parcial | 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmado `Autor original: nfgbrentano` na cópia e no reforço direto. Falta conferir foco com leitor de tela real (VoiceOver/TalkBack/NVDA) e republicação após exclusão real de autor (bloqueada por D01). |
 | CT35 | passou | 2026-12-26 | `641f35d` (PR #44) | macOS, Chrome `iPhone SE 375×667` (`aulaplay-web.web.app`) | Rede em Offline ao finalizar `The Place of Now (EN)` exibiu `"A partida não foi salva na sua conta por falha de conexão. O resultado continua neste aparelho."` + `Tentar de novo`; ao voltar online e clicar `Tentar de novo`, o aviso desapareceu. Detalhe visual menor em `375px`: `Equipe Azul` truncou para `Equipe A...` no pódio ao lado de `3.000 pts`. |
 
@@ -209,5 +220,5 @@ Já conferido no emulador local em 2026-12-25, sem substituir a rodada em produ�
 - Protótipo / mockup: N/A, não há interface nova
 - Discussões relacionadas: seções "não validado" dos PRs 29, 34, 36, 37 e 39
 - Referências de design: N/A, não há interface nova
-- Requisitos originais: [biblioteca](2026-12-24_feat-biblioteca-da-escola.md), [cadastro de escolas](2026-12-24_feat-cadastro-de-escolas.md), [equipes](2026-12-24_feat-equipes-na-sala-por-qr-code.md), [histórico](2026-12-24_feat-historico-completo-de-partidas.md), [leitura em voz alta](2026-12-24_feat-leitura-em-voz-alta.md), [Verdadeiro ou Falso](2026-12-24_feat-verdadeiro-ou-falso-e-criar-do-zero.md), [acessibilidade](2026-12-24_ui-acessibilidade-e-atalhos-de-teclado.md), [estrutura de página](2026-12-24_ui-estrutura-de-pagina-responsiva.md), [preferências](2026-12-24_ui-preferencias-tema-idioma-som-movimento.md), [memória](DONE/2026-12-22_frontend-jogo-memoria-textos-longos-e-identificacao-de-cards.md), [headers](DONE/2026-12-22_hardening-seguranca-headers-csp.md)
+- Requisitos originais: [biblioteca](DONE/2026-12-24_feat-biblioteca-da-escola.md), [cadastro de escolas](DONE/2026-12-24_feat-cadastro-de-escolas.md), [equipes](DONE/2026-12-24_feat-equipes-na-sala-por-qr-code.md), [histórico](DONE/2026-12-24_feat-historico-completo-de-partidas.md), [leitura em voz alta](DONE/2026-12-24_feat-leitura-em-voz-alta.md), [Verdadeiro ou Falso](DONE/2026-12-24_feat-verdadeiro-ou-falso-e-criar-do-zero.md), [acessibilidade](DONE/2026-12-24_ui-acessibilidade-e-atalhos-de-teclado.md), [estrutura de página](DONE/2026-12-24_ui-estrutura-de-pagina-responsiva.md), [preferências](DONE/2026-12-24_ui-preferencias-tema-idioma-som-movimento.md), [memória](DONE/2026-12-22_frontend-jogo-memoria-textos-longos-e-identificacao-de-cards.md), [headers](DONE/2026-12-22_hardening-seguranca-headers-csp.md), [arrastar para pasta](DONE/2026-12-26_feat-arrastar-aula-para-pasta.md), [quantidade IA](DONE/2026-12-26_feat-quantidade-personalizada-perguntas-ia.md), [revelar todos](DONE/2026-12-26_feat-revelar-quando-todos-responderam.md), [upload único](DONE/2026-12-26_ui-upload-unico-imagens-e-arquivos.md), [anagrama curto](DONE/2026-12-26_feat-anagrama-respostas-curtas.md)
 - Issue / PR relacionado: a preencher

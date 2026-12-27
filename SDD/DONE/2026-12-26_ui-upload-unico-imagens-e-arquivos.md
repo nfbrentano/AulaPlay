@@ -1,7 +1,8 @@
 # [UI] Unificar botão de upload de imagens e arquivos (PDF, PPTX, TXT, JSON)
 
-> **Status:** Implementada, aguardando conferência visual no preview (CT02)
+> **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-26 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26 na `main` (PR #50, `8e5479d`): `unified-upload.test.ts`, `home-layout-hierarchy.test.ts`, `form-and-dialog.test.ts`, `i18n.test.ts`, `page-structure.test.ts`, `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Conferência visual no navegador (`CA01`, `CA02` / `CT02`) ficou diferida para `SDD/2026-12-25_chore-validacao-manual-das-features.md` (checagem local bloqueada por `EPERM` no Chrome DevTools).
 > **Validação:** `tsc --noEmit`, `eslint` e 43/43 testes (`unified-upload`, `home-layout-hierarchy`, `form-and-dialog`, `i18n`, `page-structure`, `ingest-vision`) passaram localmente; falta CT02 (conferência visual no preview).
 
 ## Detalhes da Atividade

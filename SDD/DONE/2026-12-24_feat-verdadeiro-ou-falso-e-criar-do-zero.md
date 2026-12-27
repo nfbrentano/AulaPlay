@@ -1,7 +1,8 @@
 # [FEAT] Criar jogo do zero e perguntas de Verdadeiro ou Falso
 
-> **Status:** Em revisão
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Status:** Concluída
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26: `true-false-and-scratch.test.ts` (17/17), `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Itens diferidos para `SDD/2026-12-25_chore-validacao-manual-das-features.md`: qualidade de V/F gerada por IA real (`CA14` / `CT25`), criar/salvar/rascunho com login real (`CA01`, `CA18`–`CA20` / `CT26`), teste de 3 minutos com professor (`CT27`) e leitor de tela (`CA23` / `CT11`). A checagem de navegador local ficou bloqueada por permissão do macOS no Chrome DevTools (`EPERM`).
 
 ## Detalhes da Atividade
 
@@ -73,35 +74,35 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado a tela inicial, sem login e sem Firebase, quando informo o título e confirmo "Criar do zero", então o lobby abre com o editor aberto e uma pergunta vazia.
-- [ ] **CA02:** Dado o formulário de "Criar do zero", quando confirmo sem título, então vejo o erro no campo e nenhum jogo é criado.
-- [ ] **CA03:** Dado um jogo recém-criado, quando tento iniciar sem preencher a pergunta, então o jogo não começa, e o editor aponta o que falta. Nenhum texto de exemplo aparece para a turma.
-- [ ] **CA04:** Dado o editor, quando adiciono uma V/F, escrevo a afirmação e marco "Falso", então a pergunta fica completa, com as duas opções fixas e "Falso" como certa.
-- [ ] **CA05:** Dado o app em inglês, quando adiciono uma V/F, então as opções são "True" e "False".
-- [ ] **CA06:** Dado uma múltipla escolha com alternativas escritas, quando a converto em V/F, então sou avisado de que elas serão apagadas. Se cancelo, nada muda; se confirmo, enunciado, explicação, BNCC e tempo são mantidos, e preciso marcar a certa.
-- [ ] **CA07:** Dado uma V/F, quando a converto em múltipla escolha, então ela passa a ter 4 alternativas vazias e fica incompleta até eu preencher.
-- [ ] **CA08:** Dado uma múltipla escolha com 4 alternativas, quando removo a B, então restam A, B e C em sequência, e a resposta certa continua sendo o mesmo texto.
-- [ ] **CA09:** Dado uma múltipla escolha, quando ela tem 2 alternativas, então não consigo remover outra; quando tem 4, não consigo adicionar. Se removo a certa, a pergunta fica incompleta até eu marcar outra.
-- [ ] **CA10:** Dado uma múltipla escolha com "Sim" e "Não", quando salvo, exporto em arquivo e reabro, então ela continua múltipla escolha, com os mesmos textos.
-- [ ] **CA11:** Dado um jogo com uma pergunta incompleta ativa, quando tento abrir sala, exportar, traduzir ou salvar na conta, então a ação é impedida com o motivo. Se desativo a pergunta e resta outra ativa e completa, a ação é liberada.
-- [ ] **CA12:** Dado um jogo com 5 perguntas de múltipla escolha e 3 V/F, quando escolho Memória, Anagrama ou Desembaralhar Frases, então vejo "3 perguntas de V/F ficam de fora", e só as 5 são usadas.
-- [ ] **CA13:** Dado um jogo só com V/F, quando abro a lista de jogos, então esses três aparecem indisponíveis, com o motivo, e os demais funcionam. Se um deles já estava escolhido, o jogo não inicia até eu trocar.
-- [ ] **CA14:** Dado que escolhi "Verdadeiro ou Falso" e há chave de IA, quando importo um texto, um arquivo ou imagens, então todas as perguntas geradas são V/F válidas, na quantidade pedida.
-- [ ] **CA15:** Dado que escolhi "Misturado" com 6 perguntas, quando importo, então recebo os dois tipos. Sem mexer na escolha, o resultado é só múltipla escolha, como hoje.
-- [ ] **CA16:** Dado que não há IA disponível, quando importo com "Verdadeiro ou Falso", então vejo o aviso de que a escolha não foi aplicada. Dado um material com perguntas prontas, então elas mantêm o tipo.
-- [ ] **CA17:** Dado uma V/F, quando uso "Regenerar com IA", então a nova pergunta também é V/F.
-- [ ] **CA18:** Dado que editei um jogo e fechei a página sem salvar na conta, quando volto à tela inicial no mesmo aparelho, então vejo o jogo e consigo continuar com tudo o que digitei.
-- [ ] **CA19:** Dado um rascunho, quando salvo na conta ou confirmo "Descartar", então ele sai da lista. Um jogo aberto e não editado nunca entra nela.
-- [ ] **CA20:** Dado um rascunho da conta A, quando a conta B entra no mesmo aparelho, então ela não o vê.
-- [ ] **CA21:** Dado um jogo com 50 perguntas, quando tento adicionar ou duplicar outra, então a ação é impedida com o motivo.
-- [ ] **CA22:** Dado um baralho acima do tamanho permitido, ou uma falha de rede, quando salvo, então vejo o erro, a mensagem de "salvo" não aparece, e o rascunho continua no aparelho.
-- [ ] **CA23:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando crio um jogo com uma V/F e uma múltipla escolha, então concluo todas as etapas e ouço os erros.
-- [ ] **CA24:** Dado um baralho salvo antes desta atividade, inclusive com V/F importada ou "Sim/Não", quando o reabro, então os textos e as respostas certas são os mesmos.
-- [ ] **CA25:** Dado uma V/F, quando traduzo o jogo para inglês, espanhol ou francês, salvo e reabro, então ela continua V/F, com o par fixo do idioma e a mesma resposta certa.
-- [ ] **CA26:** Dado um ano de ensino escolhido e o tipo "Verdadeiro ou Falso", quando importo, então recebo V/F com duas opções e o enunciado no limite do ano.
-- [ ] **CA27:** Dado uma sessão guardada antes desta atividade, quando abro a tela inicial, então ela não aparece nos rascunhos e continua abrindo pelo endereço.
-- [ ] **CA28:** Dado um jogo com 2 perguntas desativadas, quando salvo na conta ou como cópia, então sou avisado de que as 2 não serão salvas. Se cancelo, nada é salvo, e as perguntas continuam no rascunho.
-- [ ] **CA29:** Dado um rascunho, quando jogo 15 partidas no mesmo aparelho dentro do prazo, então ele continua na lista.
+- [ ] **CA01:** Dado a tela inicial, sem login e sem Firebase, quando informo o título e confirmo "Criar do zero", então o lobby abre com o editor aberto e uma pergunta vazia. *(Helper validado em `true-false-and-scratch.test.ts`; fluxo no navegador diferido — `CT26`.)*
+- [ ] **CA02:** Dado o formulário de "Criar do zero", quando confirmo sem título, então vejo o erro no campo e nenhum jogo é criado. *(Diferido para `CT26`.)*
+- [x] **CA03:** Dado um jogo recém-criado, quando tento iniciar sem preencher a pergunta, então o jogo não começa, e o editor aponta o que falta. Nenhum texto de exemplo aparece para a turma. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA04:** Dado o editor, quando adiciono uma V/F, escrevo a afirmação e marco "Falso", então a pergunta fica completa, com as duas opções fixas e "Falso" como certa. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA05:** Dado o app em inglês, quando adiciono uma V/F, então as opções são "True" e "False". *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA06:** Dado uma múltipla escolha com alternativas escritas, quando a converto em V/F, então sou avisado de que elas serão apagadas. Se cancelo, nada muda; se confirmo, enunciado, explicação, BNCC e tempo são mantidos, e preciso marcar a certa. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA07:** Dado uma V/F, quando a converto em múltipla escolha, então ela passa a ter 4 alternativas vazias e fica incompleta até eu preencher. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA08:** Dado uma múltipla escolha com 4 alternativas, quando removo a B, então restam A, B e C em sequência, e a resposta certa continua sendo o mesmo texto. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA09:** Dado uma múltipla escolha, quando ela tem 2 alternativas, então não consigo remover outra; quando tem 4, não consigo adicionar. Se removo a certa, a pergunta fica incompleta até eu marcar outra. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA10:** Dado uma múltipla escolha com "Sim" e "Não", quando salvo, exporto em arquivo e reabro, então ela continua múltipla escolha, com os mesmos textos. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA11:** Dado um jogo com uma pergunta incompleta ativa, quando tento abrir sala, exportar, traduzir ou salvar na conta, então a ação é impedida com o motivo. Se desativo a pergunta e resta outra ativa e completa, a ação é liberada. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [ ] **CA12:** Dado um jogo com 5 perguntas de múltipla escolha e 3 V/F, quando escolho Memória, Anagrama ou Desembaralhar Frases, então vejo "3 perguntas de V/F ficam de fora", e só as 5 são usadas. *(Filtro lógico validado em `true-false-and-scratch.test.ts`; aviso visual diferido para `CT26`.)*
+- [x] **CA13:** Dado um jogo só com V/F, quando abro a lista de jogos, então esses três aparecem indisponíveis, com o motivo, e os demais funcionam. Se um deles já estava escolhido, o jogo não inicia até eu trocar. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA14:** Dado que escolhi "Verdadeiro ou Falso" e há chave de IA, quando importo um texto, um arquivo ou imagens, então todas as perguntas geradas são V/F válidas, na quantidade pedida. *(IA simulada validada em `true-false-and-scratch.test.ts`; qualidade com IA real no `CT25`.)*
+- [x] **CA15:** Dado que escolhi "Misturado" com 6 perguntas, quando importo, então recebo os dois tipos. Sem mexer na escolha, o resultado é só múltipla escolha, como hoje. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA16:** Dado que não há IA disponível, quando importo com "Verdadeiro ou Falso", então vejo o aviso de que a escolha não foi aplicada. Dado um material com perguntas prontas, então elas mantêm o tipo. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA17:** Dado uma V/F, quando uso "Regenerar com IA", então a nova pergunta também é V/F. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA18:** Dado que editei um jogo e fechei a página sem salvar na conta, quando volto à tela inicial no mesmo aparelho, então vejo o jogo e consigo continuar com tudo o que digitei. *(Persistência local validada em `true-false-and-scratch.test.ts`; fluxo com login no `CT26`.)*
+- [ ] **CA19:** Dado um rascunho, quando salvo na conta ou confirmo "Descartar", então ele sai da lista. Um jogo aberto e não editado nunca entra nela. *(Filtro de editados validado; fluxo completo com login diferido para `CT26`.)*
+- [x] **CA20:** Dado um rascunho da conta A, quando a conta B entra no mesmo aparelho, então ela não o vê. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA21:** Dado um jogo com 50 perguntas, quando tento adicionar ou duplicar outra, então a ação é impedida com o motivo. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA22:** Dado um baralho acima do tamanho permitido, ou uma falha de rede, quando salvo, então vejo o erro, a mensagem de "salvo" não aparece, e o rascunho continua no aparelho. *(Validado em `deck-save-errors.test.ts` e `true-false-and-scratch.test.ts`.)*
+- [ ] **CA23:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando crio um jogo com uma V/F e uma múltipla escolha, então concluo todas as etapas e ouço os erros. *(Diferido para `CT11`.)*
+- [x] **CA24:** Dado um baralho salvo antes desta atividade, inclusive com V/F importada ou "Sim/Não", quando o reabro, então os textos e as respostas certas são os mesmos. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA25:** Dado uma V/F, quando traduzo o jogo para inglês, espanhol ou francês, salvo e reabro, então ela continua V/F, com o par fixo do idioma e a mesma resposta certa. *(Validado em `deck-translation.test.ts` / `true-false-and-scratch.test.ts`.)*
+- [x] **CA26:** Dado um ano de ensino escolhido e o tipo "Verdadeiro ou Falso", quando importo, então recebo V/F com duas opções e o enunciado no limite do ano. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [x] **CA27:** Dado uma sessão guardada antes desta atividade, quando abro a tela inicial, então ela não aparece nos rascunhos e continua abrindo pelo endereço. *(Validado em `true-false-and-scratch.test.ts`.)*
+- [ ] **CA28:** Dado um jogo com 2 perguntas desativadas, quando salvo na conta ou como cópia, então sou avisado de que as 2 não serão salvas. Se cancelo, nada é salvo, e as perguntas continuam no rascunho. *(Diferido para `CT26` com login real.)*
+- [x] **CA29:** Dado um rascunho, quando jogo 15 partidas no mesmo aparelho dentro do prazo, então ele continua na lista. *(Validado em `true-false-and-scratch.test.ts`.)*
 
 ## O que a atividade não inclui
 

@@ -1,7 +1,8 @@
 # [FEAT] Encerrar tempo e revelar resposta quando todos os alunos responderem
 
-> **Status:** Implementada, aguardando conferência manual (CT03)
+> **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-26 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26 na `main` (PR #47, `ec92533`): `live-room.test.ts`, `room-engine.test.ts`, `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Conferência em sala real por QR Code com celulares (`CA01` / `CT03`) ficou diferida para `SDD/2026-12-25_chore-validacao-manual-das-features.md`.
 > **Validação:** `tsc --noEmit`, `eslint`, `live-room.test.ts` (9/9) e `room-engine.test.ts` (10/10) passaram localmente; falta CT03 (teste manual em sala por QR Code com celulares reais).
 
 ## Detalhes da Atividade

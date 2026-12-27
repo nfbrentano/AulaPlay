@@ -1,7 +1,8 @@
 # [FEAT] Cadastro de escolas e ligação com professores
 
-> **Status:** Implementada, falta concluir a validação
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Status:** Concluída
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26: `schools-admin.test.ts`, `test-firestore-rules.mjs` (165 ok, incluindo todos os cenários de `/schools` e `schoolIds`), `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Itens diferidos para `SDD/2026-12-25_chore-validacao-manual-das-features.md`: entrega de e-mail real no reenvio de convite (`CA08` / `CT12`) e auditoria com leitor de tela real em pt-BR/en-US (`CA10` / `CT13`).
 > **Validação:** regras no emulador do Firestore (50 cenários), testes unitários e percurso no navegador com 61 professores. Pendente no CA08: reenviar um convite de verdade a um professor ligado a escola (conferido só pela leitura do código). Pendente no CA10: ouvir com um leitor de tela real (teclado, nomes e tamanhos conferidos).
 > **Teste no emulador (2026-12-25):** Build estático do código da `main` (sem o PR 26), Firebase emulado, navegador do computador; celular emulado em 375x812. CA08: entrar, desativar, reativar, reenviar o convite e concluir o cadastro mantiveram a ligação com a escola; falta a entrega de um e-mail real. CA10: criar, renomear, desativar e ligar pelo teclado passaram em pt-BR; em en-US foram conferidos os nomes dos botões e o erro de nome repetido. Falta o leitor de tela, incluindo conferir se ele anuncia a faixa de sucesso ou erro, que só é criada na hora da mensagem. Observação: criar professor pelo painel não funciona no emulador, porque a autenticação secundária não se conecta a ele.
 

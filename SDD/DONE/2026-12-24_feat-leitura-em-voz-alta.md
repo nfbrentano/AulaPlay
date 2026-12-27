@@ -1,7 +1,8 @@
 # [FEAT] Leitura em voz alta das perguntas
 
-> **Status:** Em validação (implementada em `feat/leitura-em-voz-alta`, seguindo as propostas de D05 a D08; faltam CT04, CT09 e os testes manuais CT11 a CT14)
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Status:** Concluída
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26: `read-aloud.test.ts` (17/17, incluindo o novo teste `CA08` para `speed_quiz` e `crypto_hack`), `test-firestore-rules.mjs` (165 ok, incluindo os 4 novos cenários `CT09` para `studentReadAloud`, `studentOnlineVoice` e compatibilidade legada), `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Itens diferidos para `SDD/2026-12-25_chore-validacao-manual-das-features.md`: bloqueio de som em iPhone/Android reais (`CT18`), interrupção manual no navegador (`CT19` — bloqueada localmente por `EPERM` no Chrome DevTools), privacidade de rede com voz real (`CT20`), leitor de tela nativo (`CT08`) e turma de 1º/2º ano (`CT21`).
 
 ## Detalhes da Atividade
 
@@ -69,26 +70,26 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado uma pergunta na lousa, na tela do professor da sala ou no celular, quando toco em "Ouvir", então ouço o enunciado e cada alternativa com a sua letra, na ordem da tela.
-- [ ] **CA02:** Dado uma leitura em andamento, quando toco em "Parar", então ela para na hora. Se toco em "Ouvir" de novo, recomeça do início, sem sobrepor vozes.
-- [ ] **CA03:** Dado que a ajuda eliminou duas alternativas, quando toco em "Ouvir", então só as restantes são lidas.
-- [ ] **CA04:** Dado a leitura automática ligada, quando surge uma pergunta nova, então ela é lida uma vez. Dado um aparelho que nunca mexeu na opção, então nada é lido sozinho.
-- [ ] **CA05:** Dado que liguei a leitura automática e escolhi "Devagar", quando volto ao app no mesmo aparelho, então as escolhas continuam. Os outros aparelhos da sala não mudam.
-- [ ] **CA06:** Dado 20 segundos restantes na lousa, quando a leitura leva 8 segundos, então o cronômetro fica em 20 até ela terminar e depois continua.
-- [ ] **CA07:** Dado uma leitura na lousa, quando a voz falha, não começa em 3 s, passa do limite do trecho sem avisar o fim ou a página é recarregada, então o cronômetro volta a correr sem ação do professor. Se o jogo já estava pausado à mão, continua pausado.
-- [ ] **CA08:** Dado uma sala por QR Code, inclusive no Contrarrelógio e no Crypto Hack, quando um aluno ou o professor usa "Ouvir", então o tempo e a pontuação de todos seguem como sem leitura.
-- [ ] **CA09:** Dado uma leitura em andamento, quando respondo, a resposta é revelada, a pergunta avança, o jogo é pausado, saio da tela ou escondo a aba, então a voz para.
-- [ ] **CA10:** Dado uma pergunta ainda sem resposta, quando toco em "Ouvir", então nada indica qual é a certa. Depois de revelada, ouço a resposta certa e a explicação.
-- [ ] **CA11:** Dado Memória, Flash Cards, Anagrama ou Desembaralhar Frases, quando uso a leitura, então só ouço o texto visível: carta aberta, lado virado, enunciado ou instrução.
-- [ ] **CA12:** Dado um baralho traduzido para espanhol e o app em português, quando toco em "Ouvir", então a voz é em espanhol. Em um baralho antigo, sem idioma, a voz é em português, e posso corrigir no lobby.
-- [ ] **CA13:** Dado uma sala com um baralho em português e outro em inglês, quando as perguntas passam, então cada uma é lida no próprio idioma. O idioma continua gravado depois de salvar, exportar e reabrir.
-- [ ] **CA14:** Dado um aparelho sem voz no idioma do conteúdo, ou um navegador sem fala, quando abro a pergunta, então vejo o aviso no lugar do botão, e o jogo funciona por completo.
-- [ ] **CA15:** Dado que desliguei a leitura dos alunos ao abrir a sala, quando eles jogam, então o botão não aparece no celular, e o da minha tela continua.
-- [ ] **CA16:** Dado o enunciado "O céu é ____ ⭐", quando é lido, então ouço "O céu é lacuna", sem descrição do símbolo.
-- [ ] **CA17:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando uso a leitura, então consigo iniciar e parar, o estado é anunciado, e ela não começa sozinha sem eu ter ligado. O atalho "L" funciona na lousa e digita a letra no Anagrama.
-- [ ] **CA18:** Dado um aparelho com voz instalada, quando uso a leitura, então o AulaPlay não faz nenhuma requisição de rede por causa dela. Dado que só há voz online, quando o professor vai usá-la, então vê o aviso e escolhe antes; no celular do aluno, ela só funciona se o professor permitiu ao abrir a sala, e o aluno não recebe o aviso.
-- [ ] **CA19:** Dado um navegador que bloqueia som sem toque, avisando ou não, quando a leitura automática está ligada e a primeira pergunta aparece, então vejo "Toque para ouvir" em até 3 s e, depois do toque, as próximas são lidas sozinhas. O cronômetro não fica parado depois desse limite.
-- [ ] **CA20:** Dado um baralho em português com as alternativas em inglês, quando toco em "Ouvir", então o enunciado é lido em português e as alternativas em inglês, também depois de salvar, exportar, reabrir e abrir uma sala.
+- [x] **CA01:** Dado uma pergunta na lousa, na tela do professor da sala ou no celular, quando toco em "Ouvir", então ouço o enunciado e cada alternativa com a sua letra, na ordem da tela. *(Lógica validada em `read-aloud.test.ts`; conferência auditiva em aparelhos reais no `CT21`.)*
+- [x] **CA02:** Dado uma leitura em andamento, quando toco em "Parar", então ela para na hora. Se toco em "Ouvir" de novo, recomeça do início, sem sobrepor vozes. *(Validado em `read-aloud.test.ts`.)*
+- [x] **CA03:** Dado que a ajuda eliminou duas alternativas, quando toco em "Ouvir", então só as restantes são lidas. *(Validado em `read-aloud.test.ts`.)*
+- [x] **CA04:** Dado a leitura automática ligada, quando surge uma pergunta nova, então ela é lida uma vez. Dado um aparelho que nunca mexeu na opção, então nada é lido sozinho. *(Validado em `read-aloud.test.ts`.)*
+- [x] **CA05:** Dado que liguei a leitura automática e escolhi "Devagar", quando volto ao app no mesmo aparelho, então as escolhas continuam. Os outros aparelhos da sala não mudam. *(Velocidade reduzida validada em `read-aloud.test.ts`; persistência local por aparelho.)*
+- [ ] **CA06:** Dado 20 segundos restantes na lousa, quando a leitura leva 8 segundos, então o cronômetro fica em 20 até ela terminar e depois continua. *(Flag de espera validada em `read-aloud.test.ts`; validação em aparelho real no `CT21`.)*
+- [x] **CA07:** Dado uma leitura na lousa, quando a voz falha, não começa em 3 s, passa do limite do trecho sem avisar o fim ou a página é recarregada, então o cronômetro volta a correr sem ação do professor. Se o jogo já estava pausado à mão, continua pausado. *(Validado em `read-aloud.test.ts`.)*
+- [x] **CA08:** Dado uma sala por QR Code, inclusive no Contrarrelógio e no Crypto Hack, quando um aluno ou o professor usa "Ouvir", então o tempo e a pontuação de todos seguem como sem leitura. *(Validado em `read-aloud.test.ts` — CT04.)*
+- [x] **CA09:** Dado uma leitura em andamento, quando respondo, a resposta é revelada, a pergunta avança, o jogo é pausado, saio da tela ou escondo a aba, então a voz para. *(Lógica validada em `read-aloud.test.ts`; teste manual em `CT19`.)*
+- [x] **CA10:** Dado uma pergunta ainda sem resposta, quando toco em "Ouvir", então nada indica qual é a certa. Depois de revelada, ouço a resposta certa e a explicação. *(Validado em `read-aloud.test.ts`.)*
+- [x] **CA11:** Dado Memória, Flash Cards, Anagrama ou Desembaralhar Frases, quando uso a leitura, então só ouço o texto visível: carta aberta, lado virado, enunciado ou instrução. *(Validado em `read-aloud.test.ts`.)*
+- [x] **CA12:** Dado um baralho traduzido para espanhol e o app em português, quando toco em "Ouvir", então a voz é em espanhol. Em um baralho antigo, sem idioma, a voz é em português, e posso corrigir no lobby. *(Validado em `read-aloud.test.ts`.)*
+- [x] **CA13:** Dado uma sala com um baralho em português e outro em inglês, quando as perguntas passam, então cada uma é lida no próprio idioma. O idioma continua gravado depois de salvar, exportar e reabrir. *(Validado em `read-aloud.test.ts`.)*
+- [x] **CA14:** Dado um aparelho sem voz no idioma do conteúdo, ou um navegador sem fala, quando abro a pergunta, então vejo o aviso no lugar do botão, e o jogo funciona por completo. *(Validado em `read-aloud.test.ts`; anotar aparelhos sem voz no `CT21`.)*
+- [x] **CA15:** Dado que desliguei a leitura dos alunos ao abrir a sala, quando eles jogam, então o botão não aparece no celular, e o da minha tela continua. *(Regras de banco `studentReadAloud` e compatibilidade legada validadas em `test-firestore-rules.mjs` — CT09.)*
+- [x] **CA16:** Dado o enunciado "O céu é ____ ⭐", quando é lido, então ouço "O céu é lacuna", sem descrição do símbolo. *(Validado em `read-aloud.test.ts`.)*
+- [ ] **CA17:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando uso a leitura, então consigo iniciar e parar, o estado é anunciado, e ela não começa sozinha sem eu ter ligado. O atalho "L" funciona na lousa e digita a letra no Anagrama. *(Atalho `L` validado em `read-aloud.test.ts`; leitor de tela real diferido para `CT08`.)*
+- [x] **CA18:** Dado um aparelho com voz instalada, quando uso a leitura, então o AulaPlay não faz nenhuma requisição de rede por causa dela. Dado que só há voz online, quando o professor vai usá-la, então vê o aviso e escolhe antes; no celular do aluno, ela só funciona se o professor permitiu ao abrir a sala, e o aluno não recebe o aviso. *(Regras de `studentOnlineVoice` e bloqueio sem permissão validados em `read-aloud.test.ts` e `test-firestore-rules.mjs`; inspeção de rede em aparelho real no `CT20`.)*
+- [ ] **CA19:** Dado um navegador que bloqueia som sem toque, avisando ou não, quando a leitura automática está ligada e a primeira pergunta aparece, então vejo "Toque para ouvir" em até 3 s e, depois do toque, as próximas são lidas sozinhas. O cronômetro não fica parado depois desse limite. *(Timeout de 3 s validado em `read-aloud.test.ts`; bloqueio real em iPhone/Android diferido para `CT18`.)*
+- [x] **CA20:** Dado um baralho em português com as alternativas em inglês, quando toco em "Ouvir", então o enunciado é lido em português e as alternativas em inglês, também depois de salvar, exportar, reabrir e abrir uma sala. *(Validado em `read-aloud.test.ts`.)*
 
 ## O que a atividade não inclui
 

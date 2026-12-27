@@ -1,7 +1,8 @@
 # [FEAT] Quantidade personalizada de perguntas na geração com IA
 
-> **Status:** Implementada, aguardando conferência visual no preview (CT03)
+> **Status:** Concluída
 > **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-26 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26 na `main` (PR #48, `2312e12`): `packages/quiz-extractor`, `ingest-document`, `ingest-vision`, `i18n`, `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Conferência visual no navegador (`CA01` / `CT03`) ficou diferida para `SDD/2026-12-25_chore-validacao-manual-das-features.md` (checagem local bloqueada por `EPERM` no Chrome DevTools).
 > **Validação:** `packages/quiz-extractor` (`tsc`, `eslint`, 60/60 testes) e `apps/lousa-viva` (`tsc`, `eslint`, `ingest-document`, `ingest-vision`, `i18n` e `page-structure` — 26/26) passaram localmente; falta CT03 (conferência visual no preview).
 
 ## Detalhes da Atividade

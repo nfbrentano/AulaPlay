@@ -589,6 +589,17 @@ await expectRule("aluno sai mantendo a equipe", true, () =>
 await setDoc(studentRef(anonymous, "500002", "p1"), student("p1"));
 await expectRule("equipe em sala individual", false, () =>
   updateDoc(studentRef(host, "500002", "p1"), { teamId: "team_1" }));
+
+// Leitura em voz alta na sala por QR Code (CT09 / CA15, CA18)
+await expectRule("professor abre sala com leitura desligada e voz online permitida", true, () =>
+  setDoc(roomRef(host, "500005"),
+    liveRoom("500005", { studentReadAloud: false, studentOnlineVoice: true })));
+await expectRule("professor abre sala sem campos de leitura (compatibilidade legada)", true, () =>
+  setDoc(roomRef(host, "500006"), liveRoom("500006")));
+await expectRule("professor abre sala com studentReadAloud inválido", false, () =>
+  setDoc(roomRef(host, "500007"), liveRoom("500007", { studentReadAloud: "nao" })));
+await expectRule("professor abre sala com studentOnlineVoice inválido", false, () =>
+  setDoc(roomRef(host, "500008"), liveRoom("500008", { studentOnlineVoice: 1 })));
 }
 
 

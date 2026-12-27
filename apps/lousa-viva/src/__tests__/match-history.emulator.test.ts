@@ -175,4 +175,74 @@ describe.skipIf(!port)("histórico no emulador", () => {
     }
     expect(await store.loadTeacherMatch("ana", "m-501")).toBeNull();
   }, 120_000);
+
+  it("CA08 (CT05): turma nunca aparece no documento público da sala lido pelo aluno", async () => {
+    const store = await import("@/lib/teacher-firestore");
+    const createdAtMs = await openRoom("222222", 0);
+    await store.createMatchRecord(
+      "ana",
+      input(700, { classGroup: "7º B", room: { pin: "222222", createdAtMs } }),
+    );
+    const anonDb = connect(null);
+    const snap = await getDoc(doc(anonDb, "liveRooms", "222222"));
+    expect(snap.exists()).toBe(true);
+    expect(snap.data()).not.toHaveProperty("classGroup");
+    expect((await store.loadTeacherMatch("ana", "m-700"))?.classGroup).toBe("7º B");
+  });
+
+  it("CA19 (CT11) / CA26 (CT18): registro legado sem classGroup/finishedAt carrega igual e entra pelo período de término", async () => {
+    const store = await import("@/lib/teacher-firestore");
+    const { filterMatches, EMPTY_MATCH_FILTERS } = await import("@/lib/match-filters");
+    const sixMonthsAgo = new Date(Date.UTC(2026, 5, 1, 12, 0, 0));
+    const oneWeekAgoIso = new Date(Date.UTC(2026, 11, 19, 12, 0, 0)).toISOString();
+    const legacySession = {
+      sessionId: "legacy-1",
+      source: "manual_import",
+      createdAt: sixMonthsAgo.toISOString(),
+      expiresAt: sixMonthsAgo.toISOString(),
+      gameDeck: { deckId: "deck_old", title: "Aula Legada", metadata: { bnccCodes: [] }, questions: [] },
+    };
+    const legacySummary = {
+      sessionId: "legacy-1",
+      deckId: "deck_old",
+      lessonTitle: "Aula Legada",
+      completedAt: oneWeekAgoIso,
+      bnccCodes: [],
+      questionStats: [],
+    };
+    const res = await fetch(
+      `http://127.0.0.1:${port}/v1/projects/${PROJECT}/databases/(default)/documents/teachers/ana/sessions/legacy-1`,
+      {
+        method: "PATCH",
+        headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fields: {
+            sessionId: { stringValue: "legacy-1" },
+            deckId: { stringValue: "deck_old" },
+            title: { stringValue: "Aula Legada" },
+            status: { stringValue: "finished" },
+            gameSessionJson: { stringValue: JSON.stringify(legacySession) },
+            summaryJson: { stringValue: JSON.stringify(legacySummary) },
+            createdAt: { timestampValue: sixMonthsAgo.toISOString() },
+            updatedAt: { timestampValue: oneWeekAgoIso },
+          },
+        }),
+      },
+    );
+    expect(res.ok).toBe(true);
+
+    const loaded = await store.loadTeacherMatch("ana", "legacy-1");
+    expect(loaded).not.toBeNull();
+    expect(loaded?.title).toBe("Aula Legada");
+    expect(loaded?.classGroup).toBeUndefined();
+    expect(loaded?.summary?.completedAt).toBe(oneWeekAgoIso);
+
+    const in90d = filterMatches(
+      [loaded!],
+      { ...EMPTY_MATCH_FILTERS, period: "90d" },
+      new Date(Date.UTC(2026, 11, 26, 12, 0, 0)),
+    );
+    expect(in90d).toHaveLength(1);
+    expect(in90d[0]!.sessionId).toBe("legacy-1");
+  });
 });

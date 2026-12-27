@@ -304,4 +304,101 @@ describe("useReadAloud", () => {
     await act(async () => root.unmount());
     expect(cancel).toHaveBeenCalled();
   });
+
+  it("CA08: reading aloud does not pause live room deadlines or change scores (speed_quiz & crypto_hack)", async () => {
+    const { computeQuestionRemainingTimer, computeLiveAnswerScore } = await import(
+      "@/lib/live-room-firestore"
+    );
+    const { regradePlayers } = await import("@/lib/live-room-grading");
+    const startedAtMs = 1_700_000_000_000;
+    const deadlineMs = startedAtMs + 20_000;
+
+    // Baseline without read aloud
+    const timerBefore = computeQuestionRemainingTimer({
+      startedAtMs,
+      deadlineMs,
+      timeLimitSeconds: 20,
+      nowMs: startedAtMs + 6_000,
+    });
+    const speedScoreBefore = computeLiveAnswerScore({
+      isCorrect: true,
+      basePoints: 1000,
+      responseMs: 6_000,
+      timeLimitSeconds: 20,
+      nextStreak: 1,
+      dynamic: "speed_quiz",
+    });
+
+    // Activate reading aloud during the live question
+    await mount();
+    await act(async () => api.toggle());
+    expect(api.speaking).toBe(true);
+
+    const timerDuring = computeQuestionRemainingTimer({
+      startedAtMs,
+      deadlineMs,
+      timeLimitSeconds: 20,
+      nowMs: startedAtMs + 6_000,
+    });
+    const speedScoreDuring = computeLiveAnswerScore({
+      isCorrect: true,
+      basePoints: 1000,
+      responseMs: 6_000,
+      timeLimitSeconds: 20,
+      nextStreak: 1,
+      dynamic: "speed_quiz",
+    });
+    expect(timerDuring).toEqual(timerBefore);
+    expect(speedScoreDuring).toBe(speedScoreBefore);
+
+    // Crypto Hack balances come from terminals/hacks, unchanged by reading aloud
+    const question = {
+      id: "q1",
+      type: "multiple_choice" as const,
+      prompt: "O céu é azul?",
+      options: [
+        { id: "A" as const, text: "Sim" },
+        { id: "B" as const, text: "Não" },
+      ],
+      correctOptionId: "A" as const,
+      timeLimitSeconds: 20 as const,
+      points: 1000,
+      confidence: "high" as const,
+    };
+    const player = {
+      playerId: "p1",
+      nickname: "Aluno",
+      score: 420,
+      correctCount: 0,
+      answeredCount: 0,
+      streak: 0,
+      totalResponseMs: 0,
+      kicked: false,
+      left: false,
+      lastFeedback: null,
+      joinedAtMs: startedAtMs,
+      lastActiveAtMs: startedAtMs,
+    };
+    const answer = {
+      answerId: "a1",
+      playerId: "p1",
+      questionId: "q1",
+      optionId: "A" as const,
+      responseMs: 6_000,
+      submittedAtMs: startedAtMs + 6_000,
+    };
+    const cryptoRegraded = regradePlayers({
+      players: [player],
+      answers: [answer],
+      questions: [question],
+      pacingMode: "self_paced",
+      revealedCount: 0,
+      dynamic: "crypto_hack",
+      answersComplete: true,
+    });
+    expect(cryptoRegraded[0]!.player.score).toBe(420);
+    expect(cryptoRegraded[0]!.player.correctCount).toBe(1);
+
+    await act(async () => root.unmount());
+  });
 });

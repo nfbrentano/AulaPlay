@@ -1,7 +1,8 @@
 # [UI] Estrutura de página e navegação consistente no celular, tablet, desktop e projetor
 
-> **Status:** Implementada, aguardando validação manual
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Status:** Concluída
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26: `page-structure.test.ts` (11/11), `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros. Itens diferidos para `SDD/2026-12-25_chore-validacao-manual-das-features.md`: aparelho físico com notch (`CA02` / `CT01`), projetor/lousa em `1920×1080` e `1366×768` (`CA05`, `CA08` / `CT02`), telas logadas em `768×1024` e `360px` (`CT03`), zoom de 200% e `320px` (`CA07` / `CT04`) e impressão (`CA08` / `CT05`). A checagem de navegador local ficou bloqueada por permissão do macOS no Chrome DevTools (`EPERM`).
 
 ## Detalhes da Atividade
 
@@ -43,7 +44,7 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado que uma rota fora do jogo é aberta, quando o HTML é inspecionado, então há exatamente um `<main>` e um `h1`.
+- [x] **CA01:** Dado que uma rota fora do jogo é aberta, quando o HTML é inspecionado, então há exatamente um `<main>` e um `h1`. *(Estrutura validada em `page-structure.test.ts`.)*
 - [ ] **CA02:** Dado que um aparelho tem área de recorte (notch), quando a página abre em retrato ou paisagem, então nenhum controle fica sob o recorte ou a barra de gestos.
 - [ ] **CA03:** Dado que o professor navega entre Início, Dashboard, Histórico, Resultados e Admin, quando olha o cabeçalho, então marca, título, voltar e menu estão na mesma posição.
 - [ ] **CA04:** Dado que a largura é 768x1024, quando essas telas abrem, então o conteúdo usa a largura em grade, sem coluna única esticada nem rolagem horizontal.

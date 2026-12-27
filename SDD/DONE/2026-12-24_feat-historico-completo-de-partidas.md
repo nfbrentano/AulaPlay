@@ -1,7 +1,8 @@
 # [FEAT] Histórico completo de partidas
 
-> **Status:** Implementada, em validação
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-25
+> **Status:** Concluída
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-26
+> **Nota de conclusão:** Revalidada em 2026-12-26: `match-history.test.ts` (9/9), `match-history.emulator.test.ts` (7/7, incluindo os novos testes `CA08`, `CA19` legado e `CA26` período por término), `test-firestore-rules.mjs` (165 ok), `typecheck`, `lint`, 501 testes unitários e `build:static` passaram com 0 erros; índice composto `sessions` (`status` ASC, `createdAt` DESC) confirmado `READY` em produção; `CT35` (falha Offline + `Tentar de novo`) validado em produção em `iPhone SE 375×667`. Itens diferidos para `SDD/2026-12-25_chore-validacao-manual-das-features.md`: fluxos autenticados completos em produção e corte de rede (`CT30`, `CT34`, `CT36`), abrir CSV no Excel/Google Planilhas e leitor de tela em en-US (`CT31`).
 > **Nota:** o problema de sobrescrita foi identificado por leitura do código e ainda não foi reproduzido. O CT01 deve ser rodado antes da correção, para confirmá-lo.
 > **Situação em 2026-12-25:** código na branch `feat/historico-completo-de-partidas`. Falta validar: leitor de tela e en-US na tela (CT13), CSV no Excel e no Google Planilhas (CT09), registros no formato antigo na tela (CT11), falhas de rede na interface (CT03, CT08) e o índice novo, que o emulador não exige. Registros de sala anteriores a esta atividade não guardam o PIN: apagá-los não remove a sala de origem.
 
@@ -80,32 +81,32 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado uma partida terminada na lousa, quando uso "Jogar novamente" e termino outra, então o histórico mostra as duas, cada uma com o próprio resultado.
-- [ ] **CA02:** Dado um lobby, quando abro uma sala por QR Code, encerro, abro outra e encerro, então há dois registros, com os alunos e as respostas de cada sala.
-- [ ] **CA03:** Dado um relatório aberto, quando recarrego a página ou o reabro depois, então não surge outro registro e a ordem da lista é a mesma.
-- [ ] **CA04:** Dado 45 partidas terminadas e 30 jogos não terminados mais recentes, quando abro o histórico, então vejo 20 partidas. Com dois toques em "Carregar mais", vejo as 45, sem repetição, e o botão some.
-- [ ] **CA05:** Dado uma falha de rede ao carregar mais, quando ela ocorre, então as partidas já exibidas continuam na tela, e posso tentar de novo.
-- [ ] **CA06:** Dado que informo "7º B" no lobby, quando termino a partida na lousa ou na sala, então ela é salva com essa turma, que aparece como sugestão no próximo jogo. Sem turma, a partida é salva normalmente.
-- [ ] **CA07:** Dado uma partida salva, quando corrijo ou apago a turma no histórico, então a lista e o relatório mostram a mudança, e a posição na lista não muda.
-- [ ] **CA08:** Dado uma sala com a turma informada, quando um aluno entra e joga, então a turma não aparece na tela nem nos dados que o celular recebe.
-- [ ] **CA09:** Dado uma partida do início do ano ainda não carregada, quando filtro pela turma e pelo período dela, ou busco pelo título, então ela é encontrada.
-- [ ] **CA10:** Dado filtros aplicados, quando vejo a tela, então lista, contagem e resumo BNCC se referem só às partidas filtradas, com a quantidade considerada. Quando limpo, tudo volta.
-- [ ] **CA11:** Dado uma busca sem resultado, quando ela termina, então vejo que todo o histórico foi verificado. Se interrompo antes, vejo até que data procurou e posso continuar.
-- [ ] **CA12:** Dado uma partida por QR Code, quando confirmo a exclusão, então ela sai da lista, do painel, do aparelho e da sala de origem, e abrir o endereço do relatório não a recria.
-- [ ] **CA13:** Dado a confirmação de exclusão, quando cancelo, então nada muda. Se a exclusão falha, a partida continua na lista e vejo o erro.
-- [ ] **CA14:** Dado 120 partidas no período, quando abro o painel nesse período, então as 120 entram no cálculo.
-- [ ] **CA15:** Dado uma falha no meio da busca do painel, quando ela ocorre, então vejo que os dados estão incompletos, com a quantidade considerada, e posso tentar de novo.
-- [ ] **CA16:** Dado um filtro com 60 resultados e 20 na tela, quando exporto, então o CSV traz as 60 partidas, sem nomes nem apelidos. Se a busca falhar, nenhum arquivo parcial é baixado.
-- [ ] **CA17:** Dado um título ou turma com acento, vírgula, aspas ou iniciado por "=", quando abro o CSV em uma planilha, então o texto aparece certo e não é executado como fórmula.
-- [ ] **CA18:** Dado uma partida que não pôde ser salva, quando chego ao relatório, então vejo o aviso e o motivo. "Tentar de novo" salva uma única vez quando a rede volta.
-- [ ] **CA19:** Dado partidas salvas antes desta atividade, quando abro o histórico, os relatórios e o painel, então todas aparecem com os mesmos resultados e sem turma.
-- [ ] **CA20:** Dado outro professor ou um visitante sem login, quando tenta ler, alterar ou apagar uma partida alheia, então as regras negam. Uma consulta sem limite ou acima de 50 também é negada.
-- [ ] **CA21:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando filtro, carrego mais, edito a turma e apago uma partida, então concluo tudo e ouço os resultados.
-- [ ] **CA22:** Dado uma partida apagada, quando abro o relatório em outro aparelho que ainda guarda o resultado, então ela não volta à lista nem ao painel.
-- [ ] **CA23:** Dado que o PIN da sala de origem foi reaproveitado por uma sala mais nova, quando apago a partida antiga, então a sala nova e os seus dados permanecem.
-- [ ] **CA24:** Dado duas partidas do mesmo lobby, quando abro cada uma pelo histórico, então cada endereço mostra o próprio relatório, também após recarregar e em outro aparelho.
-- [ ] **CA25:** Dado uma sala com alunos e respostas, quando a fecho pelo lançador ou pelo lobby, então não sobram jogadores, respostas nem outros dados no banco. Se a limpeza falhar, vejo o erro e a sala continua na lista.
-- [ ] **CA26:** Dado uma partida antiga criada antes do período filtrado e terminada dentro dele, quando filtro por esse período no histórico, no painel ou no CSV, então ela é incluída.
+- [x] **CA01:** Dado uma partida terminada na lousa, quando uso "Jogar novamente" e termino outra, então o histórico mostra as duas, cada uma com o próprio resultado. *(Validado em `match-history.emulator.test.ts`.)*
+- [ ] **CA02:** Dado um lobby, quando abro uma sala por QR Code, encerro, abro outra e encerro, então há dois registros, com os alunos e as respostas de cada sala. *(IDs distintos validados em `match-history.test.ts`; conferência com salas reais diferida — `CT34`.)*
+- [x] **CA03:** Dado um relatório aberto, quando recarrego a página ou o reabro depois, então não surge outro registro e a ordem da lista é a mesma. *(Validado em `match-history.emulator.test.ts`.)*
+- [x] **CA04:** Dado 45 partidas terminadas e 30 jogos não terminados mais recentes, quando abro o histórico, então vejo 20 partidas. Com dois toques em "Carregar mais", vejo as 45, sem repetição, e o botão some. *(Validado em `match-history.emulator.test.ts`.)*
+- [ ] **CA05:** Dado uma falha de rede ao carregar mais, quando ela ocorre, então as partidas já exibidas continuam na tela, e posso tentar de novo. *(Diferido para `CT30` em produção.)*
+- [x] **CA06:** Dado que informo "7º B" no lobby, quando termino a partida na lousa ou na sala, então ela é salva com essa turma, que aparece como sugestão no próximo jogo. Sem turma, a partida é salva normalmente. *(Normalização e gravação validadas em `match-history.test.ts` e `match-history.emulator.test.ts`.)*
+- [x] **CA07:** Dado uma partida salva, quando corrijo ou apago a turma no histórico, então a lista e o relatório mostram a mudança, e a posição na lista não muda. *(Validado em `match-history.emulator.test.ts`.)*
+- [x] **CA08:** Dado uma sala com a turma informada, quando um aluno entra e joga, então a turma não aparece na tela nem nos dados que o celular recebe. *(Validado em `match-history.emulator.test.ts` — `classGroup` ausente em `liveRooms`.)*
+- [x] **CA09:** Dado uma partida do início do ano ainda não carregada, quando filtro pela turma e pelo período dela, ou busco pelo título, então ela é encontrada. *(Lógica validada em `match-history.test.ts`.)*
+- [x] **CA10:** Dado filtros aplicados, quando vejo a tela, então lista, contagem e resumo BNCC se referem só às partidas filtradas, com a quantidade considerada. Quando limpo, tudo volta. *(Validado em `match-history.test.ts`.)*
+- [ ] **CA11:** Dado uma busca sem resultado, quando ela termina, então vejo que todo o histórico foi verificado. Se interrompo antes, vejo até que data procurou e posso continuar. *(Diferido para `CT30` em produção.)*
+- [x] **CA12:** Dado uma partida por QR Code, quando confirmo a exclusão, então ela sai da lista, do painel, do aparelho e da sala de origem, e abrir o endereço do relatório não a recria. *(Validado em `match-history.emulator.test.ts` com 520 respostas; conferência em produção em `CT36`.)*
+- [ ] **CA13:** Dado a confirmação de exclusão, quando cancelo, então nada muda. Se a exclusão falha, a partida continua na lista e vejo o erro. *(Diferido para `CT36` em produção.)*
+- [ ] **CA14:** Dado 120 partidas no período, quando abro o painel nesse período, então as 120 entram no cálculo. *(Diferido para `CT30` em produção.)*
+- [ ] **CA15:** Dado uma falha no meio da busca do painel, quando ela ocorre, então vejo que os dados estão incompletos, com a quantidade considerada, e posso tentar de novo. *(Diferido para `CT30` em produção.)*
+- [x] **CA16:** Dado um filtro com 60 resultados e 20 na tela, quando exporto, então o CSV traz as 60 partidas, sem nomes nem apelidos. Se a busca falhar, nenhum arquivo parcial é baixado. *(Geração sem apelidos validada em `match-history.test.ts`; conferência em Excel/Google Planilhas em `CT31`.)*
+- [x] **CA17:** Dado um título ou turma com acento, vírgula, aspas ou iniciado por "=", quando abro o CSV em uma planilha, então o texto aparece certo e não é executado como fórmula. *(Neutralização validada em `match-history.test.ts`; abertura em Excel/Planilhas em `CT31`.)*
+- [x] **CA18:** Dado uma partida que não pôde ser salva, quando chego ao relatório, então vejo o aviso e o motivo. "Tentar de novo" salva uma única vez quando a rede volta. *(Validado em `match-history.emulator.test.ts` e em produção — `CT35`.)*
+- [x] **CA19:** Dado partidas salvas antes desta atividade, quando abro o histórico, os relatórios e o painel, então todas aparecem com os mesmos resultados e sem turma. *(Validado em `match-history.emulator.test.ts` com registro legado.)*
+- [x] **CA20:** Dado outro professor ou um visitante sem login, quando tenta ler, alterar ou apagar uma partida alheia, então as regras negam. Uma consulta sem limite ou acima de 50 também é negada. *(Validado em `match-history.emulator.test.ts` e `test-firestore-rules.mjs`.)*
+- [ ] **CA21:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando filtro, carrego mais, edito a turma e apago uma partida, então concluo tudo e ouço os resultados. *(Diferido para `CT31` com leitor de tela real.)*
+- [x] **CA22:** Dado uma partida apagada, quando abro o relatório em outro aparelho que ainda guarda o resultado, então ela não volta à lista nem ao painel. *(Validado em `match-history.test.ts`.)*
+- [x] **CA23:** Dado que o PIN da sala de origem foi reaproveitado por uma sala mais nova, quando apago a partida antiga, então a sala nova e os seus dados permanecem. *(Validado em `match-history.emulator.test.ts`.)*
+- [x] **CA24:** Dado duas partidas do mesmo lobby, quando abro cada uma pelo histórico, então cada endereço mostra o próprio relatório, também após recarregar e em outro aparelho. *(Validado em `match-history.test.ts`.)*
+- [x] **CA25:** Dado uma sala com alunos e respostas, quando a fecho pelo lançador ou pelo lobby, então não sobram jogadores, respostas nem outros dados no banco. Se a limpeza falhar, vejo o erro e a sala continua na lista. *(Validado em `match-history.emulator.test.ts`.)*
+- [x] **CA26:** Dado uma partida antiga criada antes do período filtrado e terminada dentro dele, quando filtro por esse período no histórico, no painel ou no CSV, então ela é incluída. *(Validado em `match-history.emulator.test.ts`.)*
 
 ## O que a atividade não inclui
 
