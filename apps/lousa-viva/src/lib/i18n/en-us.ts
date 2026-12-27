@@ -1106,6 +1106,12 @@ export const EN_US_MESSAGES: MessagesDictionary = {
     questionCountLegend: "Question count (AI generation)",
     questionCountOption: "{qty} questions",
     questionCountDefaultSuffix: " (default)",
+    questionCountCustomOption: "Custom",
+    questionCountCustomInputLabel: "Custom question count ({min} to {max})",
+    questionCountCustomPlaceholder: "1–50",
+    questionCountCustomHint: "Enter from {min} to {max} questions.",
+    questionCountCustomError:
+      "Enter a whole number between {min} and {max} questions.",
     pasteLabel: "Or paste the slide text or a JSON",
     pastePlaceholder:
       "Paste the slide text here (separated by --- or Slide N) or a lesson JSON…",

@@ -9,10 +9,24 @@ export const DETERMINISTIC_CACHE_TTL_SECONDS = 86_400; // 24 hours
 export const AI_CACHE_TTL_SECONDS = 604_800; // 7 days
 export const MIN_DETERMINISTIC_QUESTIONS = 3;
 export const MIN_AI_TARGET_COUNT = 1;
-export const MAX_AI_TARGET_COUNT = 10;
+export const MAX_AI_TARGET_COUNT = 50;
 export const DEFAULT_AI_GENERATED_COUNT = 6;
 export const AI_TARGET_COUNT_OPTIONS = [4, 6, 10] as const;
 export const DEFAULT_AI_TIMEOUT_MS = 8_000;
+
+export function parseCustomAiTargetCount(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  if (
+    !Number.isInteger(parsed) ||
+    parsed < MIN_AI_TARGET_COUNT ||
+    parsed > MAX_AI_TARGET_COUNT
+  ) {
+    return null;
+  }
+  return parsed;
+}
 
 export function clampAiTargetCount(
   value: number | undefined,

@@ -1117,6 +1117,13 @@ export const PT_BR_MESSAGES = {
     questionCountLegend: "Quantidade de perguntas (geração com IA)",
     questionCountOption: "{qty} perguntas",
     questionCountDefaultSuffix: " (padrão)",
+    questionCountCustomOption: "Outra",
+    questionCountCustomInputLabel:
+      "Quantidade personalizada de perguntas ({min} a {max})",
+    questionCountCustomPlaceholder: "1–50",
+    questionCountCustomHint: "Digite de {min} a {max} perguntas.",
+    questionCountCustomError:
+      "Digite uma quantidade inteira entre {min} e {max} perguntas.",
     pasteLabel: "Ou cole o texto dos slides ou um JSON",
     pastePlaceholder:
       "Cole aqui o texto dos slides (separados por --- ou Slide N) ou um JSON de aula…",
