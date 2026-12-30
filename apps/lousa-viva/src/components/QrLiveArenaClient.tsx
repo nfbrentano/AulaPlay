@@ -31,7 +31,10 @@ import {
 import {
   computeCryptoReward,
   DEFAULT_CRYPTO_HACK_CONFIG,
+  evaluateCryptoHackRequestEligibility,
   resolveCryptoHackTransfer,
+  sha256Hex,
+  toPublicPlayerId,
 } from "@/lib/crypto-hack";
 import { getExitFlowMessages } from "@/lib/exit-flow-i18n";
 import { formatMessage } from "@/lib/i18n";
@@ -41,6 +44,7 @@ import {
 } from "@/lib/live-room-answer-feed";
 import { createLatestWriter } from "@/lib/latest-writer";
 import {
+  computeLiveQuestionProgress,
   hasAllActivePlayersAnswered,
   regradePlayers,
   type LivePlayerTotals,
@@ -50,10 +54,15 @@ import {
   buildLiveRoomSummary,
   commitCryptoResolutionBatch,
   createEmptyDistribution,
+  deleteCryptoHackRequest,
   fetchLiveRoomAnswers,
+  fetchSingleLiveRoomAnswer,
   generateLiveRoomQrSvg,
   kickLiveRoomPlayer,
+  LIVE_ROOM_SYNC_THROTTLE_MS,
+  loadConsumedCryptoHackKeys,
   loadLiveRoomHostPayload,
+  saveConsumedCryptoHackKeys,
   saveLiveRoomHostPayload,
   subscribeToCryptoEvents,
   subscribeToCryptoHackRequests,
@@ -62,6 +71,7 @@ import {
   subscribeToLiveRoomAnswers,
   subscribeToLiveRoomPlayers,
   toLiveRoomCurrentQuestion,
+  toPublicPlayerRankings,
   updateLiveRoomHostState,
   updateLiveRoomPlayerScore,
   type CryptoHackRequestDoc,
@@ -165,9 +175,27 @@ export function QrLiveArenaClient({
   }, []);
 
   const processedCryptoReqIdsRef = useRef<Set<string>>(new Set());
+  const consumedCryptoKeysRef = useRef<{
+    scope: string;
+    keys: Set<string>;
+  }>({ scope: "", keys: new Set() });
   const hackQueueRunningRef = useRef(false);
   const autoRevealedQuestionRef = useRef<string | null>(null);
   const finishingRef = useRef(false);
+
+  const getConsumedCryptoKeys = useCallback(
+    (effectiveSessionKey: string): Set<string> => {
+      const scope = `${pin}:${effectiveSessionKey}`;
+      if (consumedCryptoKeysRef.current.scope !== scope) {
+        consumedCryptoKeysRef.current = {
+          scope,
+          keys: loadConsumedCryptoHackKeys(pin, effectiveSessionKey),
+        };
+      }
+      return consumedCryptoKeysRef.current.keys;
+    },
+    [pin],
+  );
 
   // Build QR code locally for display in Lobby / modal
   useEffect(() => {
@@ -311,6 +339,31 @@ export function QrLiveArenaClient({
     [activePlayers],
   );
 
+  const toRoomPublicRankings = useCallback(
+    (
+      rankings: readonly GameSessionPlayerRanking[],
+      sourcePlayers: readonly LiveRoomPlayerDoc[],
+    ) =>
+      toPublicPlayerRankings(
+        rankings,
+        isRoomCryptoHack
+          ? {
+              passwordOptionsByPlayerId: new Map(
+                sourcePlayers
+                  .filter((p) => !p.kicked && !p.left)
+                  .map((p) => [p.playerId, p.passwordOptions]),
+              ),
+            }
+          : undefined,
+      ),
+    [isRoomCryptoHack],
+  );
+
+  const publicLiveRankings: GameSessionPlayerRanking[] = useMemo(
+    () => toRoomPublicRankings(liveRankings, activePlayers),
+    [activePlayers, liveRankings, toRoomPublicRankings],
+  );
+
   const teamCount = room?.teamCount ?? null;
   // In team rooms students who left keep counting, so they are graded too.
   const gradedPlayers = teamCount ? reportPlayers : activePlayers;
@@ -325,7 +378,7 @@ export function QrLiveArenaClient({
   );
   const canStartTeams = !teamCount || hasEnoughTeams(players);
 
-  /** What phones receive: the team standings, or the individual ones. */
+  /** What phones receive: the team standings, or the individual public rankings. */
   const standingsPatch = useCallback(
     (
       rankings: GameSessionPlayerRanking[],
@@ -336,8 +389,8 @@ export function QrLiveArenaClient({
         ? {
             teamStandings: buildTeamStandings(standingPlayers, teamCount, ids),
           }
-        : { rankings },
-    [teamCount],
+        : { rankings: toRoomPublicRankings(rankings, standingPlayers) },
+    [teamCount, toRoomPublicRankings],
   );
 
   const [teamBusy, setTeamBusy] = useState(false);
@@ -398,54 +451,45 @@ export function QrLiveArenaClient({
     void releaseLiveRoomTeamPlaces(pin, ids).catch(() => {});
   }, [answeredIds, answersLive, pin, players, room?.phase, teamCount]);
 
-  // Sync playerCount in room document when players join/leave in LOBBY
+  const savePlayerCount = useMemo(
+    () =>
+      createLatestWriter<number>(
+        async (_key, playerCount) => {
+          if (finishingRef.current) throw new Error("live-room-finishing");
+          await updateLiveRoomHostState(pin, { playerCount });
+        },
+        { minIntervalMs: LIVE_ROOM_SYNC_THROTTLE_MS },
+      ),
+    [pin],
+  );
+
+  // Sync playerCount in room document when players join/leave in LOBBY or self_paced (throttled)
   useEffect(() => {
     if (!room || room.phase === "FINISHED") return;
+    if (room.phase !== "LOBBY" && room.pacingMode !== "self_paced") return;
     if (room.playerCount === activePlayers.length) return;
-    void updateLiveRoomHostState(pin, {
-      playerCount: activePlayers.length,
-    }).catch(() => {});
-  }, [activePlayers.length, pin, room]);
+    void savePlayerCount("playerCount", activePlayers.length);
+  }, [activePlayers.length, room, savePlayerCount]);
 
-  // Live distribution sync for live_sync QUESTION_ACTIVE
-  useEffect(() => {
-    if (
-      !room ||
-      room.phase !== "QUESTION_ACTIVE" ||
-      room.pacingMode !== "live_sync" ||
-      !room.currentQuestion
-    ) {
-      return;
-    }
-
-    const qId = room.currentQuestion.id;
-    const dist = createEmptyDistribution();
-    const activeIds = new Set(activePlayers.map((p) => p.playerId));
-    const answeredPlayers = new Set<string>();
-
-    for (const ans of answers) {
-      if (ans.questionId === qId && activeIds.has(ans.playerId)) {
-        if (!answeredPlayers.has(ans.playerId)) {
-          answeredPlayers.add(ans.playerId);
-          dist[ans.optionId] = (dist[ans.optionId] ?? 0) + 1;
-        }
-      }
-    }
-
-    const changed =
-      answeredPlayers.size !== room.answeredCount ||
-      dist.A !== room.distribution.A ||
-      dist.B !== room.distribution.B ||
-      dist.C !== room.distribution.C ||
-      dist.D !== room.distribution.D;
-
-    if (changed) {
-      void updateLiveRoomHostState(pin, {
-        distribution: dist,
-        answeredCount: answeredPlayers.size,
-      }).catch(() => {});
-    }
-  }, [activePlayers, answers, pin, room]);
+  // In-memory question progress for live_sync QUESTION_ACTIVE (0 intermediate room writes)
+  const liveQuestionProgress = useMemo(
+    () =>
+      computeLiveQuestionProgress({
+        players: activePlayers,
+        answers,
+        questionId:
+          room?.phase === "QUESTION_ACTIVE" && room.pacingMode === "live_sync"
+            ? room.currentQuestion?.id
+            : null,
+      }),
+    [
+      activePlayers,
+      answers,
+      room?.currentQuestion?.id,
+      room?.pacingMode,
+      room?.phase,
+    ],
+  );
 
   const savePlayerTotals = useMemo(
     () =>
@@ -470,20 +514,26 @@ export function QrLiveArenaClient({
   );
   const saveRankings = useMemo(
     () =>
-      createLatestWriter<GameSessionPlayerRanking[]>(async (_key, rankings) => {
-        // The final ranking is saved together with the end of the match.
-        if (finishingRef.current) throw new Error("live-room-finishing");
-        await updateLiveRoomHostState(pin, { rankings });
-      }),
+      createLatestWriter<GameSessionPlayerRanking[]>(
+        async (_key, rankings) => {
+          // The final ranking is saved together with the end of the match.
+          if (finishingRef.current) throw new Error("live-room-finishing");
+          await updateLiveRoomHostState(pin, { rankings });
+        },
+        { minIntervalMs: LIVE_ROOM_SYNC_THROTTLE_MS },
+      ),
     [pin],
   );
 
   const saveTeamStandings = useMemo(
     () =>
-      createLatestWriter<LiveTeamStanding[]>(async (_key, standings) => {
-        if (finishingRef.current) throw new Error("live-room-finishing");
-        await updateLiveRoomHostState(pin, { teamStandings: standings });
-      }),
+      createLatestWriter<LiveTeamStanding[]>(
+        async (_key, standings) => {
+          if (finishingRef.current) throw new Error("live-room-finishing");
+          await updateLiveRoomHostState(pin, { teamStandings: standings });
+        },
+        { minIntervalMs: LIVE_ROOM_SYNC_THROTTLE_MS },
+      ),
     [pin],
   );
 
@@ -518,6 +568,8 @@ export function QrLiveArenaClient({
   useEffect(() => {
     if (
       !room ||
+      !hostPayload ||
+      !answerFeed.ready ||
       !isRoomCryptoHack ||
       room.phase !== "QUESTION_ACTIVE" ||
       cryptoRequests.length === 0 ||
@@ -535,13 +587,54 @@ export function QrLiveArenaClient({
     const runningPlayers = new Map(
       players.map((p) => [p.playerId, { ...p }]),
     );
+    const effectiveSessionKey =
+      room.sessionId || hostPayload.sessionId || sessionId;
+    const consumedKeys = getConsumedCryptoKeys(effectiveSessionKey);
+    let knownAnswers = answerFeed.answers;
 
     void (async () => {
       try {
         for (const req of pending) {
           processedCryptoReqIdsRef.current.add(req.requestId);
+
+          if (
+            !knownAnswers.some(
+              (a) =>
+                a.playerId === req.attackerId &&
+                a.questionId === req.questionId,
+            )
+          ) {
+            const fetchedAnswer = await fetchSingleLiveRoomAnswer(
+              pin,
+              req.requestId,
+            ).catch(() => null);
+            if (fetchedAnswer) {
+              knownAnswers = [...knownAnswers, fetchedAnswer];
+            }
+          }
+
+          const eligibility = evaluateCryptoHackRequestEligibility({
+            request: req,
+            players: [...runningPlayers.values()],
+            answers: knownAnswers,
+            questions: hostPayload.questions,
+            consumedKeys,
+            consumeOnApprove: false,
+          });
+
+          if (!eligibility.eligible) {
+            await deleteCryptoHackRequest(pin, req.requestId).catch(() => {});
+            continue;
+          }
+
           const attacker = runningPlayers.get(req.attackerId);
-          if (!attacker || attacker.kicked || attacker.left) continue;
+          if (!attacker || attacker.kicked || attacker.left) {
+            await deleteCryptoHackRequest(pin, req.requestId).catch(() => {});
+            continue;
+          }
+
+          const publicAttackerId = toPublicPlayerId(attacker.playerId);
+          const publicEventId = `evt_${sha256Hex(req.requestId).slice(0, 32)}`;
 
           if (req.kind === "terminal_reward") {
             const rewardType =
@@ -556,8 +649,6 @@ export function QrLiveArenaClient({
             });
             const nextScore = attacker.score + deltaPoints;
             const nextShield = activatesShield ? true : Boolean(attacker.shieldActive);
-            attacker.score = nextScore;
-            attacker.shieldActive = nextShield;
 
             const attackerFeedback: CryptoHackPlayerFeedback = {
               requestId: req.requestId,
@@ -573,49 +664,60 @@ export function QrLiveArenaClient({
               rewardType === "double" ||
               (rewardType === "mini_bonus" && deltaPoints >= 60);
 
-            await commitCryptoResolutionBatch({
-              pin,
-              requestId: req.requestId,
-              attackerUpdate: {
-                playerId: attacker.playerId,
-                score: nextScore,
-                shieldActive: nextShield,
-                hackFeedback: attackerFeedback,
-              },
-              ...(shouldPublishEvent
-                ? {
-                    event: {
-                      eventId: `evt_${req.requestId}`,
-                      type: activatesShield ? "shield_gained" : "terminal_win",
-                      actorId: attacker.playerId,
-                      actorNickname: attacker.nickname,
-                      amount: deltaPoints,
-                      blocked: false,
-                      message: activatesShield
-                        ? formatMessage(tRef.current.liveRoom.eventShieldActivated, {
-                            actor: attacker.nickname,
-                          })
-                        : rewardType === "double"
-                          ? formatMessage(tRef.current.liveRoom.eventDoubleWin, {
+            try {
+              await commitCryptoResolutionBatch({
+                pin,
+                requestId: req.requestId,
+                attackerUpdate: {
+                  playerId: attacker.playerId,
+                  score: nextScore,
+                  shieldActive: nextShield,
+                  hackFeedback: attackerFeedback,
+                },
+                ...(shouldPublishEvent
+                  ? {
+                      event: {
+                        eventId: publicEventId,
+                        type: activatesShield ? "shield_gained" : "terminal_win",
+                        actorId: publicAttackerId,
+                        actorNickname: attacker.nickname,
+                        amount: deltaPoints,
+                        blocked: false,
+                        message: activatesShield
+                          ? formatMessage(tRef.current.liveRoom.eventShieldActivated, {
                               actor: attacker.nickname,
-                              amount: deltaPoints,
                             })
-                          : formatMessage(tRef.current.liveRoom.eventMiniWin, {
-                              actor: attacker.nickname,
-                              amount: deltaPoints,
-                            }),
-                    },
-                  }
-                : {}),
-            }).catch(() => {});
+                          : rewardType === "double"
+                            ? formatMessage(tRef.current.liveRoom.eventDoubleWin, {
+                                actor: attacker.nickname,
+                                amount: deltaPoints,
+                              })
+                            : formatMessage(tRef.current.liveRoom.eventMiniWin, {
+                                actor: attacker.nickname,
+                                amount: deltaPoints,
+                              }),
+                      },
+                    }
+                  : {}),
+              });
+              attacker.score = nextScore;
+              attacker.shieldActive = nextShield;
+              consumedKeys.add(eligibility.consumptionKey);
+              saveConsumedCryptoHackKeys(pin, consumedKeys, effectiveSessionKey);
+            } catch {
+              processedCryptoReqIdsRef.current.delete(req.requestId);
+            }
             continue;
           }
 
-          if (req.kind === "hack_attempt" && req.targetId) {
-            const target = runningPlayers.get(req.targetId);
-            if (!target) continue;
+          if (req.kind === "hack_attempt" && eligibility.resolvedTargetId) {
+            const target = runningPlayers.get(eligibility.resolvedTargetId);
+            if (!target || target.kicked || target.left) {
+              await deleteCryptoHackRequest(pin, req.requestId).catch(() => {});
+              continue;
+            }
 
-            const targetSecret = cryptoSecrets.get(req.targetId);
+            const targetSecret = cryptoSecrets.get(target.playerId);
             const res = resolveCryptoHackTransfer({
               attackerScore: attacker.score,
               targetScore: target.score,
@@ -623,10 +725,6 @@ export function QrLiveArenaClient({
               guessedPassword: req.guessedPassword ?? "",
               targetSecretPassword: targetSecret,
             });
-
-            attacker.score = res.newAttackerScore;
-            target.score = res.newTargetScore;
-            target.shieldActive = res.targetShieldRemaining;
 
             const nowStamp = Date.now();
             const attackerFeedback: CryptoHackPlayerFeedback = {
@@ -683,39 +781,60 @@ export function QrLiveArenaClient({
                       target: target.nickname,
                     });
 
-            await commitCryptoResolutionBatch({
-              pin,
-              requestId: req.requestId,
-              attackerUpdate: {
-                playerId: attacker.playerId,
-                score: res.newAttackerScore,
-                hackFeedback: attackerFeedback,
-              },
-              targetUpdate: {
-                playerId: target.playerId,
-                score: res.newTargetScore,
-                shieldActive: res.targetShieldRemaining,
-                ...(targetFeedback ? { hackFeedback: targetFeedback } : {}),
-              },
-              event: {
-                eventId: `evt_${req.requestId}`,
-                type: eventType,
-                actorId: attacker.playerId,
-                actorNickname: attacker.nickname,
-                targetId: target.playerId,
-                targetNickname: target.nickname,
-                amount: res.stolenAmount,
-                blocked: res.outcome === "hack_blocked",
-                message: eventMessage,
-              },
-            }).catch(() => {});
+            try {
+              await commitCryptoResolutionBatch({
+                pin,
+                requestId: req.requestId,
+                attackerUpdate: {
+                  playerId: attacker.playerId,
+                  score: res.newAttackerScore,
+                  hackFeedback: attackerFeedback,
+                },
+                targetUpdate: {
+                  playerId: target.playerId,
+                  score: res.newTargetScore,
+                  shieldActive: res.targetShieldRemaining,
+                  ...(targetFeedback ? { hackFeedback: targetFeedback } : {}),
+                },
+                event: {
+                  eventId: publicEventId,
+                  type: eventType,
+                  actorId: publicAttackerId,
+                  actorNickname: attacker.nickname,
+                  targetId: toPublicPlayerId(target.playerId),
+                  targetNickname: target.nickname,
+                  amount: res.stolenAmount,
+                  blocked: res.outcome === "hack_blocked",
+                  message: eventMessage,
+                },
+              });
+              attacker.score = res.newAttackerScore;
+              target.score = res.newTargetScore;
+              target.shieldActive = res.targetShieldRemaining;
+              consumedKeys.add(eligibility.consumptionKey);
+              saveConsumedCryptoHackKeys(pin, consumedKeys, effectiveSessionKey);
+            } catch {
+              processedCryptoReqIdsRef.current.delete(req.requestId);
+            }
           }
         }
       } finally {
         hackQueueRunningRef.current = false;
       }
     })();
-  }, [cryptoRequests, cryptoSecrets, isRoomCryptoHack, pin, players, room]);
+  }, [
+    answerFeed.answers,
+    answerFeed.ready,
+    cryptoRequests,
+    cryptoSecrets,
+    getConsumedCryptoKeys,
+    hostPayload,
+    isRoomCryptoHack,
+    pin,
+    players,
+    room,
+    sessionId,
+  ]);
 
   // Team rooms: the board follows removals, departures and late answers.
   useEffect(() => {
@@ -735,17 +854,22 @@ export function QrLiveArenaClient({
     void saveTeamStandings("teams", teamStandings);
   }, [answerFeed.ready, room, saveTeamStandings, teamCount, teamStandings]);
 
-  // Keep live rankings synced in self_paced mode
+  // Keep live rankings synced in self_paced mode (individual rooms only, throttled)
   useEffect(() => {
-    if (!room || room.pacingMode !== "self_paced" || room.phase === "FINISHED") {
+    if (
+      !room ||
+      room.pacingMode !== "self_paced" ||
+      room.phase === "FINISHED" ||
+      teamCount
+    ) {
       return;
     }
     const currentStr = JSON.stringify(room.rankings);
-    const nextStr = JSON.stringify(liveRankings);
+    const nextStr = JSON.stringify(publicLiveRankings);
     if (currentStr !== nextStr) {
-      void saveRankings("rankings", liveRankings);
+      void saveRankings("rankings", publicLiveRankings);
     }
-  }, [liveRankings, room, saveRankings]);
+  }, [publicLiveRankings, room, saveRankings, teamCount]);
 
   const handleRevealCurrent = useCallback(async () => {
     if (!room || !hostPayload || busyAction) return;
@@ -771,21 +895,13 @@ export function QrLiveArenaClient({
         }
       }
 
-      const answersByPlayer = new Map<string, LiveRoomAnswerDoc>();
-      for (const ans of currentAnswers) {
-        if (ans.questionId === hostQ.id) {
-          answersByPlayer.set(ans.playerId, ans);
-        }
-      }
-
-      const dist = createEmptyDistribution();
-      let hadCorrect = false;
-      for (const player of activePlayers) {
-        const ans = answersByPlayer.get(player.playerId);
-        if (!ans) continue;
-        dist[ans.optionId] = (dist[ans.optionId] ?? 0) + 1;
-        if (ans.optionId === hostQ.correctOptionId) hadCorrect = true;
-      }
+      const revealProgress = computeLiveQuestionProgress({
+        players: activePlayers,
+        answers: currentAnswers,
+        questionId: hostQ.id,
+      });
+      const dist = revealProgress.distribution;
+      const hadCorrect = (dist[hostQ.correctOptionId] ?? 0) > 0;
 
       const regraded = regradePlayers({
         players: gradedPlayers,
@@ -822,7 +938,8 @@ export function QrLiveArenaClient({
         phase: "REVEAL_ANSWER",
         currentQuestion: revealedQuestion,
         distribution: dist,
-        answeredCount: answersByPlayer.size,
+        answeredCount: revealProgress.answeredCount,
+        playerCount: activePlayers.length,
         ...standingsPatch(rankings, updatedPlayersForRanking, answeredIds),
       });
 
@@ -1215,6 +1332,7 @@ export function QrLiveArenaClient({
       ),
       distribution: createEmptyDistribution(),
       answeredCount: 0,
+      playerCount: activePlayers.length,
     });
   }
 
@@ -1238,6 +1356,7 @@ export function QrLiveArenaClient({
         }
         await updateLiveRoomHostState(pin, {
           phase: "SCOREBOARD",
+          playerCount: activePlayers.length,
           ...standingsPatch(liveRankings, players, answeredIds),
         });
         return;
@@ -1317,8 +1436,16 @@ export function QrLiveArenaClient({
   const isSpeedQuiz = (room.dynamic ?? hostPayload.dynamic) === "speed_quiz";
   const isCryptoHack =
     (room.dynamic ?? hostPayload.dynamic) === "crypto_hack";
+  const displayedAnsweredCount =
+    room.phase === "QUESTION_ACTIVE" && !isSelfPaced
+      ? liveQuestionProgress.answeredCount
+      : room.answeredCount;
+  const displayedDistribution =
+    room.phase === "QUESTION_ACTIVE" && !isSelfPaced
+      ? liveQuestionProgress.distribution
+      : room.distribution;
   const top5Rankings = (
-    room.rankings.length > 0 ? room.rankings : liveRankings
+    liveRankings.length > 0 ? liveRankings : room.rankings
   ).slice(0, 5);
   const cryptoTop8Rankings = liveRankings.slice(0, 8);
   const cryptoPlayerLookup = new Map(
@@ -1421,7 +1548,7 @@ export function QrLiveArenaClient({
                   count: activePlayers.length,
                 })
               : formatMessage(t.liveRoom.answersCount, {
-                  answered: room.answeredCount,
+                  answered: displayedAnsweredCount,
                   total: activePlayers.length,
                 })}
           </span>
@@ -1967,7 +2094,7 @@ export function QrLiveArenaClient({
               const optId = opt.id as OptionId;
               const spec = OPTION_PALETTE[optId];
               const usesDarkOptionText = spec.text === ARENA_THEME_TOKENS.light.text;
-              const count = room.distribution[optId] ?? 0;
+              const count = displayedDistribution[optId] ?? 0;
               const isCorrect = optId === hostQuestion.correctOptionId;
               return (
                 <div

@@ -14,10 +14,7 @@ import {
   type CryptoTerminalOption,
 } from "@/lib/crypto-hack";
 import { formatMessage } from "@/lib/i18n";
-import {
-  lookupLiveRoomTargetPlayerOptions,
-  submitCryptoHackRequest,
-} from "@/lib/live-room-firestore";
+import { submitCryptoHackRequest } from "@/lib/live-room-firestore";
 
 interface CryptoHackTerminalStageProps {
   pin: string;
@@ -62,7 +59,6 @@ export function CryptoHackTerminalStage({
   const miniSubmittedRef = useRef(false);
 
   // Hack state
-  const [loadingTarget, setLoadingTarget] = useState(false);
   const [targetInfo, setTargetInfo] = useState<{
     playerId: string;
     nickname: string;
@@ -95,11 +91,9 @@ export function CryptoHackTerminalStage({
         setPhase("RESOLVED");
         void submitCryptoHackRequest({
           pin,
-          requestId: `${playerId}_${questionKey}_t${chosenTerminal.index}`.slice(
-            0,
-            80,
-          ),
+          requestId: `${playerId}_${questionKey}`,
           attackerId: playerId,
+          questionId: questionKey,
           attackerNickname: playerNickname,
           kind: "terminal_reward",
           terminalIndex: chosenTerminal.index,
@@ -217,11 +211,9 @@ export function CryptoHackTerminalStage({
     try {
       await submitCryptoHackRequest({
         pin,
-        requestId: `${playerId}_${questionKey}_t${terminal.index}`.slice(
-          0,
-          80,
-        ),
+        requestId: `${playerId}_${questionKey}`,
         attackerId: playerId,
+        questionId: questionKey,
         attackerNickname: playerNickname,
         kind: "terminal_reward",
         terminalIndex: terminal.index,
@@ -265,11 +257,9 @@ export function CryptoHackTerminalStage({
       setPhase("RESOLVED");
       void submitCryptoHackRequest({
         pin,
-        requestId: `${playerId}_${questionKey}_t${chosenTerminal.index}`.slice(
-          0,
-          80,
-        ),
+        requestId: `${playerId}_${questionKey}`,
         attackerId: playerId,
+        questionId: questionKey,
         attackerNickname: playerNickname,
         kind: "terminal_reward",
         terminalIndex: chosenTerminal.index,
@@ -280,27 +270,22 @@ export function CryptoHackTerminalStage({
   }
 
   async function handleChooseTarget(target: GameSessionPlayerRanking) {
-    if (loadingTarget || !chosenTerminal) return;
-    setLoadingTarget(true);
-    try {
-      const info = await lookupLiveRoomTargetPlayerOptions({
-        pin,
-        targetPlayerId: target.playerId,
-      });
-      if (!info || info.passwordOptions.length === 0) {
-        await submitRewardTerminal(chosenTerminal, "flat_25");
-        return;
-      }
-      setTargetInfo({
-        playerId: info.playerId,
-        nickname: info.nickname,
-        passwordOptions: info.passwordOptions,
-      });
-      setHackTimeLeftSec(10);
-      setPhase("HACK_GUESS_PASSWORD");
-    } finally {
-      setLoadingTarget(false);
+    if (!chosenTerminal || submittingRequest) return;
+    const passwordOptions = (target.passwordOptions ?? [])
+      .map((opt) => opt.trim())
+      .filter(Boolean)
+      .slice(0, 4);
+    if (passwordOptions.length === 0) {
+      await submitRewardTerminal(chosenTerminal, "flat_25");
+      return;
     }
+    setTargetInfo({
+      playerId: target.playerId,
+      nickname: target.nickname,
+      passwordOptions,
+    });
+    setHackTimeLeftSec(10);
+    setPhase("HACK_GUESS_PASSWORD");
   }
 
   async function handleGuessPassword(guessedPassword: string) {
@@ -323,11 +308,9 @@ export function CryptoHackTerminalStage({
     try {
       await submitCryptoHackRequest({
         pin,
-        requestId: `${playerId}_${questionKey}_t${chosenTerminal.index}`.slice(
-          0,
-          80,
-        ),
+        requestId: `${playerId}_${questionKey}`,
         attackerId: playerId,
+        questionId: questionKey,
         attackerNickname: playerNickname,
         kind: "hack_attempt",
         terminalIndex: chosenTerminal.index,
@@ -432,7 +415,7 @@ export function CryptoHackTerminalStage({
               <button
                 key={opp.playerId}
                 type="button"
-                disabled={loadingTarget}
+                disabled={submittingRequest}
                 onClick={() => void handleChooseTarget(opp)}
                 className="flex min-h-[48px] w-full items-center justify-between rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-2 text-left hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/30 dark:hover:bg-rose-900/40"
               >

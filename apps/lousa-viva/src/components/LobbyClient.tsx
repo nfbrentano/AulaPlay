@@ -51,6 +51,14 @@ import {
   type DeckTranslationLanguageCode,
   type TranslateDeckProgress,
 } from "@/lib/client-ingest";
+import {
+  generateQuestionDiagramSvg,
+  generateQuestionRasterImage,
+  resolveRasterAccess,
+  type GeneratedQuestionImageResult,
+  type QuestionImageMode,
+  type RasterAccessResult,
+} from "@/lib/ai-question-image";
 import { buildGameDeckFromMatchState } from "@/lib/deck-portability";
 import {
   loadDeckFactBankSummary,
@@ -337,8 +345,47 @@ function LobbyScreen({
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const [drawerRasterAccess, setDrawerRasterAccess] = useState<
+    RasterAccessResult | undefined
+  >(undefined);
   const translationAbortRef = useRef<AbortController | null>(null);
   const activeAiKeyRef = useRef<ClientAiKey | null>(null);
+
+  useEffect(() => {
+    if (!drawerOpen || !user?.uid) return;
+    let cancelled = false;
+    void resolveActiveAiKeyForTeacher(user.uid, {
+      schoolId: activeSchool.schoolId,
+    })
+      .then((resolution) => {
+        if (cancelled) return;
+        if (resolution.status !== "ok") {
+          setDrawerRasterAccess(undefined);
+          return;
+        }
+        setDrawerRasterAccess(
+          resolveRasterAccess({
+            provider: resolution.key.provider,
+            scopeType: resolution.key.scopeType,
+            schoolAllowAiRasterImages:
+              activeSchool.activeSchool?.allowAiRasterImages ?? false,
+            schoolAiRasterModel: activeSchool.activeSchool?.aiRasterModel,
+          }),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setDrawerRasterAccess(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    drawerOpen,
+    user?.uid,
+    activeSchool.schoolId,
+    activeSchool.activeSchool?.allowAiRasterImages,
+    activeSchool.activeSchool?.aiRasterModel,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -547,6 +594,60 @@ function LobbyScreen({
         explanation: fresh.explanation,
         bnccCode: fresh.bnccCode,
       },
+    });
+  }
+
+  async function handleGenerateQuestionImageWithAi(
+    question: EditableDeckQuestion,
+    mode: QuestionImageMode,
+    hint: string,
+  ): Promise<GeneratedQuestionImageResult> {
+    if (!current) {
+      throw new Error("Partida indisponível.");
+    }
+    const capturedSchoolId = activeSchool.schoolId;
+    const resolution = user?.uid
+      ? await resolveActiveAiKeyForTeacher(user.uid, {
+          schoolId: capturedSchoolId,
+        })
+      : { status: "missing_key" as const };
+    if (resolution.status === "missing_school_key") {
+      throw new Error(
+        formatMessage(t.errors.missingSchoolAiKey, {
+          school: resolution.schoolName,
+        }),
+      );
+    }
+    if (resolution.status !== "ok") {
+      throw new MissingAiKeyError();
+    }
+
+    const lang: "pt" | "en" = current.language === "en" ? "en" : "pt";
+    if (mode === "svg") {
+      return await generateQuestionDiagramSvg({
+        questionPrompt: question.prompt,
+        hint,
+        grade: current.grade,
+        lessonTitle: current.lessonTitle,
+        language: lang,
+        aiKey: resolution.key,
+        teacherUid: user?.uid,
+      });
+    }
+
+    return await generateQuestionRasterImage({
+      questionPrompt: question.prompt,
+      hint,
+      grade: current.grade,
+      lessonTitle: current.lessonTitle,
+      language: lang,
+      aiKey: resolution.key,
+      teacherUid: user?.uid,
+      schoolAllowAiRasterImages:
+        activeSchool.activeSchool?.allowAiRasterImages ?? false,
+      schoolAiRasterModel: activeSchool.activeSchool?.aiRasterModel,
+      deckQuestions: current.questions,
+      targetQuestionId: question.id,
     });
   }
 
@@ -2316,6 +2417,8 @@ function LobbyScreen({
         canSaveDeck={Boolean(user?.uid)}
         onSaveDeck={handleSaveDeckToAccount}
         onRegenerateQuestion={handleRegenerateQuestionWithAi}
+        onGenerateQuestionImage={handleGenerateQuestionImageWithAi}
+        rasterAccess={drawerRasterAccess}
       />
 
       <DeckTranslationModal

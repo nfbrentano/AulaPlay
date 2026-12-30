@@ -11,6 +11,24 @@ export const GEMINI_MODEL_OPTIONS = [
   { value: "gemini-3.8-flash", label: "gemini-3.8-flash" },
 ] as const;
 
+export const GEMINI_IMAGE_MODEL_OPTIONS = [
+  {
+    value: "gemini-3.1-flash-lite-image",
+    label: "gemini-3.1-flash-lite-image (Nano Banana 2 Lite)",
+  },
+  {
+    value: "gemini-nano-banana-2.1",
+    label: "gemini-nano-banana-2.1 (Nano Banana 2.1)",
+  },
+] as const;
+
+export type GeminiImageModelId = (typeof GEMINI_IMAGE_MODEL_OPTIONS)[number]["value"];
+
+export const DEFAULT_GEMINI_IMAGE_MODEL: GeminiImageModelId =
+  "gemini-3.1-flash-lite-image";
+
+export const DEFAULT_RASTER_OUTPUT_TOKENS = 1120;
+
 export const NVIDIA_MODEL_OPTIONS = [
   {
     value: "meta/llama-3.3-70b-instruct",

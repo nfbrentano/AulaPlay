@@ -33,7 +33,9 @@ export type AiUsageType =
   | "reinforcement"
   | "translate"
   | "fact_search"
-  | "shorten_anagram";
+  | "shorten_anagram"
+  | "generate_diagram_svg"
+  | "generate_image_raster";
 
 export type AiUsageScopeType = "school" | "teacher" | "all_teachers";
 
@@ -299,6 +301,9 @@ export interface TeacherUsageBreakdown extends UsageBreakdownRow {
   teacherName: string;
   teacherEmail: string;
   scopeType?: Exclude<AiUsageScopeType, "school">;
+  diagramUses?: number;
+  imageUses?: number;
+  imageOutputTokens?: number;
 }
 
 export interface UsageTypeBreakdown extends UsageBreakdownRow {
@@ -314,13 +319,28 @@ export interface SchoolUsageSummary extends UsageBreakdownRow {
   monthlyAiLimitUses: number | null;
   percentOfLimit: number | null;
   alertLevel: SchoolLimitAlertLevel;
+  monthlyAiImageLimit: number | null;
+  diagramUses: number;
+  imageUses: number;
+  imageOutputTokens: number;
+  imagePercentOfLimit: number | null;
+  imageAlertLevel: SchoolLimitAlertLevel;
   byTeacher: TeacherUsageBreakdown[];
   byUsageType: UsageTypeBreakdown[];
 }
 
 export interface OutsideSchoolsUsageSummary extends UsageBreakdownRow {
+  diagramUses: number;
+  imageUses: number;
+  imageOutputTokens: number;
   byTeacher: TeacherUsageBreakdown[];
   byUsageType: UsageTypeBreakdown[];
+}
+
+export interface ImageUsageTotals {
+  diagramUses: number;
+  imageUses: number;
+  imageOutputTokens: number;
 }
 
 export interface MonthlyAiUsageSummary {
@@ -328,7 +348,9 @@ export interface MonthlyAiUsageSummary {
   schools: SchoolUsageSummary[];
   outsideSchools: OutsideSchoolsUsageSummary;
   totals: UsageBreakdownRow & { totalTokens: number };
+  imageTotals: ImageUsageTotals;
   alerts: SchoolUsageSummary[];
+  imageAlerts: SchoolUsageSummary[];
 }
 
 export interface TeacherIdentityHint {
@@ -367,6 +389,9 @@ export function aggregateMonthlyAiUsage(
     uses: number;
     inputTokens: number;
     outputTokens: number;
+    diagramUses: number;
+    imageUses: number;
+    imageOutputTokens: number;
     teacherMap: Map<string, TeacherUsageBreakdown>;
     typeMap: Map<AiUsageType, UsageTypeBreakdown>;
   }
@@ -375,6 +400,9 @@ export function aggregateMonthlyAiUsage(
     uses: 0,
     inputTokens: 0,
     outputTokens: 0,
+    diagramUses: 0,
+    imageUses: 0,
+    imageOutputTokens: 0,
     teacherMap: new Map(),
     typeMap: new Map(),
   });
@@ -390,9 +418,18 @@ export function aggregateMonthlyAiUsage(
     rec: AiUsageRecord,
     includeScopeTypeOnTeacher: boolean,
   ) => {
+    const isDiagram = rec.usageType === "generate_diagram_svg";
+    const isRaster = rec.usageType === "generate_image_raster";
+    const recImageOut = isRaster ? rec.outputTokens : 0;
+
     bucket.uses += rec.uses;
     bucket.inputTokens += rec.inputTokens;
     bucket.outputTokens += rec.outputTokens;
+    if (isDiagram) bucket.diagramUses += rec.uses;
+    if (isRaster) {
+      bucket.imageUses += rec.uses;
+      bucket.imageOutputTokens += recImageOut;
+    }
 
     const hint = teacherByUid.get(rec.teacherUid);
     const teacherKey = includeScopeTypeOnTeacher
@@ -403,6 +440,12 @@ export function aggregateMonthlyAiUsage(
       prevTeacher.uses += rec.uses;
       prevTeacher.inputTokens += rec.inputTokens;
       prevTeacher.outputTokens += rec.outputTokens;
+      if (isDiagram) prevTeacher.diagramUses = (prevTeacher.diagramUses ?? 0) + rec.uses;
+      if (isRaster) {
+        prevTeacher.imageUses = (prevTeacher.imageUses ?? 0) + rec.uses;
+        prevTeacher.imageOutputTokens =
+          (prevTeacher.imageOutputTokens ?? 0) + recImageOut;
+      }
     } else {
       bucket.teacherMap.set(teacherKey, {
         teacherUid: rec.teacherUid,
@@ -414,6 +457,9 @@ export function aggregateMonthlyAiUsage(
         uses: rec.uses,
         inputTokens: rec.inputTokens,
         outputTokens: rec.outputTokens,
+        diagramUses: isDiagram ? rec.uses : 0,
+        imageUses: isRaster ? rec.uses : 0,
+        imageOutputTokens: recImageOut,
       });
     }
 
@@ -449,33 +495,53 @@ export function aggregateMonthlyAiUsage(
     .map(([schoolId, bucket]) => {
       const meta = schoolById.get(schoolId);
       const limitUses = meta?.monthlyAiLimitUses ?? null;
+      const limitImages = meta?.monthlyAiImageLimit ?? null;
       const { percentOfLimit, alertLevel } = resolveSchoolAlertLevel(
         bucket.uses,
         limitUses,
       );
+      const {
+        percentOfLimit: imagePercentOfLimit,
+        alertLevel: imageAlertLevel,
+      } = resolveSchoolAlertLevel(bucket.imageUses, limitImages);
       return {
         schoolId,
         schoolName: meta?.name ?? schoolId,
         active: meta?.active ?? true,
         monthlyAiLimitUses: limitUses,
+        monthlyAiImageLimit: limitImages,
         uses: bucket.uses,
         inputTokens: bucket.inputTokens,
         outputTokens: bucket.outputTokens,
+        diagramUses: bucket.diagramUses,
+        imageUses: bucket.imageUses,
+        imageOutputTokens: bucket.imageOutputTokens,
         percentOfLimit,
         alertLevel,
+        imagePercentOfLimit,
+        imageAlertLevel,
         byTeacher: [...bucket.teacherMap.values()].sort(
           (a, b) => b.uses - a.uses || a.teacherName.localeCompare(b.teacherName),
         ),
         byUsageType: [...bucket.typeMap.values()].sort((a, b) => b.uses - a.uses),
       };
     })
-    .filter((s) => s.uses > 0 || s.monthlyAiLimitUses !== null || s.active)
+    .filter(
+      (s) =>
+        s.uses > 0 ||
+        s.monthlyAiLimitUses !== null ||
+        s.monthlyAiImageLimit !== null ||
+        s.active,
+    )
     .sort((a, b) => b.uses - a.uses || a.schoolName.localeCompare(b.schoolName));
 
   const outsideSchools: OutsideSchoolsUsageSummary = {
     uses: outsideBucket.uses,
     inputTokens: outsideBucket.inputTokens,
     outputTokens: outsideBucket.outputTokens,
+    diagramUses: outsideBucket.diagramUses,
+    imageUses: outsideBucket.imageUses,
+    imageOutputTokens: outsideBucket.imageOutputTokens,
     byTeacher: [...outsideBucket.teacherMap.values()].sort(
       (a, b) => b.uses - a.uses || a.teacherName.localeCompare(b.teacherName),
     ),
@@ -492,6 +558,15 @@ export function aggregateMonthlyAiUsage(
   const totalOut =
     schoolSummaries.reduce((sum, s) => sum + s.outputTokens, 0) +
     outsideSchools.outputTokens;
+  const totalDiagrams =
+    schoolSummaries.reduce((sum, s) => sum + s.diagramUses, 0) +
+    outsideSchools.diagramUses;
+  const totalImages =
+    schoolSummaries.reduce((sum, s) => sum + s.imageUses, 0) +
+    outsideSchools.imageUses;
+  const totalImageOutTokens =
+    schoolSummaries.reduce((sum, s) => sum + s.imageOutputTokens, 0) +
+    outsideSchools.imageOutputTokens;
 
   return {
     month,
@@ -503,7 +578,13 @@ export function aggregateMonthlyAiUsage(
       outputTokens: totalOut,
       totalTokens: totalIn + totalOut,
     },
+    imageTotals: {
+      diagramUses: totalDiagrams,
+      imageUses: totalImages,
+      imageOutputTokens: totalImageOutTokens,
+    },
     alerts: schoolSummaries.filter((s) => s.alertLevel !== "none"),
+    imageAlerts: schoolSummaries.filter((s) => s.imageAlertLevel !== "none"),
   };
 }
 
@@ -528,6 +609,9 @@ export interface UsageCsvLabels {
     inputTokens: string;
     outputTokens: string;
     totalTokens: string;
+    diagramsSvg?: string;
+    imagesRaster?: string;
+    imageOutputTokens?: string;
   };
   outsideSchoolsLabel: string;
   originSchool: string;
@@ -539,7 +623,12 @@ export function buildMonthlyUsageCsv(
   summary: MonthlyAiUsageSummary,
   labels: UsageCsvLabels,
 ): string {
-  const headerRow = [
+  const includeImageColumns = Boolean(
+    labels.headers.diagramsSvg ||
+      labels.headers.imagesRaster ||
+      labels.headers.imageOutputTokens,
+  );
+  const headerCells = [
     labels.headers.month,
     labels.headers.group,
     labels.headers.teacher,
@@ -549,9 +638,15 @@ export function buildMonthlyUsageCsv(
     labels.headers.inputTokens,
     labels.headers.outputTokens,
     labels.headers.totalTokens,
-  ]
-    .map(escapeCsvCell)
-    .join(",");
+    ...(includeImageColumns
+      ? [
+          labels.headers.diagramsSvg ?? "Diagrams (SVG)",
+          labels.headers.imagesRaster ?? "Generated images",
+          labels.headers.imageOutputTokens ?? "Image output tokens",
+        ]
+      : []),
+  ];
+  const headerRow = headerCells.map(escapeCsvCell).join(",");
 
   const rows: string[] = [headerRow];
 
@@ -568,6 +663,13 @@ export function buildMonthlyUsageCsv(
           teacher.inputTokens,
           teacher.outputTokens,
           teacher.inputTokens + teacher.outputTokens,
+          ...(includeImageColumns
+            ? [
+                teacher.diagramUses ?? 0,
+                teacher.imageUses ?? 0,
+                teacher.imageOutputTokens ?? 0,
+              ]
+            : []),
         ]
           .map(escapeCsvCell)
           .join(","),
@@ -589,6 +691,13 @@ export function buildMonthlyUsageCsv(
         teacher.inputTokens,
         teacher.outputTokens,
         teacher.inputTokens + teacher.outputTokens,
+        ...(includeImageColumns
+          ? [
+              teacher.diagramUses ?? 0,
+              teacher.imageUses ?? 0,
+              teacher.imageOutputTokens ?? 0,
+            ]
+          : []),
       ]
         .map(escapeCsvCell)
         .join(","),

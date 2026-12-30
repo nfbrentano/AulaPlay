@@ -1,10 +1,12 @@
 import type {
   LiveRoomPacingMode,
   LiveRoomPlayerFeedback,
+  OptionId,
 } from "@lousa-viva/contracts";
 import { stripCycleQuestionSuffix } from "./crypto-hack";
 import {
   computeLiveAnswerScore,
+  createEmptyDistribution,
   type LiveRoomAnswerDoc,
   type LiveRoomDynamic,
   type LiveRoomHostQuestion,
@@ -230,4 +232,50 @@ export function hasAllActivePlayersAnswered(params: {
     }
   }
   return params.activePlayers.every((player) => answeredIds.has(player.playerId));
+}
+
+export interface LiveQuestionProgress {
+  distribution: Record<OptionId, number>;
+  answeredCount: number;
+}
+
+/**
+ * Computes in-memory option distribution and unique answered count for active
+ * (non-kicked, non-left) players on a question without writing to `/liveRooms/{pin}`.
+ */
+export function computeLiveQuestionProgress(params: {
+  players: readonly Pick<LiveRoomPlayerDoc, "playerId" | "kicked" | "left">[];
+  answers: readonly Pick<LiveRoomAnswerDoc, "playerId" | "questionId" | "optionId">[];
+  questionId: string | null | undefined;
+}): LiveQuestionProgress {
+  const distribution = createEmptyDistribution();
+  if (!params.questionId) {
+    return { distribution, answeredCount: 0 };
+  }
+
+  const activeIds = new Set<string>();
+  for (const player of params.players) {
+    if (!player.kicked && !player.left) {
+      activeIds.add(player.playerId);
+    }
+  }
+
+  const answeredPlayers = new Set<string>();
+  for (const ans of params.answers) {
+    if (
+      ans.questionId === params.questionId &&
+      activeIds.has(ans.playerId) &&
+      !answeredPlayers.has(ans.playerId)
+    ) {
+      answeredPlayers.add(ans.playerId);
+      if (ans.optionId in distribution) {
+        distribution[ans.optionId] += 1;
+      }
+    }
+  }
+
+  return {
+    distribution,
+    answeredCount: answeredPlayers.size,
+  };
 }

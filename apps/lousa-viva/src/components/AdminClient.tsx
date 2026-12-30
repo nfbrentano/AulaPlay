@@ -814,7 +814,9 @@ export function AdminClient() {
         </div>
       )}
 
-      {currentMonthSummary && currentMonthSummary.alerts.length > 0 && (
+      {currentMonthSummary &&
+        (currentMonthSummary.alerts.length > 0 ||
+          currentMonthSummary.imageAlerts.length > 0) && (
         <div
           role="status"
           className="mb-6 rounded-card border border-warning bg-surface p-4 shadow-card"
@@ -836,6 +838,21 @@ export function AdminClient() {
                         uses: alert.uses,
                         limit: alert.monthlyAiLimitUses ?? 0,
                         percent: alert.percentOfLimit ?? 0,
+                      },
+                    )}
+                  </li>
+                ))}
+                {currentMonthSummary.imageAlerts.map((alert) => (
+                  <li key={`img-${alert.schoolId}`}>
+                    {formatMessage(
+                      alert.imageAlertLevel === "limit_100"
+                        ? t.adminAiUsage.alertImage100Item
+                        : t.adminAiUsage.alertImage80Item,
+                      {
+                        school: alert.schoolName,
+                        uses: alert.imageUses,
+                        limit: alert.monthlyAiImageLimit ?? 0,
+                        percent: alert.imagePercentOfLimit ?? 0,
                       },
                     )}
                   </li>

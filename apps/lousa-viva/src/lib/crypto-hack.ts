@@ -262,3 +262,285 @@ export function resolveCryptoHackTransfer(
     targetShieldRemaining: false,
   };
 }
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+  0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+  0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+  0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+  0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+  0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function rotr32(x: number, n: number): number {
+  return ((x >>> n) | (x << (32 - n))) >>> 0;
+}
+
+/**
+ * Pure synchronous FIPS 180-4 SHA-256 digest (hex) so public player identifiers can be
+ * derived identically in SSR, insecure LAN HTTP contexts, browser clients, and unit tests.
+ */
+export function sha256Hex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+
+  const view = new DataView(padded.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+
+  const w = new Uint32Array(64);
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i += 1) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const w15 = w[i - 15]!;
+      const w2 = w[i - 2]!;
+      const s0 = rotr32(w15, 7) ^ rotr32(w15, 18) ^ (w15 >>> 3);
+      const s1 = rotr32(w2, 17) ^ rotr32(w2, 19) ^ (w2 >>> 10);
+      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0;
+    }
+
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+
+    for (let i = 0; i < 64; i += 1) {
+      const S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + SHA256_K[i]! + w[i]!) >>> 0;
+      const S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
+  }
+
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((word) => word.toString(16).padStart(8, "0"))
+    .join("");
+}
+
+/**
+ * Derives a one-way public player identifier (`pub_<32hex>`) from a private `playerId`
+ * so public room documents (`rankingsJson` and `events`) never expose the private path token.
+ */
+export function toPublicPlayerId(playerId: string): string {
+  return `pub_${sha256Hex(playerId.trim()).slice(0, 32)}`;
+}
+
+export interface CryptoHackEligibilityPlayer {
+  playerId: string;
+  kicked?: boolean;
+  left?: boolean;
+}
+
+export interface CryptoHackEligibilityAnswer {
+  answerId?: string;
+  playerId: string;
+  questionId: string;
+  optionId: string;
+}
+
+export interface CryptoHackEligibilityQuestion {
+  id: string;
+  correctOptionId: string;
+}
+
+export interface CryptoHackEligibilityRequest {
+  requestId: string;
+  attackerId: string;
+  questionId?: string;
+  kind: "terminal_reward" | "hack_attempt";
+  targetId?: string | null;
+}
+
+export type CryptoHackIneligibleReason =
+  | "invalid_request_id"
+  | "invalid_attacker"
+  | "already_consumed"
+  | "missing_answer"
+  | "wrong_answer"
+  | "invalid_target";
+
+export type CryptoHackEligibilityResult =
+  | {
+      eligible: true;
+      consumptionKey: string;
+      questionId: string;
+      resolvedTargetId: string | null;
+    }
+  | {
+      eligible: false;
+      reason: CryptoHackIneligibleReason;
+      consumptionKey: string | null;
+      questionId: string | null;
+      resolvedTargetId: null;
+    };
+
+/**
+ * Validates on the teacher host that a `hackRequest` corresponds to an active attacker,
+ * an existing and genuinely correct answer for `(attackerId, questionId)`, has not yet been
+ * consumed in the session, and (for `hack_attempt`) resolves a public `pub_...` targetId
+ * to an active target player's private `playerId`.
+ */
+export function evaluateCryptoHackRequestEligibility(params: {
+  request: CryptoHackEligibilityRequest;
+  players: readonly CryptoHackEligibilityPlayer[];
+  answers: readonly CryptoHackEligibilityAnswer[];
+  questions: readonly CryptoHackEligibilityQuestion[];
+  consumedKeys: ReadonlySet<string> | Set<string>;
+  consumeOnApprove?: boolean;
+}): CryptoHackEligibilityResult {
+  const attackerId = params.request.attackerId.trim();
+  const prefix = `${attackerId}_`;
+  const inferredQuestionId = params.request.requestId.startsWith(prefix)
+    ? params.request.requestId.slice(prefix.length)
+    : "";
+  const questionId = (params.request.questionId?.trim() || inferredQuestionId).trim();
+  const consumptionKey = `${attackerId}_${questionId}`;
+
+  if (!attackerId || !questionId || params.request.requestId !== consumptionKey) {
+    return {
+      eligible: false,
+      reason: "invalid_request_id",
+      consumptionKey: null,
+      questionId: null,
+      resolvedTargetId: null,
+    };
+  }
+
+  const attacker = params.players.find(
+    (p) => p.playerId === attackerId && !p.kicked && !p.left,
+  );
+  if (!attacker) {
+    return {
+      eligible: false,
+      reason: "invalid_attacker",
+      consumptionKey,
+      questionId,
+      resolvedTargetId: null,
+    };
+  }
+
+  if (params.consumedKeys.has(consumptionKey)) {
+    return {
+      eligible: false,
+      reason: "already_consumed",
+      consumptionKey,
+      questionId,
+      resolvedTargetId: null,
+    };
+  }
+
+  const answer = params.answers.find(
+    (a) => a.playerId === attackerId && a.questionId === questionId,
+  );
+  if (!answer) {
+    return {
+      eligible: false,
+      reason: "missing_answer",
+      consumptionKey,
+      questionId,
+      resolvedTargetId: null,
+    };
+  }
+
+  const canonicalQuestionId = stripCycleQuestionSuffix(questionId);
+  const question = params.questions.find((q) => q.id === canonicalQuestionId);
+  if (!question || answer.optionId !== question.correctOptionId) {
+    return {
+      eligible: false,
+      reason: "wrong_answer",
+      consumptionKey,
+      questionId,
+      resolvedTargetId: null,
+    };
+  }
+
+  let resolvedTargetId: string | null = null;
+  if (params.request.kind === "hack_attempt") {
+    const publicTargetId = params.request.targetId?.trim() ?? "";
+    if (!publicTargetId) {
+      return {
+        eligible: false,
+        reason: "invalid_target",
+        consumptionKey,
+        questionId,
+        resolvedTargetId: null,
+      };
+    }
+    const target = params.players.find(
+      (p) =>
+        !p.kicked &&
+        !p.left &&
+        p.playerId !== attackerId &&
+        toPublicPlayerId(p.playerId) === publicTargetId,
+    );
+    if (!target) {
+      return {
+        eligible: false,
+        reason: "invalid_target",
+        consumptionKey,
+        questionId,
+        resolvedTargetId: null,
+      };
+    }
+    resolvedTargetId = target.playerId;
+  }
+
+  if (
+    params.consumeOnApprove !== false &&
+    typeof (params.consumedKeys as Set<string>).add === "function"
+  ) {
+    (params.consumedKeys as Set<string>).add(consumptionKey);
+  }
+
+  return {
+    eligible: true,
+    consumptionKey,
+    questionId,
+    resolvedTargetId,
+  };
+}
