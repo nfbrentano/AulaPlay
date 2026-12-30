@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
-import { UserMenu } from "@/components/UserMenu";
+import { TeacherPageHeader } from "@/components/TeacherPageHeader";
 import {
   ArrowRightIcon,
   BarChartIcon,
@@ -17,7 +17,6 @@ import {
   GameButton,
   LoadingState,
   RotateCcwIcon,
-  PageHeader,
   PageShell,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
@@ -250,7 +249,7 @@ export function HistoryClient() {
 
   return (
     <PageShell className="space-y-6 sm:space-y-8">
-        <PageHeader
+        <TeacherPageHeader
           eyebrow={
             <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
               {t.history.badge}
@@ -258,12 +257,6 @@ export function HistoryClient() {
           }
           title={t.history.title}
           subtitle={t.history.subtitle}
-          back={{
-            href: "/",
-            label: t.lobby.headerBackHomeBtn,
-            shortLabel: t.common.homeShort,
-          }}
-          menu={<UserMenu />}
         />
 
         {errorMessage && (

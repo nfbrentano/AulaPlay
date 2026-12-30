@@ -1,29 +1,31 @@
 "use client";
 
+import { AdminAiUsagePanel } from "@/components/AdminAiUsagePanel";
 import { AdminLibraryPanel } from "@/components/AdminLibraryPanel";
 import { removeAuthorName } from "@/lib/library-moderation";
 import { isLibraryEnabled } from "@/lib/school-library";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import { AdminSchoolsPanel } from "@/components/AdminSchoolsPanel";
 import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { TeacherSchoolsEditor } from "@/components/TeacherSchoolsEditor";
-import { UserMenu } from "@/components/UserMenu";
+import { TeacherPageHeader } from "@/components/TeacherPageHeader";
 import {
   ArrowLeftIcon,
   ConfirmDialog,
+  Dialog,
   EmptyState,
   ErrorState,
   Field,
   GameButton,
   LoadingState,
   RotateCcwIcon,
-  PageHeader,
   PageShell,
 } from "@/components/ui";
 import {
   AdminInviteDomainError,
+  AiKeyDomainError,
   checkIsAdmin,
   createAiKey,
   createTeacherAccountAsAdmin,
@@ -32,15 +34,23 @@ import {
   getTeacherInviteStatus,
   inviteTeacherByEmailAsAdmin,
   isInvite24hFunctionsEnabled,
-  listAiKeysForAdmin,
+  listAllAiKeysForAdmin,
   listTeachersForAdmin,
+  replaceSchoolAiKey,
   resendTeacherInviteLink,
   sendTeacherPasswordReset,
   setTeacherActiveStatus,
   toggleAiKeyActive,
   type AdminAiKeyRecord,
+  type AdminAiKeyScope,
   type AdminTeacherRecord,
 } from "@/lib/admin-firestore";
+import {
+  aggregateMonthlyAiUsage,
+  getCurrentUsageMonth,
+  listMonthlyAiUsageForAdmin,
+  type AiUsageRecord,
+} from "@/lib/ai-usage-firestore";
 import {
   GEMINI_MODEL_OPTIONS,
   NVIDIA_MODEL_OPTIONS,
@@ -58,7 +68,7 @@ import {
 } from "@/lib/schools-firestore";
 import { toUserMessage } from "@/lib/user-message";
 
-type AdminTab = "teachers" | "schools" | "ai_keys" | "library";
+type AdminTab = "teachers" | "schools" | "ai_keys" | "ai_usage" | "library";
 type TeacherProvisionMode = "invite" | "manual";
 
 function maskApiKey(key: string): string {
@@ -95,7 +105,7 @@ export function AdminClient() {
   } | null>(null);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
   const [keyFieldError, setKeyFieldError] = useState<
-    "teacher" | "model" | null
+    "teacher" | "school" | "confirm" | "model" | null
   >(null);
   const [teacherToDelete, setTeacherToDelete] =
     useState<AdminTeacherRecord | null>(null);
@@ -120,12 +130,29 @@ export function AdminClient() {
   const [keyModel, setKeyModel] = useState("gemini-3.5-flash-lite");
   const [customModel, setCustomModel] = useState("");
   const [keySecret, setKeySecret] = useState("");
-  const [keyScope, setKeyScope] = useState<"all_teachers" | "teacher">(
-    "all_teachers",
-  );
+  const [keyScope, setKeyScope] = useState<AdminAiKeyScope>("all_teachers");
   const [assignedTeacherUid, setAssignedTeacherUid] = useState("");
+  const [assignedSchoolId, setAssignedSchoolId] = useState("");
+  const [confirmSchoolProject, setConfirmSchoolProject] = useState(false);
   const [creatingKey, setCreatingKey] = useState(false);
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
+
+  // Replace school AI key dialog
+  const [replaceTarget, setReplaceTarget] = useState<AdminAiKeyRecord | null>(null);
+  const [replaceSecret, setReplaceSecret] = useState("");
+  const [replaceLabel, setReplaceLabel] = useState("");
+  const [replaceConfirm, setReplaceConfirm] = useState(false);
+  const [replacingKey, setReplacingKey] = useState(false);
+  const [replaceError, setReplaceError] = useState<string | null>(null);
+
+  // Monthly AI usage dashboard
+  const [usageMonth, setUsageMonth] = useState(() => getCurrentUsageMonth());
+  const [currentMonthUsageRecords, setCurrentMonthUsageRecords] = useState<
+    AiUsageRecord[] | null
+  >(null);
+  const [usageRecords, setUsageRecords] = useState<AiUsageRecord[] | null>(null);
+  const [loadingUsage, setLoadingUsage] = useState(false);
+  const [usageFailed, setUsageFailed] = useState(false);
 
   const resolveAdminErrorMessage = useCallback(
     (err: unknown): string => {
@@ -178,27 +205,76 @@ export function AdminClient() {
   );
 
   const [loadFailed, setLoadFailed] = useState(false);
+  const loadUsageForMonth = useCallback(async (targetMonth: string) => {
+    setLoadingUsage(true);
+    setUsageFailed(false);
+    try {
+      const records = await listMonthlyAiUsageForAdmin(targetMonth);
+      setUsageRecords(records);
+      if (targetMonth === getCurrentUsageMonth()) {
+        setCurrentMonthUsageRecords(records);
+      }
+    } catch {
+      setUsageFailed(true);
+      setUsageRecords(null);
+    } finally {
+      setLoadingUsage(false);
+    }
+  }, []);
+
   const loadAdminData = useCallback(async () => {
     setLoadingData(true);
     setLoadFailed(false);
+    const activeCurrentMonth = getCurrentUsageMonth();
     try {
-      const [teacherPage, keyList, schoolList] = await Promise.all([
+      const [teacherPage, keyList, schoolList, currentUsage] = await Promise.all([
         listTeachersForAdmin(),
-        listAiKeysForAdmin(50),
-        // Schools failing must not hide teachers and keys.
+        listAllAiKeysForAdmin(),
+        // Schools and usage failing must not hide teachers and keys.
         listSchoolsForAdmin().catch(() => null),
+        listMonthlyAiUsageForAdmin(activeCurrentMonth).catch(() => null),
       ]);
       setTeachers(teacherPage.teachers);
       setTeachersCursor(teacherPage.nextCursor);
       setSchools(schoolList ?? []);
       setSchoolsFailed(schoolList === null);
       setAiKeys(keyList);
+      setCurrentMonthUsageRecords(currentUsage);
+      if (usageMonth === activeCurrentMonth) {
+        setUsageRecords(currentUsage);
+        setUsageFailed(currentUsage === null);
+      }
     } catch {
       setLoadFailed(true);
     } finally {
       setLoadingData(false);
     }
-  }, []);
+  }, [usageMonth]);
+
+  useEffect(() => {
+    if (!isAdmin || loadingData) return;
+    if (usageMonth === getCurrentUsageMonth() && currentMonthUsageRecords !== null) {
+      setUsageRecords(currentMonthUsageRecords);
+      setUsageFailed(false);
+      return;
+    }
+    void loadUsageForMonth(usageMonth);
+  }, [currentMonthUsageRecords, isAdmin, loadUsageForMonth, loadingData, usageMonth]);
+
+  const currentMonthSummary = useMemo(() => {
+    if (!currentMonthUsageRecords) return null;
+    return aggregateMonthlyAiUsage(
+      getCurrentUsageMonth(),
+      currentMonthUsageRecords,
+      schools,
+      teachers,
+    );
+  }, [currentMonthUsageRecords, schools, teachers]);
+
+  const selectedMonthSummary = useMemo(() => {
+    if (!usageRecords) return null;
+    return aggregateMonthlyAiUsage(usageMonth, usageRecords, schools, teachers);
+  }, [schools, teachers, usageMonth, usageRecords]);
 
   async function handleLoadMoreTeachers() {
     if (!teachersCursor || loadingMoreTeachers) return;
@@ -495,6 +571,25 @@ export function AdminClient() {
     }
   }
 
+  const resolveKeyErrorMessage = useCallback(
+    (err: unknown): string => {
+      if (err instanceof AiKeyDomainError) {
+        switch (err.reason) {
+          case "school_required":
+            return t.adminAiKeys.errSchoolRequired;
+          case "school_already_has_active_key":
+            return t.adminAiKeys.errSchoolAlreadyActive;
+          case "duplicate_school_api_key":
+            return t.adminAiKeys.errDuplicateSchoolKey;
+          default:
+            return t.adminAiKeys.errSave;
+        }
+      }
+      return toUserMessage(err, t.adminAiKeys.errSave, locale);
+    },
+    [locale, t.adminAiKeys],
+  );
+
   async function handleCreateAiKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user?.uid || creatingKey) return;
@@ -506,6 +601,17 @@ export function AdminClient() {
     if (keyScope === "teacher" && !assignedTeacherUid) {
       setKeyFieldError("teacher");
       return;
+    }
+
+    if (keyScope === "school") {
+      if (!assignedSchoolId) {
+        setKeyFieldError("school");
+        return;
+      }
+      if (!confirmSchoolProject) {
+        setKeyFieldError("confirm");
+        return;
+      }
     }
 
     const resolvedModel =
@@ -524,20 +630,62 @@ export function AdminClient() {
         apiKey: keySecret,
         scope: keyScope,
         assignedToUid: keyScope === "teacher" ? assignedTeacherUid : null,
+        schoolId: keyScope === "school" ? assignedSchoolId : null,
       });
       setAiKeys((prev) => [created, ...prev]);
       setKeyLabel("");
       setKeySecret("");
       setCustomModel("");
+      setConfirmSchoolProject(false);
       setSuccessMsg(
         formatMessage(t.adminAiKeys.created, { label: created.label }),
       );
     } catch (err) {
-      setErrorMsg(
-        toUserMessage(err, t.adminAiKeys.errSave, locale),
-      );
+      setErrorMsg(resolveKeyErrorMessage(err));
     } finally {
       setCreatingKey(false);
+    }
+  }
+
+  async function handleReplaceSchoolKey(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user?.uid || !replaceTarget || replacingKey) return;
+
+    setReplaceError(null);
+    if (!replaceConfirm) {
+      setReplaceError(t.adminAiKeys.errProjectConfirmRequired);
+      return;
+    }
+
+    setReplacingKey(true);
+    try {
+      const created = await replaceSchoolAiKey(user.uid, replaceTarget.keyId, {
+        label: replaceLabel.trim() || replaceTarget.label,
+        provider: replaceTarget.provider,
+        model: replaceTarget.model,
+        apiKey: replaceSecret,
+      });
+      setAiKeys((prev) => [
+        created,
+        ...prev.map((k) =>
+          k.keyId === replaceTarget.keyId ? { ...k, active: false } : k,
+        ),
+      ]);
+      const schoolName =
+        schools.find((s) => s.schoolId === replaceTarget.schoolId)?.name ??
+        replaceTarget.schoolId ??
+        "";
+      setReplaceTarget(null);
+      setReplaceSecret("");
+      setReplaceLabel("");
+      setReplaceConfirm(false);
+      setSuccessMsg(
+        formatMessage(t.adminAiKeys.replaced, { school: schoolName }),
+      );
+    } catch (err) {
+      setReplaceError(resolveKeyErrorMessage(err));
+    } finally {
+      setReplacingKey(false);
     }
   }
 
@@ -549,8 +697,12 @@ export function AdminClient() {
       setAiKeys((prev) =>
         prev.map((k) => (k.keyId === item.keyId ? { ...k, active: next } : k)),
       );
-    } catch {
-      setErrorMsg(t.adminAiKeys.errToggle);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof AiKeyDomainError
+          ? resolveKeyErrorMessage(err)
+          : t.adminAiKeys.errToggle,
+      );
     }
   }
 
@@ -592,7 +744,7 @@ export function AdminClient() {
 
   return (
     <PageShell>
-      <PageHeader
+      <TeacherPageHeader
         className="mb-6 sm:mb-8"
         eyebrow={
           <span className="inline-flex items-center rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
@@ -601,12 +753,6 @@ export function AdminClient() {
         }
         title={t.adminInvite.panelTitle}
         subtitle={t.adminInvite.panelSubtitle}
-        back={{
-          href: "/",
-          label: t.adminInvite.backToBoard,
-          shortLabel: t.common.homeShort,
-        }}
-        menu={<UserMenu />}
       />
 
       {errorMsg && (
@@ -668,10 +814,69 @@ export function AdminClient() {
         </div>
       )}
 
+      {currentMonthSummary &&
+        (currentMonthSummary.alerts.length > 0 ||
+          currentMonthSummary.imageAlerts.length > 0) && (
+        <div
+          role="status"
+          className="mb-6 rounded-card border border-warning bg-surface p-4 shadow-card"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-bold text-content">
+                {t.adminAiUsage.alertBannerTitle}
+              </p>
+              <ul className="mt-1 space-y-1 text-xs text-content-muted">
+                {currentMonthSummary.alerts.map((alert) => (
+                  <li key={alert.schoolId}>
+                    {formatMessage(
+                      alert.alertLevel === "limit_100"
+                        ? t.adminAiUsage.alert100Item
+                        : t.adminAiUsage.alert80Item,
+                      {
+                        school: alert.schoolName,
+                        uses: alert.uses,
+                        limit: alert.monthlyAiLimitUses ?? 0,
+                        percent: alert.percentOfLimit ?? 0,
+                      },
+                    )}
+                  </li>
+                ))}
+                {currentMonthSummary.imageAlerts.map((alert) => (
+                  <li key={`img-${alert.schoolId}`}>
+                    {formatMessage(
+                      alert.imageAlertLevel === "limit_100"
+                        ? t.adminAiUsage.alertImage100Item
+                        : t.adminAiUsage.alertImage80Item,
+                      {
+                        school: alert.schoolName,
+                        uses: alert.imageUses,
+                        limit: alert.monthlyAiImageLimit ?? 0,
+                        percent: alert.imagePercentOfLimit ?? 0,
+                      },
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {tab !== "ai_usage" && (
+              <GameButton
+                variant="secondary"
+                size="sm"
+                onClick={() => setTab("ai_usage")}
+                className="shrink-0"
+              >
+                {t.adminAiUsage.viewUsageBtn}
+              </GameButton>
+            )}
+          </div>
+        </div>
+      )}
+
       <div
         role="tablist"
         aria-label={t.adminInvite.tabsAria}
-        className="mb-6 flex w-full sm:w-auto sm:inline-flex rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
+        className="mb-6 flex w-full flex-wrap sm:w-auto sm:inline-flex rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
       >
         <button
           type="button"
@@ -713,6 +918,19 @@ export function AdminClient() {
           }`}
         >
           {formatMessage(t.adminInvite.tabAiKeys, { count: aiKeys.length })}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "ai_usage"}
+          onClick={() => setTab("ai_usage")}
+          className={`min-h-[44px] flex-1 sm:flex-initial rounded-lg px-1.5 sm:px-4 py-2 text-sm font-semibold transition ${
+            tab === "ai_usage"
+              ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+          }`}
+        >
+          {t.adminAiUsage.tab}
         </button>
         {isLibraryEnabled() && (
           <button
@@ -1123,6 +1341,15 @@ export function AdminClient() {
           onError={setErrorMsg}
           onSuccess={setSuccessMsg}
         />
+      ) : tab === "ai_usage" ? (
+        <AdminAiUsagePanel
+          month={usageMonth}
+          onMonthChange={setUsageMonth}
+          summary={selectedMonthSummary}
+          loading={loadingUsage || loadingData}
+          loadFailed={usageFailed}
+          onReload={() => void loadUsageForMonth(usageMonth)}
+        />
       ) : (
         <div className="grid gap-6 sm:gap-8 lg:grid-cols-5">
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
@@ -1278,17 +1505,75 @@ export function AdminClient() {
                   <select
                     {...control}
                     value={keyScope}
-                    onChange={(e) =>
-                      setKeyScope(
-                        e.target.value === "teacher" ? "teacher" : "all_teachers",
-                      )
-                    }
+                    onChange={(e) => {
+                      const next =
+                        e.target.value === "teacher"
+                          ? "teacher"
+                          : e.target.value === "school"
+                            ? "school"
+                            : "all_teachers";
+                      setKeyScope(next);
+                      setKeyFieldError(null);
+                    }}
                   >
                     <option value="all_teachers">{t.adminAiKeys.scopeAll}</option>
+                    <option value="school">{t.adminAiKeys.scopeSchool}</option>
                     <option value="teacher">{t.adminAiKeys.scopeTeacher}</option>
                   </select>
                 )}
               </Field>
+
+              {keyScope === "school" && (
+                <>
+                  <Field
+                    id="ai-key-school"
+                    error={
+                      keyFieldError === "school"
+                        ? t.adminAiKeys.errSchoolRequired
+                        : null
+                    }
+                    label={t.adminAiKeys.schoolLabel}
+                  >
+                    {(control) => (
+                      <select
+                        {...control}
+                        value={assignedSchoolId}
+                        onChange={(e) => setAssignedSchoolId(e.target.value)}
+                      >
+                        <option value="">{t.adminAiKeys.schoolPlaceholder}</option>
+                        {schools
+                          .filter((s) => s.active)
+                          .map((school) => (
+                            <option key={school.schoolId} value={school.schoolId}>
+                              {school.name}
+                            </option>
+                          ))}
+                      </select>
+                    )}
+                  </Field>
+
+                  <div className="space-y-3 rounded-control border border-line bg-page p-3.5 text-xs text-content">
+                    <p>{t.adminAiKeys.schoolProjectNotice}</p>
+                    <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={confirmSchoolProject}
+                        onChange={(e) => {
+                          setConfirmSchoolProject(e.target.checked);
+                          if (keyFieldError === "confirm") setKeyFieldError(null);
+                        }}
+                        className="mt-1 h-4 w-4 shrink-0"
+                      />
+                      <span>{t.adminAiKeys.schoolProjectConfirm}</span>
+                    </label>
+                    {keyFieldError === "confirm" && (
+                      <p role="alert" className="font-semibold text-danger">
+                        {t.adminAiKeys.errProjectConfirmRequired}
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
 
               {keyScope === "teacher" && (
                 <Field
@@ -1352,6 +1637,9 @@ export function AdminClient() {
                   const assignedTeacher = item.assignedToUid
                     ? teachers.find((other) => other.uid === item.assignedToUid)
                     : null;
+                  const assignedSchool = item.schoolId
+                    ? schools.find((s) => s.schoolId === item.schoolId)
+                    : null;
                   return (
                     <li
                       key={item.keyId}
@@ -1383,15 +1671,34 @@ export function AdminClient() {
                           {t.adminAiKeys.modelMeta} <code>{item.model}</code> ·{" "}
                           {item.scope === "all_teachers"
                             ? t.adminAiKeys.scopeAll
-                            : formatMessage(t.adminAiKeys.teacherMeta, {
-                              name: assignedTeacher?.displayName ?? item.assignedToUid ?? "",
-                            })}
+                            : item.scope === "school"
+                              ? formatMessage(t.adminAiKeys.schoolMeta, {
+                                  name: assignedSchool?.name ?? item.schoolId ?? "",
+                                })
+                              : formatMessage(t.adminAiKeys.teacherMeta, {
+                                  name: assignedTeacher?.displayName ?? item.assignedToUid ?? "",
+                                })}
                         </p>
                         <p className="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">
                           {revealed ? item.apiKey : maskApiKey(item.apiKey)}
                         </p>
                       </div>
                       <div className="flex flex-wrap shrink-0 items-center gap-2">
+                        {item.scope === "school" && item.active && (
+                          <GameButton
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setReplaceTarget(item);
+                              setReplaceLabel(item.label);
+                              setReplaceSecret("");
+                              setReplaceConfirm(false);
+                              setReplaceError(null);
+                            }}
+                          >
+                            {t.adminAiKeys.replaceBtn}
+                          </GameButton>
+                        )}
                         <GameButton
                           variant="secondary"
                           size="sm"
@@ -1450,6 +1757,94 @@ export function AdminClient() {
           email: teacherToDelete?.email ?? "",
         })}
       </ConfirmDialog>
+      <Dialog
+        open={replaceTarget !== null}
+        onClose={() => {
+          if (!replacingKey) setReplaceTarget(null);
+        }}
+        busy={replacingKey}
+        title={formatMessage(t.adminAiKeys.replaceTitle, {
+          school:
+            schools.find((s) => s.schoolId === replaceTarget?.schoolId)?.name ??
+            replaceTarget?.schoolId ??
+            "",
+        })}
+        subtitle={t.adminAiKeys.replaceDescription}
+      >
+        <form onSubmit={handleReplaceSchoolKey} className="space-y-4">
+          {replaceError && (
+            <p
+              role="alert"
+              className="rounded-control border border-danger bg-surface p-3 text-xs font-semibold text-danger"
+            >
+              {replaceError}
+            </p>
+          )}
+          <Field id="replace-key-label" label={t.adminAiKeys.labelLabel}>
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                required
+                maxLength={120}
+                value={replaceLabel}
+                onChange={(e) => setReplaceLabel(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            id="replace-key-secret"
+            label={
+              replaceTarget?.provider === "nvidia_nim"
+                ? t.adminAiKeys.secretLabelNvidia
+                : t.adminAiKeys.secretLabelGemini
+            }
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="password"
+                required
+                minLength={10}
+                autoFocus
+                value={replaceSecret}
+                onChange={(e) => setReplaceSecret(e.target.value)}
+                placeholder={
+                  replaceTarget?.provider === "nvidia_nim"
+                    ? "nvapi-..."
+                    : t.adminAiKeys.secretPlaceholderGemini
+                }
+              />
+            )}
+          </Field>
+          <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-control border border-line bg-page p-3 text-xs text-content">
+            <input
+              type="checkbox"
+              checked={replaceConfirm}
+              onChange={(e) => setReplaceConfirm(e.target.checked)}
+              className="mt-1 h-4 w-4 shrink-0"
+            />
+            <span>{t.adminAiKeys.schoolProjectConfirm}</span>
+          </label>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <GameButton
+              variant="secondary"
+              disabled={replacingKey}
+              onClick={() => setReplaceTarget(null)}
+            >
+              {t.common.cancel}
+            </GameButton>
+            <GameButton
+              variant="primary"
+              type="submit"
+              loading={replacingKey}
+              disabled={replacingKey}
+            >
+              {t.adminAiKeys.replaceSubmit}
+            </GameButton>
+          </div>
+        </form>
+      </Dialog>
       <ConfirmDialog
         open={keyToDelete !== null}
         title={formatMessage(t.confirm.deleteKeyTitle, {

@@ -11,7 +11,7 @@ import {
   getMessages,
   resolveInitialAppLocale,
 } from "@/lib/i18n";
-import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
+import { resolveActiveAiKeyForTeacher } from "@/lib/admin-firestore";
 import {
   buildApiUrl,
   ingestCanonicalPayloadClient,
@@ -277,15 +277,19 @@ export function LaunchClient({
 
           if (shouldUseClientSideIngest()) {
             const targetNum = targetCountParam ? Number(targetCountParam) : undefined;
-            const aiKey = user?.uid
-              ? await getActiveAiKeyForTeacher(user.uid)
-              : null;
+            const resolution = user?.uid
+              ? await resolveActiveAiKeyForTeacher(user.uid)
+              : { status: "missing_key" as const };
+            const aiKey = resolution.status === "ok" ? resolution.key : null;
             if (cancelled) return;
             const result = await ingestCanonicalPayloadClient(fragmentResult.payload, {
               ...(Number.isFinite(targetNum) ? { targetCount: targetNum } : {}),
               source: rawSource ?? "bookmarklet",
               ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
               aiKey,
+              usageContext: user?.uid
+                ? { teacherUid: user.uid, usageType: "import_text" }
+                : undefined,
               onProgress: setStatusMessage,
             });
             if (cancelled) return;
@@ -504,13 +508,17 @@ export function LaunchClient({
         const rawSource = (check.payload as { source?: CanonicalLessonSource } | null)?.source;
 
         if (shouldUseClientSideIngest()) {
-          const aiKey = user?.uid
-            ? await getActiveAiKeyForTeacher(user.uid)
-            : null;
+          const resolution = user?.uid
+            ? await resolveActiveAiKeyForTeacher(user.uid)
+            : { status: "missing_key" as const };
+          const aiKey = resolution.status === "ok" ? resolution.key : null;
           const result = await ingestCanonicalPayloadClient(check.payload, {
             source: rawSource ?? "stacy_postmessage",
             ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
             aiKey,
+            usageContext: user?.uid
+              ? { teacherUid: user.uid, usageType: "import_text" }
+              : undefined,
             onProgress: setStatusMessage,
           });
           persistAndRedirectClient(result, rawSource ?? "stacy_postmessage");
@@ -702,12 +710,21 @@ export function LaunchClient({
     void (async () => {
       try {
         if (shouldUseClientSideIngest()) {
-          const aiKey = user?.uid
-            ? await getActiveAiKeyForTeacher(user.uid)
-            : null;
+          const resolution = user?.uid
+            ? await resolveActiveAiKeyForTeacher(user.uid)
+            : { status: "missing_key" as const };
+          const aiKey = resolution.status === "ok" ? resolution.key : null;
           if (cancelled) return;
 
           if (extensionHandoff.kind === "vision") {
+            if (resolution.status === "missing_school_key") {
+              setErrorMessage(
+                formatMessage(resolveT().errors.missingSchoolAiKey, {
+                  school: resolution.schoolName,
+                }),
+              );
+              return;
+            }
             if (!aiKey) {
               setErrorMessage(STATIC_VISION_GUIDANCE_MESSAGE);
               return;
@@ -719,6 +736,10 @@ export function LaunchClient({
                 apiKey: aiKey.apiKey,
                 model: aiKey.model,
                 provider: aiKey.provider,
+                keyId: aiKey.keyId,
+                scopeType: aiKey.scopeType,
+                schoolId: aiKey.schoolId,
+                teacherUid: user?.uid,
                 targetCount: effectiveTargetCount,
                 titleOverride: extensionHandoff.title,
                 source: "manual_import",
@@ -742,6 +763,9 @@ export function LaunchClient({
               source: "manual_import",
               returnUrl: resolvedReturnUrl,
               aiKey,
+              usageContext: user?.uid
+                ? { teacherUid: user.uid, usageType: "import_file" }
+                : undefined,
               onProgress: setStatusMessage,
             });
             if (cancelled) return;
@@ -760,6 +784,9 @@ export function LaunchClient({
               source: rawSource ?? "stacy_postmessage",
               returnUrl: resolvedReturnUrl,
               aiKey,
+              usageContext: user?.uid
+                ? { teacherUid: user.uid, usageType: "import_text" }
+                : undefined,
               onProgress: setStatusMessage,
             },
           );

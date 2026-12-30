@@ -12,11 +12,19 @@ import {
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
 import {
+  DEFAULT_GEMINI_IMAGE_MODEL,
+  GEMINI_IMAGE_MODEL_OPTIONS,
+  type GeminiImageModelId,
+} from "@/lib/ai-providers";
+import {
+  MAX_MONTHLY_AI_LIMIT_USES,
   MAX_SCHOOL_NAME_CHARS,
   SchoolNameError,
   createSchool,
+  normalizeMonthlyAiLimitUses,
   renameSchool,
   setSchoolActive,
+  setSchoolAiSettings,
   sortSchools,
   type SchoolRecord,
 } from "@/lib/schools-firestore";
@@ -45,6 +53,13 @@ export function AdminSchoolsPanel({
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(
     null,
   );
+  const [editingLimit, setEditingLimit] = useState<{
+    id: string;
+    value: string;
+    allowAiRasterImages: boolean;
+    monthlyAiImageLimit: string;
+    aiRasterModel: GeminiImageModelId;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function run(action: () => Promise<string>) {
@@ -98,6 +113,50 @@ export function AdminSchoolsPanel({
       );
       closeEditing(id);
       return formatMessage(t.adminSchools.renamed, { name: saved });
+    });
+  }
+
+  function closeLimitEditing(schoolId: string) {
+    setEditingLimit(null);
+    requestAnimationFrame(() =>
+      document.getElementById(`limit-school-${schoolId}`)?.focus(),
+    );
+  }
+
+  function handleSaveLimit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingLimit) return;
+    const {
+      id,
+      value,
+      allowAiRasterImages,
+      monthlyAiImageLimit,
+      aiRasterModel,
+    } = editingLimit;
+    const target = schools.find((s) => s.schoolId === id);
+    let parsedLimit: number | null;
+    let parsedImageLimit: number | null;
+    try {
+      parsedLimit = normalizeMonthlyAiLimitUses(value);
+      parsedImageLimit = normalizeMonthlyAiLimitUses(monthlyAiImageLimit);
+    } catch {
+      onError(t.adminSchools.errMonthlyLimit);
+      return;
+    }
+    void run(async () => {
+      const saved = await setSchoolAiSettings(id, {
+        monthlyAiLimitUses: parsedLimit,
+        allowAiRasterImages,
+        monthlyAiImageLimit: parsedImageLimit,
+        aiRasterModel,
+      });
+      onChange((prev) =>
+        prev.map((s) => (s.schoolId === id ? { ...s, ...saved } : s)),
+      );
+      closeLimitEditing(id);
+      return formatMessage(t.adminSchools.aiSettingsSaved, {
+        name: target?.name ?? id,
+      });
     });
   }
 
@@ -231,17 +290,183 @@ export function AdminSchoolsPanel({
                       </GameButton>
                     </div>
                   </form>
+                ) : editingLimit?.id === school.schoolId ? (
+                  <form
+                    onSubmit={handleSaveLimit}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") closeLimitEditing(school.schoolId);
+                    }}
+                    className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/50"
+                  >
+                    <Field
+                      label={t.adminSchools.monthlyLimitLabel}
+                      hint={t.adminSchools.monthlyLimitHint}
+                    >
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={MAX_MONTHLY_AI_LIMIT_USES}
+                          step={1}
+                          autoFocus
+                          placeholder={t.adminSchools.monthlyLimitPlaceholder}
+                          value={editingLimit.value}
+                          onChange={(e) =>
+                            setEditingLimit({
+                              ...editingLimit,
+                              value: e.target.value,
+                            })
+                          }
+                        />
+                      )}
+                    </Field>
+
+                    <label className="flex items-start gap-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                      <input
+                        type="checkbox"
+                        checked={editingLimit.allowAiRasterImages}
+                        onChange={(e) =>
+                          setEditingLimit({
+                            ...editingLimit,
+                            allowAiRasterImages: e.target.checked,
+                          })
+                        }
+                        className="mt-0.5 h-4 w-4 accent-indigo-600"
+                      />
+                      <span>
+                        {t.adminSchools.allowRasterLabel}
+                        <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
+                          {t.adminSchools.allowRasterHint}
+                        </span>
+                      </span>
+                    </label>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label={t.adminSchools.rasterModelLabel}>
+                        {(control) => (
+                          <select
+                            {...control}
+                            value={editingLimit.aiRasterModel}
+                            onChange={(e) =>
+                              setEditingLimit({
+                                ...editingLimit,
+                                aiRasterModel: e.target
+                                  .value as GeminiImageModelId,
+                              })
+                            }
+                          >
+                            {GEMINI_IMAGE_MODEL_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </Field>
+
+                      <Field
+                        label={t.adminSchools.monthlyImageLimitLabel}
+                        hint={t.adminSchools.monthlyImageLimitHint}
+                      >
+                        {(control) => (
+                          <input
+                            {...control}
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={MAX_MONTHLY_AI_LIMIT_USES}
+                            step={1}
+                            placeholder={
+                              t.adminSchools.monthlyImageLimitPlaceholder
+                            }
+                            value={editingLimit.monthlyAiImageLimit}
+                            onChange={(e) =>
+                              setEditingLimit({
+                                ...editingLimit,
+                                monthlyAiImageLimit: e.target.value,
+                              })
+                            }
+                          />
+                        )}
+                      </Field>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <GameButton
+                        variant="primary"
+                        size="sm"
+                        loading={busy}
+                        type="submit"
+                        disabled={busy}
+                      >
+                        {t.adminSchools.saveBtn}
+                      </GameButton>
+                      <GameButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => closeLimitEditing(school.schoolId)}
+                      >
+                        {t.adminInvite.cancelDeleteBtn}
+                      </GameButton>
+                    </div>
+                  </form>
                 ) : (
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {school.name}{" "}
-                      {!school.active && (
-                        <span className="ml-1 inline-flex rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          {t.adminSchools.inactiveBadge}
-                        </span>
-                      )}
-                    </p>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="min-w-0">
+                      <p className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {school.name}{" "}
+                        {!school.active && (
+                          <span className="ml-1 inline-flex rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            {t.adminSchools.inactiveBadge}
+                          </span>
+                        )}
+                      </p>
+                      {school.monthlyAiLimitUses ? (
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                          {formatMessage(t.adminSchools.monthlyLimitBadge, {
+                            limit: school.monthlyAiLimitUses,
+                          })}
+                        </p>
+                      ) : null}
+                      {school.allowAiRasterImages ? (
+                        <p className="mt-0.5 text-xs text-indigo-700 dark:text-indigo-300">
+                          {formatMessage(t.adminSchools.rasterEnabledBadge, {
+                            model:
+                              school.aiRasterModel ?? DEFAULT_GEMINI_IMAGE_MODEL,
+                          })}
+                          {school.monthlyAiImageLimit
+                            ? ` · ${formatMessage(t.adminSchools.rasterLimitBadge, {
+                                limit: school.monthlyAiImageLimit,
+                              })}`
+                            : ""}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap shrink-0 gap-2">
+                      <GameButton
+                        variant="secondary"
+                        size="sm"
+                        id={`limit-school-${school.schoolId}`}
+                        onClick={() =>
+                          setEditingLimit({
+                            id: school.schoolId,
+                            value: school.monthlyAiLimitUses
+                              ? String(school.monthlyAiLimitUses)
+                              : "",
+                            allowAiRasterImages:
+                              school.allowAiRasterImages === true,
+                            monthlyAiImageLimit: school.monthlyAiImageLimit
+                              ? String(school.monthlyAiImageLimit)
+                              : "",
+                            aiRasterModel:
+                              school.aiRasterModel ?? DEFAULT_GEMINI_IMAGE_MODEL,
+                          })
+                        }
+                      >
+                        {t.adminSchools.aiSettingsBtn}
+                      </GameButton>
                       <GameButton
                         variant="secondary"
                         size="sm"

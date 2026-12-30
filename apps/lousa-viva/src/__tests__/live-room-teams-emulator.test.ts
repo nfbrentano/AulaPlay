@@ -49,6 +49,10 @@ describe.skipIf(!PORT)("equipes no emulador", () => {
   let host: Firestore;
 
   beforeAll(async () => {
+    await fetch(
+      `http://127.0.0.1:${PORT}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
+      { method: "DELETE" },
+    );
     admin = connect("admin", "owner");
     host = connect("host", { sub: "t1", email: "t1@escola.test" });
     current.db = host;

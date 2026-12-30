@@ -234,7 +234,13 @@ export function createAiProxyHandler(deps: AiProxyDependencies = {}) {
     }
 
     try {
-      const rawPayload = (await upstreamRes.json()) as unknown;
+      const rawPayload = (await upstreamRes.json()) as {
+        usage?: {
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          total_tokens?: number;
+        };
+      };
       const text = stripMarkdownCodeFence(
         extractNvidiaCompletionText(rawPayload),
       );
@@ -244,10 +250,21 @@ export function createAiProxyHandler(deps: AiProxyDependencies = {}) {
           { status: 502 },
         );
       }
+      const inputTokens =
+        typeof rawPayload?.usage?.prompt_tokens === "number"
+          ? Math.max(0, Math.round(rawPayload.usage.prompt_tokens))
+          : 0;
+      const outputTokens =
+        typeof rawPayload?.usage?.completion_tokens === "number"
+          ? Math.max(0, Math.round(rawPayload.usage.completion_tokens))
+          : 0;
       return NextResponse.json({
         provider: "nvidia_nim",
         model,
         text,
+        ...(inputTokens > 0 || outputTokens > 0
+          ? { usage: { inputTokens, outputTokens } }
+          : {}),
       });
     } catch {
       return NextResponse.json(

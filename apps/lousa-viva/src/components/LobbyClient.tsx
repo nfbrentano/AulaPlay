@@ -7,6 +7,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { GameDeck, PublicGameSession } from "@lousa-viva/contracts/schemas";
+import {
+  ActiveSchoolSelector,
+  useActiveSchool,
+} from "@/components/ActiveSchoolSelector";
 import { useAuth } from "@/components/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import {
@@ -30,7 +34,10 @@ import {
 } from "@/components/ui";
 import { formatMessage, type MessagesDictionary } from "@/lib/i18n";
 import { useEscapeKey } from "@/lib/use-escape-key";
-import { getActiveAiKeyForTeacher } from "@/lib/admin-firestore";
+import {
+  getActiveAiKeyForTeacher,
+  resolveActiveAiKeyForTeacher,
+} from "@/lib/admin-firestore";
 import {
   buildApiUrl,
   buildTranslatedDeckCopy,
@@ -44,6 +51,14 @@ import {
   type DeckTranslationLanguageCode,
   type TranslateDeckProgress,
 } from "@/lib/client-ingest";
+import {
+  generateQuestionDiagramSvg,
+  generateQuestionRasterImage,
+  resolveRasterAccess,
+  type GeneratedQuestionImageResult,
+  type QuestionImageMode,
+  type RasterAccessResult,
+} from "@/lib/ai-question-image";
 import { buildGameDeckFromMatchState } from "@/lib/deck-portability";
 import {
   loadDeckFactBankSummary,
@@ -290,6 +305,7 @@ function LobbyScreen({
 }: LobbyClientProps) {
   const router = useRouter();
   const { user } = useAuth();
+  const activeSchool = useActiveSchool(user?.uid);
   const { locale, t } = useLocale();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
@@ -329,8 +345,47 @@ function LobbyScreen({
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const [drawerRasterAccess, setDrawerRasterAccess] = useState<
+    RasterAccessResult | undefined
+  >(undefined);
   const translationAbortRef = useRef<AbortController | null>(null);
   const activeAiKeyRef = useRef<ClientAiKey | null>(null);
+
+  useEffect(() => {
+    if (!drawerOpen || !user?.uid) return;
+    let cancelled = false;
+    void resolveActiveAiKeyForTeacher(user.uid, {
+      schoolId: activeSchool.schoolId,
+    })
+      .then((resolution) => {
+        if (cancelled) return;
+        if (resolution.status !== "ok") {
+          setDrawerRasterAccess(undefined);
+          return;
+        }
+        setDrawerRasterAccess(
+          resolveRasterAccess({
+            provider: resolution.key.provider,
+            scopeType: resolution.key.scopeType,
+            schoolAllowAiRasterImages:
+              activeSchool.activeSchool?.allowAiRasterImages ?? false,
+            schoolAiRasterModel: activeSchool.activeSchool?.aiRasterModel,
+          }),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setDrawerRasterAccess(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    drawerOpen,
+    user?.uid,
+    activeSchool.schoolId,
+    activeSchool.activeSchool?.allowAiRasterImages,
+    activeSchool.activeSchool?.aiRasterModel,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -503,17 +558,31 @@ function LobbyScreen({
     question: EditableDeckQuestion,
   ) {
     if (!current) return;
-    const aiKey = user?.uid
-      ? await getActiveAiKeyForTeacher(user.uid)
-      : null;
-    if (!aiKey) {
+    const capturedSchoolId = activeSchool.schoolId;
+    const resolution = user?.uid
+      ? await resolveActiveAiKeyForTeacher(user.uid, {
+          schoolId: capturedSchoolId,
+        })
+      : { status: "missing_key" as const };
+    if (resolution.status === "missing_school_key") {
+      throw new Error(
+        formatMessage(t.errors.missingSchoolAiKey, {
+          school: resolution.schoolName,
+        }),
+      );
+    }
+    if (resolution.status !== "ok") {
       throw new MissingAiKeyError();
     }
     const fresh = await regenerateSingleQuestionWithKeyClient(
       question,
       current.lessonTitle,
-      aiKey,
-      { deckId: current.deckId, grade: current.grade },
+      resolution.key,
+      {
+        deckId: current.deckId,
+        grade: current.grade,
+        teacherUid: user?.uid,
+      },
     );
     safeDispatch({
       type: "UPDATE_QUESTION",
@@ -525,6 +594,60 @@ function LobbyScreen({
         explanation: fresh.explanation,
         bnccCode: fresh.bnccCode,
       },
+    });
+  }
+
+  async function handleGenerateQuestionImageWithAi(
+    question: EditableDeckQuestion,
+    mode: QuestionImageMode,
+    hint: string,
+  ): Promise<GeneratedQuestionImageResult> {
+    if (!current) {
+      throw new Error("Partida indisponível.");
+    }
+    const capturedSchoolId = activeSchool.schoolId;
+    const resolution = user?.uid
+      ? await resolveActiveAiKeyForTeacher(user.uid, {
+          schoolId: capturedSchoolId,
+        })
+      : { status: "missing_key" as const };
+    if (resolution.status === "missing_school_key") {
+      throw new Error(
+        formatMessage(t.errors.missingSchoolAiKey, {
+          school: resolution.schoolName,
+        }),
+      );
+    }
+    if (resolution.status !== "ok") {
+      throw new MissingAiKeyError();
+    }
+
+    const lang: "pt" | "en" = current.language === "en" ? "en" : "pt";
+    if (mode === "svg") {
+      return await generateQuestionDiagramSvg({
+        questionPrompt: question.prompt,
+        hint,
+        grade: current.grade,
+        lessonTitle: current.lessonTitle,
+        language: lang,
+        aiKey: resolution.key,
+        teacherUid: user?.uid,
+      });
+    }
+
+    return await generateQuestionRasterImage({
+      questionPrompt: question.prompt,
+      hint,
+      grade: current.grade,
+      lessonTitle: current.lessonTitle,
+      language: lang,
+      aiKey: resolution.key,
+      teacherUid: user?.uid,
+      schoolAllowAiRasterImages:
+        activeSchool.activeSchool?.allowAiRasterImages ?? false,
+      schoolAiRasterModel: activeSchool.activeSchool?.aiRasterModel,
+      deckQuestions: current.questions,
+      targetQuestionId: question.id,
     });
   }
 
@@ -543,13 +666,25 @@ function LobbyScreen({
       );
     if (longQuestions.length === 0) return;
 
+    const capturedSchoolId = activeSchool.schoolId;
     setAnagramShortenMessage(null);
     setShorteningAnagram(true);
     try {
-      const aiKey = user?.uid
-        ? await getActiveAiKeyForTeacher(user.uid)
-        : null;
-      if (!aiKey) {
+      const resolution = user?.uid
+        ? await resolveActiveAiKeyForTeacher(user.uid, {
+            schoolId: capturedSchoolId,
+          })
+        : { status: "missing_key" as const };
+      if (resolution.status === "missing_school_key") {
+        setAnagramShortenMessage({
+          kind: "error",
+          text: formatMessage(t.errors.missingSchoolAiKey, {
+            school: resolution.schoolName,
+          }),
+        });
+        return;
+      }
+      if (resolution.status !== "ok") {
         setAnagramShortenMessage({
           kind: "error",
           text: t.lobby.anagramShortenNoKey,
@@ -559,8 +694,8 @@ function LobbyScreen({
 
       const shortened = await shortenAnagramAnswersWithKeyClient(
         longQuestions,
-        aiKey,
-        { maxChars: ANAGRAM_MAX_RECOMMENDED_CHARS },
+        resolution.key,
+        { maxChars: ANAGRAM_MAX_RECOMMENDED_CHARS, teacherUid: user?.uid },
       );
       if (shortened.size === 0) {
         setAnagramShortenMessage({
@@ -643,14 +778,26 @@ function LobbyScreen({
       return;
     }
 
-    const aiKey = user?.uid
-      ? await getActiveAiKeyForTeacher(user.uid).catch(() => null)
-      : null;
+    const capturedSchoolId = activeSchool.schoolId;
+    const resolution = user?.uid
+      ? await resolveActiveAiKeyForTeacher(user.uid, {
+          schoolId: capturedSchoolId,
+        }).catch(() => ({ status: "missing_key" as const }))
+      : { status: "missing_key" as const };
+    const aiKey = resolution.status === "ok" ? resolution.key : null;
 
     if (!aiKey) {
       activeAiKeyRef.current = null;
       setTranslatePopoverOpen(false);
-      setTranslateNoKeyWarning(true);
+      if (resolution.status === "missing_school_key") {
+        setTranslationError(
+          formatMessage(t.errors.missingSchoolAiKey, {
+            school: resolution.schoolName,
+          }),
+        );
+      } else {
+        setTranslateNoKeyWarning(true);
+      }
       return;
     }
 
@@ -664,15 +811,34 @@ function LobbyScreen({
   ) {
     if (!current || activeQuestions.length === 0 || isTranslating) return;
 
+    const capturedSchoolId = activeSchool.schoolId;
+    const resolvedFallback =
+      activeAiKeyRef.current === null && user?.uid
+        ? await resolveActiveAiKeyForTeacher(user.uid, {
+            schoolId: capturedSchoolId,
+          }).catch(() => ({ status: "missing_key" as const }))
+        : null;
     const aiKey =
       activeAiKeyRef.current ??
-      (user?.uid
-        ? await getActiveAiKeyForTeacher(user.uid).catch(() => null)
-        : null);
+      (resolvedFallback?.status === "ok"
+        ? resolvedFallback.key
+        : user?.uid
+          ? await getActiveAiKeyForTeacher(user.uid, {
+              schoolId: capturedSchoolId,
+            }).catch(() => null)
+          : null);
 
     if (!aiKey) {
       setTranslatePopoverOpen(false);
-      setTranslateNoKeyWarning(true);
+      if (resolvedFallback?.status === "missing_school_key") {
+        setTranslationError(
+          formatMessage(t.errors.missingSchoolAiKey, {
+            school: resolvedFallback.schoolName,
+          }),
+        );
+      } else {
+        setTranslateNoKeyWarning(true);
+      }
       return;
     }
 
@@ -701,6 +867,7 @@ function LobbyScreen({
         aiKey,
         {
           signal: controller.signal,
+          teacherUid: user?.uid,
           onProgress: (progress) => {
             setTranslationProgress(progress);
           },
@@ -1073,6 +1240,11 @@ function LobbyScreen({
             </div>
           }
         >
+            <ActiveSchoolSelector
+              state={activeSchool}
+              id="lobby-active-school"
+              className="mt-4"
+            />
             <DeckLanguageFields
               language={current.language}
               optionsLanguage={current.optionsLanguage}
@@ -2245,6 +2417,8 @@ function LobbyScreen({
         canSaveDeck={Boolean(user?.uid)}
         onSaveDeck={handleSaveDeckToAccount}
         onRegenerateQuestion={handleRegenerateQuestionWithAi}
+        onGenerateQuestionImage={handleGenerateQuestionImageWithAi}
+        rasterAccess={drawerRasterAccess}
       />
 
       <DeckTranslationModal

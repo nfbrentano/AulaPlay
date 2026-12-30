@@ -9,13 +9,12 @@ import { DeckPreview } from "@/components/DeckPreview";
 import { LikeButton } from "@/components/LikeButton";
 import { ReportDialog } from "@/components/ReportDialog";
 import { useLocale } from "@/components/LocaleProvider";
-import { UserMenu } from "@/components/UserMenu";
+import { TeacherPageHeader } from "@/components/TeacherPageHeader";
 import {
   ConfirmDialog,
   Dialog,
   Field,
   GameButton,
-  PageHeader,
   PageShell,
 } from "@/components/ui";
 import {
@@ -105,17 +104,11 @@ export function LibraryClient() {
 
   return (
     <PageShell className="space-y-4">
-        <PageHeader
+        <TeacherPageHeader
           title={t.library.title}
           subtitle={
             school && context!.schools.length === 1 ? school.name : t.library.subtitle
           }
-          back={{
-            href: "/",
-            label: t.lobby.headerBackHomeBtn,
-            shortLabel: t.common.homeShort,
-          }}
-          menu={<UserMenu />}
         />
 
         {failed ? (

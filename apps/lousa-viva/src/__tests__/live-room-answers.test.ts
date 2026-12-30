@@ -6,7 +6,10 @@ import {
   type LiveAnswersState,
 } from "@/lib/live-room-answer-feed";
 import { createLatestWriter } from "@/lib/latest-writer";
-import { regradePlayers } from "@/lib/live-room-grading";
+import {
+  computeLiveQuestionProgress,
+  regradePlayers,
+} from "@/lib/live-room-grading";
 import type {
   LiveRoomAnswerDoc,
   LiveRoomHostQuestion,
@@ -318,5 +321,90 @@ describe("createLatestWriter", () => {
     await write("a", 1);
     await write("a", 1);
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("CT03 (CA08): throttles consecutive writes per key using minIntervalMs while sending the first write immediately", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-30T12:00:00.000Z"));
+      const saved: Array<{ key: string; value: number; atMs: number }> = [];
+      const startMs = Date.now();
+      const write = createLatestWriter<number>(
+        async (key, value) => {
+          saved.push({ key, value, atMs: Date.now() - startMs });
+        },
+        { minIntervalMs: 1_500 },
+      );
+
+      // Burst of 5 updates within < 200ms
+      void write("playerCount", 1);
+      expect(saved).toEqual([{ key: "playerCount", value: 1, atMs: 0 }]);
+
+      vi.advanceTimersByTime(40);
+      void write("playerCount", 2);
+      vi.advanceTimersByTime(40);
+      void write("playerCount", 3);
+      vi.advanceTimersByTime(40);
+      void write("playerCount", 4);
+      vi.advanceTimersByTime(40);
+      const lastDone = write("playerCount", 5);
+
+      // At t = 160ms and even t = 1499ms, intermediate writes have NOT fired
+      expect(saved).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1_339);
+      expect(saved).toHaveLength(1);
+
+      // At t = 1500ms since first write, only the coalesced latest value (5) is saved
+      await vi.advanceTimersByTimeAsync(1);
+      await lastDone;
+      expect(saved).toEqual([
+        { key: "playerCount", value: 1, atMs: 0 },
+        { key: "playerCount", value: 5, atMs: 1_500 },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("computeLiveQuestionProgress (CT04 / CA07)", () => {
+  it("counts active students' unique answers in memory and ignores duplicates, kicked, left, and other questions", () => {
+    const progress = computeLiveQuestionProgress({
+      players: [
+        player({ playerId: "p1", kicked: false, left: false }),
+        player({ playerId: "p2", kicked: false, left: false }),
+        player({ playerId: "p3", kicked: false, left: false }),
+        player({ playerId: "p_left", kicked: false, left: true }),
+        player({ playerId: "p_kicked", kicked: true, left: false }),
+      ],
+      answers: [
+        answer("p1", "q1", 100, "A"),
+        answer("p1", "q1", 150, "B"), // duplicate for same player+question ignored
+        answer("p2", "q1", 200, "B"),
+        answer("p3", "q2", 210, "A"), // different question ignored
+        answer("p_left", "q1", 120, "A"), // voluntarily left ignored
+        answer("p_kicked", "q1", 130, "B"), // kicked ignored
+      ],
+      questionId: "q1",
+    });
+
+    expect(progress.answeredCount).toBe(2);
+    expect(progress.distribution).toEqual({
+      A: 1,
+      B: 1,
+      C: 0,
+      D: 0,
+    });
+
+    expect(
+      computeLiveQuestionProgress({
+        players: [player({ playerId: "p1" })],
+        answers: [answer("p1", "q1", 100, "A")],
+        questionId: null,
+      }),
+    ).toEqual({
+      answeredCount: 0,
+      distribution: { A: 0, B: 0, C: 0, D: 0 },
+    });
   });
 });

@@ -7,6 +7,7 @@ import type { ExitFlowMessages } from "@/lib/exit-flow-i18n";
 interface ArenaDialogsProps {
   showImage: boolean;
   imageUrl?: string;
+  imageAlt?: string;
   showPauseOption: boolean;
   exitText: ExitFlowMessages;
   zoomOpen: boolean;
@@ -23,6 +24,7 @@ interface ArenaDialogsProps {
 export function ArenaDialogs({
   showImage,
   imageUrl,
+  imageAlt,
   showPauseOption,
   exitText,
   zoomOpen,
@@ -51,7 +53,7 @@ export function ArenaDialogs({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageUrl}
-              alt={t.arena.zoomExpandedAlt}
+              alt={imageAlt || t.arena.zoomExpandedAlt}
               className="max-h-[70dvh] w-auto max-w-full object-contain"
             />
           </div>

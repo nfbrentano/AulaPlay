@@ -42,8 +42,21 @@ import {
 } from "@lousa-viva/contracts";
 import {
   DEFAULT_CRYPTO_HACK_CONFIG,
+  sha256Hex,
   stripCycleQuestionSuffix,
+  toPublicPlayerId,
 } from "./crypto-hack";
+import {
+  computeLiveQuestionProgress,
+  type LiveQuestionProgress,
+} from "./live-room-grading";
+
+export {
+  computeLiveQuestionProgress,
+  sha256Hex,
+  toPublicPlayerId,
+  type LiveQuestionProgress,
+};
 import {
   createPagedAnswerFeed,
   LIVE_ANSWERS_PAGE_SIZE,
@@ -67,8 +80,11 @@ import { validatePin } from "./pin";
 import { findAvailableRoomPin } from "./realtime-client";
 
 export const LIVE_ROOM_TTL_MS = 4 * 60 * 60 * 1000;
+/** Minimum interval between background sync writes on `/liveRooms/{pin}` to protect Spark Free quota. */
+export const LIVE_ROOM_SYNC_THROTTLE_MS = 1_500;
 const HOST_DECK_STORAGE_PREFIX = "lousa:live-host:";
 const STUDENT_PLAYER_STORAGE_PREFIX = "lousa:live-player:";
+const HOST_CRYPTO_CONSUMED_STORAGE_PREFIX = "lousa:live-crypto-consumed:";
 
 export type LiveRoomDynamic = "classic" | "speed_quiz" | "crypto_hack";
 export type LiveRoomLocale = "pt-BR" | "en-US";
@@ -155,6 +171,7 @@ export interface LiveRoomPlayerDoc {
 export interface CryptoHackRequestDoc {
   requestId: string;
   attackerId: string;
+  questionId: string;
   attackerNickname: string;
   kind: "terminal_reward" | "hack_attempt";
   terminalIndex: number;
@@ -434,24 +451,126 @@ export function loadLiveRoomHostPayload(
   }
 }
 
+/**
+ * Generates a high-entropy (128-bit CSPRNG hex) private `playerId` token for new room joins.
+ */
+export function generatePrivatePlayerId(): string {
+  if (typeof crypto !== "undefined") {
+    if (typeof crypto.getRandomValues === "function") {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+        "",
+      );
+      return `pl_${hex}`;
+    }
+    if (typeof crypto.randomUUID === "function") {
+      return `pl_${crypto.randomUUID().replace(/-/g, "")}`;
+    }
+  }
+  const fallbackHex = Array.from({ length: 32 }, () =>
+    Math.floor(Math.random() * 16).toString(16),
+  ).join("");
+  return `pl_${fallbackHex}`;
+}
+
 export function getOrCreateStudentPlayerId(pin: string): string {
   if (typeof window === "undefined") {
-    return `pl_${Math.random().toString(36).slice(2, 12)}`;
+    return generatePrivatePlayerId();
   }
   const key = `${STUDENT_PLAYER_STORAGE_PREFIX}${pin}`;
   try {
     const existing = window.localStorage.getItem(key);
-    if (existing && /^[a-zA-Z0-9_-]{4,64}$/.test(existing)) {
+    if (existing && /^[a-zA-Z0-9_-]{16,64}$/.test(existing)) {
       return existing;
     }
-    const generated =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID().replace(/-/g, "").slice(0, 24)
-        : `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    const generated = generatePrivatePlayerId();
     window.localStorage.setItem(key, generated);
     return generated;
   } catch {
-    return `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    return generatePrivatePlayerId();
+  }
+}
+
+/**
+ * Converts internal player rankings into public rankings safe for `/liveRooms/{pin}`:
+ * replaces every private `playerId` with its one-way `toPublicPlayerId(playerId)` and
+ * optionally attaches public decoy `passwordOptions` for Crypto Hack opponents.
+ */
+export function toPublicPlayerRankings(
+  rankings: readonly GameSessionPlayerRanking[],
+  options?:
+    | ReadonlyMap<string, readonly string[] | undefined>
+    | {
+        passwordOptionsByPlayerId?: ReadonlyMap<
+          string,
+          readonly string[] | undefined
+        >;
+      },
+): GameSessionPlayerRanking[] {
+  const passwordMap:
+    | ReadonlyMap<string, readonly string[] | undefined>
+    | undefined =
+    options && "get" in options
+      ? options
+      : options?.passwordOptionsByPlayerId;
+  return rankings.map((entry) => {
+    const rawOpts: readonly string[] | undefined =
+      passwordMap?.get(entry.playerId) ?? entry.passwordOptions;
+    const cleanOpts =
+      rawOpts && rawOpts.length > 0
+        ? rawOpts
+            .map((opt: string) => opt.trim())
+            .filter(Boolean)
+            .slice(0, 4)
+        : undefined;
+    const { passwordOptions: _ignored, ...rest } = entry;
+    void _ignored;
+    return {
+      ...rest,
+      playerId: toPublicPlayerId(entry.playerId),
+      ...(cleanOpts && cleanOpts.length > 0
+        ? { passwordOptions: cleanOpts }
+        : {}),
+    };
+  });
+}
+
+export function loadConsumedCryptoHackKeys(
+  pin: string,
+  sessionKey?: string,
+): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const suffix = sessionKey ? `${pin}:${sessionKey}` : pin;
+    const raw = window.sessionStorage.getItem(
+      `${HOST_CRYPTO_CONSUMED_STORAGE_PREFIX}${suffix}`,
+    );
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed.filter((item): item is string => typeof item === "string" && item.length > 0),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveConsumedCryptoHackKeys(
+  pin: string,
+  keys: Iterable<string>,
+  sessionKey?: string,
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const suffix = sessionKey ? `${pin}:${sessionKey}` : pin;
+    window.sessionStorage.setItem(
+      `${HOST_CRYPTO_CONSUMED_STORAGE_PREFIX}${suffix}`,
+      JSON.stringify([...keys]),
+    );
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -1296,10 +1415,30 @@ export async function lookupLiveRoomTargetPlayerOptions(params: {
   };
 }
 
+export async function fetchSingleLiveRoomAnswer(
+  pin: string,
+  answerId: string,
+): Promise<LiveRoomAnswerDoc | null> {
+  if (!isFirebaseClientConfigured() || !answerId) return null;
+  const db = getFirebaseDb();
+  const snap = await getDoc(doc(db, "liveRooms", pin, "answers", answerId));
+  if (!snap.exists()) return null;
+  const d = snap.data() as Record<string, unknown>;
+  return {
+    answerId: typeof d.answerId === "string" ? d.answerId : snap.id,
+    playerId: typeof d.playerId === "string" ? d.playerId : "",
+    questionId: typeof d.questionId === "string" ? d.questionId : "",
+    optionId: (d.optionId as OptionId) ?? "A",
+    responseMs: typeof d.responseMs === "number" ? d.responseMs : 0,
+    submittedAtMs: mapTimestampMs(d.submittedAt),
+  };
+}
+
 export async function submitCryptoHackRequest(params: {
   pin: string;
-  requestId: string;
+  requestId?: string;
   attackerId: string;
+  questionId: string;
   attackerNickname: string;
   kind: "terminal_reward" | "hack_attempt";
   terminalIndex: number;
@@ -1312,10 +1451,14 @@ export async function submitCryptoHackRequest(params: {
     throw new Error("Firebase não configurado.");
   }
   const db = getFirebaseDb();
-  const requestId = params.requestId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
+  const questionId = params.questionId.trim().slice(0, 80);
+  const requestId = (
+    params.requestId ?? `${params.attackerId}_${questionId}`
+  ).slice(0, 150);
   await setDoc(doc(db, "liveRooms", params.pin, "hackRequests", requestId), {
     requestId,
     attackerId: params.attackerId,
+    questionId,
     attackerNickname: params.attackerNickname.trim().slice(0, 40) || "Aluno",
     kind: params.kind,
     terminalIndex: Math.max(0, Math.min(2, Math.round(params.terminalIndex))),
@@ -1330,6 +1473,15 @@ export async function submitCryptoHackRequest(params: {
       : null,
     createdAt: serverTimestamp(),
   });
+}
+
+export async function deleteCryptoHackRequest(
+  pin: string,
+  requestId: string,
+): Promise<void> {
+  if (!isFirebaseClientConfigured() || !requestId) return;
+  const db = getFirebaseDb();
+  await deleteDoc(doc(db, "liveRooms", pin, "hackRequests", requestId));
 }
 
 export function subscribeToCryptoHackRequests(
@@ -1348,9 +1500,19 @@ export function subscribeToCryptoHackRequests(
     (snap) => {
       const requests: CryptoHackRequestDoc[] = snap.docs.map((docSnap) => {
         const d = docSnap.data() as Record<string, unknown>;
+        const reqId = typeof d.requestId === "string" ? d.requestId : docSnap.id;
+        const attackerId = typeof d.attackerId === "string" ? d.attackerId : "";
+        const inferredQuestionId =
+          attackerId && reqId.startsWith(`${attackerId}_`)
+            ? reqId.slice(attackerId.length + 1)
+            : "";
         return {
-          requestId: typeof d.requestId === "string" ? d.requestId : docSnap.id,
-          attackerId: typeof d.attackerId === "string" ? d.attackerId : "",
+          requestId: reqId,
+          attackerId,
+          questionId:
+            typeof d.questionId === "string" && d.questionId
+              ? d.questionId
+              : inferredQuestionId,
           attackerNickname:
             typeof d.attackerNickname === "string"
               ? d.attackerNickname

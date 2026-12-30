@@ -132,14 +132,14 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(loginSource).toContain('href="/j"');
   });
 
-  it("RF05 (CA07, CA08) & RF01: ArenaClient exposes Clear, +15s, Random Team and accessible Zoom dialog, and UserMenu links to /history", () => {
+  it("RF05 (CA07, CA08) & RF01: ArenaClient exposes Clear, +15s, Random Team and accessible Zoom dialog, and TeacherPageHeader links to /history", () => {
     const arenaSource = readArenaBundleSource();
     const ptBrSource = readFileSync(
       resolve(process.cwd(), "src/lib/i18n/pt-br.ts"),
       "utf8",
     );
-    const userMenuSource = readFileSync(
-      resolve(process.cwd(), "src/components/UserMenu.tsx"),
+    const teacherHeaderSource = readFileSync(
+      resolve(process.cwd(), "src/components/TeacherPageHeader.tsx"),
       "utf8",
     );
 
@@ -148,7 +148,7 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
     expect(arenaSource).toContain("PICK_RANDOM_TEAM");
     expect(arenaSource).toContain("t.arena.zoomDialogTitle");
     expect(ptBrSource).toContain("Visualização ampliada da ilustração");
-    expect(userMenuSource).toContain('href="/history"');
+    expect(teacherHeaderSource).toContain('href: "/history"');
   });
 
   it("Mobile-First CT01: ArenaClient stacks prompt/image on mobile, compacts controls and hides Fullscreen when unsupported", () => {
@@ -398,7 +398,6 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       "BnccEvolutionChart.tsx",
       "AdminClient.tsx",
       "LoginClient.tsx",
-      "UserMenu.tsx",
       "QuestionReviewDrawer.tsx",
       "ReviewMissedModal.tsx",
     ];
@@ -409,6 +408,12 @@ describe("Arena accessibility, colorblind shapes & broken image fallback", () =>
       );
       expect(src, `Missing dark: classes in ${file}`).toContain("dark:");
     }
+    const userMenuSrc = readFileSync(
+      resolve(process.cwd(), "src/components/UserMenu.tsx"),
+      "utf8",
+    );
+    expect(userMenuSrc).toContain("bg-surface");
+    expect(userMenuSrc).toContain("border-line");
   });
 
   it("Dialog Close Fix: no <dialog> element overrides native closed display:none with flex/block/grid classes", () => {

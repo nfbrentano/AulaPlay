@@ -261,12 +261,19 @@ export class LocalLexicalEmbeddingProvider implements EmbeddingProvider {
   }
 }
 
+export interface GeminiRestEmbeddingUsage {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export interface GeminiRestEmbeddingOptions {
   apiKey: string;
   model?: string;
   outputDimensionality?: number;
   timeoutMs?: number;
   fetchFn?: typeof fetch;
+  onUsage?: (usage: GeminiRestEmbeddingUsage) => void;
 }
 
 /**
@@ -279,6 +286,7 @@ export class GeminiRestEmbeddingProvider implements EmbeddingProvider {
   private readonly outputDimensionality: number;
   private readonly timeoutMs: number;
   private readonly fetchFn: typeof fetch;
+  private readonly onUsage?: (usage: GeminiRestEmbeddingUsage) => void;
 
   constructor(options: GeminiRestEmbeddingOptions) {
     this.apiKey = options.apiKey.trim();
@@ -287,6 +295,7 @@ export class GeminiRestEmbeddingProvider implements EmbeddingProvider {
       options.outputDimensionality ?? DEFAULT_EMBEDDING_DIMENSIONS;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_EMBED_TIMEOUT_MS;
     this.fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis);
+    this.onUsage = options.onUsage;
   }
 
   async embedDocuments(
@@ -304,6 +313,10 @@ export class GeminiRestEmbeddingProvider implements EmbeddingProvider {
 
     for (let i = 0; i < inputs.length; i += EMBED_BATCH_SIZE) {
       const batch = inputs.slice(i, i + EMBED_BATCH_SIZE);
+      const batchChars = batch.reduce(
+        (sum, item) => sum + (item.title?.length ?? 0) + item.text.length,
+        0,
+      );
       const body = {
         requests: batch.map((item) => {
           const title = item.title?.trim() || "none";
@@ -320,7 +333,20 @@ export class GeminiRestEmbeddingProvider implements EmbeddingProvider {
 
       const data = await this.postJson<{
         embeddings?: Array<{ values?: number[] }>;
+        usageMetadata?: { promptTokenCount?: number; totalTokenCount?: number };
       }>(endpoint, body, signal);
+
+      const reportedTokens =
+        typeof data.usageMetadata?.promptTokenCount === "number"
+          ? data.usageMetadata.promptTokenCount
+          : typeof data.usageMetadata?.totalTokenCount === "number"
+            ? data.usageMetadata.totalTokenCount
+            : Math.max(1, Math.ceil(batchChars / 4));
+      this.onUsage?.({
+        model: this.modelName,
+        inputTokens: Math.max(0, Math.round(reportedTokens)),
+        outputTokens: 0,
+      });
 
       const embeddings = data.embeddings ?? [];
       if (embeddings.length !== batch.length) {
@@ -347,6 +373,7 @@ export class GeminiRestEmbeddingProvider implements EmbeddingProvider {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/${modelResource}:embedContent`;
     const data = await this.postJson<{
       embedding?: { values?: number[] };
+      usageMetadata?: { promptTokenCount?: number; totalTokenCount?: number };
     }>(
       endpoint,
       {
@@ -358,6 +385,18 @@ export class GeminiRestEmbeddingProvider implements EmbeddingProvider {
       },
       signal,
     );
+
+    const reportedTokens =
+      typeof data.usageMetadata?.promptTokenCount === "number"
+        ? data.usageMetadata.promptTokenCount
+        : typeof data.usageMetadata?.totalTokenCount === "number"
+          ? data.usageMetadata.totalTokenCount
+          : Math.max(1, Math.ceil(query.length / 4));
+    this.onUsage?.({
+      model: this.modelName,
+      inputTokens: Math.max(0, Math.round(reportedTokens)),
+      outputTokens: 0,
+    });
 
     const values = data.embedding?.values;
     if (!Array.isArray(values) || values.length === 0) {

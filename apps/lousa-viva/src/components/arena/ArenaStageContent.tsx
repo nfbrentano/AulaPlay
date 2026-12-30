@@ -467,7 +467,7 @@ export function ArenaStageContent({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={currentQuestion.imageUrl}
-                alt={t.arena.zoomImageAlt}
+                alt={currentQuestion.imageAlt || t.arena.zoomImageAlt}
                 onError={onImageError}
                 className="h-full w-full object-contain transition group-hover:scale-[1.02]"
               />

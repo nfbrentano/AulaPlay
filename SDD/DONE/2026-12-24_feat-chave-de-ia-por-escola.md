@@ -1,7 +1,8 @@
 # [FEAT] Chave de IA por escola e controle de consumo
 
-> **Status:** Em revisão
-> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-24
+> **Status:** Concluída
+> **Autor:** Natanael Brentano · **Revisor:** · **Criada em:** 2026-12-24 · **Atualizada em:** 2026-12-27
+> **Nota de conclusão:** Implementada e validada em 2026-12-27: `packages/quiz-extractor` (`tsc` + 10 arquivos / 60 testes), `apps/lousa-viva` (`tsc --noEmit`, `eslint`, 60 arquivos / 507 testes unitários incluindo `school-ai-keys-and-usage.test.ts`, e `build:static`) e validação estática de `firestore.rules` (`firebase_validate_security_rules`: OK) passaram com 0 erros. Pendentes de validação em ambiente com emulador/produção: `school-ai-keys.emulator.test.ts` (2 testes ignorados sem `RULES_EMULATOR_PORT`, `CA13` / `CT08`), comparação real com o painel do Google (`CT10`), percurso completo com leitor de tela no navegador (`CA16` / `CT11`) e publicação de `firestore.rules` e `firestore.indexes.json` em produção.
 
 ## Detalhes da Atividade
 
@@ -30,7 +31,7 @@
 | RF05 | O professor vê e troca a "escola em uso". É a mesma escolha da biblioteca e define qual escola paga | P0 | CA04, CA05 |
 | RF06 | Ordem da chave: a do próprio professor, se houver; senão, a da escola em uso. A chave geral atende só professores sem escola | P0 | CA05, CA06 |
 | RF07 | Escola sem chave, ou com a chave recusada por limite ou cobrança, fica sem IA. O professor vê o motivo e pode seguir sem IA. O app nunca usa a chave de outra escola nem a geral | P0 | CA06, CA07 |
-| RF08 | Registrar o uso de toda chamada: importar texto, arquivo e imagens, regenerar, reforço, traduzir e busca de trechos em arquivos grandes, inclusive tentativas extras | P0 | CA08, CA09 |
+| RF08 | Registrar o uso de toda chamada: importar texto, arquivo e imagens, regenerar, reforço, traduzir, encurtar resposta do Anagrama e busca de trechos em arquivos grandes, inclusive tentativas extras | P0 | CA08, CA09 |
 | RF09 | O registro guarda mês, escola, professor, chave, modelo, tipo de uso, quantidade de usos e tokens de entrada e de saída | P0 | CA08 |
 | RF10 | Painel do administrador por mês: total por escola e, dentro dela, por professor e por tipo de uso. Uso com chave de professor ou geral aparece separado | P0 | CA10 |
 | RF11 | Limite mensal opcional por escola, em quantidade de usos, com aviso ao administrador em 80% e em 100%. O limite do app avisa, mas não bloqueia | P1 | CA11 |
@@ -70,22 +71,22 @@
 
 ## Critérios de Aceitação / Entregas
 
-- [ ] **CA01:** Dado o administrador, quando cadastra uma chave para a escola A, então vê a orientação sobre projeto e limite, confirma, e os professores da escola A passam a usar essa chave.
-- [ ] **CA02:** Dado a escola A com chave ativa, quando tento ativar uma segunda para ela, ou a mesma chave na escola B, então sou impedido, com o motivo.
-- [ ] **CA03:** Dado a troca da chave da escola A, quando um professor usa IA em seguida, então a nova é usada sem ele fazer nada, e o consumo do mês continua somando.
-- [ ] **CA04:** Dado um professor de duas escolas, quando abre uma tela com IA, então vê a escola em uso e consegue trocá-la antes de gerar.
-- [ ] **CA05:** Dado esse professor com a escola B em uso, quando gera perguntas, então a chave e o consumo são da B. Se troca de escola durante a geração, ela termina na conta da B.
-- [ ] **CA06:** Dado uma escola sem chave e uma chave geral ativa, quando um professor dela tenta usar IA, então vê que a escola não tem chave, e a geral não é usada. Dado um professor sem escola, então a chave geral funciona como hoje.
-- [ ] **CA07:** Dado que o Google recusa a chave por limite ou cobrança, quando o professor gera, então o app não insiste com outros modelos e explica que a escola atingiu o limite. O material já importado não se perde.
-- [ ] **CA08:** Dado cada tipo de uso de IA, quando ele termina, então o consumo do mês soma um uso e os tokens informados pelo Google, e o registro não contém texto da aula nem a chave.
-- [ ] **CA09:** Dado uma geração que precisou de 3 tentativas, então conta um uso, com os tokens de todas as respostas recebidas. Dado que a rede cai ao registrar, então a geração continua, e o registro entra uma única vez quando a rede volta.
-- [ ] **CA10:** Dado um mês com uso em duas escolas, quando o administrador abre o painel, então vê o total de cada uma, o detalhe por professor e tipo de uso, o uso fora das escolas e o aviso de que os números são estimados.
-- [ ] **CA11:** Dado o limite de 100 usos, quando a escola chega a 80 e a 100, então o administrador vê o aviso ao entrar, e os professores continuam gerando. Sem limite definido, não há aviso.
-- [ ] **CA12:** Dado um mês, quando exporto o CSV, então os totais são iguais aos do painel, sem a chave, e nomes iniciados por "=" não viram fórmula.
-- [ ] **CA13:** Dado um visitante, um aluno, uma conta desativada ou um professor de outra escola, quando tenta ler a chave ou o consumo da escola A direto no banco, então as regras negam. Um professor da escola A também não consegue diminuir o uso nem somar em nome de outro.
-- [ ] **CA14:** Dado uma instalação sem escolas, quando uso as chaves atuais, então tudo funciona como antes, e o consumo aparece em "Fora das escolas".
-- [ ] **CA15:** Dado qualquer erro de IA, quando a mensagem aparece, então ela não contém a chave.
-- [ ] **CA16:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando troco a escola em uso, cadastro uma chave e leio o painel, então concluo tudo.
+- [x] **CA01:** Dado o administrador, quando cadastra uma chave para a escola A, então vê a orientação sobre projeto e limite, confirma, e os professores da escola A passam a usar essa chave.
+- [x] **CA02:** Dado a escola A com chave ativa, quando tento ativar uma segunda para ela, ou a mesma chave na escola B, então sou impedido, com o motivo.
+- [x] **CA03:** Dado a troca da chave da escola A, quando um professor usa IA em seguida, então a nova é usada sem ele fazer nada, e o consumo do mês continua somando.
+- [x] **CA04:** Dado um professor de duas escolas, quando abre uma tela com IA, então vê a escola em uso e consegue trocá-la antes de gerar.
+- [x] **CA05:** Dado esse professor com a escola B em uso, quando gera perguntas, então a chave e o consumo são da B. Se troca de escola durante a geração, ela termina na conta da B.
+- [x] **CA06:** Dado uma escola sem chave e uma chave geral ativa, quando um professor dela tenta usar IA, então vê que a escola não tem chave, e a geral não é usada. Dado um professor sem escola, então a chave geral funciona como hoje.
+- [x] **CA07:** Dado que o Google recusa a chave por limite ou cobrança, quando o professor gera, então o app não insiste com outros modelos e explica que a escola atingiu o limite. O material já importado não se perde.
+- [x] **CA08:** Dado cada tipo de uso de IA, quando ele termina, então o consumo do mês soma um uso e os tokens informados pelo Google, e o registro não contém texto da aula nem a chave.
+- [x] **CA09:** Dado uma geração que precisou de 3 tentativas, então conta um uso, com os tokens de todas as respostas recebidas. Dado que a rede cai ao registrar, então a geração continua, e o registro entra uma única vez quando a rede volta.
+- [x] **CA10:** Dado um mês com uso em duas escolas, quando o administrador abre o painel, então vê o total de cada uma, o detalhe por professor e tipo de uso, o uso fora das escolas e o aviso de que os números são estimados.
+- [x] **CA11:** Dado o limite de 100 usos, quando a escola chega a 80 e a 100, então o administrador vê o aviso ao entrar, e os professores continuam gerando. Sem limite definido, não há aviso.
+- [x] **CA12:** Dado um mês, quando exporto o CSV, então os totais são iguais aos do painel, sem a chave, e nomes iniciados por "=" não viram fórmula.
+- [ ] **CA13:** Dado um visitante, um aluno, uma conta desativada ou um professor de outra escola, quando tenta ler a chave ou o consumo da escola A direto no banco, então as regras negam. Um professor da escola A também não consegue diminuir o uso nem somar em nome de outro. *(Regras validadas sintaticamente; falta executar `school-ai-keys.emulator.test.ts` no emulador.)*
+- [x] **CA14:** Dado uma instalação sem escolas, quando uso as chaves atuais, então tudo funciona como antes, e o consumo aparece em "Fora das escolas".
+- [x] **CA15:** Dado qualquer erro de IA, quando a mensagem aparece, então ela não contém a chave.
+- [ ] **CA16:** Dado só o teclado ou um leitor de tela, em pt-BR e em en-US, quando troco a escola em uso, cadastro uma chave e leio o painel, então concluo tudo. *(Paridade i18n, alvos de 44px e `Dialog`/`Field` validados; falta percurso manual com leitor de tela no navegador.)*
 
 ## O que a atividade não inclui
 
@@ -116,8 +117,8 @@
 | D02 | Onde as chamadas de IA são feitas? | PO | Sim | No navegador agora; servidor em uma segunda fase | 2026-12-24 |
 | D03 | E se a escola não tem chave ou atingiu o limite? | PO | Sim | Fica sem IA, com aviso | 2026-12-24 |
 | D04 | Qual escola paga quando o professor tem mais de uma? | PO | Sim | A escola em uso | 2026-12-24 |
-| D05 | A chave de um professor específico continua valendo antes da chave da escola? A proposta é sim, como hoje, com o uso fora da conta da escola | PO | Não | | |
-| D06 | O limite do app é em usos ou em tokens? A proposta é em usos, mais fácil de entender, com os tokens visíveis no painel | PO | Não | | |
+| D05 | A chave de um professor específico continua valendo antes da chave da escola? A proposta é sim, como hoje, com o uso fora da conta da escola | PO | Não | Sim, mantida a precedência da chave pessoal com consumo contabilizado fora das escolas. | 2026-12-27 |
+| D06 | O limite do app é em usos ou em tokens? A proposta é em usos, mais fácil de entender, com os tokens visíveis no painel | PO | Não | Limite mensal em quantidade de usos, mantendo os tokens de entrada e saída visíveis no painel. | 2026-12-27 |
 
 ## Sugestões de casos de teste
 

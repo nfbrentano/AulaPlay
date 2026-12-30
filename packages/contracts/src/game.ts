@@ -28,6 +28,7 @@ export const GameQuestionSchema = z
     type: z.enum(["multiple_choice", "true_false"]),
     prompt: z.string().trim().min(1),
     imageUrl: z.string().trim().min(1).optional(),
+    imageAlt: z.string().trim().max(240).optional(),
     options: z.array(GameQuestionOptionSchema).min(2).max(4),
     correctOptionId: OptionIdSchema,
     targetAnswer: z.string().trim().min(1).optional(),
@@ -172,6 +173,8 @@ export const GameSessionPlayerRankingSchema = z.object({
   avgResponseMs: z.number().int().min(0).optional(),
   /** Set in QR Code team rooms. */
   teamId: z.string().trim().min(1).optional(),
+  /** Public decoy vault password options embedded in Crypto Hack public rankings. */
+  passwordOptions: z.array(z.string().trim().min(1).max(64)).max(4).optional(),
 });
 
 export type GameSessionPlayerRanking = z.infer<

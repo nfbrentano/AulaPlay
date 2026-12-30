@@ -16,15 +16,21 @@ import {
   type Firestore,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
-import { getFirebaseDb } from "./firebase-client";
+import { getFirebaseDb, isFirebaseClientConfigured } from "./firebase-client";
 import {
   getPublishIssues,
   serializeDeckForLibrary,
   type PublishIssue,
 } from "./library-publication";
-import { sortSchools, type SchoolRecord } from "./schools-firestore";
+import {
+  MAX_MONTHLY_AI_LIMIT_USES,
+  normalizeAiRasterModel,
+  sortSchools,
+  type SchoolRecord,
+} from "./schools-firestore";
 
 const PAGE_SIZE = 50;
+export const ACTIVE_SCHOOL_CHANGED_EVENT = "aulaplay:active-school-changed";
 
 /** Off until the library screen exists, so nobody publishes into a void. */
 export function isLibraryEnabled(): boolean {
@@ -55,21 +61,65 @@ export class DeckNotPublishableError extends Error {
 export const publicationIdFor = (authorUid: string, deckId: string) =>
   `${authorUid}_${deckId}`;
 
-export async function loadLibraryContext(
+export interface TeacherSchoolsContext {
+  authorName: string;
+  schools: SchoolRecord[];
+  hasLinkedSchools: boolean;
+}
+
+/** Loads active schools linked to the teacher regardless of library flag. */
+export async function loadTeacherSchoolsContext(
   uid: string,
-  db: Firestore = getFirebaseDb(),
-): Promise<LibraryContext> {
-  const profile = (await getDoc(doc(db, "teachers", uid))).data();
-  const ids: string[] = profile?.schoolIds ?? [];
-  const snaps = await Promise.all(ids.map((id) => getDoc(doc(db, "schools", id))));
-  const schools = snaps.flatMap((snap) =>
-    snap.data()?.active === true
-      ? [{ schoolId: snap.id, name: String(snap.data()!.name), active: true }]
-      : [],
+  db?: Firestore,
+): Promise<TeacherSchoolsContext> {
+  if (!uid || (!db && !isFirebaseClientConfigured())) {
+    return { authorName: "", schools: [], hasLinkedSchools: false };
+  }
+  const firestore = db ?? getFirebaseDb();
+  const profile = (await getDoc(doc(firestore, "teachers", uid))).data();
+  const ids: string[] = Array.isArray(profile?.schoolIds)
+    ? profile.schoolIds.filter((id): id is string => typeof id === "string")
+    : [];
+  const snaps = await Promise.all(
+    ids.map((id) => getDoc(doc(firestore, "schools", id))),
   );
+  const schools = snaps.flatMap((snap) => {
+    const data = snap.data();
+    if (data?.active !== true) return [];
+    const rawLimit = data.monthlyAiImageLimit;
+    const monthlyAiImageLimit =
+      typeof rawLimit === "number" &&
+      Number.isInteger(rawLimit) &&
+      rawLimit >= 1 &&
+      rawLimit <= MAX_MONTHLY_AI_LIMIT_USES
+        ? rawLimit
+        : null;
+    return [
+      {
+        schoolId: snap.id,
+        name: String(data.name),
+        active: true,
+        allowAiRasterImages: data.allowAiRasterImages === true,
+        monthlyAiImageLimit,
+        aiRasterModel: normalizeAiRasterModel(data.aiRasterModel),
+      },
+    ];
+  });
   return {
     authorName: String(profile?.displayName ?? "").trim(),
     schools: sortSchools(schools),
+    hasLinkedSchools: ids.length > 0,
+  };
+}
+
+export async function loadLibraryContext(
+  uid: string,
+  db?: Firestore,
+): Promise<LibraryContext> {
+  const ctx = await loadTeacherSchoolsContext(uid, db);
+  return {
+    authorName: ctx.authorName,
+    schools: ctx.schools,
   };
 }
 
@@ -300,6 +350,13 @@ export function pickSchool(
 export function rememberSchool(uid: string, schoolId: string): void {
   try {
     globalThis.localStorage?.setItem(lastSchoolKey(uid), schoolId);
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(
+        new CustomEvent(ACTIVE_SCHOOL_CHANGED_EVENT, {
+          detail: { uid, schoolId },
+        }),
+      );
+    }
   } catch {
     // Same as above.
   }

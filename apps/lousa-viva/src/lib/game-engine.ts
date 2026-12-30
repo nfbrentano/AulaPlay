@@ -387,6 +387,8 @@ export type GameAction =
           | "explanation"
           | "targetAnswer"
           | "bnccCode"
+          | "imageUrl"
+          | "imageAlt"
         >
       >;
     }

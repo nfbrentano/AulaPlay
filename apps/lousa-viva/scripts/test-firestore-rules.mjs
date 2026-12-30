@@ -210,6 +210,54 @@ await expectRule("admin renomeia e desativa escola", true, () =>
     updatedAt: serverTimestamp(),
   }),
 );
+await expectRule("admin habilita imagens raster e limite na escola", true, () =>
+  updateDoc(doc(admin, "schools", "s1"), {
+    allowAiRasterImages: true,
+    monthlyAiImageLimit: 200,
+    aiRasterModel: "gemini-3.1-flash-lite-image",
+    updatedAt: serverTimestamp(),
+  }),
+);
+await expectRule("admin informa modelo raster inválido na escola", false, () =>
+  updateDoc(doc(admin, "schools", "s1"), {
+    aiRasterModel: "modelo-invalido",
+    updatedAt: serverTimestamp(),
+  }),
+);
+await expectRule("professor registra uso generate_diagram_svg", true, () =>
+  setDoc(doc(teacher, "aiUsage", "use_svg_test_1"), {
+    usageId: "use_svg_test_1",
+    month: "2026-12",
+    schoolId: null,
+    scopeType: "all_teachers",
+    teacherUid: "t1",
+    keyId: "k1",
+    provider: "gemini",
+    model: "gemini-3.5-flash-lite",
+    usageType: "generate_diagram_svg",
+    uses: 1,
+    inputTokens: 350,
+    outputTokens: 980,
+    createdAt: serverTimestamp(),
+  }),
+);
+await expectRule("professor registra uso generate_image_raster", true, () =>
+  setDoc(doc(teacher, "aiUsage", "use_img_test_1"), {
+    usageId: "use_img_test_1",
+    month: "2026-12",
+    schoolId: null,
+    scopeType: "teacher",
+    teacherUid: "t1",
+    keyId: "k1",
+    provider: "gemini",
+    model: "gemini-3.1-flash-lite-image",
+    usageType: "generate_image_raster",
+    uses: 1,
+    inputTokens: 150,
+    outputTokens: 1120,
+    createdAt: serverTimestamp(),
+  }),
+);
 await expectRule("admin troca o autor da escola", false, () =>
   updateDoc(doc(admin, "schools", "s1"), {
     createdBy: "outro",
@@ -600,6 +648,124 @@ await expectRule("professor abre sala com studentReadAloud inválido", false, ()
   setDoc(roomRef(host, "500007"), liveRoom("500007", { studentReadAloud: "nao" })));
 await expectRule("professor abre sala com studentOnlineVoice inválido", false, () =>
   setDoc(roomRef(host, "500008"), liveRoom("500008", { studentOnlineVoice: 1 })));
+
+// Blindagem contra sabotagem nas salas por QR Code (CA04, CA05 / CT05)
+await updateDoc(roomRef(host, "500002"), {
+  phase: "QUESTION_ACTIVE",
+  updatedAt: serverTimestamp(),
+  expiresAt: Timestamp.fromMillis(Date.now() + 3_600_000),
+});
+await setDoc(studentRef(anonymous, "500002", "p_leave"), student("p_leave"));
+await expectRule("aluno ativo envia resposta válida", true, () =>
+  setDoc(doc(anonymous, "liveRooms", "500002", "answers", "p1_q1"), {
+    answerId: "p1_q1",
+    playerId: "p1",
+    questionId: "q1",
+    optionId: "A",
+    responseMs: 1200,
+    submittedAt: serverTimestamp(),
+  }));
+await updateDoc(studentRef(anonymous, "500002", "p_leave"), {
+  left: true,
+  leftAt: serverTimestamp(),
+  lastActiveAt: serverTimestamp(),
+});
+await expectRule("aluno que saiu (left == true) tenta gravar resposta", false, () =>
+  setDoc(doc(anonymous, "liveRooms", "500002", "answers", "p_leave_q1"), {
+    answerId: "p_leave_q1",
+    playerId: "p_leave",
+    questionId: "q1",
+    optionId: "A",
+    responseMs: 1200,
+    submittedAt: serverTimestamp(),
+  }));
+
+await setDoc(
+  roomRef(host, "500009"),
+  liveRoom("500009", {
+    dynamic: "crypto_hack",
+    pacingMode: "self_paced",
+    phase: "QUESTION_ACTIVE",
+  }),
+);
+await setDoc(studentRef(anonymous, "500009", "att1"), student("att1"));
+const fakePublicTarget = "pub_0123456789abcdef0123456789abcdef";
+
+await expectRule("hackRequest sem resposta prévia em /answers", false, () =>
+  setDoc(doc(anonymous, "liveRooms", "500009", "hackRequests", "att1_q1"), {
+    requestId: "att1_q1",
+    attackerId: "att1",
+    questionId: "q1",
+    attackerNickname: "Aluno",
+    kind: "terminal_reward",
+    terminalIndex: 0,
+    rewardType: "double",
+    deltaPoints: 50,
+    createdAt: serverTimestamp(),
+  }));
+
+await setDoc(doc(anonymous, "liveRooms", "500009", "answers", "att1_q1"), {
+  answerId: "att1_q1",
+  playerId: "att1",
+  questionId: "q1",
+  optionId: "A",
+  responseMs: 900,
+  submittedAt: serverTimestamp(),
+});
+
+await expectRule("hackRequest com requestId divergente de attackerId_questionId", false, () =>
+  setDoc(doc(anonymous, "liveRooms", "500009", "hackRequests", "att1_q1_t0"), {
+    requestId: "att1_q1_t0",
+    attackerId: "att1",
+    questionId: "q1",
+    attackerNickname: "Aluno",
+    kind: "terminal_reward",
+    terminalIndex: 0,
+    rewardType: "double",
+    deltaPoints: 50,
+    createdAt: serverTimestamp(),
+  }));
+
+await expectRule("hack_attempt com targetId privado em vez de pub_...", false, () =>
+  setDoc(doc(anonymous, "liveRooms", "500009", "hackRequests", "att1_q1"), {
+    requestId: "att1_q1",
+    attackerId: "att1",
+    questionId: "q1",
+    attackerNickname: "Aluno",
+    kind: "hack_attempt",
+    terminalIndex: 1,
+    rewardType: "hack",
+    targetId: "outro_privado",
+    guessedPassword: "SOLAR-7",
+    createdAt: serverTimestamp(),
+  }));
+
+await expectRule("hack_attempt válido após resposta enviada e targetId pub_...", true, () =>
+  setDoc(doc(anonymous, "liveRooms", "500009", "hackRequests", "att1_q1"), {
+    requestId: "att1_q1",
+    attackerId: "att1",
+    questionId: "q1",
+    attackerNickname: "Aluno",
+    kind: "hack_attempt",
+    terminalIndex: 1,
+    rewardType: "hack",
+    targetId: fakePublicTarget,
+    guessedPassword: "SOLAR-7",
+    createdAt: serverTimestamp(),
+  }));
+
+await expectRule("sobrescrita de hackRequest existente (update bloqueado)", false, () =>
+  setDoc(doc(anonymous, "liveRooms", "500009", "hackRequests", "att1_q1"), {
+    requestId: "att1_q1",
+    attackerId: "att1",
+    questionId: "q1",
+    attackerNickname: "Aluno",
+    kind: "terminal_reward",
+    terminalIndex: 0,
+    rewardType: "double",
+    deltaPoints: 200,
+    createdAt: serverTimestamp(),
+  }));
 }
 
 

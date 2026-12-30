@@ -11,6 +11,24 @@ export const GEMINI_MODEL_OPTIONS = [
   { value: "gemini-3.8-flash", label: "gemini-3.8-flash" },
 ] as const;
 
+export const GEMINI_IMAGE_MODEL_OPTIONS = [
+  {
+    value: "gemini-3.1-flash-lite-image",
+    label: "gemini-3.1-flash-lite-image (Nano Banana 2 Lite)",
+  },
+  {
+    value: "gemini-nano-banana-2.1",
+    label: "gemini-nano-banana-2.1 (Nano Banana 2.1)",
+  },
+] as const;
+
+export type GeminiImageModelId = (typeof GEMINI_IMAGE_MODEL_OPTIONS)[number]["value"];
+
+export const DEFAULT_GEMINI_IMAGE_MODEL: GeminiImageModelId =
+  "gemini-3.1-flash-lite-image";
+
+export const DEFAULT_RASTER_OUTPUT_TOKENS = 1120;
+
 export const NVIDIA_MODEL_OPTIONS = [
   {
     value: "meta/llama-3.3-70b-instruct",
@@ -55,11 +73,18 @@ export function resolveNvidiaProxyEndpoint(isStaticExport: boolean): string | nu
   return null;
 }
 
-export function redactAiSecrets(text: string): string {
-  return text
+export function redactAiSecrets(text: string, extraSecret?: string): string {
+  let out = text
     .replace(/nvapi-[A-Za-z0-9_-]{8,}/g, "nvapi-[REDACTED]")
     .replace(/AIza[A-Za-z0-9_-]{12,}/g, "AIza[REDACTED]")
+    .replace(/\bAQ[A-Za-z0-9._-]{10,}/g, "AQ[REDACTED]")
+    .replace(/([?&]key=)[A-Za-z0-9._-]{8,}/gi, "$1[REDACTED]")
     .replace(/Bearer\s+[A-Za-z0-9._-]{8,}/gi, "Bearer [REDACTED]");
+  const cleanedExtra = extraSecret?.trim();
+  if (cleanedExtra && cleanedExtra.length >= 6 && out.includes(cleanedExtra)) {
+    out = out.split(cleanedExtra).join("[REDACTED]");
+  }
+  return out;
 }
 
 export function stripMarkdownCodeFence(rawText: string): string {

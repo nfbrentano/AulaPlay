@@ -87,6 +87,7 @@ rules_version = '2';
 //   - name: string (required, 1..120 chars)
 //   - nameKey: string (required, 1..240 chars; normalized name used to refuse duplicates)
 //   - active: bool (required)
+//   - monthlyAiLimitUses: int | null (optional/nullable, range 1..1000000; app warning threshold)
 //   - createdBy: string (required, immutable, must equal request.auth.uid on create)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - updatedAt: timestamp (required, must equal request.time on create and update)
@@ -204,19 +205,22 @@ rules_version = '2';
 //   - createdAt: timestamp (required, must equal request.time on create)
 //
 // Subcollection: /liveRooms/{pin}/hackRequests/{requestId}
-// Document ID: Request identifier (string, matches '^[a-zA-Z0-9_-]{1,80}$')
+// Document ID: Deterministic key '{attackerId}_{questionId}' (string, 1..150 chars)
 // Access: Room owner ONLY get, list, and delete;
-//         Student create while room is active (crypto_hack, phase == 'QUESTION_ACTIVE') and attacker exists;
+//         Student create while room is active (crypto_hack, phase == 'QUESTION_ACTIVE'),
+//         attacker exists (kicked == false, left != true), and matching /answers/{requestId}
+//         already exists with the same (attackerId, questionId);
 //         Update strictly denied.
 // Fields:
-//   - requestId: string (required, must equal path {requestId}, matches '^[a-zA-Z0-9_-]{1,80}$')
+//   - requestId: string (required, must equal path {requestId} and attackerId + '_' + questionId, 1..150 chars)
 //   - attackerId: string (required, matches '^[a-zA-Z0-9_-]{1,64}$')
+//   - questionId: string (required, 1..80 chars)
 //   - attackerNickname: string (required, 1..40 chars)
 //   - kind: string (required, enum: 'terminal_reward' | 'hack_attempt')
 //   - terminalIndex: int (required, range 0..2)
 //   - rewardType: string | null (conditional: required enum on 'terminal_reward', optional 'hack'/null on 'hack_attempt')
 //   - deltaPoints: int | null (optional/nullable on 'terminal_reward', range 0..100000)
-//   - targetId: string | null (conditional: required valid playerId != attackerId on 'hack_attempt')
+//   - targetId: string | null (conditional: required public player ID matches '^pub_[0-9a-f]{16,60}$' != attackerId on 'hack_attempt')
 //   - guessedPassword: string | null (conditional: required 1..64 chars on 'hack_attempt')
 //   - createdAt: timestamp (required, must equal request.time on create)
 //
@@ -227,9 +231,9 @@ rules_version = '2';
 // Fields:
 //   - eventId: string (required, must equal path {eventId}, matches '^[a-zA-Z0-9_-]{1,80}$')
 //   - type: string (required, enum: 'hack_success' | 'hack_blocked' | 'hack_failed' | 'terminal_win' | 'shield_gained' | 'game_finished')
-//   - actorId: string (required, 1..64 chars)
+//   - actorId: string (required, 1..64 chars; one-way public player ID 'pub_...')
 //   - actorNickname: string (required, 1..40 chars)
-//   - targetId: string | null (optional/nullable, <= 64 chars)
+//   - targetId: string | null (optional/nullable, <= 64 chars; one-way public player ID 'pub_...')
 //   - targetNickname: string | null (optional/nullable, <= 40 chars)
 //   - amount: int (required, range 0..100000000)
 //   - blocked: bool (required)
@@ -242,7 +246,7 @@ rules_version = '2';
 //         Room owner paginated list (limit 1..500) and delete;
 //         Update strictly denied (immutable once submitted);
 //         Anonymous student create while parent room exists, is not expired, phase != 'FINISHED',
-//         (phase == 'QUESTION_ACTIVE' || pacingMode == 'self_paced'), and player exists with kicked == false.
+//         (phase == 'QUESTION_ACTIVE' || pacingMode == 'self_paced'), and player exists with kicked == false and left != true.
 // Fields:
 //   - answerId: string (required, must equal path {answerId} and playerId + '_' + questionId, 1..150 chars)
 //   - playerId: string (required, matches '^[a-zA-Z0-9_-]{1,64}$')
@@ -255,19 +259,48 @@ rules_version = '2';
 // Document ID: Key identifier (string, 1..80 chars)
 // Access: Admin full CRUD (list capped at limit <= 50).
 //         Active authenticated teachers (active != false) may get or paginated-list
-//         active keys scoped to 'all_teachers' or assigned specifically to their own UID.
+//         (limit <= 50) active keys scoped to:
+//           - 'all_teachers'
+//           - 'teacher' with assignedToUid == request.auth.uid
+//           - 'school' with schoolId matching an active school the teacher belongs to
+//         Students, unauthenticated callers, deactivated teachers, teachers outside the
+//         school, and keys for inactive schools are denied.
 // Fields:
 //   - keyId: string (required, immutable, must equal path {keyId}, 1..80 chars)
 //   - label: string (required, 1..120 chars)
 //   - provider: string (required, enum: 'gemini' | 'nvidia_nim')
 //   - model: string (required, 1..80 chars)
 //   - apiKey: string (required, 10..300 chars)
-//   - scope: string (required, enum: 'all_teachers' | 'teacher')
-//   - assignedToUid: string | null (optional/nullable, <= 128 chars)
+//   - scope: string (required, enum: 'all_teachers' | 'teacher' | 'school')
+//   - assignedToUid: string | null (optional/nullable, 1..128 chars when scope == 'teacher', null/omitted otherwise)
+//   - schoolId: string | null (optional/nullable, 1..80 chars when scope == 'school', null/omitted otherwise)
 //   - active: bool (required)
 //   - createdBy: string (required, immutable, 1..128 chars)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - updatedAt: timestamp (required, must equal request.time on create and update)
+//
+// Collection: /aiUsage/{usageId}
+// Document ID: Usage event identifier (string, matches '^[a-zA-Z0-9_-]{1,80}$')
+// Access: Immutable AI usage ledger (zero lesson text, zero API keys).
+//         Admin get and paginated list (limit <= 50);
+//         Active authenticated teacher get (own records only) and create (own teacherUid,
+//         createdAt == request.time, and school membership verified when scopeType == 'school').
+//         Update and delete strictly denied for everyone.
+// Fields:
+//   - usageId: string (required, must equal path {usageId}, 1..80 chars)
+//   - month: string (required, matches '^[0-9]{4}-(0[1-9]|1[0-2])$')
+//   - schoolId: string | null (required key, 1..80 chars when scopeType == 'school', null otherwise)
+//   - scopeType: string (required, enum: 'school' | 'teacher' | 'all_teachers')
+//   - teacherUid: string (required, 1..128 chars, must equal request.auth.uid on create)
+//   - keyId: string (required, 1..80 chars)
+//   - provider: string (required, enum: 'gemini' | 'nvidia_nim')
+//   - model: string (required, 1..80 chars)
+//   - usageType: string (required, enum: 'import_text' | 'import_file' | 'import_images' |
+//       'regenerate' | 'reinforcement' | 'translate' | 'fact_search' | 'shorten_anagram')
+//   - uses: int (required, must equal 1)
+//   - inputTokens: int (required, range 0..10000000)
+//   - outputTokens: int (required, range 0..10000000)
+//   - createdAt: timestamp (required, must equal request.time on create)
 //
 // ===============================================================
 
@@ -450,12 +483,40 @@ service cloud.firestore {
 
     function isValidSchool(data, schoolId) {
       return schoolId.size() > 0 && schoolId.size() <= 80 &&
-        hasOnlyAllowedFields(['schoolId', 'name', 'nameKey', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields([
+          'schoolId',
+          'name',
+          'nameKey',
+          'active',
+          'monthlyAiLimitUses',
+          'allowAiRasterImages',
+          'monthlyAiImageLimit',
+          'aiRasterModel',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
         hasRequiredFields(['schoolId', 'name', 'nameKey', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
         data.schoolId is string && data.schoolId == schoolId &&
         isNonEmptyStringWithin(data, 'name', 120) &&
         isNonEmptyStringWithin(data, 'nameKey', 240) &&
         data.active is bool &&
+        (!('monthlyAiLimitUses' in data) ||
+          data.monthlyAiLimitUses == null ||
+          (data.monthlyAiLimitUses is int &&
+            data.monthlyAiLimitUses >= 1 &&
+            data.monthlyAiLimitUses <= 1000000)) &&
+        (!('allowAiRasterImages' in data) ||
+          data.allowAiRasterImages is bool) &&
+        (!('monthlyAiImageLimit' in data) ||
+          data.monthlyAiImageLimit == null ||
+          (data.monthlyAiImageLimit is int &&
+            data.monthlyAiImageLimit >= 1 &&
+            data.monthlyAiImageLimit <= 1000000)) &&
+        (!('aiRasterModel' in data) ||
+          data.aiRasterModel == null ||
+          (data.aiRasterModel is string &&
+            data.aiRasterModel in ['gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'])) &&
         isNonEmptyStringWithin(data, 'createdBy', 128) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -471,6 +532,7 @@ service cloud.firestore {
           'apiKey',
           'scope',
           'assignedToUid',
+          'schoolId',
           'active',
           'createdBy',
           'createdAt',
@@ -493,12 +555,90 @@ service cloud.firestore {
         data.provider is string && data.provider in ['gemini', 'nvidia_nim'] &&
         data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
         data.apiKey is string && data.apiKey.size() >= 10 && data.apiKey.size() <= 300 &&
-        data.scope is string && data.scope in ['all_teachers', 'teacher'] &&
+        data.scope is string && data.scope in ['all_teachers', 'teacher', 'school'] &&
         isNullableStringWithin(data, 'assignedToUid', 128) &&
+        isNullableStringWithin(data, 'schoolId', 80) &&
+        (
+          (data.scope == 'school' &&
+            'schoolId' in data &&
+            data.schoolId is string &&
+            data.schoolId.size() > 0 &&
+            data.schoolId.size() <= 80 &&
+            (!('assignedToUid' in data) || data.assignedToUid == null)) ||
+          (data.scope == 'teacher' &&
+            'assignedToUid' in data &&
+            data.assignedToUid is string &&
+            data.assignedToUid.size() > 0 &&
+            data.assignedToUid.size() <= 128 &&
+            (!('schoolId' in data) || data.schoolId == null)) ||
+          (data.scope == 'all_teachers' &&
+            (!('assignedToUid' in data) || data.assignedToUid == null) &&
+            (!('schoolId' in data) || data.schoolId == null))
+        ) &&
         data.active is bool &&
         data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidAiUsage(data, usageId) {
+      return usageId.matches('^[a-zA-Z0-9_-]{1,80}$') &&
+        hasOnlyAllowedFields([
+          'usageId',
+          'month',
+          'schoolId',
+          'scopeType',
+          'teacherUid',
+          'keyId',
+          'provider',
+          'model',
+          'usageType',
+          'uses',
+          'inputTokens',
+          'outputTokens',
+          'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'usageId',
+          'month',
+          'schoolId',
+          'scopeType',
+          'teacherUid',
+          'keyId',
+          'provider',
+          'model',
+          'usageType',
+          'uses',
+          'inputTokens',
+          'outputTokens',
+          'createdAt'
+        ]) &&
+        data.usageId is string && data.usageId == usageId &&
+        data.month is string && data.month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
+        (data.schoolId == null || (data.schoolId is string && data.schoolId.size() > 0 && data.schoolId.size() <= 80)) &&
+        data.scopeType is string && data.scopeType in ['school', 'teacher', 'all_teachers'] &&
+        ((data.scopeType == 'school' && data.schoolId is string) ||
+          (data.scopeType != 'school' && data.schoolId == null)) &&
+        data.teacherUid is string && data.teacherUid.size() > 0 && data.teacherUid.size() <= 128 &&
+        data.keyId is string && data.keyId.size() > 0 && data.keyId.size() <= 80 &&
+        data.provider is string && data.provider in ['gemini', 'nvidia_nim'] &&
+        data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
+        data.usageType is string && data.usageType in [
+          'import_text',
+          'import_file',
+          'import_images',
+          'regenerate',
+          'reinforcement',
+          'translate',
+          'fact_search',
+          'shorten_anagram',
+          'generate_diagram_svg',
+          'generate_image_raster'
+        ] &&
+        data.uses is int && data.uses == 1 &&
+        data.inputTokens is int && data.inputTokens >= 0 && data.inputTokens <= 10000000 &&
+        data.outputTokens is int && data.outputTokens >= 0 && data.outputTokens <= 10000000 &&
+        data.createdAt is timestamp;
     }
 
     function isValidDeck(data, deckId) {
@@ -811,10 +951,11 @@ service cloud.firestore {
     }
 
     function isValidLiveRoomHackRequest(data, requestId) {
-      return requestId.matches('^[a-zA-Z0-9_-]{1,80}$') &&
+      return requestId.size() > 0 && requestId.size() <= 150 &&
         hasOnlyAllowedFields([
           'requestId',
           'attackerId',
+          'questionId',
           'attackerNickname',
           'kind',
           'terminalIndex',
@@ -827,13 +968,15 @@ service cloud.firestore {
         hasRequiredFields([
           'requestId',
           'attackerId',
+          'questionId',
           'attackerNickname',
           'kind',
           'terminalIndex',
           'createdAt'
         ]) &&
-        data.requestId is string && data.requestId == requestId &&
         data.attackerId is string && data.attackerId.matches('^[a-zA-Z0-9_-]{1,64}$') &&
+        data.questionId is string && data.questionId.size() > 0 && data.questionId.size() <= 80 &&
+        data.requestId is string && data.requestId == requestId && data.requestId == data.attackerId + '_' + data.questionId &&
         isNonEmptyStringWithin(data, 'attackerNickname', 40) &&
         data.kind is string && data.kind in ['terminal_reward', 'hack_attempt'] &&
         data.terminalIndex is int && data.terminalIndex >= 0 && data.terminalIndex <= 2 &&
@@ -852,7 +995,7 @@ service cloud.firestore {
             data.kind == 'hack_attempt' &&
             'targetId' in data &&
             data.targetId is string &&
-            data.targetId.matches('^[a-zA-Z0-9_-]{1,64}$') &&
+            data.targetId.matches('^pub_[0-9a-f]{16,60}$') &&
             data.targetId != data.attackerId &&
             isNonEmptyStringWithin(data, 'guessedPassword', 64) &&
             (!('rewardType' in data) || data.rewardType == null || data.rewardType == 'hack') &&
@@ -1369,7 +1512,8 @@ service cloud.firestore {
           (parentLiveRoom(pin).data.phase == 'QUESTION_ACTIVE' ||
             parentLiveRoom(pin).data.pacingMode == 'self_paced') &&
           exists(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.playerId)) &&
-          get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.playerId)).data.kicked == false;
+          get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.playerId)).data.kicked == false &&
+          get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.playerId)).data.get('left', false) == false;
 
         allow update: if false;
 
@@ -1411,9 +1555,9 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.attackerId)) &&
           get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.attackerId)).data.kicked == false &&
           get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.attackerId)).data.get('left', false) == false &&
-          (request.resource.data.kind != 'hack_attempt' ||
-            (exists(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.targetId)) &&
-              get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.targetId)).data.kicked == false));
+          exists(/databases/$(database)/documents/liveRooms/$(pin)/answers/$(requestId)) &&
+          get(/databases/$(database)/documents/liveRooms/$(pin)/answers/$(requestId)).data.playerId == request.resource.data.attackerId &&
+          get(/databases/$(database)/documents/liveRooms/$(pin)/answers/$(requestId)).data.questionId == request.resource.data.questionId;
 
         allow update: if false;
       }
@@ -1440,7 +1584,11 @@ service cloud.firestore {
           isActiveTeacher() &&
           resource.data.active == true &&
           (resource.data.scope == 'all_teachers' ||
-            resource.data.assignedToUid == request.auth.uid));
+            (resource.data.scope == 'teacher' &&
+              resource.data.assignedToUid == request.auth.uid) ||
+            (resource.data.scope == 'school' &&
+              resource.data.schoolId is string &&
+              isSchoolMember(resource.data.schoolId))));
 
       allow list: if isValidPaginationQuery() &&
         (isAdmin() ||
@@ -1448,7 +1596,11 @@ service cloud.firestore {
             isActiveTeacher() &&
             resource.data.active == true &&
             (resource.data.scope == 'all_teachers' ||
-              resource.data.assignedToUid == request.auth.uid)));
+              (resource.data.scope == 'teacher' &&
+                resource.data.assignedToUid == request.auth.uid) ||
+              (resource.data.scope == 'school' &&
+                resource.data.schoolId is string &&
+                isSchoolMember(resource.data.schoolId)))));
 
       allow create: if isAdmin() &&
         isValidAiKey(request.resource.data, keyId) &&
@@ -1461,6 +1613,26 @@ service cloud.firestore {
         request.resource.data.updatedAt == request.time;
 
       allow delete: if isAdmin();
+    }
+
+    // Immutable AI usage ledger (no lesson text, no API keys)
+    match /aiUsage/{usageId} {
+      allow get: if isAdmin() ||
+        (isAuthenticated() &&
+          isActiveTeacher() &&
+          resource.data.teacherUid == request.auth.uid);
+
+      allow list: if isAdmin() && isValidPaginationQuery();
+
+      allow create: if isAuthenticated() &&
+        isActiveTeacher() &&
+        isValidAiUsage(request.resource.data, usageId) &&
+        request.resource.data.teacherUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        (request.resource.data.scopeType != 'school' ||
+          isSchoolMember(request.resource.data.schoolId));
+
+      allow update, delete: if false;
     }
 
     // Default deny-all fallback for any unmatched path

@@ -18,6 +18,11 @@ import {
   type QuerySnapshot,
 } from "firebase/firestore";
 import {
+  DEFAULT_GEMINI_IMAGE_MODEL,
+  GEMINI_IMAGE_MODEL_OPTIONS,
+  type GeminiImageModelId,
+} from "./ai-providers";
+import {
   assertListReachedServer,
   getFirebaseDb,
 } from "./firebase-client";
@@ -30,6 +35,18 @@ export interface SchoolRecord {
   schoolId: string;
   name: string;
   active: boolean;
+  monthlyAiLimitUses?: number | null;
+  allowAiRasterImages?: boolean;
+  monthlyAiImageLimit?: number | null;
+  aiRasterModel?: GeminiImageModelId;
+}
+
+export const MAX_MONTHLY_AI_LIMIT_USES = 1_000_000;
+
+export function normalizeAiRasterModel(raw: unknown): GeminiImageModelId {
+  return GEMINI_IMAGE_MODEL_OPTIONS.some((opt) => opt.value === raw)
+    ? (raw as GeminiImageModelId)
+    : DEFAULT_GEMINI_IMAGE_MODEL;
 }
 
 export type SchoolNameErrorReason = "empty_name" | "duplicate_name";
@@ -75,11 +92,38 @@ export async function listSchoolsForAdmin(): Promise<SchoolRecord[]> {
     );
     assertListReachedServer(snap);
     for (const item of snap.docs) {
-      const data = item.data() as { name?: string; active?: boolean };
+      const data = item.data() as {
+        name?: string;
+        active?: boolean;
+        monthlyAiLimitUses?: unknown;
+        allowAiRasterImages?: unknown;
+        monthlyAiImageLimit?: unknown;
+        aiRasterModel?: unknown;
+      };
+      const rawLimit = data.monthlyAiLimitUses;
+      const monthlyAiLimitUses =
+        typeof rawLimit === "number" &&
+        Number.isInteger(rawLimit) &&
+        rawLimit >= 1 &&
+        rawLimit <= MAX_MONTHLY_AI_LIMIT_USES
+          ? rawLimit
+          : null;
+      const rawImageLimit = data.monthlyAiImageLimit;
+      const monthlyAiImageLimit =
+        typeof rawImageLimit === "number" &&
+        Number.isInteger(rawImageLimit) &&
+        rawImageLimit >= 1 &&
+        rawImageLimit <= MAX_MONTHLY_AI_LIMIT_USES
+          ? rawImageLimit
+          : null;
       schools.push({
         schoolId: item.id,
         name: data.name ?? item.id,
         active: data.active !== false,
+        monthlyAiLimitUses,
+        allowAiRasterImages: data.allowAiRasterImages === true,
+        monthlyAiImageLimit,
+        aiRasterModel: normalizeAiRasterModel(data.aiRasterModel),
       });
     }
     cursor =
@@ -150,6 +194,71 @@ export async function setSchoolActive(
     active,
     updatedAt: serverTimestamp(),
   });
+}
+
+export function normalizeMonthlyAiLimitUses(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = typeof raw === "number" ? raw : Number(String(raw).trim());
+  if (!Number.isInteger(num) || num < 1 || num > MAX_MONTHLY_AI_LIMIT_USES) {
+    throw new Error("Informe um limite mensal inteiro positivo.");
+  }
+  return num;
+}
+
+export async function setSchoolMonthlyAiLimit(
+  schoolId: string,
+  monthlyAiLimitUses: number | null,
+): Promise<number | null> {
+  const normalized = normalizeMonthlyAiLimitUses(monthlyAiLimitUses);
+  await updateDoc(doc(getFirebaseDb(), "schools", schoolId), {
+    monthlyAiLimitUses: normalized,
+    updatedAt: serverTimestamp(),
+  });
+  return normalized;
+}
+
+export interface SchoolAiImageSettings {
+  allowAiRasterImages: boolean;
+  monthlyAiImageLimit: number | null;
+  aiRasterModel: GeminiImageModelId;
+}
+
+export async function setSchoolAiSettings(
+  schoolId: string,
+  settings: {
+    monthlyAiLimitUses: number | null;
+    allowAiRasterImages: boolean;
+    monthlyAiImageLimit: number | null;
+    aiRasterModel: GeminiImageModelId;
+  },
+): Promise<{
+  monthlyAiLimitUses: number | null;
+  allowAiRasterImages: boolean;
+  monthlyAiImageLimit: number | null;
+  aiRasterModel: GeminiImageModelId;
+}> {
+  const monthlyAiLimitUses = normalizeMonthlyAiLimitUses(
+    settings.monthlyAiLimitUses,
+  );
+  const monthlyAiImageLimit = normalizeMonthlyAiLimitUses(
+    settings.monthlyAiImageLimit,
+  );
+  const aiRasterModel = normalizeAiRasterModel(settings.aiRasterModel);
+  const allowAiRasterImages = Boolean(settings.allowAiRasterImages);
+
+  await updateDoc(doc(getFirebaseDb(), "schools", schoolId), {
+    monthlyAiLimitUses,
+    allowAiRasterImages,
+    monthlyAiImageLimit,
+    aiRasterModel,
+    updatedAt: serverTimestamp(),
+  });
+  return {
+    monthlyAiLimitUses,
+    allowAiRasterImages,
+    monthlyAiImageLimit,
+    aiRasterModel,
+  };
 }
 
 /** Changes one link only, so two admins editing the same teacher do not undo each other. */
