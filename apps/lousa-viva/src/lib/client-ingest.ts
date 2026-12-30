@@ -2240,6 +2240,7 @@ function mergeTranslatedQuestionCandidate(
     type: orig.type,
     prompt: raw.prompt,
     ...(orig.imageUrl !== undefined ? { imageUrl: orig.imageUrl } : {}),
+    ...(orig.imageAlt !== undefined ? { imageAlt: orig.imageAlt } : {}),
     options: mappedOptions,
     correctOptionId: resolvedCorrectOptionId,
     ...(targetAnswer !== undefined ? { targetAnswer } : {}),

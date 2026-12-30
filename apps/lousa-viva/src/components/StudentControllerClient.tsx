@@ -45,6 +45,7 @@ import {
   AnswerRejectedError,
   subscribeToLiveRoom,
   subscribeToSinglePlayer,
+  toPublicPlayerId,
   type LiveRoomDoc,
   type LiveRoomPlayerDoc,
 } from "@/lib/live-room-firestore";
@@ -286,10 +287,15 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
     setNowMs(Date.now());
   }, [effectiveQuestionId, activeQuestion?.startedAtMs]);
 
+  const myPublicPlayerId = useMemo(
+    () => toPublicPlayerId(player?.playerId ?? playerId),
+    [player?.playerId, playerId],
+  );
+
   const myRankingEntry = useMemo(() => {
     if (!room || !player) return null;
-    return room.rankings.find((r) => r.playerId === player.playerId) ?? null;
-  }, [player, room]);
+    return room.rankings.find((r) => r.playerId === myPublicPlayerId) ?? null;
+  }, [myPublicPlayerId, player, room]);
 
   const teamMode = Boolean(room?.teamCount);
   const myTeam = teamMode ? findLiveTeam(player?.teamId, locale) : null;
@@ -408,8 +414,8 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
 
   const cryptoOpponents = useMemo(() => {
     if (!room || !player) return [];
-    return room.rankings.filter((r) => r.playerId !== player.playerId);
-  }, [player, room]);
+    return room.rankings.filter((r) => r.playerId !== myPublicPlayerId);
+  }, [myPublicPlayerId, player, room]);
 
   const cryptoRemainingSeconds = useMemo(() => {
     if (!isCryptoHack || !room?.cryptoConfig) return null;
@@ -1407,7 +1413,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                 <div
                   key={entry.playerId}
                   className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs font-bold ${
-                    entry.playerId === player?.playerId
+                    Boolean(player) && entry.playerId === myPublicPlayerId
                       ? "bg-indigo-100 text-indigo-950 dark:bg-indigo-950 dark:text-indigo-100"
                       : "bg-slate-50 text-slate-800 dark:bg-slate-900 dark:text-slate-200"
                   }`}

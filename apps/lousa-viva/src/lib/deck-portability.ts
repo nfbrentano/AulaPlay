@@ -24,6 +24,9 @@ function sanitizeQuestion(q: GameQuestion): GameQuestion {
     type: normalizeQuestionType(q).type,
     prompt: q.prompt.trim(),
     ...(q.imageUrl?.trim() ? { imageUrl: q.imageUrl.trim() } : {}),
+    ...(q.imageAlt?.trim()
+      ? { imageAlt: q.imageAlt.trim().slice(0, 240) }
+      : {}),
     options: cleanOptions,
     // Never picked on the teacher's behalf: the schema rejects a wrong id.
     correctOptionId: q.correctOptionId,

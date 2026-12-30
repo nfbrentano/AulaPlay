@@ -22,7 +22,12 @@ import {
   serializeDeckForLibrary,
   type PublishIssue,
 } from "./library-publication";
-import { sortSchools, type SchoolRecord } from "./schools-firestore";
+import {
+  MAX_MONTHLY_AI_LIMIT_USES,
+  normalizeAiRasterModel,
+  sortSchools,
+  type SchoolRecord,
+} from "./schools-firestore";
 
 const PAGE_SIZE = 50;
 export const ACTIVE_SCHOOL_CHANGED_EVENT = "aulaplay:active-school-changed";
@@ -65,21 +70,41 @@ export interface TeacherSchoolsContext {
 /** Loads active schools linked to the teacher regardless of library flag. */
 export async function loadTeacherSchoolsContext(
   uid: string,
-  db: Firestore = getFirebaseDb(),
+  db?: Firestore,
 ): Promise<TeacherSchoolsContext> {
-  if (!uid || !isFirebaseClientConfigured()) {
+  if (!uid || (!db && !isFirebaseClientConfigured())) {
     return { authorName: "", schools: [], hasLinkedSchools: false };
   }
-  const profile = (await getDoc(doc(db, "teachers", uid))).data();
+  const firestore = db ?? getFirebaseDb();
+  const profile = (await getDoc(doc(firestore, "teachers", uid))).data();
   const ids: string[] = Array.isArray(profile?.schoolIds)
     ? profile.schoolIds.filter((id): id is string => typeof id === "string")
     : [];
-  const snaps = await Promise.all(ids.map((id) => getDoc(doc(db, "schools", id))));
-  const schools = snaps.flatMap((snap) =>
-    snap.data()?.active === true
-      ? [{ schoolId: snap.id, name: String(snap.data()!.name), active: true }]
-      : [],
+  const snaps = await Promise.all(
+    ids.map((id) => getDoc(doc(firestore, "schools", id))),
   );
+  const schools = snaps.flatMap((snap) => {
+    const data = snap.data();
+    if (data?.active !== true) return [];
+    const rawLimit = data.monthlyAiImageLimit;
+    const monthlyAiImageLimit =
+      typeof rawLimit === "number" &&
+      Number.isInteger(rawLimit) &&
+      rawLimit >= 1 &&
+      rawLimit <= MAX_MONTHLY_AI_LIMIT_USES
+        ? rawLimit
+        : null;
+    return [
+      {
+        schoolId: snap.id,
+        name: String(data.name),
+        active: true,
+        allowAiRasterImages: data.allowAiRasterImages === true,
+        monthlyAiImageLimit,
+        aiRasterModel: normalizeAiRasterModel(data.aiRasterModel),
+      },
+    ];
+  });
   return {
     authorName: String(profile?.displayName ?? "").trim(),
     schools: sortSchools(schools),
@@ -89,7 +114,7 @@ export async function loadTeacherSchoolsContext(
 
 export async function loadLibraryContext(
   uid: string,
-  db: Firestore = getFirebaseDb(),
+  db?: Firestore,
 ): Promise<LibraryContext> {
   const ctx = await loadTeacherSchoolsContext(uid, db);
   return {

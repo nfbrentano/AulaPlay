@@ -28,6 +28,17 @@ import {
   hasWrittenOptions,
   type QuestionIssue,
 } from "@/lib/question-rules";
+import {
+  AiImageGenerationError,
+  MAX_IMAGE_ALT_CHARS,
+  MAX_RASTER_IMAGES_PER_DECK,
+  checkRasterDeckQuota,
+  estimateDataUrlBytes,
+  isSafeQuestionImageUrl,
+  type GeneratedQuestionImageResult,
+  type QuestionImageMode,
+  type RasterAccessResult,
+} from "@/lib/ai-question-image";
 
 interface QuestionReviewDrawerProps {
   open: boolean;
@@ -37,6 +48,12 @@ interface QuestionReviewDrawerProps {
   canSaveDeck?: boolean;
   onSaveDeck?: (asCopy: boolean) => Promise<void>;
   onRegenerateQuestion?: (question: EditableDeckQuestion) => Promise<void>;
+  onGenerateQuestionImage?: (
+    question: EditableDeckQuestion,
+    mode: QuestionImageMode,
+    hint: string,
+  ) => Promise<GeneratedQuestionImageResult>;
+  rasterAccess?: RasterAccessResult;
   /** Why an action of the lobby was refused; also turns on the field errors. */
   blockedReason?: string | null;
 }
@@ -49,6 +66,8 @@ export function QuestionReviewDrawer({
   canSaveDeck = false,
   onSaveDeck,
   onRegenerateQuestion,
+  onGenerateQuestionImage,
+  rasterAccess,
   blockedReason = null,
 }: QuestionReviewDrawerProps) {
   const { locale, t } = useLocale();
@@ -56,6 +75,22 @@ export function QuestionReviewDrawer({
   const [questionToDelete, setQuestionToDelete] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
+  const [illustrateOpenId, setIllustrateOpenId] = useState<string | null>(null);
+  const [illustrateHints, setIllustrateHints] = useState<Record<string, string>>({});
+  const [generatingImage, setGeneratingImage] = useState<{
+    questionId: string;
+    mode: QuestionImageMode;
+  } | null>(null);
+  const [imageFeedbackByQuestion, setImageFeedbackByQuestion] = useState<
+    Record<
+      string,
+      {
+        kind: "ok" | "error";
+        text: string;
+        offerSvgFallback?: boolean;
+      }
+    >
+  >({});
   const [questionToConvert, setQuestionToConvert] = useState<string | null>(
     null,
   );
@@ -198,6 +233,80 @@ export function QuestionReviewDrawer({
     } finally {
       setRegeneratingId(null);
     }
+  }
+
+  async function handleGenerateImageClick(
+    question: EditableDeckQuestion,
+    mode: QuestionImageMode,
+  ) {
+    if (!onGenerateQuestionImage) return;
+    const hint = (illustrateHints[question.id] ?? "").trim();
+    setGeneratingImage({ questionId: question.id, mode });
+    setImageFeedbackByQuestion((prev) => {
+      const next = { ...prev };
+      delete next[question.id];
+      return next;
+    });
+    try {
+      const result = await onGenerateQuestionImage(question, mode, hint);
+      dispatch({
+        type: "UPDATE_QUESTION",
+        questionId: question.id,
+        patch: {
+          imageUrl: result.imageUrl,
+          imageAlt: result.imageAlt,
+        },
+      });
+      const kb = Math.max(0.1, result.byteLength / 1024).toFixed(1);
+      setImageFeedbackByQuestion((prev) => ({
+        ...prev,
+        [question.id]: {
+          kind: "ok",
+          text:
+            result.mode === "svg"
+              ? t.drawer.illustrateSvgOk
+              : formatMessage(t.drawer.illustrateRasterOk, { kb }),
+        },
+      }));
+    } catch (err) {
+      const isFreeTierFallback =
+        mode === "raster" &&
+        err instanceof AiImageGenerationError &&
+        err.code === "free_tier_or_quota";
+      setImageFeedbackByQuestion((prev) => ({
+        ...prev,
+        [question.id]: {
+          kind: "error",
+          text: toUserMessage(err, t.drawer.illustrateErrorFallback, locale),
+          offerSvgFallback: isFreeTierFallback,
+        },
+      }));
+    } finally {
+      setGeneratingImage(null);
+    }
+  }
+
+  function getRasterDisabledReason(questionId: string): string | null {
+    if (rasterAccess && !rasterAccess.allowed) {
+      if (rasterAccess.reason === "school_disabled") {
+        return t.drawer.illustrateRasterLockedSchool;
+      }
+      if (rasterAccess.reason === "general_key_disabled") {
+        return t.drawer.illustrateRasterLockedGeneral;
+      }
+      if (rasterAccess.reason === "unsupported_provider") {
+        return t.drawer.illustrateRasterLockedProvider;
+      }
+    }
+    const quota = checkRasterDeckQuota(questions, questionId);
+    if (!quota.allowed) {
+      return quota.reason === "max_raster_count"
+        ? formatMessage(t.drawer.illustrateRasterLimitReached, {
+            max: MAX_RASTER_IMAGES_PER_DECK,
+          })
+        : t.drawer.illustrateDeckSizeLimit;
+    }
+    return null;
   }
 
   return (
@@ -384,6 +493,24 @@ export function QuestionReviewDrawer({
                       {regeneratingId === question.id
                           ? t.drawer.regeneratingBtn
                           : t.drawer.regenerateBtn}
+                    </GameButton>
+                  )}
+
+                  {onGenerateQuestionImage && (
+                    <GameButton
+                      variant="secondary"
+                      accent="indigo"
+                      size="sm"
+                      pressed={illustrateOpenId === question.id}
+                      onClick={() =>
+                        setIllustrateOpenId((prev) =>
+                          prev === question.id ? null : question.id,
+                        )
+                      }
+                    >
+                      {illustrateOpenId === question.id
+                        ? t.drawer.illustrateCloseBtn
+                        : t.drawer.illustrateBtn}
                     </GameButton>
                   )}
 
@@ -647,6 +774,188 @@ export function QuestionReviewDrawer({
                   )}
                 </Field>
               </div>
+
+              {(question.imageUrl ||
+                illustrateOpenId === question.id ||
+                imageFeedbackByQuestion[question.id]) && (
+                <div className="mt-3 space-y-3 rounded-lg border border-slate-200 bg-white/80 p-3 dark:border-slate-700 dark:bg-slate-900/60">
+                  {question.imageUrl && (
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                      {isSafeQuestionImageUrl(question.imageUrl) && (
+                        <div className="flex h-28 w-full shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white sm:w-40 dark:border-slate-700">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={question.imageUrl}
+                            alt={
+                              question.imageAlt ||
+                              formatMessage(t.drawer.imagePreviewAltFallback, {
+                                index: idx + 1,
+                              })
+                            }
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                            {question.imageUrl.startsWith("data:")
+                              ? formatMessage(t.drawer.imageSizeInfo, {
+                                  kb: Math.max(
+                                    0.1,
+                                    estimateDataUrlBytes(question.imageUrl) / 1024,
+                                  ).toFixed(1),
+                                })
+                              : t.drawer.imageSectionLabel}
+                          </span>
+                          <GameButton
+                            variant="secondary"
+                            size="sm"
+                            onClick={() =>
+                              dispatch({
+                                type: "UPDATE_QUESTION",
+                                questionId: question.id,
+                                patch: { imageUrl: undefined, imageAlt: undefined },
+                              })
+                            }
+                          >
+                            {t.drawer.imageRemoveBtn}
+                          </GameButton>
+                        </div>
+                        <Field label={t.drawer.imageAltLabel}>
+                          {(control) => (
+                            <input
+                              {...control}
+                              type="text"
+                              maxLength={MAX_IMAGE_ALT_CHARS}
+                              value={question.imageAlt ?? ""}
+                              placeholder={t.drawer.imageAltPlaceholder}
+                              onChange={(e) =>
+                                dispatch({
+                                  type: "UPDATE_QUESTION",
+                                  questionId: question.id,
+                                  patch: { imageAlt: e.target.value },
+                                })
+                              }
+                            />
+                          )}
+                        </Field>
+                      </div>
+                    </div>
+                  )}
+
+                  {illustrateOpenId === question.id && onGenerateQuestionImage && (
+                    <div className="space-y-3 border-t border-slate-200 pt-3 first:border-t-0 first:pt-0 dark:border-slate-700">
+                      <Field label={t.drawer.illustrateHintLabel}>
+                        {(control) => (
+                          <input
+                            {...control}
+                            type="text"
+                            maxLength={220}
+                            value={illustrateHints[question.id] ?? ""}
+                            placeholder={t.drawer.illustrateHintPlaceholder}
+                            onChange={(e) =>
+                              setIllustrateHints((prev) => ({
+                                ...prev,
+                                [question.id]: e.target.value,
+                              }))
+                            }
+                          />
+                        )}
+                      </Field>
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="flex flex-col gap-1">
+                          <GameButton
+                            variant="primary"
+                            accent="indigo"
+                            size="sm"
+                            disabled={generatingImage?.questionId === question.id}
+                            loading={
+                              generatingImage?.questionId === question.id &&
+                              generatingImage.mode === "svg"
+                            }
+                            onClick={() =>
+                              void handleGenerateImageClick(question, "svg")
+                            }
+                          >
+                            {generatingImage?.questionId === question.id &&
+                            generatingImage.mode === "svg"
+                              ? t.drawer.illustrateGeneratingSvg
+                              : t.drawer.illustrateSvgBtn}
+                          </GameButton>
+                          <p className="text-xs text-slate-600 dark:text-slate-400">
+                            {t.drawer.illustrateSvgDesc}
+                          </p>
+                        </div>
+
+                        {(() => {
+                          const disabledReason = getRasterDisabledReason(
+                            question.id,
+                          );
+                          const isBusy =
+                            generatingImage?.questionId === question.id;
+                          return (
+                            <div className="flex flex-col gap-1">
+                              <GameButton
+                                variant="secondary"
+                                size="sm"
+                                disabled={isBusy || Boolean(disabledReason)}
+                                loading={
+                                  isBusy && generatingImage?.mode === "raster"
+                                }
+                                onClick={() =>
+                                  void handleGenerateImageClick(
+                                    question,
+                                    "raster",
+                                  )
+                                }
+                              >
+                                {isBusy && generatingImage?.mode === "raster"
+                                  ? t.drawer.illustrateGeneratingRaster
+                                  : t.drawer.illustrateRasterBtn}
+                              </GameButton>
+                              <p className="text-xs text-slate-600 dark:text-slate-400">
+                                {disabledReason ?? t.drawer.illustrateRasterDesc}
+                              </p>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  )}
+
+                  {imageFeedbackByQuestion[question.id] && (
+                    <div
+                      role={
+                        imageFeedbackByQuestion[question.id]!.kind === "error"
+                          ? "alert"
+                          : "status"
+                      }
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
+                        imageFeedbackByQuestion[question.id]!.kind === "error"
+                          ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+                      }`}
+                    >
+                      <span>{imageFeedbackByQuestion[question.id]!.text}</span>
+                      {imageFeedbackByQuestion[question.id]!.offerSvgFallback &&
+                        onGenerateQuestionImage && (
+                          <GameButton
+                            variant="primary"
+                            size="sm"
+                            disabled={generatingImage?.questionId === question.id}
+                            onClick={() =>
+                              void handleGenerateImageClick(question, "svg")
+                            }
+                          >
+                            {t.drawer.illustrateFallbackSvgBtn}
+                          </GameButton>
+                        )}
+                    </div>
+                  )}
+                </div>
+              )}
             </article>
           ))}
         </div>

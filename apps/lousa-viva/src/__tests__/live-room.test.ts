@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,19 +11,26 @@ import {
   computeCryptoReward,
   createMiniChallengePuzzle,
   drawThreeTerminals,
+  evaluateCryptoHackRequestEligibility,
   generateVaultPasswordOptions,
   getCycleQuestionId,
   resolveCryptoHackTransfer,
+  sha256Hex,
   shuffleQuestionsForCycle,
   stripCycleQuestionSuffix,
+  toPublicPlayerId,
 } from "@/lib/crypto-hack";
 import {
   buildLiveRoomSummary,
   computeLiveAnswerScore,
   computeQuestionRemainingTimer,
   generateLiveRoomQrSvg,
+  generatePrivatePlayerId,
+  loadConsumedCryptoHackKeys,
+  saveConsumedCryptoHackKeys,
   toLiveRoomCurrentQuestion,
   toLiveRoomPublicQuestions,
+  toPublicPlayerRankings,
   type LiveRoomHostPayload,
 } from "@/lib/live-room-firestore";
 import { buildPlayerRankings } from "@/lib/pedagogical-report";
@@ -739,5 +747,272 @@ describe("Live Rooms (Spark Free Firestore) & Player Ranking", () => {
         questionId: "q1",
       }),
     ).toBe(true);
+  });
+
+  it("CT01 (CA01, CA02, CA03): isolates 128-bit private playerId from deterministic pub_... public rankings and embeds Crypto Hack passwordOptions only when provided", () => {
+    const privateP1 = generatePrivatePlayerId();
+    const privateP2 = generatePrivatePlayerId();
+
+    expect(privateP1).toMatch(/^pl_[0-9a-f]{32}$/);
+    expect(privateP2).toMatch(/^pl_[0-9a-f]{32}$/);
+    expect(privateP1).not.toBe(privateP2);
+
+    // Verify pure SHA-256 implementation matches Node's native FIPS SHA-256 byte-for-byte
+    const expectedHash = createHash("sha256").update(privateP1).digest("hex");
+    expect(sha256Hex(privateP1)).toBe(expectedHash);
+    expect(toPublicPlayerId(privateP1)).toBe(`pub_${expectedHash.slice(0, 32)}`);
+    expect(toPublicPlayerId(privateP1)).toBe(toPublicPlayerId(privateP1));
+    expect(toPublicPlayerId(privateP1)).not.toContain(privateP1);
+
+    const internalRankings = buildPlayerRankings([
+      {
+        playerId: privateP1,
+        nickname: "Coruja",
+        score: 500,
+        correctCount: 2,
+        answeredCount: 2,
+        totalResponseMs: 3_000,
+      },
+      {
+        playerId: privateP2,
+        nickname: "Raposa",
+        score: 300,
+        correctCount: 1,
+        answeredCount: 2,
+        totalResponseMs: 4_000,
+      },
+    ]);
+
+    // Classic / Speed Quiz public rankings omit passwordOptions and never expose private playerId
+    const classicPublic = toPublicPlayerRankings(internalRankings);
+    const serializedClassic = JSON.stringify(classicPublic);
+    expect(serializedClassic).not.toContain(privateP1);
+    expect(serializedClassic).not.toContain(privateP2);
+    expect(classicPublic[0]?.playerId).toBe(toPublicPlayerId(privateP1));
+    expect(classicPublic[0]?.passwordOptions).toBeUndefined();
+
+    // Mobile controller finds its own position using toPublicPlayerId(playerId) (CA02)
+    const myPublicId = toPublicPlayerId(privateP2);
+    const ownEntry = classicPublic.find((entry) => entry.playerId === myPublicId);
+    expect(ownEntry?.rank).toBe(2);
+    expect(ownEntry?.nickname).toBe("Raposa");
+
+    // Crypto Hack public rankings embed public decoy passwordOptions without private playerId (CA03)
+    const p2VaultOptions = ["SOLAR-7", "PIXEL-9", "COMETA-4", "MATRIX-8"];
+    const cryptoPublic = toPublicPlayerRankings(internalRankings, {
+      passwordOptionsByPlayerId: new Map([
+        [privateP1, ["ASTRO-5", "NEXUS-7", "ALPHA-2", "SPARK-3"]],
+        [privateP2, p2VaultOptions],
+      ]),
+    });
+    expect(JSON.stringify(cryptoPublic)).not.toContain(privateP1);
+    expect(JSON.stringify(cryptoPublic)).not.toContain(privateP2);
+    const opponentsForP1 = cryptoPublic.filter(
+      (entry) => entry.playerId !== toPublicPlayerId(privateP1),
+    );
+    expect(opponentsForP1).toHaveLength(1);
+    expect(opponentsForP1[0]?.playerId).toBe(toPublicPlayerId(privateP2));
+    expect(opponentsForP1[0]?.passwordOptions).toEqual(p2VaultOptions);
+  });
+
+  it("CT02 (CA05, CA06): validates Crypto Hack request eligibility, blocks wrong/missing answers and replays, persists consumed keys in sessionStorage, and resolves public targetId", () => {
+    const attackerPrivate = generatePrivatePlayerId();
+    const targetPrivate = generatePrivatePlayerId();
+    const leftPrivate = generatePrivatePlayerId();
+    const targetPublic = toPublicPlayerId(targetPrivate);
+
+    const players = [
+      { playerId: attackerPrivate, kicked: false, left: false },
+      { playerId: targetPrivate, kicked: false, left: false },
+      { playerId: leftPrivate, kicked: false, left: true },
+    ];
+    const questions = [
+      { id: "q1", correctOptionId: "A" },
+      { id: "q2", correctOptionId: "B" },
+    ];
+    const consumed = new Set<string>();
+
+    // 1. Missing answer -> rejected
+    const noAnswer = evaluateCryptoHackRequestEligibility({
+      request: {
+        requestId: `${attackerPrivate}_q1`,
+        attackerId: attackerPrivate,
+        questionId: "q1",
+        kind: "terminal_reward",
+      },
+      players,
+      answers: [],
+      questions,
+      consumedKeys: consumed,
+    });
+    expect(noAnswer).toMatchObject({
+      eligible: false,
+      reason: "missing_answer",
+    });
+
+    // 2. Wrong answer -> rejected and not consumed
+    const wrongAnswer = evaluateCryptoHackRequestEligibility({
+      request: {
+        requestId: `${attackerPrivate}_q2`,
+        attackerId: attackerPrivate,
+        questionId: "q2",
+        kind: "terminal_reward",
+      },
+      players,
+      answers: [
+        {
+          answerId: `${attackerPrivate}_q2`,
+          playerId: attackerPrivate,
+          questionId: "q2",
+          optionId: "A", // wrong (correct is B)
+        },
+      ],
+      questions,
+      consumedKeys: consumed,
+    });
+    expect(wrongAnswer).toMatchObject({
+      eligible: false,
+      reason: "wrong_answer",
+    });
+
+    // 3. Correct answer + hack_attempt with public targetId -> approved & resolves real targetId
+    const validHack = evaluateCryptoHackRequestEligibility({
+      request: {
+        requestId: `${attackerPrivate}_q1__r1`,
+        attackerId: attackerPrivate,
+        questionId: "q1__r1",
+        kind: "hack_attempt",
+        targetId: targetPublic,
+      },
+      players,
+      answers: [
+        {
+          answerId: `${attackerPrivate}_q1__r1`,
+          playerId: attackerPrivate,
+          questionId: "q1__r1",
+          optionId: "A", // correct for canonical q1
+        },
+      ],
+      questions,
+      consumedKeys: consumed,
+    });
+    expect(validHack).toEqual({
+      eligible: true,
+      consumptionKey: `${attackerPrivate}_q1__r1`,
+      questionId: "q1__r1",
+      resolvedTargetId: targetPrivate,
+    });
+
+    // 4. Replay of the same (attackerId, questionId) -> rejected
+    const replay = evaluateCryptoHackRequestEligibility({
+      request: {
+        requestId: `${attackerPrivate}_q1__r1`,
+        attackerId: attackerPrivate,
+        questionId: "q1__r1",
+        kind: "terminal_reward",
+      },
+      players,
+      answers: [
+        {
+          answerId: `${attackerPrivate}_q1__r1`,
+          playerId: attackerPrivate,
+          questionId: "q1__r1",
+          optionId: "A",
+        },
+      ],
+      questions,
+      consumedKeys: consumed,
+    });
+    expect(replay).toMatchObject({
+      eligible: false,
+      reason: "already_consumed",
+    });
+
+    // 5. Attempting to pass raw private targetId instead of pub_... -> rejected
+    const rawPrivateTargetAttempt = evaluateCryptoHackRequestEligibility({
+      request: {
+        requestId: `${attackerPrivate}_q1`,
+        attackerId: attackerPrivate,
+        questionId: "q1",
+        kind: "hack_attempt",
+        targetId: targetPrivate,
+      },
+      players,
+      answers: [
+        {
+          answerId: `${attackerPrivate}_q1`,
+          playerId: attackerPrivate,
+          questionId: "q1",
+          optionId: "A",
+        },
+      ],
+      questions,
+      consumedKeys: consumed,
+    });
+    expect(rawPrivateTargetAttempt).toMatchObject({
+      eligible: false,
+      reason: "invalid_target",
+    });
+
+    // 6. Verify sessionStorage anti-replay persistence across simulated teacher reload
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      writable: true,
+      value: {
+        sessionStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => {
+            store.set(k, v);
+          },
+        },
+      },
+    });
+    try {
+      saveConsumedCryptoHackKeys("482910", consumed, "sess_live_1");
+      const reloaded = loadConsumedCryptoHackKeys("482910", "sess_live_1");
+      expect(reloaded.has(`${attackerPrivate}_q1__r1`)).toBe(true);
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        Object.defineProperty(globalThis, "window", {
+          configurable: true,
+          writable: true,
+          value: prevWindow,
+        });
+      }
+    }
+  });
+
+  it("CT05 (CA04, CA05): firestore.rules blocks answers from left students and binds hackRequests to pre-existing answers and pub_... targetIds", () => {
+    const rules = readFileSync(
+      resolve(process.cwd(), "../../firestore.rules"),
+      "utf8",
+    );
+
+    // CA04: answers require player not kicked AND not voluntarily left
+    expect(rules).toContain(
+      "get(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.playerId)).data.get('left', false) == false",
+    );
+
+    // CA05 & CA03: hackRequests require deterministic attackerId_questionId, pre-existing answer doc, and pub_... targetId
+    expect(rules).toContain(
+      "data.requestId == data.attackerId + '_' + data.questionId",
+    );
+    expect(rules).toContain(
+      "exists(/databases/$(database)/documents/liveRooms/$(pin)/answers/$(requestId))",
+    );
+    expect(rules).toContain(
+      "get(/databases/$(database)/documents/liveRooms/$(pin)/answers/$(requestId)).data.playerId == request.resource.data.attackerId",
+    );
+    expect(rules).toContain(
+      "get(/databases/$(database)/documents/liveRooms/$(pin)/answers/$(requestId)).data.questionId == request.resource.data.questionId",
+    );
+    expect(rules).toContain("data.targetId.matches('^pub_[0-9a-f]{16,60}$')");
+    expect(rules).not.toContain(
+      "exists(/databases/$(database)/documents/liveRooms/$(pin)/players/$(request.resource.data.targetId))",
+    );
   });
 });

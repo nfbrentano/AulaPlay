@@ -18,6 +18,11 @@ import {
   type QuerySnapshot,
 } from "firebase/firestore";
 import {
+  DEFAULT_GEMINI_IMAGE_MODEL,
+  GEMINI_IMAGE_MODEL_OPTIONS,
+  type GeminiImageModelId,
+} from "./ai-providers";
+import {
   assertListReachedServer,
   getFirebaseDb,
 } from "./firebase-client";
@@ -31,9 +36,18 @@ export interface SchoolRecord {
   name: string;
   active: boolean;
   monthlyAiLimitUses?: number | null;
+  allowAiRasterImages?: boolean;
+  monthlyAiImageLimit?: number | null;
+  aiRasterModel?: GeminiImageModelId;
 }
 
 export const MAX_MONTHLY_AI_LIMIT_USES = 1_000_000;
+
+export function normalizeAiRasterModel(raw: unknown): GeminiImageModelId {
+  return GEMINI_IMAGE_MODEL_OPTIONS.some((opt) => opt.value === raw)
+    ? (raw as GeminiImageModelId)
+    : DEFAULT_GEMINI_IMAGE_MODEL;
+}
 
 export type SchoolNameErrorReason = "empty_name" | "duplicate_name";
 
@@ -82,6 +96,9 @@ export async function listSchoolsForAdmin(): Promise<SchoolRecord[]> {
         name?: string;
         active?: boolean;
         monthlyAiLimitUses?: unknown;
+        allowAiRasterImages?: unknown;
+        monthlyAiImageLimit?: unknown;
+        aiRasterModel?: unknown;
       };
       const rawLimit = data.monthlyAiLimitUses;
       const monthlyAiLimitUses =
@@ -91,11 +108,22 @@ export async function listSchoolsForAdmin(): Promise<SchoolRecord[]> {
         rawLimit <= MAX_MONTHLY_AI_LIMIT_USES
           ? rawLimit
           : null;
+      const rawImageLimit = data.monthlyAiImageLimit;
+      const monthlyAiImageLimit =
+        typeof rawImageLimit === "number" &&
+        Number.isInteger(rawImageLimit) &&
+        rawImageLimit >= 1 &&
+        rawImageLimit <= MAX_MONTHLY_AI_LIMIT_USES
+          ? rawImageLimit
+          : null;
       schools.push({
         schoolId: item.id,
         name: data.name ?? item.id,
         active: data.active !== false,
         monthlyAiLimitUses,
+        allowAiRasterImages: data.allowAiRasterImages === true,
+        monthlyAiImageLimit,
+        aiRasterModel: normalizeAiRasterModel(data.aiRasterModel),
       });
     }
     cursor =
@@ -187,6 +215,50 @@ export async function setSchoolMonthlyAiLimit(
     updatedAt: serverTimestamp(),
   });
   return normalized;
+}
+
+export interface SchoolAiImageSettings {
+  allowAiRasterImages: boolean;
+  monthlyAiImageLimit: number | null;
+  aiRasterModel: GeminiImageModelId;
+}
+
+export async function setSchoolAiSettings(
+  schoolId: string,
+  settings: {
+    monthlyAiLimitUses: number | null;
+    allowAiRasterImages: boolean;
+    monthlyAiImageLimit: number | null;
+    aiRasterModel: GeminiImageModelId;
+  },
+): Promise<{
+  monthlyAiLimitUses: number | null;
+  allowAiRasterImages: boolean;
+  monthlyAiImageLimit: number | null;
+  aiRasterModel: GeminiImageModelId;
+}> {
+  const monthlyAiLimitUses = normalizeMonthlyAiLimitUses(
+    settings.monthlyAiLimitUses,
+  );
+  const monthlyAiImageLimit = normalizeMonthlyAiLimitUses(
+    settings.monthlyAiImageLimit,
+  );
+  const aiRasterModel = normalizeAiRasterModel(settings.aiRasterModel);
+  const allowAiRasterImages = Boolean(settings.allowAiRasterImages);
+
+  await updateDoc(doc(getFirebaseDb(), "schools", schoolId), {
+    monthlyAiLimitUses,
+    allowAiRasterImages,
+    monthlyAiImageLimit,
+    aiRasterModel,
+    updatedAt: serverTimestamp(),
+  });
+  return {
+    monthlyAiLimitUses,
+    allowAiRasterImages,
+    monthlyAiImageLimit,
+    aiRasterModel,
+  };
 }
 
 /** Changes one link only, so two admins editing the same teacher do not undo each other. */

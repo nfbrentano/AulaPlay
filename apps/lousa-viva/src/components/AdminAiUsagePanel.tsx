@@ -148,6 +148,30 @@ export function AdminAiUsagePanel({
                 {formatNumber(summary.totals.outputTokens)}
               </p>
             </div>
+            <div className="rounded-card border border-line bg-page p-3.5">
+              <p className="text-xs font-semibold text-content-muted">
+                {t.adminAiUsage.diagramsSvgLabel}
+              </p>
+              <p className="mt-1 text-2xl font-bold text-content">
+                {formatNumber(summary.imageTotals.diagramUses)}
+              </p>
+            </div>
+            <div className="rounded-card border border-line bg-page p-3.5">
+              <p className="text-xs font-semibold text-content-muted">
+                {t.adminAiUsage.imagesRasterLabel}
+              </p>
+              <p className="mt-1 text-2xl font-bold text-content">
+                {formatNumber(summary.imageTotals.imageUses)}
+              </p>
+            </div>
+            <div className="rounded-card border border-line bg-page p-3.5">
+              <p className="text-xs font-semibold text-content-muted">
+                {t.adminAiUsage.imageTokensLabel}
+              </p>
+              <p className="mt-1 text-2xl font-bold text-content">
+                {formatNumber(summary.imageTotals.imageOutputTokens)}
+              </p>
+            </div>
           </div>
         )}
       </section>
@@ -195,6 +219,16 @@ export function AdminAiUsagePanel({
                       {t.adminAiUsage.badgeWarning80}
                     </span>
                   )}
+                  {school.imageAlertLevel === "limit_100" && (
+                    <span className="rounded-pill bg-danger px-2.5 py-0.5 text-xs font-bold text-on-danger">
+                      {t.adminAiUsage.badgeImageLimit100}
+                    </span>
+                  )}
+                  {school.imageAlertLevel === "warning_80" && (
+                    <span className="rounded-pill bg-warning px-2.5 py-0.5 text-xs font-bold text-on-warning">
+                      {t.adminAiUsage.badgeImageWarning80}
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs font-semibold text-content-muted">
                   {school.monthlyAiLimitUses
@@ -204,6 +238,15 @@ export function AdminAiUsagePanel({
                         percent: school.percentOfLimit ?? 0,
                       })
                     : `${formatNumber(school.uses)} ${t.adminAiUsage.totalUsesLabel.toLowerCase()} · ${t.adminAiUsage.noLimitSet}`}
+                  {school.monthlyAiImageLimit
+                    ? ` · ${formatMessage(t.adminAiUsage.imageLimitProgress, {
+                        uses: formatNumber(school.imageUses),
+                        limit: formatNumber(school.monthlyAiImageLimit),
+                        percent: school.imagePercentOfLimit ?? 0,
+                      })}`
+                    : school.imageUses > 0 || school.diagramUses > 0
+                      ? ` · ${formatNumber(school.diagramUses)} SVG / ${formatNumber(school.imageUses)} raster`
+                      : ""}
                   {" · "}
                   {formatNumber(school.inputTokens + school.outputTokens)} tokens
                 </div>

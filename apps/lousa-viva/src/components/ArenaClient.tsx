@@ -513,6 +513,7 @@ export function ArenaClient({ sessionId, initialSession }: ArenaClientProps) {
       <ArenaDialogs
         showImage={vm.showImage}
         imageUrl={currentQuestion.imageUrl}
+        imageAlt={currentQuestion.imageAlt}
         showPauseOption={
           state.phase === "QUESTION_ACTIVE" &&
           !state.paused &&
