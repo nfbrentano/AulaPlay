@@ -904,6 +904,7 @@ function ResultsScreen({
                   </div>
                   {playerRankings.length > 5 && (
                     <Field
+                      className="no-print"
                       label={t.results.searchNicknameAria}
                       labelHidden
                     >
@@ -1206,7 +1207,7 @@ function ResultsScreen({
                   </article>
                 ))}
 
-                <div className="space-y-3 pt-2">
+                <div className="no-print space-y-3 pt-2">
                   <ActiveSchoolSelector
                     state={activeSchool}
                     id="results-active-school"
