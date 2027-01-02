@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type ClipboardEvent } from "react";
 import type { OptionId, TimeLimitSeconds } from "@lousa-viva/contracts";
 import {
   ALLOWED_TIME_LIMITS,
@@ -30,19 +30,31 @@ import {
 } from "@/lib/question-rules";
 import {
   AiImageGenerationError,
+  MAX_DECK_JSON_CHARS,
   MAX_IMAGE_ALT_CHARS,
   MAX_RASTER_IMAGES_PER_DECK,
   checkRasterDeckQuota,
+  compressRasterImageToWebp,
   estimateDataUrlBytes,
   isSafeQuestionImageUrl,
   type GeneratedQuestionImageResult,
   type QuestionImageMode,
   type RasterAccessResult,
 } from "@/lib/ai-question-image";
+import { GRADE_LEVELS, gradeOptionLabel } from "@/lib/grade-levels";
+import { getSubjectSuggestions } from "@/lib/subject-suggestions";
+
+export interface QuestionReviewDeckMetadata {
+  title: string;
+  subject?: string;
+  grade?: string;
+}
 
 interface QuestionReviewDrawerProps {
   open: boolean;
   questions: readonly EditableDeckQuestion[];
+  deckMetadata?: QuestionReviewDeckMetadata;
+  onUpdateDeckMetadata?: (patch: Partial<QuestionReviewDeckMetadata>) => void;
   dispatch: (action: GameAction) => void;
   onClose: () => void;
   canSaveDeck?: boolean;
@@ -61,6 +73,8 @@ interface QuestionReviewDrawerProps {
 export function QuestionReviewDrawer({
   open,
   questions,
+  deckMetadata,
+  onUpdateDeckMetadata,
   dispatch,
   onClose,
   canSaveDeck = false,
@@ -71,6 +85,13 @@ export function QuestionReviewDrawer({
   blockedReason = null,
 }: QuestionReviewDrawerProps) {
   const { locale, t } = useLocale();
+  const subjectSuggestions = getSubjectSuggestions(locale);
+  const [batchTime, setBatchTime] = useState<TimeLimitSeconds>(30);
+  const [attachOpenId, setAttachOpenId] = useState<string | null>(null);
+  const [manualImageUrlDrafts, setManualImageUrlDrafts] = useState<
+    Record<string, string>
+  >({});
+  const [attachingImageId, setAttachingImageId] = useState<string | null>(null);
   const [guardWarning, setGuardWarning] = useState<string | null>(null);
   const [questionToDelete, setQuestionToDelete] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,6 +138,181 @@ export function QuestionReviewDrawer({
   const incomplete = getIncompleteQuestions(questions);
   const showErrors = Boolean(blockedReason) || saveRefused;
   const isFull = questions.length >= MAX_QUESTIONS_PER_GAME;
+  const estimatedDeckChars = useMemo(
+    () =>
+      JSON.stringify({
+        title: deckMetadata?.title ?? "",
+        subject: deckMetadata?.subject ?? "",
+        grade: deckMetadata?.grade ?? "",
+        questions,
+      }).length,
+    [deckMetadata?.grade, deckMetadata?.subject, deckMetadata?.title, questions],
+  );
+  const nearDeckSizeLimit = estimatedDeckChars > MAX_DECK_JSON_CHARS * 0.85;
+  const overDeckSizeLimit = estimatedDeckChars > MAX_DECK_JSON_CHARS;
+
+  function readFileAsDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () =>
+        typeof reader.result === "string"
+          ? resolve(reader.result)
+          : reject(new Error(t.drawer.attachImageReadError));
+      reader.onerror = () => reject(new Error(t.drawer.attachImageReadError));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleAttachLocalImage(
+    question: EditableDeckQuestion,
+    file: File,
+  ) {
+    if (!file.type.startsWith("image/")) {
+      setImageFeedbackByQuestion((prev) => ({
+        ...prev,
+        [question.id]: {
+          kind: "error",
+          text: t.drawer.attachImageInvalidType,
+        },
+      }));
+      return;
+    }
+
+    setAttachingImageId(question.id);
+    setImageFeedbackByQuestion((prev) => {
+      const next = { ...prev };
+      delete next[question.id];
+      return next;
+    });
+    try {
+      const rawDataUrl = await readFileAsDataUrl(file);
+      const compressed = await compressRasterImageToWebp(rawDataUrl);
+      const projected = JSON.stringify({
+        title: deckMetadata?.title ?? "",
+        subject: deckMetadata?.subject ?? "",
+        grade: deckMetadata?.grade ?? "",
+        questions: questions.map((q) =>
+          q.id === question.id
+            ? {
+                ...q,
+                imageUrl: compressed.dataUrl,
+                imageAlt: q.imageAlt ?? "",
+              }
+            : q,
+        ),
+      }).length;
+      if (projected > MAX_DECK_JSON_CHARS) {
+        setImageFeedbackByQuestion((prev) => ({
+          ...prev,
+          [question.id]: {
+            kind: "error",
+            text: formatMessage(t.drawer.attachDeckSizeExceeded, {
+              kb: Math.ceil(projected / 1024),
+              maxKb: Math.floor(MAX_DECK_JSON_CHARS / 1024),
+            }),
+          },
+        }));
+        return;
+      }
+      dispatch({
+        type: "UPDATE_QUESTION",
+        questionId: question.id,
+        patch: { imageUrl: compressed.dataUrl },
+      });
+      setImageFeedbackByQuestion((prev) => ({
+        ...prev,
+        [question.id]: {
+          kind: "ok",
+          text: formatMessage(t.drawer.attachImageOk, {
+            kb: Math.max(0.1, compressed.byteLength / 1024).toFixed(1),
+          }),
+        },
+      }));
+    } catch (err) {
+      setImageFeedbackByQuestion((prev) => ({
+        ...prev,
+        [question.id]: {
+          kind: "error",
+          text: toUserMessage(err, t.drawer.attachImageReadError, locale),
+        },
+      }));
+    } finally {
+      setAttachingImageId(null);
+    }
+  }
+
+  function handleAttachFileChange(
+    question: EditableDeckQuestion,
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) {
+      void handleAttachLocalImage(question, file);
+    }
+  }
+
+  function handleAttachPaste(
+    question: EditableDeckQuestion,
+    event: ClipboardEvent<HTMLDivElement>,
+  ) {
+    const items = Array.from(event.clipboardData?.items ?? []);
+    const imageItem = items.find((item) => item.type.startsWith("image/"));
+    if (!imageItem) return;
+    const file = imageItem.getAsFile();
+    if (!file) return;
+    event.preventDefault();
+    void handleAttachLocalImage(question, file);
+  }
+
+  function handleApplyManualImageUrl(question: EditableDeckQuestion) {
+    const candidate = (manualImageUrlDrafts[question.id] ?? "").trim();
+    if (!candidate) return;
+    if (!isSafeQuestionImageUrl(candidate)) {
+      setImageFeedbackByQuestion((prev) => ({
+        ...prev,
+        [question.id]: {
+          kind: "error",
+          text: t.drawer.attachImageUnsafeUrl,
+        },
+      }));
+      return;
+    }
+    const projected = JSON.stringify({
+      title: deckMetadata?.title ?? "",
+      subject: deckMetadata?.subject ?? "",
+      grade: deckMetadata?.grade ?? "",
+      questions: questions.map((q) =>
+        q.id === question.id ? { ...q, imageUrl: candidate } : q,
+      ),
+    }).length;
+    if (projected > MAX_DECK_JSON_CHARS) {
+      setImageFeedbackByQuestion((prev) => ({
+        ...prev,
+        [question.id]: {
+          kind: "error",
+          text: formatMessage(t.drawer.attachDeckSizeExceeded, {
+            kb: Math.ceil(projected / 1024),
+            maxKb: Math.floor(MAX_DECK_JSON_CHARS / 1024),
+          }),
+        },
+      }));
+      return;
+    }
+    dispatch({
+      type: "UPDATE_QUESTION",
+      questionId: question.id,
+      patch: { imageUrl: candidate },
+    });
+    setManualImageUrlDrafts((prev) => ({ ...prev, [question.id]: "" }));
+    setImageFeedbackByQuestion((prev) => ({
+      ...prev,
+      [question.id]: {
+        kind: "ok",
+        text: t.drawer.attachImageUrlOk,
+      },
+    }));
+  }
 
   function describeIssue(issue: QuestionIssue): string {
     if (issue.kind === "prompt") return t.drawer.issuePrompt;
@@ -345,6 +541,39 @@ export function QuestionReviewDrawer({
             >
               {t.drawer.shuffleBtn}
             </GameButton>
+            <div className="flex items-center gap-1.5">
+              <Field label={t.drawer.batchTimeAria} labelHidden>
+                {(control) => (
+                  <select
+                    {...control}
+                    id="drawer-batch-time"
+                    value={batchTime}
+                    onChange={(e) =>
+                      setBatchTime(Number(e.target.value) as TimeLimitSeconds)
+                    }
+                    className={`${control.className} !w-auto font-semibold`}
+                  >
+                    {ALLOWED_TIME_LIMITS.map((sec) => (
+                      <option key={sec} value={sec}>
+                        {sec}s
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <GameButton
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  dispatch({
+                    type: "APPLY_TIME_TO_ALL",
+                    timeLimitSeconds: batchTime,
+                  })
+                }
+              >
+                {t.drawer.applyTimeAllBtn}
+              </GameButton>
+            </div>
           </>
         }
         footerLayout="custom"
@@ -394,6 +623,94 @@ export function QuestionReviewDrawer({
         }
       >
         <div className="space-y-4">
+          {deckMetadata && onUpdateDeckMetadata && (
+            <section
+              aria-label={t.drawer.metadataSectionAria}
+              className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-800/40"
+            >
+              <Field
+                label={t.drawer.deckTitleLabel}
+                className="sm:col-span-3"
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    maxLength={180}
+                    value={deckMetadata.title}
+                    onChange={(e) =>
+                      onUpdateDeckMetadata({ title: e.target.value })
+                    }
+                  />
+                )}
+              </Field>
+              <Field
+                label={t.drawer.deckSubjectLabel}
+                className="sm:col-span-2"
+              >
+                {(control) => (
+                  <>
+                    <input
+                      {...control}
+                      type="text"
+                      maxLength={80}
+                      list="drawer-subject-suggestions"
+                      placeholder={t.launcher.scratchSubjectPlaceholder}
+                      value={deckMetadata.subject ?? ""}
+                      onChange={(e) =>
+                        onUpdateDeckMetadata({ subject: e.target.value })
+                      }
+                    />
+                    <datalist id="drawer-subject-suggestions">
+                      {subjectSuggestions.map((item) => (
+                        <option key={item} value={item} />
+                      ))}
+                    </datalist>
+                  </>
+                )}
+              </Field>
+              <Field label={t.drawer.deckGradeLabel}>
+                {(control) => (
+                  <select
+                    {...control}
+                    value={deckMetadata.grade ?? ""}
+                    onChange={(e) =>
+                      onUpdateDeckMetadata({ grade: e.target.value })
+                    }
+                  >
+                    <option value="">{t.launcher.gradeNotInformed}</option>
+                    {GRADE_LEVELS.map((item) => (
+                      <option key={item.id} value={item.value}>
+                        {gradeOptionLabel(item, locale)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            </section>
+          )}
+
+          {(nearDeckSizeLimit || overDeckSizeLimit) && (
+            <div
+              role={overDeckSizeLimit ? "alert" : "status"}
+              className={`rounded-lg border px-4 py-2.5 text-xs font-semibold ${
+                overDeckSizeLimit
+                  ? "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+                  : "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+              }`}
+            >
+              {formatMessage(
+                overDeckSizeLimit
+                  ? t.drawer.deckSizeOverWarning
+                  : t.drawer.deckSizeNearWarning,
+                {
+                  kb: Math.ceil(estimatedDeckChars / 1024),
+                  maxKb: Math.floor(MAX_DECK_JSON_CHARS / 1024),
+                },
+              )}
+            </div>
+          )}
+
           {guardWarning && (
             <div
               role="alert"
@@ -436,6 +753,44 @@ export function QuestionReviewDrawer({
                   <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-800 dark:bg-slate-700 dark:text-slate-100">
                     Q{idx + 1}
                   </span>
+                  <div className="flex items-center gap-1">
+                    <GameButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={idx === 0}
+                      aria-label={formatMessage(t.drawer.moveUpAria, {
+                        index: idx + 1,
+                      })}
+                      title={t.drawer.moveUpLabel}
+                      onClick={() =>
+                        dispatch({
+                          type: "MOVE_QUESTION",
+                          questionId: question.id,
+                          direction: "up",
+                        })
+                      }
+                    >
+                      ↑
+                    </GameButton>
+                    <GameButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={idx === questions.length - 1}
+                      aria-label={formatMessage(t.drawer.moveDownAria, {
+                        index: idx + 1,
+                      })}
+                      title={t.drawer.moveDownLabel}
+                      onClick={() =>
+                        dispatch({
+                          type: "MOVE_QUESTION",
+                          questionId: question.id,
+                          direction: "down",
+                        })
+                      }
+                    >
+                      ↓
+                    </GameButton>
+                  </div>
                   {question.confidence === "needs_review" && (
                     <span
                       title={t.drawer.aiBadgeTitle}
@@ -495,6 +850,21 @@ export function QuestionReviewDrawer({
                           : t.drawer.regenerateBtn}
                     </GameButton>
                   )}
+
+                  <GameButton
+                    variant="secondary"
+                    size="sm"
+                    pressed={attachOpenId === question.id}
+                    onClick={() =>
+                      setAttachOpenId((prev) =>
+                        prev === question.id ? null : question.id,
+                      )
+                    }
+                  >
+                    {attachOpenId === question.id
+                      ? t.drawer.attachImageCloseBtn
+                      : t.drawer.attachImageBtn}
+                  </GameButton>
 
                   {onGenerateQuestionImage && (
                     <GameButton
@@ -776,9 +1146,13 @@ export function QuestionReviewDrawer({
               </div>
 
               {(question.imageUrl ||
+                attachOpenId === question.id ||
                 illustrateOpenId === question.id ||
                 imageFeedbackByQuestion[question.id]) && (
-                <div className="mt-3 space-y-3 rounded-lg border border-slate-200 bg-white/80 p-3 dark:border-slate-700 dark:bg-slate-900/60">
+                <div
+                  onPaste={(e) => handleAttachPaste(question, e)}
+                  className="mt-3 space-y-3 rounded-lg border border-slate-200 bg-white/80 p-3 dark:border-slate-700 dark:bg-slate-900/60"
+                >
                   {question.imageUrl && (
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                       {isSafeQuestionImageUrl(question.imageUrl) && (
@@ -840,6 +1214,61 @@ export function QuestionReviewDrawer({
                             />
                           )}
                         </Field>
+                      </div>
+                    </div>
+                  )}
+
+                  {attachOpenId === question.id && (
+                    <div className="space-y-2.5 border-t border-slate-200 pt-3 first:border-t-0 first:pt-0 dark:border-slate-700">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">
+                          <span>
+                            {attachingImageId === question.id
+                              ? t.drawer.attachImageCompressing
+                              : t.drawer.attachImageUploadLabel}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="sr-only"
+                            disabled={attachingImageId === question.id}
+                            onChange={(e) => handleAttachFileChange(question, e)}
+                          />
+                        </label>
+                        <span className="text-xs text-slate-600 dark:text-slate-400">
+                          {t.drawer.attachImageHint}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <Field
+                          label={t.drawer.attachImageUrlLabel}
+                          className="flex-1"
+                        >
+                          {(control) => (
+                            <input
+                              {...control}
+                              type="text"
+                              placeholder={t.drawer.attachImageUrlPlaceholder}
+                              value={manualImageUrlDrafts[question.id] ?? ""}
+                              onChange={(e) =>
+                                setManualImageUrlDrafts((prev) => ({
+                                  ...prev,
+                                  [question.id]: e.target.value,
+                                }))
+                              }
+                            />
+                          )}
+                        </Field>
+                        <GameButton
+                          variant="secondary"
+                          size="sm"
+                          disabled={
+                            !(manualImageUrlDrafts[question.id] ?? "").trim()
+                          }
+                          onClick={() => handleApplyManualImageUrl(question)}
+                        >
+                          {t.drawer.attachImageUrlApplyBtn}
+                        </GameButton>
                       </div>
                     </div>
                   )}

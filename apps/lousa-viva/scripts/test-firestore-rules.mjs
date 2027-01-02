@@ -102,6 +102,8 @@ const listKeys = (db) => () =>
   );
 const saveDeck = (db, uid) => () =>
   setDoc(doc(db, "teachers", uid, "decks", "d1"), deck());
+const listDecks = (db, uid, max) => () =>
+  getDocs(query(collection(db, "teachers", uid, "decks"), limit(max)));
 const openRoom = (db, uid, pin) => () =>
   setDoc(doc(db, "publicRooms", pin), room(uid, pin));
 
@@ -122,6 +124,10 @@ await setDoc(doc(seed, "aiKeys", "k1"), {
   scope: "all_teachers",
   apiKey: "fake-test-key",
 });
+
+const deckOwner = dbAs("t1", "t1@escola.test");
+await expectRule("professor lista 50 baralhos", true, listDecks(deckOwner, "t1", 50));
+await expectRule("professor lista 51 baralhos", false, listDecks(deckOwner, "t1", 51));
 
 const intruder = dbAs("x1", "x1@fora.test");
 await expectRule("intruso lê chave de IA", false, readKey(intruder));
@@ -224,6 +230,18 @@ await expectRule("admin informa modelo raster inválido na escola", false, () =>
     updatedAt: serverTimestamp(),
   }),
 );
+await expectRule("admin ativa enforceMonthlyAiHardLimit na escola", true, () =>
+  updateDoc(doc(admin, "schools", "s1"), {
+    enforceMonthlyAiHardLimit: true,
+    updatedAt: serverTimestamp(),
+  }),
+);
+await expectRule("admin informa enforceMonthlyAiHardLimit inválido na escola", false, () =>
+  updateDoc(doc(admin, "schools", "s1"), {
+    enforceMonthlyAiHardLimit: "sim",
+    updatedAt: serverTimestamp(),
+  }),
+);
 await expectRule("professor registra uso generate_diagram_svg", true, () =>
   setDoc(doc(teacher, "aiUsage", "use_svg_test_1"), {
     usageId: "use_svg_test_1",
@@ -256,6 +274,40 @@ await expectRule("professor registra uso generate_image_raster", true, () =>
     inputTokens: 150,
     outputTokens: 1120,
     createdAt: serverTimestamp(),
+  }),
+);
+await expectRule("admin cria chave reserva com isFallback boolean", true, () =>
+  setDoc(doc(admin, "aiKeys", "k_fallback_test"), {
+    keyId: "k_fallback_test",
+    label: "Reserva NVIDIA",
+    provider: "nvidia_nim",
+    model: "meta/llama-3.3-70b-instruct",
+    apiKey: "nvapi-FallbackSecretTest1234",
+    scope: "all_teachers",
+    assignedToUid: null,
+    schoolId: null,
+    active: true,
+    isFallback: true,
+    createdBy: "admin1",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }),
+);
+await expectRule("admin cria chave com isFallback inválido", false, () =>
+  setDoc(doc(admin, "aiKeys", "k_fallback_bad"), {
+    keyId: "k_fallback_bad",
+    label: "Reserva Inválida",
+    provider: "nvidia_nim",
+    model: "meta/llama-3.3-70b-instruct",
+    apiKey: "nvapi-FallbackSecretTest5678",
+    scope: "all_teachers",
+    assignedToUid: null,
+    schoolId: null,
+    active: true,
+    isFallback: "yes",
+    createdBy: "admin1",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   }),
 );
 await expectRule("admin troca o autor da escola", false, () =>

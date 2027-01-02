@@ -94,7 +94,19 @@ export interface InviteStoreAdapter {
   }): Promise<void>;
   setTeacherActive(uid: string, active: boolean, nowMs: number): Promise<void>;
   deleteTeacherDoc(uid: string): Promise<void>;
+  markAuthorRemoved?(uid: string, nowMs: number): Promise<void>;
+  anonymizeTeacherPublications?(uid: string): Promise<number>;
+  deleteTeacherSubcollections?(
+    uid: string,
+    subcollections: readonly string[],
+  ): Promise<number>;
 }
+
+export const TEACHER_SUBCOLLECTIONS = [
+  "decks",
+  "sessions",
+  "preferences",
+] as const;
 
 export interface AuthAdminAdapter {
   createUser(input: {
@@ -671,8 +683,8 @@ export async function deleteTeacherAccountCore(
     adminUid: string | undefined;
     uid: string;
   },
-  deps: Pick<InviteCoreDeps, "store" | "auth">,
-): Promise<void> {
+  deps: Pick<InviteCoreDeps, "store" | "auth" | "now">,
+): Promise<{ anonymizedPublications: number; deletedSubcollectionDocs: number }> {
   const adminUid = await assertCallerIsAdmin(deps.store, input.adminUid);
   const uid = (input.uid ?? "").trim();
   if (!uid) {
@@ -690,6 +702,26 @@ export async function deleteTeacherAccountCore(
     );
   }
 
-  await deps.auth.deleteUser(uid);
+  const nowMs = (deps.now ?? Date.now)();
+
+  // 1. Mark author removed first so concurrent publishes cannot restore the name.
+  if (deps.store.markAuthorRemoved) {
+    await deps.store.markAuthorRemoved(uid, nowMs);
+  }
+
+  // 2. Anonymize authorName / originalAuthorName across school publications.
+  const anonymizedPublications = deps.store.anonymizeTeacherPublications
+    ? await deps.store.anonymizeTeacherPublications(uid)
+    : 0;
+
+  // 3. Recursively remove teacher subcollections (decks, sessions, preferences).
+  const deletedSubcollectionDocs = deps.store.deleteTeacherSubcollections
+    ? await deps.store.deleteTeacherSubcollections(uid, TEACHER_SUBCOLLECTIONS)
+    : 0;
+
+  // 4. Delete teacher root doc and Firebase Auth user.
   await deps.store.deleteTeacherDoc(uid);
+  await deps.auth.deleteUser(uid);
+
+  return { anonymizedPublications, deletedSubcollectionDocs };
 }

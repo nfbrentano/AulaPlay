@@ -18,12 +18,34 @@ function assertExportableDeck(deck: GameDeck): void {
   }
 }
 
+function parseEmbeddableDataImage(
+  imageUrl?: string | null,
+): { dataUrl: string; format: "PNG" | "JPEG" | "WEBP" | "SVG" } | null {
+  const trimmed = imageUrl?.trim();
+  if (!trimmed) return null;
+  if (/^data:image\/webp;base64,/i.test(trimmed)) {
+    return { dataUrl: trimmed, format: "WEBP" };
+  }
+  if (/^data:image\/png;base64,/i.test(trimmed)) {
+    return { dataUrl: trimmed, format: "PNG" };
+  }
+  if (/^data:image\/jpe?g;base64,/i.test(trimmed)) {
+    return { dataUrl: trimmed, format: "JPEG" };
+  }
+  if (/^data:image\/svg\+xml;(?:base64,|charset=utf-8,)/i.test(trimmed)) {
+    return { dataUrl: trimmed, format: "SVG" };
+  }
+  return null;
+}
+
 function normalizeQuestionForExport(question: GameQuestion): {
   prompt: string;
   options: Array<{ id: GameQuestion["options"][number]["id"]; text: string }>;
   correctOptionId: GameQuestion["correctOptionId"];
   bnccCode: string | null;
   explanation: string | null;
+  imageUrl: string | null;
+  imageAlt: string | null;
 } {
   const options = question.options.map((opt) => ({
     id: opt.id,
@@ -38,6 +60,8 @@ function normalizeQuestionForExport(question: GameQuestion): {
       ? question.bnccCode.trim().toUpperCase().slice(0, 32)
       : null,
     explanation: question.explanation?.trim() || null,
+    imageUrl: question.imageUrl?.trim() || null,
+    imageAlt: question.imageAlt?.trim().slice(0, 240) || null,
   };
 }
 
@@ -161,11 +185,15 @@ export async function buildDeckPptxBytes(
       fontFace: "Arial",
     });
 
-    // Prompt container
+    // Prompt container (+ optional question image on the right)
+    const embeddableImage = parseEmbeddableDataImage(q.imageUrl);
+    const hasSlideImage = Boolean(embeddableImage);
+    const promptBoxW = hasSlideImage ? 6.0 : 9.0;
+
     slide.addShape("roundRect", {
       x: 0.5,
       y: 0.82,
-      w: 9.0,
+      w: promptBoxW,
       h: 1.38,
       rectRadius: 0.08,
       fill: { color: "FFFFFF" },
@@ -174,7 +202,7 @@ export async function buildDeckPptxBytes(
     slide.addText(q.prompt, {
       x: 0.7,
       y: 0.9,
-      w: 8.6,
+      w: promptBoxW - 0.4,
       h: 1.22,
       fontSize: resolvePromptFontSize(q.prompt),
       bold: true,
@@ -182,6 +210,22 @@ export async function buildDeckPptxBytes(
       valign: "middle",
       fontFace: "Arial",
     });
+
+    if (embeddableImage) {
+      try {
+        slide.addImage({
+          data: embeddableImage.dataUrl,
+          x: 6.68,
+          y: 0.82,
+          w: 2.82,
+          h: 1.38,
+          sizing: { type: "contain", w: 2.82, h: 1.38 },
+          ...(q.imageAlt ? { altText: q.imageAlt } : {}),
+        });
+      } catch {
+        // Keep slide export resilient if image payload cannot be embedded.
+      }
+    }
 
     // Options in 2 columns
     const colX = [0.5, 5.1] as const;
@@ -380,7 +424,35 @@ export async function buildDeckPdfBytes(
     doc.text(promptLines, marginX, promptY);
 
     const promptBottomY = promptY + promptLines.length * 6.5;
-    const tableStartY = Math.min(promptBottomY + 6, 155);
+    let nextContentY = promptBottomY + 6;
+    const embeddablePdfImage = parseEmbeddableDataImage(q.imageUrl);
+    if (embeddablePdfImage && embeddablePdfImage.format !== "SVG") {
+      try {
+        const imgH = 44;
+        const imgW = 76;
+        doc.addImage(
+          embeddablePdfImage.dataUrl,
+          embeddablePdfImage.format,
+          marginX,
+          nextContentY,
+          imgW,
+          imgH,
+        );
+        if (q.imageAlt) {
+          doc.setFont("helvetica", "italic");
+          doc.setFontSize(8.5);
+          doc.setTextColor(100, 116, 139);
+          const altLines = doc.splitTextToSize(q.imageAlt, contentW) as string[];
+          doc.text(altLines.slice(0, 2), marginX, nextContentY + imgH + 4);
+          nextContentY += imgH + 4 + Math.min(2, altLines.length) * 3.8 + 3;
+        } else {
+          nextContentY += imgH + 6;
+        }
+      } catch {
+        // Keep PDF export resilient when image encoding isn't supported by jsPDF.
+      }
+    }
+    const tableStartY = Math.min(nextContentY, 175);
 
     const correctRowIndex = q.options.findIndex(
       (opt) => opt.id === q.correctOptionId,

@@ -1,9 +1,11 @@
 "use client";
 
+import { QuestionImage } from "@/components/QuestionImage";
 import { ReadAloudControl } from "@/components/ReadAloudControl";
 import { liveReadAloudContent } from "@/lib/read-aloud-content";
 import { useReadAloud } from "@/lib/use-read-aloud";
 import { LiveRegion } from "@/components/ui/LiveRegion";
+import { getStudentScoreboardAnnouncement } from "@/lib/arena-announcement";
 
 import { PreferencesButton } from "@/components/PreferencesButton";
 import { usePreferences } from "@/components/PreferencesProvider";
@@ -302,6 +304,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
   const myTeamStanding = myTeam
     ? (room?.teamStandings.find((s) => s.teamId === myTeam.id) ?? null)
     : null;
+  const scoreboardRank = teamMode ? myTeamStanding?.rank : myRankingEntry?.rank;
 
   const status: UiStatus = useMemo(() => {
     if (hasLeftVoluntarily || player?.left) return "LEFT";
@@ -389,6 +392,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
     return computeQuestionRemainingTimer({
       startedAtMs: activeQuestion.startedAtMs,
       deadlineMs: activeQuestion.deadlineMs,
+      pausedRemainingMs: activeQuestion.pausedRemainingMs,
       timeLimitSeconds: activeQuestion.timeLimitSeconds,
       nowMs,
     });
@@ -497,6 +501,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
       !effectiveQuestionId ||
       pendingAnswer?.questionId === effectiveQuestionId ||
       submittedByQuestion[effectiveQuestionId] ||
+      typeof activeQuestion.pausedRemainingMs === "number" ||
       (isSpeedQuiz && speedTimer?.expired)
     ) {
       return;
@@ -822,12 +827,13 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                         })
                   }`
                 : status === "SCOREBOARD"
-                  ? formatMessage(t.a11y.studentScoreboard, {
-                      rank: myRankingEntry?.rank ?? "-",
-                      score: formatMessage(t.student.scoreboardPoints, {
+                  ? getStudentScoreboardAnnouncement(
+                      scoreboardRank,
+                      formatMessage(t.student.scoreboardPoints, {
                         score: formatNumber(player?.score ?? 0),
                       }),
-                    })
+                      t,
+                    )
                   : status === "SELF_PACED_DONE"
                     ? t.student.selfPacedDoneTitle
                     : status === "FINISHED"
@@ -1043,9 +1049,27 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                 )}
               </div>
             </div>
+            {activeQuestion.imageUrl && (
+              <div className="mt-3">
+                <QuestionImage
+                  imageUrl={activeQuestion.imageUrl}
+                  imageAlt={activeQuestion.imageAlt}
+                  questionNumber={activeQuestion.questionNumber}
+                  variant="mobile"
+                />
+              </div>
+            )}
             <h1 className="mt-1.5 text-base font-bold leading-snug text-content">
               {activeQuestion.prompt}
             </h1>
+            {typeof activeQuestion.pausedRemainingMs === "number" && (
+              <p
+                role="status"
+                className="mt-2 inline-flex rounded-md bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-950 dark:bg-amber-950 dark:text-amber-200"
+              >
+                {t.common.paused} · {Math.ceil(activeQuestion.pausedRemainingMs / 1000)}s
+              </p>
+            )}
             <ReadAloudControl reading={reading} className="mt-2" />
             {speedTimer && (
               <div className="mt-3 space-y-1.5">
@@ -1062,9 +1086,11 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                           : "bg-indigo-100 text-indigo-950 dark:bg-indigo-950 dark:text-indigo-200"
                     }`}
                   >
-                    {speedTimer.expired
-                      ? t.student.timeUpBadge
-                      : `${speedTimer.remainingSeconds}s`}
+                    {speedTimer.paused
+                      ? `${t.common.paused} · ${speedTimer.remainingSeconds}s`
+                      : speedTimer.expired
+                        ? t.student.timeUpBadge
+                        : `${speedTimer.remainingSeconds}s`}
                   </span>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
@@ -1102,6 +1128,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
                   disabled={
                     Boolean(chosenOption) ||
                     isSendingActive ||
+                    typeof activeQuestion.pausedRemainingMs === "number" ||
                     Boolean(speedTimer?.expired)
                   }
                   onClick={() => void handleOptionClick(opt.id)}
@@ -1309,7 +1336,7 @@ function StudentControllerScreen({ pin }: StudentControllerClientProps) {
             {teamMode ? t.teams.positionLabel : t.student.scoreboardLabel}
           </p>
           <h1 className="mt-2 text-4xl font-black text-indigo-700 dark:text-indigo-300">
-            #{(teamMode ? myTeamStanding?.rank : myRankingEntry?.rank) ?? "-"}
+            #{scoreboardRank ?? "-"}
           </h1>
           <p className="mt-1 text-sm font-bold text-slate-700 dark:text-slate-200">
             {formatMessage(t.student.scoreboardPoints, {

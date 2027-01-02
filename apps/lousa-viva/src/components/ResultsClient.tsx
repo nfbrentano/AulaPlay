@@ -1303,10 +1303,31 @@ function ResultsScreen({
                   <th scope="col" className="px-4 py-3 text-left">
                     {t.results.colAccuracyRate}
                   </th>
+                  <th scope="col" className="px-4 py-3 text-left">
+                    {t.results.colDistractors}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-sm dark:divide-slate-800">
-                {summary.questionStats.map((stat, idx) => (
+                {summary.questionStats.map((stat, idx) => {
+                  const optionEntries = stat.optionCounts
+                    ? (["A", "B", "C", "D"] as const)
+                        .filter((optId) => stat.optionCounts?.[optId] !== undefined)
+                        .map((optId) => ({
+                          id: optId,
+                          count: stat.optionCounts?.[optId] ?? 0,
+                          isCorrect: optId === stat.correctOptionId,
+                        }))
+                    : [];
+                  const maxDistractorCount = optionEntries
+                    .filter((entry) => !entry.isCorrect && entry.count > 0)
+                    .reduce((max, entry) => Math.max(max, entry.count), 0);
+                  const totalCounted = optionEntries.reduce(
+                    (sum, entry) => sum + entry.count,
+                    0,
+                  );
+
+                  return (
                   <tr key={stat.questionId}>
                     <th
                       scope="row"
@@ -1346,8 +1367,78 @@ function ResultsScreen({
                         </div>
                       )}
                     </td>
+                    <td className="px-4 py-3">
+                      {optionEntries.length === 0 ? (
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          —
+                        </span>
+                      ) : (
+                        <ul
+                          aria-label={formatMessage(
+                            t.results.distractorsListAria,
+                            { index: idx + 1 },
+                          )}
+                          className="min-w-[160px] space-y-1"
+                        >
+                          {optionEntries.map((entry) => {
+                            const pct =
+                              totalCounted > 0
+                                ? Math.round((entry.count / totalCounted) * 100)
+                                : 0;
+                            const isTopDistractor =
+                              !entry.isCorrect &&
+                              maxDistractorCount > 0 &&
+                              entry.count === maxDistractorCount;
+                            return (
+                              <li
+                                key={entry.id}
+                                className="flex items-center gap-1.5 text-xs"
+                              >
+                                <span
+                                  className={`w-4 shrink-0 font-bold ${
+                                    entry.isCorrect
+                                      ? "text-emerald-700 dark:text-emerald-300"
+                                      : isTopDistractor
+                                        ? "text-amber-700 dark:text-amber-300"
+                                        : "text-slate-600 dark:text-slate-400"
+                                  }`}
+                                >
+                                  {entry.id}
+                                </span>
+                                <div className="h-2 w-16 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                                  <div
+                                    style={{ width: `${pct}%` }}
+                                    className={`h-full rounded-full ${
+                                      entry.isCorrect
+                                        ? "bg-emerald-600"
+                                        : isTopDistractor
+                                          ? "bg-amber-500"
+                                          : "bg-slate-400 dark:bg-slate-500"
+                                    }`}
+                                  />
+                                </div>
+                                <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                                  {entry.count}
+                                </span>
+                                {entry.isCorrect && (
+                                  <span className="sr-only">
+                                    {t.results.correctOptionSr}
+                                  </span>
+                                )}
+                                {isTopDistractor && (
+                                  <span className="sr-only">
+                                    {t.results.topDistractorSr}
+                                  </span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

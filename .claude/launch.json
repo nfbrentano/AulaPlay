@@ -1,0 +1,44 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lousa-viva",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@lousa-viva/web",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "lousa-viva-sem-firebase",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NEXT_PUBLIC_FIREBASE_API_KEY=",
+        "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=",
+        "NEXT_PUBLIC_FIREBASE_PROJECT_ID=",
+        "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=",
+        "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=",
+        "NEXT_PUBLIC_FIREBASE_APP_ID=",
+        "pnpm",
+        "--filter",
+        "@lousa-viva/web",
+        "exec",
+        "next",
+        "dev",
+        "-p",
+        "3100"
+      ],
+      "port": 3100
+    },
+    {
+      "name": "lousa-viva-emulador",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "apps/lousa-viva/scripts/serve-static-local.mjs"
+      ],
+      "port": 3200
+    }
+  ]
+}

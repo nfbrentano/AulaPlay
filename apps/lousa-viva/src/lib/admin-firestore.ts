@@ -36,6 +36,11 @@ import {
   getDefaultModelForProvider,
   type AiProviderId,
 } from "./ai-providers";
+import {
+  SERVER_PROXY_KEY_SENTINEL,
+  fetchServerAiStatus,
+  shouldUseServerAiProxy,
+} from "./ai-proxy-client";
 import { loadTeacherSchoolsContext, pickSchool } from "./school-library";
 import {
   buildCompleteSignupUrl,
@@ -165,6 +170,7 @@ export interface AdminAiKeyRecord {
   assignedToUid: string | null;
   schoolId: string | null;
   active: boolean;
+  isFallback?: boolean;
   createdAtIso: string;
   updatedAtIso: string;
 }
@@ -822,6 +828,7 @@ function mapAiKeyDoc(docSnap: QueryDocumentSnapshot): AdminAiKeyRecord {
     assignedToUid?: string | null;
     schoolId?: string | null;
     active?: boolean;
+    isFallback?: boolean;
     createdAt?: Timestamp;
     updatedAt?: Timestamp;
   };
@@ -841,6 +848,7 @@ function mapAiKeyDoc(docSnap: QueryDocumentSnapshot): AdminAiKeyRecord {
     assignedToUid: scope === "teacher" ? (data.assignedToUid ?? null) : null,
     schoolId: scope === "school" ? (data.schoolId ?? null) : null,
     active: data.active !== false,
+    isFallback: data.isFallback === true,
     createdAtIso:
       data.createdAt && typeof data.createdAt.toDate === "function"
         ? data.createdAt.toDate().toISOString()
@@ -887,6 +895,7 @@ function assertSchoolKeyConstraints(
   target: {
     schoolId: string;
     apiKey: string;
+    isFallback?: boolean;
     ignoreKeyIds?: readonly string[];
     requireUniqueActiveForSchool?: boolean;
   },
@@ -900,6 +909,8 @@ function assertSchoolKeyConstraints(
 
     if (
       target.requireUniqueActiveForSchool !== false &&
+      target.isFallback !== true &&
+      existing.isFallback !== true &&
       existing.active &&
       existing.schoolId === target.schoolId
     ) {
@@ -932,6 +943,7 @@ export async function createAiKey(
     scope: AdminAiKeyScope;
     assignedToUid?: string | null;
     schoolId?: string | null;
+    isFallback?: boolean;
   },
   db: Firestore = getFirebaseDb(),
 ): Promise<AdminAiKeyRecord> {
@@ -952,6 +964,7 @@ export async function createAiKey(
     input.scope === "teacher" ? input.assignedToUid?.trim() || null : null;
   const schoolId =
     input.scope === "school" ? input.schoolId?.trim() || null : null;
+  const isFallback = input.isFallback === true;
 
   if (input.scope === "school") {
     if (!schoolId) {
@@ -964,6 +977,7 @@ export async function createAiKey(
     assertSchoolKeyConstraints(existingKeys, {
       schoolId,
       apiKey,
+      isFallback,
       requireUniqueActiveForSchool: true,
     });
   }
@@ -980,6 +994,7 @@ export async function createAiKey(
     assignedToUid,
     schoolId,
     active: true,
+    ...(isFallback ? { isFallback: true } : {}),
     createdBy: adminUid,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -996,6 +1011,7 @@ export async function createAiKey(
     assignedToUid,
     schoolId,
     active: true,
+    isFallback,
     createdAtIso: nowIso,
     updatedAtIso: nowIso,
   };
@@ -1216,6 +1232,37 @@ export async function resolveActiveAiKeyForTeacher(
   if (!uid || (!options.db && !isFirebaseClientConfigured())) {
     return { status: "missing_key" };
   }
+
+  // With the server proxy on, real apiKeys never touch teacher browsers. It stays
+  // off until Cloud Functions are deployed; until then the key is read directly.
+  if (!options.db && shouldUseServerAiProxy()) {
+    const serverStatus = await fetchServerAiStatus({
+      schoolId: options.schoolId,
+    });
+    if (serverStatus.status === "missing_school_key") {
+      return {
+        status: "missing_school_key",
+        schoolId: serverStatus.schoolId,
+        schoolName: serverStatus.schoolName,
+      };
+    }
+    if (serverStatus.status === "ok") {
+      return {
+        status: "ok",
+        key: {
+          keyId: serverStatus.keyId,
+          apiKey: SERVER_PROXY_KEY_SENTINEL,
+          model: serverStatus.model,
+          label: serverStatus.label,
+          provider: serverStatus.provider,
+          scopeType: serverStatus.scopeType,
+          schoolId: serverStatus.schoolId,
+        },
+      };
+    }
+    return { status: "missing_key" };
+  }
+
   const db = options.db ?? getFirebaseDb();
 
   try {

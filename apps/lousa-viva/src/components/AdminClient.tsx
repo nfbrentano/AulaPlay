@@ -2,6 +2,7 @@
 
 import { AdminAiUsagePanel } from "@/components/AdminAiUsagePanel";
 import { AdminLibraryPanel } from "@/components/AdminLibraryPanel";
+import { shouldUseServerAiProxy } from "@/lib/ai-proxy-client";
 import { removeAuthorName } from "@/lib/library-moderation";
 import { isLibraryEnabled } from "@/lib/school-library";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
@@ -134,6 +135,7 @@ export function AdminClient() {
   const [assignedTeacherUid, setAssignedTeacherUid] = useState("");
   const [assignedSchoolId, setAssignedSchoolId] = useState("");
   const [confirmSchoolProject, setConfirmSchoolProject] = useState(false);
+  const [keyIsFallback, setKeyIsFallback] = useState(false);
   const [creatingKey, setCreatingKey] = useState(false);
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
 
@@ -631,12 +633,14 @@ export function AdminClient() {
         scope: keyScope,
         assignedToUid: keyScope === "teacher" ? assignedTeacherUid : null,
         schoolId: keyScope === "school" ? assignedSchoolId : null,
+        isFallback: keyIsFallback,
       });
       setAiKeys((prev) => [created, ...prev]);
       setKeyLabel("");
       setKeySecret("");
       setCustomModel("");
       setConfirmSchoolProject(false);
+      setKeyIsFallback(false);
       setSuccessMsg(
         formatMessage(t.adminAiKeys.created, { label: created.label }),
       );
@@ -1602,6 +1606,25 @@ export function AdminClient() {
                 </Field>
               )}
 
+              {shouldUseServerAiProxy() && (
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={keyIsFallback}
+                    onChange={(e) => setKeyIsFallback(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
+                  />
+                  <span>
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {t.adminAiKeys.isFallbackLabel}
+                    </span>
+                    <span className="block text-slate-600 dark:text-slate-400">
+                      {t.adminAiKeys.isFallbackHint}
+                    </span>
+                  </span>
+                </label>
+              )}
+
               <GameButton
                 variant="primary"
                 loading={creatingKey}
@@ -1655,6 +1678,11 @@ export function AdminClient() {
                               ? "NVIDIA NIM"
                               : "Gemini"}
                           </span>
+                          {item.isFallback && (
+                            <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                              {t.adminAiKeys.fallbackBadge}
+                            </span>
+                          )}
                           <span
                             className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
                               item.active

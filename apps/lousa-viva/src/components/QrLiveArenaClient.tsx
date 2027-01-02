@@ -1,6 +1,8 @@
 "use client";
 
+import { QuestionImage } from "@/components/QuestionImage";
 import { ReadAloudControl } from "@/components/ReadAloudControl";
+import { LiveRegion } from "@/components/ui/LiveRegion";
 import { liveReadAloudContent } from "@/lib/read-aloud-content";
 import { useReadAloud } from "@/lib/use-read-aloud";
 import { pickDeckLanguages, withDeckLanguages } from "@/lib/content-language";
@@ -43,6 +45,7 @@ import {
   type LiveAnswersState,
 } from "@/lib/live-room-answer-feed";
 import { createLatestWriter } from "@/lib/latest-writer";
+import { resolveLiveRoomShortcut } from "@/lib/live-room-shortcuts";
 import {
   computeLiveQuestionProgress,
   hasAllActivePlayersAnswered,
@@ -153,6 +156,9 @@ export function QrLiveArenaClient({
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(30);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
+  const [fullscreenSupported, setFullscreenSupported] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [cryptoSecondsLeft, setCryptoSecondsLeft] = useState<number | null>(
     null,
   );
@@ -955,8 +961,19 @@ export function QrLiveArenaClient({
       !room ||
       room.phase !== "QUESTION_ACTIVE" ||
       room.pacingMode !== "live_sync" ||
-      !room.currentQuestion?.deadlineMs
+      !room.currentQuestion
     ) {
+      return;
+    }
+
+    if (typeof room.currentQuestion.pausedRemainingMs === "number") {
+      setSecondsLeft(
+        Math.max(0, Math.ceil(room.currentQuestion.pausedRemainingMs / 1000)),
+      );
+      return;
+    }
+
+    if (!room.currentQuestion.deadlineMs) {
       return;
     }
 
@@ -983,6 +1000,175 @@ export function QrLiveArenaClient({
     const timer = setInterval(updateTimer, 500);
     return () => clearInterval(timer);
   }, [busyAction, handleRevealCurrent, room]);
+
+  // Fullscreen availability and state tracking
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    setFullscreenSupported(Boolean(document.fullscreenEnabled));
+    const onFsChange = () =>
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (typeof document === "undefined" || !document.fullscreenEnabled) return;
+    if (!document.fullscreenElement) {
+      void document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  const liveQuestionIsPaused =
+    typeof room?.currentQuestion?.pausedRemainingMs === "number";
+
+  // Announce phase changes to screen readers
+  const lastAnnouncedKeyRef = useRef<string>("");
+  useEffect(() => {
+    if (!room) return;
+    const key = `${room.phase}:${room.currentQuestionIndex}:${liveQuestionIsPaused ? "p" : "r"}`;
+    if (lastAnnouncedKeyRef.current === key) return;
+    lastAnnouncedKeyRef.current = key;
+    if (room.phase === "QUESTION_ACTIVE" && room.pacingMode === "live_sync") {
+      setLiveAnnouncement(
+        liveQuestionIsPaused
+          ? t.liveRoom.announcePaused
+          : formatMessage(t.liveRoom.announceQuestionActive, {
+              current: room.currentQuestionIndex + 1,
+              total: hostPayload?.questions.length ?? room.totalQuestions,
+            }),
+      );
+    } else if (room.phase === "REVEAL_ANSWER") {
+      setLiveAnnouncement(t.liveRoom.announceRevealed);
+    } else if (room.phase === "SCOREBOARD") {
+      setLiveAnnouncement(t.liveRoom.announceScoreboard);
+    }
+  }, [
+    hostPayload?.questions.length,
+    liveQuestionIsPaused,
+    room,
+    t.liveRoom.announcePaused,
+    t.liveRoom.announceQuestionActive,
+    t.liveRoom.announceRevealed,
+    t.liveRoom.announceScoreboard,
+  ]);
+
+  const handleToggleLiveSyncPause = useCallback(async () => {
+    if (
+      !room ||
+      !hostPayload ||
+      room.phase !== "QUESTION_ACTIVE" ||
+      room.pacingMode !== "live_sync" ||
+      !room.currentQuestion ||
+      busyAction
+    ) {
+      return;
+    }
+    const q = hostPayload.questions[room.currentQuestionIndex];
+    if (!q) return;
+    const currentQ = room.currentQuestion;
+    const isPaused = typeof currentQ.pausedRemainingMs === "number";
+    setBusyAction(true);
+    try {
+      const nowMs = Date.now();
+      const nextCurrentQuestion = isPaused
+        ? toLiveRoomCurrentQuestion(
+            q,
+            room.currentQuestionIndex + 1,
+            hostPayload.questions.length,
+            currentQ.startedAtMs ?? nowMs,
+            false,
+            { deadlineMs: nowMs + (currentQ.pausedRemainingMs ?? 0) },
+          )
+        : toLiveRoomCurrentQuestion(
+            q,
+            room.currentQuestionIndex + 1,
+            hostPayload.questions.length,
+            currentQ.startedAtMs ?? nowMs,
+            false,
+            {
+              deadlineMs: currentQ.deadlineMs,
+              pausedRemainingMs: Math.max(
+                1000,
+                (currentQ.deadlineMs ?? nowMs) - nowMs,
+              ),
+            },
+          );
+      await updateLiveRoomHostState(pin, {
+        currentQuestion: nextCurrentQuestion,
+      });
+      setLiveAnnouncement(
+        isPaused ? t.liveRoom.announceResumed : t.liveRoom.announcePaused,
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  }, [
+    busyAction,
+    hostPayload,
+    pin,
+    room,
+    t.liveRoom.announcePaused,
+    t.liveRoom.announceResumed,
+  ]);
+
+  const handleAddLiveSyncTime = useCallback(
+    async (extraSeconds: number = 15) => {
+      if (
+        !room ||
+        !hostPayload ||
+        room.phase !== "QUESTION_ACTIVE" ||
+        room.pacingMode !== "live_sync" ||
+        !room.currentQuestion ||
+        busyAction
+      ) {
+        return;
+      }
+      const q = hostPayload.questions[room.currentQuestionIndex];
+      if (!q) return;
+      const currentQ = room.currentQuestion;
+      const extraMs = extraSeconds * 1000;
+      const isPaused = typeof currentQ.pausedRemainingMs === "number";
+      setBusyAction(true);
+      try {
+        const nowMs = Date.now();
+        const nextCurrentQuestion = isPaused
+          ? toLiveRoomCurrentQuestion(
+              q,
+              room.currentQuestionIndex + 1,
+              hostPayload.questions.length,
+              currentQ.startedAtMs ?? nowMs,
+              false,
+              {
+                deadlineMs: currentQ.deadlineMs,
+                pausedRemainingMs: (currentQ.pausedRemainingMs ?? 0) + extraMs,
+              },
+            )
+          : toLiveRoomCurrentQuestion(
+              q,
+              room.currentQuestionIndex + 1,
+              hostPayload.questions.length,
+              currentQ.startedAtMs ?? nowMs,
+              false,
+              {
+                deadlineMs: Math.max(nowMs, currentQ.deadlineMs ?? nowMs) + extraMs,
+              },
+            );
+        await updateLiveRoomHostState(pin, {
+          currentQuestion: nextCurrentQuestion,
+        });
+        setLiveAnnouncement(
+          formatMessage(t.liveRoom.announceAddedTime, {
+            seconds: extraSeconds,
+          }),
+        );
+      } finally {
+        setBusyAction(false);
+      }
+    },
+    [busyAction, hostPayload, pin, room, t.liveRoom.announceAddedTime],
+  );
 
   // End the countdown and reveal immediately once every active student has answered.
   useEffect(() => {
@@ -1400,6 +1586,65 @@ export function QrLiveArenaClient({
     onlineVoice: "teacher",
   });
 
+  const handleNextStepRef = useRef<() => void>(() => {});
+  const readingToggleRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    handleNextStepRef.current = () => {
+      void handleNextStep();
+    };
+  });
+
+  useEffect(() => {
+    readingToggleRef.current = () => {
+      if (reading.availability === "unavailable") return;
+      reading.toggle();
+    };
+  });
+
+  // Keyboard shortcuts and USB presenter support in live_sync mode
+  useEffect(() => {
+    if (
+      !room ||
+      room.pacingMode !== "live_sync" ||
+      room.phase === "LOBBY" ||
+      room.phase === "FINISHED"
+    ) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const shortcut = resolveLiveRoomShortcut(event, room.phase);
+      if (!shortcut) return;
+      event.preventDefault();
+      switch (shortcut) {
+        case "toggle_fullscreen":
+          handleToggleFullscreen();
+          break;
+        case "toggle_reading":
+          readingToggleRef.current();
+          break;
+        case "toggle_pause":
+          void handleToggleLiveSyncPause();
+          break;
+        case "reveal":
+          void handleRevealCurrent();
+          break;
+        case "next_step":
+          handleNextStepRef.current();
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    handleRevealCurrent,
+    handleToggleFullscreen,
+    handleToggleLiveSyncPause,
+    room,
+  ]);
+
   if (loadError || (roomLoaded && !room)) {
     return (
       <ErrorState
@@ -1501,9 +1746,11 @@ export function QrLiveArenaClient({
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-arena-page text-content lg:h-dvh lg:overflow-hidden">
+      <LiveRegion message={liveAnnouncement} />
       {/* Top Bar */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-arena-surface px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+        {/* The minimum width sends the controls to a second row instead of under the title. */}
+        <div className="flex min-w-[min(100%,18rem)] flex-1 items-center gap-2.5 sm:gap-3">
           <span className="shrink-0 rounded-lg bg-primary px-3 py-1 text-xs sm:text-sm font-bold text-on-primary">
             {isLobby
               ? formatMessage(t.liveRoom.topBarLobby, {
@@ -1531,7 +1778,7 @@ export function QrLiveArenaClient({
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <PreferencesButton />
           <GameButton
             variant="secondary"
@@ -1553,17 +1800,52 @@ export function QrLiveArenaClient({
                 })}
           </span>
           {room.phase === "QUESTION_ACTIVE" && !isSelfPaced && (
-            <span
-              className={`rounded-lg px-3.5 py-1 font-mono text-lg font-extrabold ${
-                secondsLeft <= 5
-                  ? "bg-danger text-on-danger"
-                  : secondsLeft <= 10
-                    ? "bg-amber-500 text-slate-950"
-                    : "bg-slate-900 text-white dark:bg-slate-800"
-              }`}
+            <>
+              <span
+                className={`rounded-lg px-2.5 py-1 font-mono text-lg font-extrabold ${
+                  liveQuestionIsPaused
+                    ? "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200"
+                    : secondsLeft <= 5
+                      ? "bg-danger text-on-danger"
+                      : secondsLeft <= 10
+                        ? "bg-amber-500 text-slate-950"
+                        : "bg-slate-900 text-white dark:bg-slate-800"
+                }`}
+              >
+                {liveQuestionIsPaused
+                  ? `${t.common.paused} · ${secondsLeft}s`
+                  : `${secondsLeft}s`}
+              </span>
+              <GameButton
+                variant="secondary"
+                size="sm"
+                disabled={busyAction}
+                onClick={() => void handleToggleLiveSyncPause()}
+                title={t.liveRoom.pauseTimerHint}
+              >
+                {liveQuestionIsPaused ? t.common.resume : t.common.pause}
+              </GameButton>
+              <GameButton
+                variant="secondary"
+                size="sm"
+                disabled={busyAction}
+                onClick={() => void handleAddLiveSyncTime(15)}
+                title={t.liveRoom.addTimeHint}
+              >
+                +15s
+              </GameButton>
+            </>
+          )}
+          {fullscreenSupported && (
+            <GameButton
+              variant="secondary"
+              size="sm"
+              onClick={handleToggleFullscreen}
+              title={t.arena.fullscreenTitle}
+              aria-pressed={isFullscreen}
             >
-              {secondsLeft}s
-            </span>
+              {isFullscreen ? t.liveRoom.exitFullscreenBtn : t.arena.fullscreenBtn}
+            </GameButton>
           )}
           {teamCount && !isLobby && room.phase !== "FINISHED" && (
             <GameButton
@@ -2037,6 +2319,16 @@ export function QrLiveArenaClient({
         /* Live sync active / reveal stage */
         <main id="main" className="flex flex-1 flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5 min-h-0">
           <section className="flex flex-1 flex-col justify-center rounded-2xl border border-line bg-arena-surface p-5 sm:p-6 shadow-sm">
+            {hostQuestion.imageUrl && (
+              <div className="mb-4 flex justify-center">
+                <QuestionImage
+                  imageUrl={hostQuestion.imageUrl}
+                  imageAlt={hostQuestion.imageAlt}
+                  questionNumber={room.currentQuestionIndex + 1}
+                  variant="board"
+                />
+              </div>
+            )}
             <p className="text-xl sm:text-2xl font-extrabold leading-snug lg:text-[32px]">
               {hostQuestion.prompt}
             </p>

@@ -4,9 +4,22 @@ import {
   FieldValue,
   getFirestore,
   Timestamp,
+  type CollectionReference,
   type DocumentData,
 } from "firebase-admin/firestore";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import {
+  handleAiProxyRequest,
+  type AiProxyAuthAdapter,
+  type AiProxyStoreAdapter,
+  type StoredAiKeyDoc,
+  type StoredSchoolQuotaDoc,
+} from "./ai-proxy-core";
+import {
+  cleanupExpiredLiveRoomsCore,
+  type CleanupStoreAdapter,
+} from "./cleanup-core";
 import {
   completeInviteSignup24hCore,
   constantTimeTokenMatch,
@@ -26,6 +39,9 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
+const REGION = "us-central1";
+const BATCH_DELETE_SIZE = 400;
+
 function timestampToMs(value: unknown): number | null {
   if (value && typeof value === "object" && "toMillis" in value) {
     const fn = (value as { toMillis?: unknown }).toMillis;
@@ -34,6 +50,26 @@ function timestampToMs(value: unknown): number | null {
     }
   }
   return null;
+}
+
+async function deleteCollectionInBatches(
+  colRef: CollectionReference,
+  batchSize: number = BATCH_DELETE_SIZE,
+): Promise<number> {
+  const db = getFirestore();
+  let deleted = 0;
+  while (true) {
+    const snap = await colRef.limit(batchSize).get();
+    if (snap.empty) break;
+    const batch = db.batch();
+    for (const docSnap of snap.docs) {
+      batch.delete(docSnap.ref);
+    }
+    await batch.commit();
+    deleted += snap.size;
+    if (snap.size < batchSize) break;
+  }
+  return deleted;
 }
 
 function mapSnapshotToDoc(uid: string, data: DocumentData): StoredTeacherInviteDoc {
@@ -54,6 +90,57 @@ function mapSnapshotToDoc(uid: string, data: DocumentData): StoredTeacherInviteD
     inviteLastSentAtMs: timestampToMs(data.inviteLastSentAt),
     createdAtMs: timestampToMs(data.createdAt) ?? Date.now(),
     lastLoginAtMs: timestampToMs(data.lastLoginAt) ?? Date.now(),
+  };
+}
+
+function mapAiKeySnapshot(keyId: string, data: DocumentData): StoredAiKeyDoc {
+  return {
+    keyId: typeof data.keyId === "string" ? data.keyId : keyId,
+    label: typeof data.label === "string" ? data.label : "",
+    provider: data.provider === "nvidia_nim" ? "nvidia_nim" : "gemini",
+    model: typeof data.model === "string" ? data.model : "",
+    apiKey: typeof data.apiKey === "string" ? data.apiKey : "",
+    scope:
+      data.scope === "school"
+        ? "school"
+        : data.scope === "teacher"
+          ? "teacher"
+          : "all_teachers",
+    assignedToUid:
+      typeof data.assignedToUid === "string" ? data.assignedToUid : null,
+    schoolId: typeof data.schoolId === "string" ? data.schoolId : null,
+    active: data.active === true,
+    isFallback: data.isFallback === true,
+    updatedAtMs: timestampToMs(data.updatedAt) ?? 0,
+  };
+}
+
+function mapSchoolQuotaSnapshot(
+  schoolId: string,
+  data: DocumentData,
+): StoredSchoolQuotaDoc {
+  const rawLimit = data.monthlyAiLimitUses;
+  const monthlyAiLimitUses =
+    typeof rawLimit === "number" && Number.isInteger(rawLimit) && rawLimit >= 1
+      ? rawLimit
+      : null;
+  const rawImageLimit = data.monthlyAiImageLimit;
+  const monthlyAiImageLimit =
+    typeof rawImageLimit === "number" &&
+    Number.isInteger(rawImageLimit) &&
+    rawImageLimit >= 1
+      ? rawImageLimit
+      : null;
+  return {
+    schoolId,
+    name: typeof data.name === "string" ? data.name : schoolId,
+    active: data.active !== false,
+    monthlyAiLimitUses,
+    enforceMonthlyAiHardLimit: data.enforceMonthlyAiHardLimit === true,
+    allowAiRasterImages: data.allowAiRasterImages === true,
+    monthlyAiImageLimit,
+    aiRasterModel:
+      typeof data.aiRasterModel === "string" ? data.aiRasterModel : null,
   };
 }
 
@@ -189,6 +276,222 @@ function createFirestoreInviteStore(): InviteStoreAdapter {
     async deleteTeacherDoc(uid) {
       await db.collection("teachers").doc(uid).delete();
     },
+    async markAuthorRemoved(uid, nowMs) {
+      await db.collection("removedAuthors").doc(uid).set({
+        uid,
+        removedAt: Timestamp.fromMillis(nowMs),
+      });
+    },
+    async anonymizeTeacherPublications(uid) {
+      let updatedCount = 0;
+      const schoolPageSize = 50;
+      let cursor: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+      while (true) {
+        let schoolsQuery = db
+          .collection("schools")
+          .orderBy("nameKey")
+          .limit(schoolPageSize);
+        if (cursor) {
+          schoolsQuery = schoolsQuery.startAfter(cursor);
+        }
+        const schoolsSnap = await schoolsQuery.get();
+        if (schoolsSnap.empty) break;
+
+        for (const schoolDoc of schoolsSnap.docs) {
+          const pubsRef = schoolDoc.ref.collection("publications");
+          const pairs = [
+            ["authorUid", "authorName"],
+            ["originalAuthorUid", "originalAuthorName"],
+          ] as const;
+
+          for (const [uidField, nameField] of pairs) {
+            let pubCursor: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+            while (true) {
+              let pubQuery = pubsRef
+                .where(uidField, "==", uid)
+                .limit(BATCH_DELETE_SIZE);
+              if (pubCursor) {
+                pubQuery = pubQuery.startAfter(pubCursor);
+              }
+              const pubSnap = await pubQuery.get();
+              if (pubSnap.empty) break;
+
+              const batch = db.batch();
+              let batchOps = 0;
+              for (const pubDoc of pubSnap.docs) {
+                if (pubDoc.data()[nameField] !== null) {
+                  batch.update(pubDoc.ref, { [nameField]: null });
+                  batchOps += 1;
+                }
+              }
+              if (batchOps > 0) {
+                await batch.commit();
+                updatedCount += batchOps;
+              }
+              if (pubSnap.size < BATCH_DELETE_SIZE) break;
+              pubCursor = pubSnap.docs[pubSnap.docs.length - 1] ?? null;
+            }
+          }
+        }
+
+        if (schoolsSnap.size < schoolPageSize) break;
+        cursor = schoolsSnap.docs[schoolsSnap.docs.length - 1] ?? null;
+      }
+      return updatedCount;
+    },
+    async deleteTeacherSubcollections(uid, subcollections) {
+      let totalDeleted = 0;
+      const teacherRef = db.collection("teachers").doc(uid);
+      for (const name of subcollections) {
+        totalDeleted += await deleteCollectionInBatches(
+          teacherRef.collection(name),
+          BATCH_DELETE_SIZE,
+        );
+      }
+      return totalDeleted;
+    },
+  };
+}
+
+function createAiProxyStore(): AiProxyStoreAdapter {
+  const db = getFirestore();
+  return {
+    async getTeacherProfile(uid) {
+      const snap = await db.collection("teachers").doc(uid).get();
+      if (!snap.exists) return null;
+      const data = snap.data() ?? {};
+      const schoolIds = Array.isArray(data.schoolIds)
+        ? data.schoolIds.filter((s): s is string => typeof s === "string" && s.length > 0)
+        : [];
+      return {
+        uid,
+        active: data.active !== false,
+        schoolIds,
+      };
+    },
+    async getSchoolsByIds(schoolIds) {
+      if (schoolIds.length === 0) return [];
+      const unique = [...new Set(schoolIds)].slice(0, 10);
+      const refs = unique.map((id) => db.collection("schools").doc(id));
+      const snaps = await db.getAll(...refs);
+      const out: StoredSchoolQuotaDoc[] = [];
+      for (const snap of snaps) {
+        if (snap.exists) {
+          out.push(mapSchoolQuotaSnapshot(snap.id, snap.data() ?? {}));
+        }
+      }
+      return out;
+    },
+    async listActiveKeysForTeacher(uid) {
+      const snap = await db
+        .collection("aiKeys")
+        .where("active", "==", true)
+        .where("scope", "==", "teacher")
+        .where("assignedToUid", "==", uid)
+        .limit(10)
+        .get();
+      return snap.docs.map((d) => mapAiKeySnapshot(d.id, d.data()));
+    },
+    async listActiveKeysForSchool(schoolId) {
+      const snap = await db
+        .collection("aiKeys")
+        .where("active", "==", true)
+        .where("scope", "==", "school")
+        .where("schoolId", "==", schoolId)
+        .limit(10)
+        .get();
+      return snap.docs.map((d) => mapAiKeySnapshot(d.id, d.data()));
+    },
+    async listActiveGeneralKeys() {
+      const snap = await db
+        .collection("aiKeys")
+        .where("active", "==", true)
+        .where("scope", "==", "all_teachers")
+        .limit(10)
+        .get();
+      return snap.docs.map((d) => mapAiKeySnapshot(d.id, d.data()));
+    },
+    async countSchoolMonthlyUses(schoolId, month) {
+      const agg = await db
+        .collection("aiUsage")
+        .where("month", "==", month)
+        .where("schoolId", "==", schoolId)
+        .count()
+        .get();
+      return agg.data().count;
+    },
+    async countSchoolMonthlyImageUses(schoolId, month) {
+      const agg = await db
+        .collection("aiUsage")
+        .where("month", "==", month)
+        .where("schoolId", "==", schoolId)
+        .where("usageType", "==", "generate_image_raster")
+        .count()
+        .get();
+      return agg.data().count;
+    },
+    async recordAiUsage(input) {
+      await db.collection("aiUsage").doc(input.usageId).set({
+        usageId: input.usageId,
+        month: input.month,
+        schoolId: input.scopeType === "school" ? input.schoolId : null,
+        scopeType: input.scopeType,
+        teacherUid: input.teacherUid,
+        keyId: input.keyId,
+        provider: input.provider,
+        model: input.model,
+        usageType: input.usageType,
+        uses: 1,
+        inputTokens: input.inputTokens,
+        outputTokens: input.outputTokens,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    },
+  };
+}
+
+function createAiProxyAuth(): AiProxyAuthAdapter {
+  const auth = getAuth();
+  return {
+    async verifyIdToken(token: string) {
+      const decoded = await auth.verifyIdToken(token, true);
+      return { uid: decoded.uid, email: decoded.email };
+    },
+  };
+}
+
+function createCleanupStore(): CleanupStoreAdapter {
+  const db = getFirestore();
+  return {
+    async listExpiredLiveRoomPins(cutoffMs, limitCount) {
+      const snap = await db
+        .collection("liveRooms")
+        .where("expiresAt", "<", Timestamp.fromMillis(cutoffMs))
+        .limit(limitCount)
+        .get();
+      return snap.docs.map((d) => d.id);
+    },
+    async deleteLiveRoomWithSubcollections(pin, subcollections) {
+      const roomRef = db.collection("liveRooms").doc(pin);
+      for (const name of subcollections) {
+        await deleteCollectionInBatches(
+          roomRef.collection(name),
+          BATCH_DELETE_SIZE,
+        );
+      }
+      await roomRef.delete();
+    },
+    async listExpiredPublicRoomPins(cutoffMs, limitCount) {
+      const snap = await db
+        .collection("publicRooms")
+        .where("expiresAt", "<", Timestamp.fromMillis(cutoffMs))
+        .limit(limitCount)
+        .get();
+      return snap.docs.map((d) => d.id);
+    },
+    async deletePublicRoom(pin) {
+      await db.collection("publicRooms").doc(pin).delete();
+    },
   };
 }
 
@@ -269,7 +572,7 @@ function mapErrorToHttpsError(err: unknown): HttpsError {
 }
 
 const CALLABLE_OPTIONS = {
-  region: "us-central1",
+  region: REGION,
   cors: true,
 } as const;
 
@@ -393,17 +696,71 @@ export const deleteTeacherAccount = onCall(CALLABLE_OPTIONS, async (request) => 
     const data = (request.data ?? {}) as {
       uid?: unknown;
     };
-    await deleteTeacherAccountCore(
+    const result = await deleteTeacherAccountCore(
       {
         adminUid: request.auth?.uid,
         uid: typeof data.uid === "string" ? data.uid : "",
       },
       createDeps(),
     );
-    return { ok: true };
+    return { ok: true, ...result };
   } catch (err) {
     throw mapErrorToHttpsError(err);
   }
 });
+
+export const aiGenerateProxy = onRequest(
+  {
+    region: REGION,
+    cors: true,
+    maxInstances: 20,
+    timeoutSeconds: 60,
+  },
+  async (req, res) => {
+    const parsedRate = Number(process.env.AI_PROXY_RATE_LIMIT_PER_HOUR ?? "");
+    const rateLimitPerHour =
+      Number.isInteger(parsedRate) && parsedRate > 0 ? parsedRate : undefined;
+    const rawBodyByteLength = req.rawBody ? req.rawBody.byteLength : undefined;
+
+    const result = await handleAiProxyRequest(
+      {
+        method: req.method,
+        authorizationHeader:
+          typeof req.headers.authorization === "string"
+            ? req.headers.authorization
+            : undefined,
+        rawBodyByteLength,
+        body: req.body,
+      },
+      {
+        store: createAiProxyStore(),
+        auth: createAiProxyAuth(),
+        rateLimitPerHour,
+      },
+    );
+
+    if (result.headers) {
+      for (const [header, value] of Object.entries(result.headers)) {
+        res.setHeader(header, value);
+      }
+    }
+    if (result.status === 204) {
+      res.status(204).end();
+      return;
+    }
+    res.status(result.status).json(result.body);
+  },
+);
+
+export const cleanupExpiredLiveRooms = onSchedule(
+  {
+    region: REGION,
+    schedule: "every 24 hours",
+    timeoutSeconds: 300,
+  },
+  async () => {
+    await cleanupExpiredLiveRoomsCore(createCleanupStore());
+  },
+);
 
 export { FieldValue };
