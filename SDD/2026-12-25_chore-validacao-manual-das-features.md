@@ -1,7 +1,7 @@
 # [CHORE] Validação manual das funcionalidades já entregues
 
 > **Status:** Em andamento
-> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-25 · **Atualizada em:** 2026-12-28
+> **Autor:** Natanael Fernando Gatti Brentano · **Revisor:** a definir · **Criada em:** 2026-12-25 · **Atualizada em:** 2027-01-01
 
 ## Detalhes da Atividade
 
@@ -12,7 +12,7 @@
 - **História de usuário:** Como responsável pelo AulaPlay, quero um único roteiro de validação manual, para saber o que já pode ser usado em aula e o que ainda precisa de correção.
 - **Como saberemos que deu certo:** 100% dos casos P0 executados e com resultado registrado; todo caso que falhar tem uma especificação `[FIX]`; toda especificação sem pendência está em `SDD/DONE/`.
 
-### Situação das especificações em 2026-12-26
+### Situação das especificações em 2027-01-01
 
 | Especificação | Situação do código | O que entra neste roteiro |
 |---|---|---|
@@ -29,14 +29,23 @@
 | Histórico completo de partidas | Concluída (`DONE/`, PR 39) | CT30, CT31, CT34 a CT36 |
 | Correções da biblioteca | Concluída (`DONE/`, PRs 35, 38, 41 e 43) | CT15, CT32 |
 | Menu Opções nos resultados | Concluída (`DONE/`, PR #44, merge `641f35d`) | Validada em produção (desktop e janela estreita) |
-| Revelar quando todos responderam | Concluída (`DONE/`, PR #47, `ec92533`) | Conferência em sala real com celulares |
-| Quantidade personalizada de perguntas IA | Concluída (`DONE/`, PR #48, `2312e12`) | Conferência visual no navegador |
-| Arrastar aula para dentro da pasta | Concluída (`DONE/`, PR #49, `3036941`) | Conferência de arraste no navegador |
-| Upload único de imagens e arquivos | Concluída (`DONE/`, PR #50, `8e5479d`) | Conferência visual no navegador |
-| Respostas curtas com IA para Anagrama | Concluída (`DONE/`, PR #51, `c1fa905`) | Teste real com IA no lobby |
+| Revelar quando todos responderam | Concluída (`DONE/`, PR #47, `ec92533`) | CT55 |
+| Quantidade personalizada de perguntas IA | Concluída (`DONE/`, PR #48, `2312e12`) | CT66 |
+| Arrastar aula para dentro da pasta | Concluída (`DONE/`, PR #49, `3036941`) | CT61 |
+| Upload único de imagens e arquivos | Concluída (`DONE/`, PR #50, `8e5479d`) | CT65 |
+| Respostas curtas com IA para Anagrama | Concluída (`DONE/`, PR #51, `c1fa905`) | CT47 |
 | Chave de IA por escola | Concluída (`DONE/`) | CT37 a CT40 |
-| Menu principal e navegabilidade | Concluída (`DONE/`, `5342930`) | Prints em desktop e mobile; falta conferir `768px`, `320px`, `/results` e zoom `200%` |
+| Menu principal e navegabilidade | Concluída (`DONE/`, `5342930`) | CT03, CT04, CT75 |
 | Seletor de idioma exclusivo no login | Concluída (`DONE/`, `5342930`) | Validada por testes (`axe-core`) e prints desktop/mobile de `/login` |
+| Imagens com IA nas perguntas | Concluída (`DONE/`, PR 53) | CT63 |
+| Blindagem e cota das salas por QR Code | Concluída (`DONE/`, PR 53) | CT52, CT53 |
+| Detalhes do baralho, imagens e melhorias da partida | Código só na árvore local, sem commit | CT54, CT58 a CT60, CT62, CT64, CT69 |
+| IA pelo servidor, cotas e exclusão de conta | Código só na árvore local, sem commit; exige plano Blaze | CT17, CT72 a CT74 |
+| Anúncio da posição em equipes | Código só na árvore local, sem commit | CT08 |
+| Controles na impressão | Concluída (`DONE/`, PR 54) | CT05 |
+| Dinâmicas da lousa (especificações de 2026-11-25 a 2026-12-22) | Concluídas (`DONE/`) | CT28, CT41 a CT51 |
+| Importação, extensão do Chrome e arquivos grandes | Concluídas (`DONE/`) | CT65 a CT68 |
+| Progresso BNCC, convite e acesso | Concluídas (`DONE/`) | CT12, CT70, CT71 |
 
 ## Requisitos da Atividade
 
@@ -50,6 +59,9 @@
 | RF04 | Validar o que depende de serviço externo ou de material: IA, e-mail, impressão, planilha e cabeçalhos HTTP | P1 | CA08 |
 | RF05 | Validar o histórico completo em produção e as correções recém-integradas | P1 | CA09 |
 | RF06 | Registrar cada resultado e atualizar as especificações de origem | P0 | CA10, CA11 |
+| RF07 | Validar uma partida completa em cada dinâmica da lousa e dos aparelhos | P0 | CA13 |
+| RF08 | Validar baralhos salvos, imagens e importação | P0 | CA14 |
+| RF09 | Validar acesso, convite, limites de IA e proteção das chaves | P1 | CA15 |
 
 ### Requisitos não-funcionais
 
@@ -65,6 +77,25 @@
 - Deploy da `main` concluído no commit que for testado.
 - `NEXT_PUBLIC_LIBRARY_ENABLED=true` (já definida no repositório).
 - CT30, CT31 e CT34 a CT36 exigem o índice de `sessions` construído no Firebase (PR 39 já integrado; índice `sessions` confirmado `READY` em 2026-12-25).
+- CT72 a CT74 em produção exigem o plano Blaze e o deploy das funções (D01). Antes disso, só no ambiente E3.
+
+### Ambientes de teste
+
+| Ambiente | Endereço | Dados | Quando usar |
+|---|---|---|---|
+| E1 · Produção | `https://aulaplay-web.web.app` | Reais (RNF01) | Casos que pedem aparelho, login, e-mail ou IA reais |
+| E2 · Desenvolvimento | `http://localhost:3000` | **Reais: grava no Firebase de produção.** A biblioteca fica desligada sem `NEXT_PUBLIC_LIBRARY_ENABLED=true` | Conferência visual rápida do código atual |
+| E3 · Emulador | `http://localhost:3200` | Contas `[TESTE]` locais | Código, regras e funções ainda não publicados |
+
+Para subir o E3, na raiz do repositório:
+
+1. Banco: `java -jar ~/.cache/firebase/emulators/cloud-firestore-emulator-v1.22.0.jar --host 127.0.0.1 --port 8080 --rules firestore.rules --project_id aulaplay-web`
+2. Login e funções (após `pnpm --filter @lousa-viva/functions build`): `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npx firebase-tools@16.0.1 emulators:start --only auth,functions --project aulaplay-web`
+3. Build: `NEXT_PUBLIC_FIREBASE_USE_EMULATOR=true NEXT_PUBLIC_LIBRARY_ENABLED=true pnpm --filter @lousa-viva/web build:static`, e mover o conteúdo de `apps/lousa-viva/out` para `apps/lousa-viva/node_modules/.cache/aulaplay-emulador`. Esse build não pode ser publicado.
+4. Contas, escolas e baralhos: `node apps/lousa-viva/scripts/seed-emulator.mjs` (e-mails e senha de teste estão no próprio script).
+5. Site: `node apps/lousa-viva/scripts/serve-static-local.mjs`. Para simular o aluno no mesmo computador, abra `http://127.0.0.1:3200/j`, que não divide a sessão com `localhost`.
+
+O login do E2 não aceita contas do emulador, porque o servidor de desenvolvimento confere o token com o Google. O E3 não testa cabeçalhos HTTP nem CSP (use o CT29).
 
 ### Recursos necessários
 
@@ -89,6 +120,9 @@
 - [ ] **CA10:** Dado um caso executado, quando registro o resultado, então ele tem situação (passou, falhou ou bloqueado), data, versão e aparelho.
 - [ ] **CA11:** Dado um caso que falhou, quando encerro a rodada, então existe uma especificação `[FIX]` para ele, e a especificação de origem permanece fora de `SDD/DONE/`.
 - [ ] **CA12:** Dado o fim da rodada, quando reviso os dados e os registros, então não sobraram dados de teste visíveis para outras escolas nem dados de alunos.
+- [ ] **CA13:** Dado cada uma das 12 dinâmicas da lousa e das 3 dos aparelhos, quando jogo do lobby ao relatório, então a regra própria da dinâmica funciona e o resultado é gravado uma vez.
+- [ ] **CA14:** Dado um professor com baralhos salvos, quando lista, busca, edita, ilustra, importa ou exporta, então encontra todos os baralhos e nenhuma alteração se perde.
+- [ ] **CA15:** Dado um convite vencido, uma conta desativada, um limite atingido ou alguém sem permissão, quando a ação é tentada, então ela é recusada com mensagem clara e nenhuma chave de IA aparece no navegador.
 
 ## O que a atividade não inclui
 
@@ -109,13 +143,13 @@
 
 | # | Dúvida | Responsável (PO/dev/design) | Bloqueante? | Resposta | Data resposta |
 |---|--------|-----------------------------|-------------|----------|---------------|
-| D01 | A Cloud Function de exclusão de conta está publicada? O deploy atual usa o plano gratuito. Sem ela, o CT17 fica bloqueado | dev | Não | Não. Cloud Functions API desabilitada em `aulaplay-web` (HTTP 403). CT17 permanece bloqueado. | 2026-12-25 |
+| D01 | A Cloud Function de exclusão de conta está publicada? O deploy atual usa o plano gratuito. Sem ela, o CT17 fica bloqueado | dev | Não | Ainda não publicada em produção (plano gratuito). Código completo e recursivo da Fase 2 já implementado em `DONE/2026-12-29_feat-proxy-ia-servidor-cotas-e-exclusao-conta.md`, aguardando upgrade para Blaze e deploy. | 2027-01-01 |
 | D02 | Os testes podem ser feitos em produção com escolas de teste, ou deve haver um projeto separado? | PO | Sim | Em produção, com escolas e contas de teste, apagadas ao final (RNF01, CA12, CT33) | 2026-12-25 |
 | D03 | Há uma turma de 1º ou 2º ano e autorização da escola para o CT21? | PO | Não | Ainda não há turma confirmada; manter D03 em aberto / adiar CT21. | 2026-12-28 |
 
 ## Sugestões de casos de teste
 
-Ordem sugerida: P0 primeiro (CT01, CT02, CT14, CT18, CT19, CT22, CT26), depois os demais, agrupados por aparelho. A origem de cada caso vem entre parênteses.
+Ordem sugerida: P0 primeiro (CT01, CT02, CT14, CT18, CT19, CT22, CT26, CT41 a CT55, CT58 a CT60, CT62, CT65), depois os demais, agrupados por aparelho. A origem de cada caso vem entre parênteses.
 
 ### Telas, aparelhos e preferências
 
@@ -198,10 +232,75 @@ Já conferido no emulador local em 2026-12-25, sem substituir a rodada em produ�
 
 | # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
 |---|---------|-----------------------------------|-------|--------|--------------------|
-| CT37 | Regras no emulador e deploy de índices | integração / manual | CA13 | Rodar `RULES_EMULATOR_PORT=8089 pnpm --filter @lousa-viva/web vitest run school-ai-keys.emulator` e publicar `firestore.rules` e `firestore.indexes.json`. | 2/2 testes passam no emulador; índices ficam `READY` no Firebase. |
-| CT38 | Chave por escola, troca e "Escola em uso" | manual | CA01–CA06 | No `/admin`, cadastrar chave por escola (confirmando projeto/limite), tentar duplicar, usar "Trocar chave" e alternar "Escola em uso" em Início, Lobby, Resultados e Biblioteca. | Troca sem queda; escola sem chave não cai na chave geral. |
-| CT39 | Consumo real vs. Google AI Studio e limites | manual | CA08–CA12 | Usar 2 chaves de projetos diferentes por um dia; testar limite 80%/100% e corte de rede; exportar CSV com nome iniciado por `=`. | Diferença de tokens <= 10% sem vazamento entre projetos; alerta 80%/100% sem bloquear; CSV sem fórmulas nem chave. |
-| CT40 | Acessibilidade da gestão de IA | manual | CA16 | Percorrer seletor de escola, cadastro/troca de chave e painel "Consumo de IA" só com teclado e leitor de tela em `pt-BR` e `en-US`. | Fluxo completo concluído e anunciado nos dois idiomas. |
+| CT37 | Regras no emulador e deploy de índices (Chave de IA CA13) | integração / manual | CA15 | Rodar `RULES_EMULATOR_PORT=8089 pnpm --filter @lousa-viva/web vitest run school-ai-keys.emulator` e publicar `firestore.rules` e `firestore.indexes.json`. | 2/2 testes passam no emulador; índices ficam `READY` no Firebase. |
+| CT38 | Chave por escola, troca e "Escola em uso" (Chave de IA CA01 a CA06) | manual | CA08, CA15 | No `/admin`, cadastrar chave por escola (confirmando projeto/limite), tentar duplicar, usar "Trocar chave" e alternar "Escola em uso" em Início, Lobby, Resultados e Biblioteca. | Troca sem queda; escola sem chave não cai na chave geral. |
+| CT39 | Consumo real vs. Google AI Studio e limites (Chave de IA CA08 a CA12) | manual | CA08 | Usar 2 chaves de projetos diferentes por um dia; testar limite 80%/100% e corte de rede; exportar CSV com nome iniciado por `=`. | Diferença de tokens <= 10% sem vazamento entre projetos; alerta 80%/100% sem bloquear (bloqueio rígido desligado; ligado, ver CT73); CSV sem fórmulas nem chave. |
+| CT40 | Acessibilidade da gestão de IA (Chave de IA CA16) | manual | CA06 | Percorrer seletor de escola, cadastro/troca de chave e painel "Consumo de IA" só com teclado e leitor de tela em `pt-BR` e `en-US`. | Fluxo completo concluído e anunciado nos dois idiomas. |
+
+### Dinâmicas na lousa
+
+Em cada caso, jogar do lobby ao relatório, uma vez com toque ou mouse e outra com os atalhos mostrados na tela. O Jogo da Memória está no CT28.
+
+| # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
+|---|---------|-----------------------------------|-------|--------|--------------------|
+| CT41 | Batalha de Equipes | manual | CA13 | Jogar com 4 equipes em "Simultâneo" e depois em "Por turnos"; usar 50/50 e 2x; deixar uma pergunta sem resposta até o tempo acabar | Cada curinga vale uma vez por equipe; o tempo esgotado revela a resposta; placar igual no pódio e no relatório |
+| CT42 | Clássico e Desafio Coletivo | manual | CA13 | No Clássico, acertar 3 seguidas e errar 1; no Coletivo, terminar uma partida acima e outra abaixo de 80% | Bônus de sequência some após o erro; a meta coletiva é mostrada como atingida ou não, sem equipes |
+| CT43 | Cabo de Guerra | manual | CA13 | Duas pessoas respondem ao mesmo tempo na lousa de toque; depois repetir no teclado; levar uma partida até o nocaute | Os dois toques são registrados; a corda vai para quem acertou; o nocaute encerra a partida |
+| CT44 | Gameshow Quiz (CT06 de origem) | manual | CA13 | Com 6 perguntas e bônus a cada 3, usar +15s, 50/50 e 2x e escolher uma carta; repetir com 2 perguntas | Bônus só após a 3ª; o efeito vai para a equipe certa; com 2 perguntas termina sem bônus |
+| CT45 | Abrir a Caixa (CT06 de origem) | manual | CA13 | Com 6 perguntas, abrir caixas fora de ordem, tocar numa já aberta e deixar um tempo acabar | 6 caixas; a caixa aberta não reabre; a vez passa; termina na última |
+| CT46 | Roleta da Sorte | manual | CA13 | Girar com "Eliminar pergunta" ligado e desligado; tocar duas vezes no botão; repetir com movimento reduzido | O ponteiro para na pergunta que abre; um giro por vez; a fatia some só quando a opção está ligada |
+| CT47 | Anagrama e "Encurtar com IA" | manual | CA08, CA13 | Usar uma resposta com letras repetidas, a Dica e uma ordem errada; com resposta acima de 28 letras, usar "Encurtar com IA" e depois jogar o Clássico | Devolver uma letra não afeta a outra igual; o aviso some após encurtar; no Clássico a resposta segue completa |
+| CT48 | Desembaralhar Frases | manual | CA13 | Montar frase com palavra repetida, errar a ordem, corrigir e deixar o tempo acabar em outra | O erro permite corrigir; qualquer das palavras iguais serve; o tempo esgotado mostra a frase |
+| CT49 | Flash Cards | manual | CA13 | Com 5 cartões, marcar o 1º para revisar e dominar os demais; repetir com frente e verso invertidos | O 1º volta ao fim da fila; o progresso bate; o relatório mostra o 1º com menor acerto |
+| CT50 | Cartas de Fala | manual | CA13 | Jogar com e sem tempo de fala; mostrar o exemplo; devolver uma carta ao monte; encerrar antes do fim | Nenhuma alternativa aparece; a carta devolvida volta; o relatório abre sem taxa de acerto inventada |
+| CT51 | Voltar, retomar e trocar de aula | manual | CA13 | No meio da partida, voltar ao lobby, retomar, recarregar a página, voltar de novo e iniciar outra; usar "Trocar aula" | Há confirmação antes de sair; retomar mantém placar e pergunta; nada reinicia sozinho |
+
+### Sala por QR Code: dinâmicas e condução
+
+| # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
+|---|---------|-----------------------------------|-------|--------|--------------------|
+| CT52 | Crypto Hack completo (Blindagem CA02 a CA06) | manual | CA01, CA13 | Com 3 celulares e 5 minutos: escolher senha, acertar e errar, abrir os 3 tipos de terminal, invadir colega com e sem escudo, com senha certa e errada; encerrar pelo tempo | Errar não abre terminal; só senha certa sem escudo transfere 25%; saldo igual na lousa, no celular e no relatório |
+| CT53 | Saída, queda e tela acesa do aluno | manual | CA01 | Um aluno sai e outro é removido; um terceiro perde a internet por 30 s e volta; deixar o celular 2 min sem toque; trocar de app e voltar | Quem saiu ou foi removido não responde mais; quem caiu volta com o placar; aviso em até 14 s; a tela não apaga |
+| CT54 | Pausa, +15s e atalhos do professor | manual | CA01, CA06 | Com a pergunta aberta, pausar, somar 15 s e retomar; usar Espaço, →, F e L, e um controle de apresentação; repetir com a imagem ampliada, com Preferências aberta e com "Atalhos de uma tecla" desligados; conferir o cabeçalho em 1024px | Lousa e celular mostram o mesmo tempo; com janela aberta nenhum atalho age na partida; desligados, F e L não fazem nada; nada se sobrepõe no cabeçalho |
+| CT55 | Revelar quando todos responderam | manual | CA01 | Com 3 celulares, responder nos três; na seguinte, responder em 2 e o 3º sair; repetir em ritmo próprio | Revela uma única vez, na hora; a saída também conta; em ritmo próprio nada é revelado para os outros |
+| CT56 | Ritmo próprio, vários jogos e nomes | manual | CA01, CA13 | Criar sala em ritmo próprio com 2 jogos extras, um deles com imagens; permitir nome curto; desligar "Alunos podem ouvir"; usar "Manter sala aberta" | Cada aluno avança sozinho; ranking único somando os jogos; nomes conforme a opção; sem botão Ouvir no celular |
+| CT57 | Entrada na sala | manual | CA01 | Entrar por QR Code, por PIN em `/j` e pelo link copiado; digitar letras e PIN inexistente; tentar entrar em sala encerrada; abrir o link com `lang=en-US` | As 3 entradas funcionam; letras são ignoradas; mensagem clara no erro; o celular abre no idioma do link |
+
+### Baralhos salvos, edição e imagens
+
+Usar a conta Professor A do E3, que tem 55 baralhos.
+
+| # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
+|---|---------|-----------------------------------|-------|--------|--------------------|
+| CT58 | Listar, buscar e carregar mais | manual | CA14 | Abrir o Início com 3 e com 55 baralhos; buscar por título sem acento, disciplina e ano; buscar um baralho antigo antes de "Carregar mais"; cortar a rede e carregar | A lista abre nas duas contas; a busca acha ou oferece carregar o restante; o erro de rede mantém o que já estava na tela |
+| CT59 | Detalhes, duplicar e exportar pelo menu | manual | CA14 | No menu do baralho: editar título, disciplina e ano, salvar e reabrir; duplicar; exportar PPTX e PDF de um baralho com imagem; abrir no PowerPoint e no Google Slides | Detalhes persistem e aparecem nos filtros da biblioteca e do histórico; a cópia é independente; imagens e gabarito nos arquivos |
+| CT60 | Ordem e tempo das perguntas | manual | CA14 | Mover a 3ª pergunta para cima, embaralhar, aplicar 45s a todas, salvar, reabrir e jogar; tentar mover a 1ª para cima | Ordem e tempo iguais no lobby, na partida e após reabrir; o botão fica inativo nas pontas |
+| CT61 | Pastas, favoritos e arraste | manual | CA14 | Criar, renomear e excluir pasta; arrastar um baralho para pasta aberta, para pasta recolhida e de volta; fazer o mesmo pelo menu no celular; favoritar; soltar um arquivo do computador sobre a pasta | Destaque contínuo; a pasta recolhida abre; excluir a pasta não exclui baralhos; o arquivo solto é ignorado |
+| CT62 | Imagem anexada à pergunta | manual | CA03, CA14 | Anexar PNG, JPEG e WebP grandes e colar um print; escrever a descrição; encher o baralho até o limite; jogar na lousa e no celular; ampliar; informar endereço que não carrega e endereço não permitido | Compacta e mostra o tamanho; avisa antes do limite e bloqueia acima dele; a descrição é lida; imagem quebrada some sem espaço vazio |
+| CT63 | Ilustrar com IA | manual | CA08 | Gerar diagrama em 3 perguntas; com a escola sem e com imagens liberadas, tentar "Ilustração gerada"; tentar a 7ª imagem; importar uma aula e conferir o consumo | Imagem coerente e sem a resposta escrita; opção bloqueada com alternativa; a 7ª é recusada; importar não gasta imagem |
+| CT64 | Traduzir o baralho | manual | CA08, CA14 | Traduzir de português para inglês, e um baralho em inglês para português; conferir V/F, imagem e código BNCC; ouvir uma pergunta | O idioma atual fica indisponível; gabarito e BNCC mantidos; a voz segue o novo idioma |
+
+### Importação e integração
+
+| # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
+|---|---------|-----------------------------------|-------|--------|--------------------|
+| CT65 | Upload único | manual | CA14 | Selecionar, arrastar e colar imagens; enviar PDF, PPTX, TXT e JSON; misturar imagem com documento; enviar 16 imagens, arquivo acima de 15 MB e tipo não aceito | Um tipo substitui o outro; cada recusa explica o motivo; nada é enviado quando há erro |
+| CT66 | Ano, tipo e quantidade | manual | CA08 | Gerar 15 perguntas em "Outra"; tentar vazio, 0 e 51; gerar para o 1º ano e para a 3ª série; gerar sem chave de IA | Quantidade próxima da pedida; erro entre 1 e 50; linguagem e tempo mudam com o ano; sem IA aparece o aviso |
+| CT67 | Arquivo grande | manual | CA08 | Importar material com mais de 100 páginas; refazer uma pergunta com IA; pedir reforço nos resultados | Perguntas do início, do meio e do fim; a tela não trava; o reforço usa o mesmo material |
+| CT68 | Extensão do Chrome | manual | CA08 | Instalar o pacote baixado do Início e criar jogo a partir do Google Slides, Canva, PowerPoint Online, PDF e E-Stacy; repetir sem estar logado | O jogo abre com o conteúdo da aula; sem login, pede para entrar e não perde a aula |
+
+### Relatórios, acesso e proteção da IA
+
+| # | Cenário | Tipo (unit/integração/e2e/manual) | Cobre | Passos | Resultado esperado |
+|---|---------|-----------------------------------|-------|--------|--------------------|
+| CT69 | Escolhas por alternativa | manual | CA09, CA13 | Jogar na lousa e em sala com respostas diferentes; conferir a coluna "Escolhas (A/B/C/D)"; abrir uma partida antiga; conferir em 375px e no PDF | Contagem confere, com correta e erro mais escolhido indicados; partida antiga mostra traço, sem erro; tabela rola sem cortar |
+| CT70 | Progresso BNCC | manual | CA09 | Com 2 partidas da mesma habilidade em dias diferentes, filtrar período, turma e código; abrir com conta sem partidas | O gráfico confere com os relatórios; os filtros combinam; a conta vazia recebe orientação |
+| CT71 | Acesso e convite | manual | CA15 | Usar convite vencido (24 h) e já usado; redefinir a senha; entrar com conta sem convite; desativar um professor com a sessão aberta; professor comum abrir `/admin` | Mensagem própria em cada caso; o desativado perde o acesso; `/admin` não mostra dados |
+| CT72 | Chave de IA fora do navegador (Proxy CA01 a CA03, CA08) | manual | CA15 | Como professor, usar cada recurso de IA com a aba Rede aberta; procurar a chave nas respostas; chamar o proxy sem login e com professor desativado | Nenhuma chave aparece; 1 registro de uso por chamada; resposta 401 sem login e 403 desativado |
+| CT73 | Limite com bloqueio e chave reserva (Proxy CA04, CA05) | manual | CA15 | Definir limite de 5 com "Bloquear novas gerações" e fazer a 6ª; importar sem IA; com chave principal sem cota, gerar com a reserva | A 6ª é recusada com explicação; sem IA continua funcionando; o consumo registra o modelo da reserva |
+| CT74 | Limpeza e exclusão no servidor (Proxy CA06, CA07) | manual | CA12, CA15 | Excluir professor de teste com jogos, partidas e publicação; deixar uma sala vencida e outra ativa até a rotina diária | Nada da conta resta; a publicação mostra "Autor removido"; só a sala vencida some |
+| CT75 | Menu principal e idioma no login | manual | CA03, CA06 | Percorrer as 5 áreas como professor e como administrador, em 1024px, 768px e 375px, só com o teclado; trocar o idioma em `/login` e entrar | Área atual destacada; Esc fecha o menu e devolve o foco; aluno, lobby e partida sem menu; idioma mantido após entrar |
+| CT76 | Verificação após cada deploy | manual | CA09 | Em 10 minutos, em E1: entrar, ver baralhos, criar do zero, salvar, abrir sala, responder em 1 celular, ver relatório, histórico e biblioteca | Tudo abre sem erro no console; a versão testada é anotada no registro |
 
 ### Encerramento da rodada
 
@@ -213,18 +312,41 @@ Já conferido no emulador local em 2026-12-25, sem substituir a rodada em produ�
 
 | CT | Situação (passou/falhou/bloqueado) | Data | Versão (commit) | Aparelho, sistema e navegador | Observação ou `[FIX]` |
 |----|------------------------------------|------|-----------------|--------------------------------|----------------------|
-| CT03 | parcial | 2026-12-25 / 2026-12-27 | `94676bd` e `5342930` | macOS, Chrome DevTools (`1052px`, `375×667`, desktop e mobile) | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Em 2026-12-27, validados por prints: `/` (desktop e mobile aberto), `/history` (desktop e mobile), `/admin` (desktop claro/escuro), `/login` (desktop e mobile) e `/dashboard` (desktop e `375×667` após correção de `grid-cols-3` -> `375px` exatos sem rolagem lateral). Faltam `768×1024`, `360px`/`320px`, `/results`, `/library` e `/concluir-cadastro`. |
-| CT07 | parcial | 2026-12-25 / 2026-12-27 | `94676bd` e `5342930` | macOS, Chrome DevTools (`/` e `/j/000000`, `/admin`) | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Em 2026-12-27, validados prints em `/admin` nos temas claro e escuro (`UserMenu` + `Preferências`). Falta testar alternância de tema do sistema no celular instalado (PWA). |
-| CT10 | parcial | 2026-12-25 | `94676bd` (deploy `12:09:08 GMT`) | macOS, Chrome DevTools (`/` e `/j/000000`) | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Em `/`: `skipLink: true` e `unnamedInteractive: []`. Em `/j/000000`: `<html lang="pt-BR">`, skip link, `<main id="main">` e `<dialog aria-labelledby="...">`. Faltam fluxo completo por teclado, contraste/hover e axe nas telas logadas e sala ao vivo. |
-| CT14 | parcial | 2026-12-25 / 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmados em produção: escola vazia (`TESTE`), publicação na hora (`O Lugar do Agora`), visão do autor (`Jogar`, `Ver perguntas`, `Retirar`, sem `Curtir`), visão do colega (`Jogar`, `Copiar para mim`, `Ver perguntas`, `Curtido`, `Avisar um problema`, sem `Retirar`), `Usos: 1 · Curtidas: 1` após jogar e copiar, prévia de publicação da cópia e da tradução (`The Place of Now (EN)`) com `Autor original: nfgbrentano`, isolamento do histórico (`NF` não vê as partidas de `NB`), busca vazia com "Limpar filtros", aviso enviado (`Direito autoral`) e exibido no Admin → Biblioteca → Avisos, e selo `Na biblioteca` / `Ver na biblioteca` nos baralhos do autor. Falta conferir: retirada/atualização em produção e professor de outra escola isolado. Achado em outra tela durante a rodada: menu `Opções` deslocado nos resultados → corrigido em PR #44 (`2026-12-25_fix-menu-opcoes-resultados.md`). Detalhe visual menor fora do escopo: botão `Preferências` estreito/alinhado à esquerda no `UserMenu` (`flex-wrap items-center` vs `flex-col items-stretch` no lobby). |
+| CT02 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome, 1920px | Lobby, sala com QR Code e Arena (Batalha de Equipes) legíveis em 1920px. Faltam as demais dinâmicas, 1366×768, lousa de toque, leitura do fundo da sala e aprovação do PO. |
+| CT03 | parcial | 2026-12-25 / 2026-12-27 | `94676bd` e `5342930` | macOS, Chrome DevTools (`1052px`, `375×667`, desktop e mobile) | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Em 2026-12-27, validados por prints: `/` (desktop e mobile aberto), `/history` (desktop e mobile), `/admin` (desktop claro/escuro), `/login` (desktop e mobile) e `/dashboard` (desktop e `375×667` após correção de `grid-cols-3` -> `375px` exatos sem rolagem lateral). Em 2027-01-01, tentativa de checar `768×1024`, `360×800`, `320×640` e `1366×768` via `chrome_devtools` MCP bloqueada por `EPERM` do macOS ao ler `DevToolsActivePort`. Faltam `768×1024`, `360px`/`320px`, `/results`, `/library` e `/concluir-cadastro`. **2027-01-01 (`ced87db`):** sem rolagem lateral em `/`, `/history`, `/dashboard` e `/library` logados em 1920px; `/login` em 768 e 320px; `/concluir-cadastro` e `/j` em 320px. Em `/login` a 320px o seletor quebra `PT-BR` em duas linhas. Faltam telas logadas estreitas (o Chrome não desce de 500px e o navegador interno não tem a sessão). |
+| CT04 | parcial | 2027-01-01 | `f6d5b5a` | macOS, Chrome DevTools MCP | Tentativa automatizada de zoom `200%` e largura `320px` bloqueada por `EPERM` do macOS ao ler `DevToolsActivePort` do Google Chrome. **2027-01-01 (`ced87db`):** 320px sem rolagem lateral em `/login`, `/concluir-cadastro` e `/j` (navegador interno). Faltam telas logadas, lobby, Arena e zoom de 200%. |
+| CT05 | falhou | 2027-01-01 | `ced87db` | macOS, Claude in Chrome, 1920px | Impressão simulada aplicando as regras `@media print` num relatório em equipes: navegação e ações somem, mas saem o seletor de escola e os dois botões de reforço. `[FIX]`: [controles na impressão](DONE/2027-01-01_fix-controles-na-impressao-do-relatorio.md). Faltam relatório individual e impressão/PDF real. Correção integrada no PR 54; **falta repetir o caso em produção**. |
+| CT07 | parcial | 2026-12-25 / 2026-12-27 | `94676bd` e `5342930` | macOS, Chrome DevTools (`/` e `/j/000000`, `/admin`) | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Em 2026-12-27, validados prints em `/admin` nos temas claro e escuro (`UserMenu` + `Preferências`). Falta testar alternância de tema do sistema no celular instalado (PWA). **2027-01-01 (`ced87db`):** esquema de cores emulado em `/j` mudou de escuro para claro sem recarregar; `theme-color` fica fixo em `#4F46E5` nos dois temas. |
+| CT08 | falhou | 2027-01-01 | `ced87db` | macOS, Claude in Chrome (lousa) + navegador interno emulando celular 375×812 | Em equipes, a tela do aluno mostra `#1` e o texto anunciado é `Placar: posição -.`. `[FIX]`: [anúncio da posição](DONE/2027-01-01_fix-anuncio-de-posicao-no-modo-equipes.md). Conferido pelo texto da página; faltam VoiceOver, TalkBack e NVDA. A correção está só na árvore local; **repetir o caso após o deploy**. |
+| CT10 | parcial | 2026-12-25 | `94676bd` (deploy `12:09:08 GMT`) | macOS, Chrome DevTools (`/` e `/j/000000`) | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Em `/`: `skipLink: true` e `unnamedInteractive: []`. Em `/j/000000`: `<html lang="pt-BR">`, skip link, `<main id="main">` e `<dialog aria-labelledby="...">`. Faltam fluxo completo por teclado, contraste/hover e axe nas telas logadas e sala ao vivo. **2027-01-01 (`ced87db`):** lobby com 46 paradas de Tab, todas com foco visível; partida na lousa concluída por teclado (Enter, 1, Espaço, →, L). Nomes e contraste sem falhas em `/`, `/history`, `/dashboard` e `/library`, temas claro e escuro (script próprio, não é o axe). Faltam importar arquivo só por teclado e o axe. |
+| CT11 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome (lousa) + navegador interno emulando celular 375×812 | Jogo criado do zero; publicação, atualização e retirada na biblioteca concluídas; equipes identificadas por símbolo, nome e cor. Faltam leitor de tela e simulação de daltonismo; anúncio do placar falha (ver CT08). |
+| CT14 | parcial | 2026-12-25 / 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmados em produção: escola vazia (`TESTE`), publicação na hora (`O Lugar do Agora`), visão do autor (`Jogar`, `Ver perguntas`, `Retirar`, sem `Curtir`), visão do colega (`Jogar`, `Copiar para mim`, `Ver perguntas`, `Curtido`, `Avisar um problema`, sem `Retirar`), `Usos: 1 · Curtidas: 1` após jogar e copiar, prévia de publicação da cópia e da tradução (`The Place of Now (EN)`) com `Autor original: nfgbrentano`, isolamento do histórico (`NF` não vê as partidas de `NB`), busca vazia com "Limpar filtros", aviso enviado (`Direito autoral`) e exibido no Admin → Biblioteca → Avisos, e selo `Na biblioteca` / `Ver na biblioteca` nos baralhos do autor. Falta conferir: retirada/atualização em produção e professor de outra escola isolado. Achado em outra tela durante a rodada: menu `Opções` deslocado nos resultados → corrigido em PR #44 (`2026-12-25_fix-menu-opcoes-resultados.md`). Detalhe visual menor fora do escopo: botão `Preferências` estreito/alinhado à esquerda no `UserMenu` (`flex-wrap items-center` vs `flex-col items-stretch` no lobby). **2027-01-01 (`ced87db`):** publicar, atualizar (selo "Há alterações não publicadas") e retirar conferidos na escola `TESTE` com jogo de teste. Falta o professor de outra escola. |
 | CT15 | passou | 2026-12-25 / 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop e `iPhone SE 375×667` (`aulaplay-web.web.app`) | Confirmados em produção: reforço direto (`Reforço (Direto): O Lugar do Agora`) e tradução (`The Place of Now (EN)`) mantiveram `Autor original: nfgbrentano` na prévia de publicação; falha Offline ao finalizar partida exibiu aviso + `Tentar de novo` e salvou ao religar a rede. Exportações PPTX (4 slides) e PDF (4 páginas, resposta correta e explicação) conferidas visualmente; a exportação/importação JSON com `originalAuthor` segue coberta por testes unitários (sem botão JSON na UI desde `SDD/DONE/2026-12-15_remover-export-json-e-mencao-gemini-tela.md`). |
 | CT16 | parcial | 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmado em produção: desativar `São Miguel` manteve vínculos com aviso no Admin, removeu a escola de `NB` exibindo `"Você ainda não está em uma escola"`, e reativar `São Miguel` trouxe o jogo de volta com `Usos: 1 · Curtidas: 1` e `Curtido` preservados. Falta conferir regressão de importação, pastas e favoritos sem escola. |
-| CT17 | bloqueado | 2026-12-25 | `2f6868c` | Firebase `aulaplay-web` | Cloud Functions API desabilitada (HTTP 403) — sem função publicada para exclusão de conta (ver D01). Lógica e rollback cobertos por testes unitários e emulador no PR #43 (11/11 em 2026-12-26). |
-| CT29 | parcial | 2026-12-25 / 2026-12-28 | `94676bd`, `c1fa905`, `5342930` (deploy `2026-12-27 17:02:00 GMT`) | `curl -I` + macOS Chrome DevTools (`/` e `/j/000000`) | Incorporado de `docs/registro-validacao-manual` (`6687b33`) e reconfirmado em 2026-12-28 via `curl -sS -I https://aulaplay-web.web.app`: HTTP/2 200, `X-Frame-Options: DENY`, `Strict-Transport-Security: max-age=31556926; includeSubDomains; preload`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, `permissions-policy: camera=(), microphone=(), geolocation=()`, `cross-origin-opener-policy: same-origin-allow-popups` e CSP com `connect-src` restrito (`wss://*.firebaseio.com wss://*.googleapis.com`) e `frame-ancestors 'none'`. Em 2026-12-25, `wss://evil.example.com/` foi bloqueado e não houve erros no console em `/` e `/j/000000`. `blob:` segue em `img-src` (`URL.createObjectURL` em `LauncherClient.tsx` — CA04 N/A) e nonce é incompatível com build estático (CA05 N/A). Faltam checar console com login Google, sala QR e imagem de pergunta. |
-| CT30 | parcial | 2026-12-25 / 2026-12-26 | `94676bd` / `c1fa905` | Firebase `aulaplay-web` + emulador local `127.0.0.1:8189` | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Todos os 4 índices compostos estão `READY`, incluindo `sessions` (`status` ASC, `createdAt` DESC). No emulador local em 2026-12-26, `match-history.emulator.test.ts` passou 7/7 (incluindo CA08, CA19 legado e CA26 período por término). Faltam testes logados em produção e corte de rede. |
+| CT17 | bloqueado | 2026-12-25 / 2027-01-01 | `2f6868c` / `f6d5b5a` (local) | Firebase `aulaplay-web` | Cloud Functions API ainda desabilitada em produção (plano gratuito). Exclusão recursiva + anonimização (`deleteTeacherAccountCore`) já implementada e testada localmente em `DONE/2026-12-29_feat-proxy-ia-servidor-cotas-e-exclusao-conta.md` (14/14 testes unitários de `functions` ok); aguarda upgrade Blaze e deploy para validação em produção (ver D01). |
+| CT19 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome, 1920px, voz local pt-BR | A voz parou ao revelar e ao pausar. Não conferidos: responder no celular (o painel não reproduziu áudio), avançar e sair com fala ativa, troca de aba. |
+| CT22 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome (lousa) + navegador interno emulando celular 375×812 | Sala Clássico em 4 equipes com 2 alunos emulados: mover aluno atualizou o celular; pódio igual na lousa, celulares e relatório; revelou sozinho quando os dois responderam. Faltam 3 celulares reais, Contrarrelógio, sortear e en-US. Observação: o cartão "Sala criada" aparece muito abaixo de "Liberar para alunos", sem aviso perto do botão; 3 cliques criaram 3 salas. |
+| CT23 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome (lousa) + navegador interno emulando celular 375×812 | Recarregar a lousa e um celular no meio da pergunta manteve pergunta, tempo, equipes e apelido. Faltam trocar o aparelho do professor, remover aluno e reabrir pelo histórico. |
+| CT25 | bloqueado | 2027-01-01 | `ced87db` | macOS, Claude in Chrome, 1920px | A escola `TESTE` não tem chave de IA ativa. O app avisou, gerou 3 perguntas sem IA e não usou outra chave. |
+| CT26 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome, 1920px | Criado do zero com múltipla escolha e Verdadeiro ou Falso; aviso de pergunta desativada ao salvar; reaberto com as 2 perguntas ativas; sala por QR Code aberta. Falta o rascunho entre duas contas. |
+| CT29 | parcial | 2026-12-25 / 2027-01-01 | `94676bd`, `c1fa905`, `5342930`, deploy `2026-12-30` | `curl -sS -I` + macOS Chrome DevTools (`/` e `/j/000000`) | Reconfirmado em 2027-01-01 (`20:10:41 GMT`, `last-modified: 2026-12-30 19:20:52 GMT`) via `curl -sS -I https://aulaplay-web.web.app`: HTTP/2 200, `X-Frame-Options: DENY`, `Strict-Transport-Security: max-age=31556926; includeSubDomains; preload`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, `permissions-policy: camera=(), microphone=(), geolocation=()`, `cross-origin-opener-policy: same-origin-allow-popups` e CSP com `connect-src` restrito (`https://*.googleapis.com`, `https://*.cloudfunctions.net`, `https://*.a.run.app`, `wss://*.firebaseio.com`, `wss://*.googleapis.com`) e `frame-ancestors 'none'`. `blob:` segue em `img-src` (CA04 N/A) e nonce é incompatível com build estático (CA05 N/A). Faltam checar console no navegador com login Google, sala QR e imagem de pergunta (bloqueado neste ambiente por `EPERM` no `DevToolsActivePort`). **2027-01-01 (`ced87db`), logado, com sala QR e 2 alunos:** única violação observada é `script-src eval`, da sondagem `Function("")` do Zod dentro de `try`, sem efeito na tela; o PO decide se conta como erro de CSP. Faltam login com Google e imagem de pergunta. |
+| CT30 | parcial | 2026-12-25 / 2026-12-26 | `94676bd` / `c1fa905` | Firebase `aulaplay-web` + emulador local `127.0.0.1:8189` | Incorporado de `docs/registro-validacao-manual` (`6687b33`). Todos os 4 índices compostos estão `READY`, incluindo `sessions` (`status` ASC, `createdAt` DESC). No emulador local em 2026-12-26, `match-history.emulator.test.ts` passou 7/7 (incluindo CA08, CA19 legado e CA26 período por término). Faltam testes logados em produção e corte de rede. **2027-01-01 (`ced87db`), logado:** histórico (17 partidas) e painel abriram sem erro de índice. "Carregar mais" não aparece com esse volume; corte de rede não testado. |
+| CT31 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome, 1920px | CSV lido sem baixar: BOM, 15 linhas, turma `=1+1; Turma ção` neutralizada com apóstrofo e entre aspas, nenhum apelido. Faltam 60 partidas, abrir no Excel e no Google Planilhas e leitor de tela em en-US. |
 | CT32 | parcial | 2026-12-26 | `2f6868c` (PR #43) | macOS, Chrome desktop (`aulaplay-web.web.app`) | Confirmado `Autor original: nfgbrentano` na cópia e no reforço direto. Falta conferir foco com leitor de tela real (VoiceOver/TalkBack/NVDA) e republicação após exclusão real de autor (bloqueada por D01). |
+| CT33 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome | Resultados registrados e `[FIX]` abertos para CT05 e CT08. Apagados os dados de teste desta rodada: 2 baralhos `[TESTE CT]`, 3 partidas e a sala (a publicação na biblioteca já tinha sido retirada). Faltam os casos ainda não executados, marcar os CAs de origem e mover as especificações. |
+| CT34 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome (lousa) + navegador interno emulando celular 375×812 | Sala com turma + duas partidas do mesmo lobby num jogo criado do zero geraram 3 registros; recarregar o relatório não duplicou; aluno não vê a turma. As duas partidas do mesmo lobby foram jogadas sem turma. |
 | CT35 | passou | 2026-12-26 | `641f35d` (PR #44) | macOS, Chrome `iPhone SE 375×667` (`aulaplay-web.web.app`) | Rede em Offline ao finalizar `The Place of Now (EN)` exibiu `"A partida não foi salva na sua conta por falha de conexão. O resultado continua neste aparelho."` + `Tentar de novo`; ao voltar online e clicar `Tentar de novo`, o aviso desapareceu. Detalhe visual menor em `375px`: `Equipe Azul` truncou para `Equipe A...` no pódio ao lado de `3.000 pts`. |
-| CT37 | passou | 2026-12-28 | `5342930` (+ correção local em `school-library.ts` e `live-room-teams-emulator.test.ts`) | Firebase `aulaplay-web` + emulador local `127.0.0.1:8199` | Todos os 7 índices compostos no Firebase (`aulaplay-web`) estão `READY` (incluindo `aiKeys` e `aiUsage`). No emulador local: `test-firestore-rules.mjs` (165 cenários ok) e suíte completa `vitest` com emulador (**65/65 arquivos, 536/536 testes**, incluindo `school-ai-keys.emulator` 2/2, `school-library.emulator` 11/11, `match-history.emulator` 7/7 e `live-room-teams-emulator` 3/3). Durante a execução foi corrigido `loadTeacherSchoolsContext`/`loadLibraryContext` em `school-library.ts` para aceitar `db` explícito no emulador. |
+| CT36 | passou | 2027-01-01 | `ced87db` | macOS, Claude in Chrome (lousa) + navegador interno emulando celular 375×812 | Turma editada apareceu no filtro do histórico (nome completo) e do painel (1 partida). Apagada a partida da sala: o aviso citou apelidos e respostas, ela saiu do histórico e do painel, e a sala deixou de existir (o PIN responde "Não achamos essa sala"). Celulares emulados; apelidos e respostas não foram inspecionados direto no banco. |
+| CT37 | passou | 2026-12-28 / 2027-01-01 | `f6d5b5a` + regras Fase 2 locais | Firebase `aulaplay-web` + emulador local `127.0.0.1:8089` (`cloud-firestore-emulator-v1.22.0.jar`) | Revalidado em 2027-01-01 contra as novas regras da Fase 2 (`firestore.rules`): `test-firestore-rules.mjs` atualizado e aprovado (**180/180 cenários ok**, incluindo bloqueio de leitura em `/aiKeys` e criação em `/aiUsage` por professor, validação booleana de `enforceMonthlyAiHardLimit` e `isFallback`); suítes Vitest no emulador (**4/4 arquivos, 23/23 testes**): `school-ai-keys.emulator` 2/2, `school-library.emulator` 11/11, `live-room-teams-emulator` 3/3 e `match-history.emulator` 7/7. Índices compostos novos em `firestore.indexes.json` aguardam deploy junto da Fase 2. |
+| CT38 | parcial | 2027-01-01 | `ced87db` | macOS, Claude in Chrome, 1920px | Só conferido que escola sem chave não usa outra chave. O restante exige a conta de administrador. |
+| CT54 | parcial | 2027-01-01 | árvore local sobre `f6d5b5a`, sem commit | macOS, navegador interno, E3 | Pausa e +15s chegaram ao aluno e foram anunciados. As três falhas achadas foram corrigidas e reconferidas ([atalhos da sala](DONE/2027-01-01_fix-atalhos-e-cabecalho-da-sala-ao-vivo.md)): com imagem ampliada, Preferências, QR Code ou confirmação aberta, `→` não age; com atalhos desligados, `L` e `F` não agem e Espaço continua; cabeçalho sem sobreposição em 1024, 1366 e 1920px. Falta um controle de apresentação de verdade. Ainda não está em produção. |
+| CT55 | parcial | 2027-01-01 | árvore local sobre `f6d5b5a`, sem commit | macOS, navegador interno 1024×768, E3 | Com 1 aluno emulado, revelou sozinho após a resposta. Faltam 3 celulares, saída de aluno e ritmo próprio. |
+| CT58 | parcial | 2027-01-01 | árvore local sobre `f6d5b5a`, sem commit | macOS, navegador interno 1024×768, E3 | A lista não abria (consulta de 51 documentos, regra de 50); corrigido e reconferido ([lista de baralhos](DONE/2027-01-01_fix-lista-de-baralhos-salvos.md)): abre com 3 e com 55 baralhos, "Carregar mais" traz todos e a busca por um baralho não carregado oferece carregar o restante. Faltam busca sem acento, por disciplina e ano, e corte de rede. Ainda não está em produção. |
+| CT59 | parcial | 2027-01-01 | árvore local sobre `f6d5b5a`, sem commit | macOS, navegador interno 1024×768, E3 | Na cópia com a lista corrigida: menu com as 5 ações, duplicar e abrir o editor funcionaram. Faltam alterar os detalhes, exportar e os filtros. |
+| CT60 | parcial | 2027-01-01 | árvore local sobre `f6d5b5a`, sem commit | macOS, navegador interno 1024×768, E3 | Mover a 3ª para cima e aplicar 45s a todas refletiram no lobby e na partida. Faltam embaralhar e reabrir. |
+| CT62 | parcial | 2027-01-01 | árvore local sobre `f6d5b5a`, sem commit | macOS, navegador interno 1024×768, E3 | PNG de 1600×1000 virou ~7,4 KB, foi salvo e apareceu na lousa e no aluno, com descrição e ampliação. Faltam os outros formatos, colar, limite e endereços inválidos. |
+| CT69 | parcial | 2027-01-01 | árvore local sobre `f6d5b5a`, sem commit | macOS, navegador interno 1024×768, E3 | Coluna correta em sala com 1 resposta errada. Faltam partida na lousa, partida antiga, 375px e PDF. |
+| CT72 | parcial | 2027-01-01 | árvore local sobre `f6d5b5a`, sem commit | macOS, navegador interno 1024×768, E3 | Proxy sem login respondeu 401. Faltam professor desativado e uso com chave real. |
 
 ## URL Complementar
 

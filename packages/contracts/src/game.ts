@@ -139,6 +139,17 @@ export function toPublicGameSession(session: GameSession): PublicGameSession {
   return publicFields;
 }
 
+export const GameQuestionOptionCountsSchema = z.object({
+  A: z.number().int().min(0).optional(),
+  B: z.number().int().min(0).optional(),
+  C: z.number().int().min(0).optional(),
+  D: z.number().int().min(0).optional(),
+});
+
+export type GameQuestionOptionCounts = z.infer<
+  typeof GameQuestionOptionCountsSchema
+>;
+
 export const GameSessionQuestionStatSchema = z.object({
   questionId: z.string().trim().min(1),
   prompt: z.string().trim().min(1),
@@ -148,6 +159,7 @@ export const GameSessionQuestionStatSchema = z.object({
   totalAnswers: z.number().int().min(0),
   correctAnswers: z.number().int().min(0),
   accuracyPercent: z.number().min(0).max(100),
+  optionCounts: GameQuestionOptionCountsSchema.optional(),
 });
 
 export type GameSessionQuestionStat = z.infer<typeof GameSessionQuestionStatSchema>;

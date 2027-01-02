@@ -101,6 +101,8 @@ import {
   loadTeacherSession,
   saveTeacherDeck,
 } from "@/lib/teacher-firestore";
+import { GRADE_LEVELS, gradeOptionLabel } from "@/lib/grade-levels";
+import { getSubjectSuggestions } from "@/lib/subject-suggestions";
 import { DeckTranslationModal } from "./DeckTranslationModal";
 import { LobbyClassField } from "./LobbyClassField";
 import { LobbyShareDevicesPanel } from "./LobbyShareDevicesPanel";
@@ -308,6 +310,7 @@ function LobbyScreen({
   const activeSchool = useActiveSchool(user?.uid);
   const { locale, t } = useLocale();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [metadataDialogOpen, setMetadataDialogOpen] = useState(false);
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   useEscapeKey(optionsOpen, () => setOptionsOpen(false));
@@ -763,6 +766,7 @@ function LobbyScreen({
   }
 
   function getTranslationLangLabel(code: DeckTranslationLanguageCode): string {
+    if (code === "pt") return t.lobby.translateLangPt;
     if (code === "es") return t.lobby.translateLangEs;
     if (code === "fr") return t.lobby.translateLangFr;
     return t.lobby.translateLangEn;
@@ -803,6 +807,13 @@ function LobbyScreen({
 
     activeAiKeyRef.current = aiKey;
     setTranslateNoKeyWarning(false);
+    const currentDeckLang = current.language;
+    if (currentDeckLang && selectedTargetLang === currentDeckLang) {
+      const nextFallback = DECK_TRANSLATION_LANGUAGES.find(
+        (l) => l.code !== currentDeckLang,
+      );
+      if (nextFallback) setSelectedTargetLang(nextFallback.code);
+    }
     setTranslatePopoverOpen(true);
   }
 
@@ -1263,6 +1274,12 @@ function LobbyScreen({
                   count: activeQuestions.length,
                 })}
               </GameButton>
+              <GameButton
+                variant="secondary"
+                onClick={() => setMetadataDialogOpen(true)}
+              >
+                {t.lobby.editMetadataBtn}
+              </GameButton>
             <div className="relative">
               <GameButton
                 variant="secondary"
@@ -1300,6 +1317,7 @@ function LobbyScreen({
                       variant="primary"
                       accent="violet"
                       size="sm"
+                      disabled={selectedTargetLang === current.language}
                       onClick={() =>
                         void handleStartTranslation(selectedTargetLang)
                       }
@@ -1313,19 +1331,24 @@ function LobbyScreen({
                   {DECK_TRANSLATION_LANGUAGES.map((lang) => {
                     const label = getTranslationLangLabel(lang.code);
                     const selected = selectedTargetLang === lang.code;
+                    const isSameAsDeck = current.language === lang.code;
                     return (
                       <button
                         key={lang.code}
                         type="button"
+                        disabled={isSameAsDeck}
                         aria-pressed={selected}
                         onClick={() => setSelectedTargetLang(lang.code)}
-                        className={`touch-target flex min-h-[44px] items-center justify-between rounded-xl border px-3 py-2 text-left text-sm font-semibold transition-colors ${
+                        className={`touch-target flex min-h-[44px] items-center justify-between rounded-xl border px-3 py-2 text-left text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                           selected
                             ? "border-violet-500 bg-violet-50 text-violet-950 dark:border-violet-500 dark:bg-violet-950/60 dark:text-violet-100"
                             : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         }`}
                       >
-                        <span>{label}</span>
+                        <span>
+                          {label}
+                          {isSameAsDeck ? ` (${t.lobby.translateCurrentTag})` : ""}
+                        </span>
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
                           {lang.shortTag}
                         </span>
@@ -2401,9 +2424,97 @@ function LobbyScreen({
           </div>
         </section>
 
+      <Dialog
+        open={metadataDialogOpen}
+        onClose={() => setMetadataDialogOpen(false)}
+        title={t.lobby.editMetadataTitle}
+        size="sm"
+        footer={
+          <GameButton
+            variant="primary"
+            onClick={() => setMetadataDialogOpen(false)}
+          >
+            {t.common.close}
+          </GameButton>
+        }
+      >
+        <div className="space-y-4">
+          <Field label={t.drawer.deckTitleLabel}>
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                maxLength={180}
+                value={current.lessonTitle}
+                onChange={(e) =>
+                  safeDispatch({
+                    type: "UPDATE_METADATA",
+                    title: e.target.value,
+                  })
+                }
+              />
+            )}
+          </Field>
+          <Field label={t.drawer.deckSubjectLabel}>
+            {(control) => (
+              <>
+                <input
+                  {...control}
+                  type="text"
+                  maxLength={80}
+                  list="lobby-subject-suggestions"
+                  placeholder={t.launcher.scratchSubjectPlaceholder}
+                  value={current.subject ?? ""}
+                  onChange={(e) =>
+                    safeDispatch({
+                      type: "UPDATE_METADATA",
+                      subject: e.target.value,
+                    })
+                  }
+                />
+                <datalist id="lobby-subject-suggestions">
+                  {getSubjectSuggestions(locale).map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </Field>
+          <Field label={t.drawer.deckGradeLabel}>
+            {(control) => (
+              <select
+                {...control}
+                value={current.grade ?? ""}
+                onChange={(e) =>
+                  safeDispatch({
+                    type: "UPDATE_METADATA",
+                    grade: e.target.value,
+                  })
+                }
+              >
+                <option value="">{t.launcher.gradeNotInformed}</option>
+                {GRADE_LEVELS.map((item) => (
+                  <option key={item.id} value={item.value}>
+                    {gradeOptionLabel(item, locale)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
+      </Dialog>
+
       <QuestionReviewDrawer
         open={drawerOpen}
         questions={current.questions}
+        deckMetadata={{
+          title: current.lessonTitle,
+          subject: current.subject,
+          grade: current.grade,
+        }}
+        onUpdateDeckMetadata={(patch) =>
+          safeDispatch({ type: "UPDATE_METADATA", ...patch })
+        }
         dispatch={safeDispatch}
         onClose={() => {
           setDrawerOpen(false);

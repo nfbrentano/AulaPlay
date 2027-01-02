@@ -1,5 +1,6 @@
 "use client";
 
+import { isSafeQuestionImageUrl } from "./ai-question-image";
 import { pickDeckLanguages } from "./content-language";
 import {
   collection,
@@ -203,6 +204,21 @@ export function createEmptyDistribution(): Record<OptionId, number> {
   return { A: 0, B: 0, C: 0, D: 0 };
 }
 
+function pickSafeQuestionImage(question: LiveRoomHostQuestion): {
+  imageUrl?: string;
+  imageAlt?: string;
+} {
+  const url = question.imageUrl?.trim();
+  if (!url || !isSafeQuestionImageUrl(url)) {
+    return {};
+  }
+  const alt = question.imageAlt?.trim().slice(0, 240);
+  return {
+    imageUrl: url,
+    ...(alt ? { imageAlt: alt } : {}),
+  };
+}
+
 export function toLiveRoomPublicQuestions(
   questions: readonly LiveRoomHostQuestion[],
 ): LiveRoomPublicQuestion[] {
@@ -215,6 +231,7 @@ export function toLiveRoomPublicQuestions(
     ...pickDeckLanguages(q),
     type: q.type,
     prompt: q.prompt,
+    ...pickSafeQuestionImage(q),
     options: q.options.map((opt) => ({ id: opt.id, text: opt.text })),
     timeLimitSeconds: q.timeLimitSeconds,
     points: q.points,
@@ -227,21 +244,32 @@ export function toLiveRoomCurrentQuestion(
   totalQuestions: number,
   startedAtMs: number,
   reveal: boolean,
+  options?: {
+    deadlineMs?: number;
+    pausedRemainingMs?: number;
+  },
 ): LiveRoomPublicQuestion {
-  const deadlineMs = startedAtMs + question.timeLimitSeconds * 1000;
+  const deadlineMs =
+    typeof options?.deadlineMs === "number"
+      ? options.deadlineMs
+      : startedAtMs + question.timeLimitSeconds * 1000;
   return {
     id: question.id,
     questionNumber,
     totalQuestions,
-    ...(question.gameTitle ? { gameTitle: question.gameTitle } : {}),
+    ...(qHasGameTitle(question) ? { gameTitle: question.gameTitle } : {}),
     ...pickDeckLanguages(question),
     type: question.type,
     prompt: question.prompt,
+    ...pickSafeQuestionImage(question),
     options: question.options.map((opt) => ({ id: opt.id, text: opt.text })),
     timeLimitSeconds: question.timeLimitSeconds,
     points: question.points,
     startedAtMs,
     deadlineMs,
+    ...(typeof options?.pausedRemainingMs === "number"
+      ? { pausedRemainingMs: Math.max(0, Math.round(options.pausedRemainingMs)) }
+      : {}),
     ...(reveal
       ? {
           correctOptionId: question.correctOptionId,
@@ -251,9 +279,14 @@ export function toLiveRoomCurrentQuestion(
   };
 }
 
+function qHasGameTitle(question: LiveRoomHostQuestion): boolean {
+  return Boolean(question.gameTitle);
+}
+
 export function computeQuestionRemainingTimer(params: {
   startedAtMs?: number;
   deadlineMs?: number;
+  pausedRemainingMs?: number;
   timeLimitSeconds: number;
   nowMs?: number;
 }): {
@@ -261,8 +294,24 @@ export function computeQuestionRemainingTimer(params: {
   remainingSeconds: number;
   progressPercent: number;
   expired: boolean;
+  paused: boolean;
 } {
   const totalMs = Math.max(1000, params.timeLimitSeconds * 1000);
+  if (typeof params.pausedRemainingMs === "number") {
+    const remainingMs = Math.max(0, params.pausedRemainingMs);
+    const remainingSeconds = Math.ceil(remainingMs / 1000);
+    const progressPercent = Math.min(
+      100,
+      Math.max(0, (remainingMs / totalMs) * 100),
+    );
+    return {
+      remainingMs,
+      remainingSeconds,
+      progressPercent,
+      expired: false,
+      paused: true,
+    };
+  }
   const now = params.nowMs ?? Date.now();
   const effectiveDeadline =
     typeof params.deadlineMs === "number" && params.deadlineMs > 0
@@ -281,6 +330,7 @@ export function computeQuestionRemainingTimer(params: {
     remainingSeconds,
     progressPercent,
     expired: remainingMs <= 0,
+    paused: false,
   };
 }
 
@@ -361,6 +411,13 @@ export function buildLiveRoomSummary(params: {
     ).length;
     const accuracyPercent =
       totalAnswers > 0 ? Math.round((correctAnswers / totalAnswers) * 100) : 0;
+    const optionCounts: Partial<Record<OptionId, number>> = {};
+    for (const opt of q.options) {
+      optionCounts[opt.id] = 0;
+    }
+    for (const ans of qAnswers) {
+      optionCounts[ans.optionId] = (optionCounts[ans.optionId] ?? 0) + 1;
+    }
 
     return {
       questionId: q.id,
@@ -371,6 +428,7 @@ export function buildLiveRoomSummary(params: {
       totalAnswers,
       correctAnswers,
       accuracyPercent,
+      optionCounts,
     };
   });
 

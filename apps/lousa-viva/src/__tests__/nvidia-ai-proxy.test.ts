@@ -37,7 +37,13 @@ describe("NVIDIA NIM AI Proxy & Config Provider Selection", () => {
       );
 
     try {
-      const req = new Request("http://localhost:3000/api/ai-proxy", {
+      const handler = createAiProxyHandler({
+        sessionStore: new InMemorySessionStore({ sweepIntervalMs: 0 }),
+        verifyToken: async (token) =>
+          token === "valid-token" ? { uid: "teacher_1", email: "t@esc.br" } : null,
+      });
+
+      const unauthReq = new Request("http://localhost:3000/api/ai-proxy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -47,8 +53,23 @@ describe("NVIDIA NIM AI Proxy & Config Provider Selection", () => {
           promptText: "Gere 1 questão sobre fotossíntese.",
         }),
       });
+      expect((await handler(unauthReq)).status).toBe(401);
 
-      const res = await POST(req);
+      const req = new Request("http://localhost:3000/api/ai-proxy", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-token",
+        },
+        body: JSON.stringify({
+          provider: "nvidia_nim",
+          model: "meta/llama-3.3-70b-instruct",
+          apiKey: "nvapi-test-secret-token-123456",
+          promptText: "Gere 1 questão sobre fotossíntese.",
+        }),
+      });
+
+      const res = await handler(req);
       expect(res.status).toBe(200);
       const data = (await res.json()) as {
         provider: string;
@@ -76,10 +97,19 @@ describe("NVIDIA NIM AI Proxy & Config Provider Selection", () => {
     delete process.env.NVIDIA_API_KEY;
 
     try {
-      const missingRes = await POST(
+      const handler = createAiProxyHandler({
+        sessionStore: new InMemorySessionStore({ sweepIntervalMs: 0 }),
+        verifyToken: async (token) =>
+          token === "valid-token" ? { uid: "teacher_1", email: "t@esc.br" } : null,
+      });
+
+      const missingRes = await handler(
         new Request("http://localhost:3000/api/ai-proxy", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer valid-token",
+          },
           body: JSON.stringify({
             provider: "nvidia_nim",
             model: "meta/llama-3.3-70b-instruct",
@@ -102,10 +132,13 @@ describe("NVIDIA NIM AI Proxy & Config Provider Selection", () => {
       );
 
       try {
-        const errRes = await POST(
+        const errRes = await handler(
           new Request("http://localhost:3000/api/ai-proxy", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: "Bearer valid-token",
+            },
             body: JSON.stringify({
               provider: "nvidia_nim",
               model: "meta/llama-3.3-70b-instruct",
@@ -429,13 +462,15 @@ describe("NVIDIA NIM AI Proxy & Config Provider Selection", () => {
     }
   });
 
-  it("CT04: bypasses Firebase token check and uid rate limit when caller supplies own body.apiKey", async () => {
+  it("CT04: requires Firebase token even with caller body.apiKey and skips server-key rate limit", async () => {
     const originalEnvKey = process.env.NVIDIA_API_KEY;
     const originalRateLimit = process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT;
     process.env.NVIDIA_API_KEY = "nvapi-server-key-secret-123456";
     process.env.AI_PROXY_SERVER_KEY_RATE_LIMIT = "1";
 
-    const verifyTokenSpy = vi.fn(async () => null);
+    const verifyTokenSpy = vi.fn(async (token: string) =>
+      token === "valid-user-token" ? { uid: "teacher_1", email: "t@esc.br" } : null,
+    );
     const store = new InMemorySessionStore({ sweepIntervalMs: 0 });
     const incrementSpy = vi.spyOn(store, "increment");
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
@@ -454,11 +489,28 @@ describe("NVIDIA NIM AI Proxy & Config Provider Selection", () => {
         verifyToken: verifyTokenSpy,
       });
 
+      const unauth = await handler(
+        new Request("http://localhost:3000/api/ai-proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "nvidia_nim",
+            model: "meta/llama-3.3-70b-instruct",
+            apiKey: "nvapi-teacher-own-key-123456",
+            promptText: "Gerar questão com chave própria",
+          }),
+        }),
+      );
+      expect(unauth.status).toBe(401);
+
       for (let i = 0; i < 3; i += 1) {
         const res = await handler(
           new Request("http://localhost:3000/api/ai-proxy", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: "Bearer valid-user-token",
+            },
             body: JSON.stringify({
               provider: "nvidia_nim",
               model: "meta/llama-3.3-70b-instruct",
@@ -470,7 +522,7 @@ describe("NVIDIA NIM AI Proxy & Config Provider Selection", () => {
         expect(res.status).toBe(200);
       }
 
-      expect(verifyTokenSpy).not.toHaveBeenCalled();
+      expect(verifyTokenSpy).toHaveBeenCalledTimes(3);
       expect(incrementSpy).not.toHaveBeenCalled();
       expect(fetchMock).toHaveBeenCalledTimes(3);
     } finally {

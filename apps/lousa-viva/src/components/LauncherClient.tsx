@@ -85,7 +85,9 @@ import {
   isPortableGameDeckShape,
   parseImportedGameDeckJson,
 } from "@/lib/deck-portability";
-import { hydrateMatchFromIngest } from "@/lib/match-storage";
+import type { QueryDocumentSnapshot } from "firebase/firestore";
+import { exportDeckAsPdf, exportDeckAsPptx } from "@/lib/deck-export";
+import { hydrateMatchFromIngest, requestOpenEditor } from "@/lib/match-storage";
 import {
   deleteLiveRoom,
   listTeacherActiveLiveRooms,
@@ -93,7 +95,7 @@ import {
 } from "@/lib/live-room-firestore";
 import {
   deleteTeacherDeck,
-  listRecentTeacherDecks,
+  listTeacherDecksPage,
   loadTeacherPreferences,
   saveTeacherDeck,
   saveTeacherPreferences,
@@ -130,6 +132,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   const [loadingMessage, setLoadingMessage] = useState("");
   const [ingestError, setIngestError] = useState<string | null>(null);
   const [recentDecks, setRecentDecks] = useState<SavedTeacherDeck[]>([]);
+  const [decksCursor, setDecksCursor] =
+    useState<QueryDocumentSnapshot | null>(null);
+  const [hasMoreDecks, setHasMoreDecks] = useState(false);
+  const [loadingMoreDecks, setLoadingMoreDecks] = useState(false);
   const [loadingRecentDecks, setLoadingRecentDecks] = useState(false);
   const [preferences, setPreferences] = useState<TeacherPreferences>(() =>
     createEmptyTeacherPreferences(),
@@ -193,6 +199,8 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
   useEffect(() => {
     if (!user?.uid) {
       setRecentDecks([]);
+      setDecksCursor(null);
+      setHasMoreDecks(false);
       setPreferences(createEmptyTeacherPreferences());
       preferencesRef.current = createEmptyTeacherPreferences();
       setPreferencesError(null);
@@ -204,15 +212,19 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     setSavedLoadFailed(false);
     setLoadingRooms(true);
     setLoadingRecentDecks(true);
-    void listRecentTeacherDecks(user.uid, 50)
-      .then((decks) => {
+    void listTeacherDecksPage(user.uid)
+      .then((page) => {
         if (!cancelled) {
-          setRecentDecks(decks);
+          setRecentDecks(page.items);
+          setDecksCursor(page.lastDoc);
+          setHasMoreDecks(page.hasMore);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setRecentDecks([]);
+          setDecksCursor(null);
+          setHasMoreDecks(false);
           setSavedLoadFailed(true);
         }
       })
@@ -278,7 +290,10 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
     setGrade(loadLastGrade());
   }, []);
 
-  async function handleReopenSavedDeck(saved: SavedTeacherDeck) {
+  async function handleReopenSavedDeck(
+    saved: SavedTeacherDeck,
+    options?: { openEditor?: boolean },
+  ) {
     setIngestError(null);
     setIsLoading(true);
     setLoadingMessage(formatMessage(t.launcher.msgReopening, { title: saved.title }));
@@ -292,6 +307,7 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
             status: "lobby",
           }).catch(() => { });
         }
+        if (options?.openEditor) requestOpenEditor(result.sessionId);
         router.push(`/lobby/${result.sessionId}`);
         return;
       }
@@ -320,9 +336,89 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
           source: "manual_import",
         });
       }
+      if (options?.openEditor) requestOpenEditor(data.sessionId);
       router.push(`/lobby/${data.sessionId}`);
     } catch {
       setIngestError(t.launcher.errReopen);
+      setIsLoading(false);
+    }
+  }
+
+  async function handleLoadMoreDecks() {
+    if (!user?.uid || !decksCursor || loadingMoreDecks) return;
+    setLoadingMoreDecks(true);
+    try {
+      const page = await listTeacherDecksPage(user.uid, {
+        cursor: decksCursor,
+      });
+      setRecentDecks((prev) => {
+        const seen = new Set(prev.map((item) => item.deckId));
+        return [...prev, ...page.items.filter((item) => !seen.has(item.deckId))];
+      });
+      setDecksCursor(page.lastDoc);
+      setHasMoreDecks(page.hasMore);
+    } catch {
+      setIngestError(t.decks.errLoadMore);
+    } finally {
+      setLoadingMoreDecks(false);
+    }
+  }
+
+  async function handleDuplicateSavedDeck(saved: SavedTeacherDeck) {
+    if (!user?.uid) return;
+    setIngestError(null);
+    setIsLoading(true);
+    setLoadingMessage(t.decks.duplicatingMsg);
+    try {
+      const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const copyTitle = `${saved.title} (${t.decks.copyTag})`.slice(0, 180);
+      const copyDeck: GameDeck = {
+        ...saved.gameDeck,
+        deckId: `deck_${suffix}`,
+        lessonId: `lsn_${suffix}`,
+        contentHash: `dup_${suffix}`,
+        title: copyTitle,
+        createdAt: new Date().toISOString(),
+      };
+      await saveTeacherDeck(user.uid, copyDeck, saved.source);
+      setRecentDecks((prev) => [
+        {
+          deckId: copyDeck.deckId,
+          title: copyDeck.title,
+          subject: copyDeck.metadata.subject ?? null,
+          grade: copyDeck.metadata.grade ?? null,
+          questionCount: copyDeck.questions.length,
+          source: saved.source,
+          gameDeck: copyDeck,
+          updatedAtIso: copyDeck.createdAt,
+        },
+        ...prev,
+      ]);
+    } catch (err) {
+      setIngestError(toUserMessage(err, t.decks.errDuplicate, locale));
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleDownloadSavedDeck(
+    saved: SavedTeacherDeck,
+    format: "pptx" | "pdf",
+  ) {
+    setIngestError(null);
+    setIsLoading(true);
+    setLoadingMessage(
+      format === "pptx" ? t.lobby.exportingPptx : t.lobby.exportingPdf,
+    );
+    try {
+      if (format === "pptx") {
+        await exportDeckAsPptx(saved.gameDeck, saved.title);
+      } else {
+        await exportDeckAsPdf(saved.gameDeck, saved.title);
+      }
+    } catch (err) {
+      setIngestError(toUserMessage(err, t.decks.errExport, locale));
+    } finally {
       setIsLoading(false);
     }
   }
@@ -1436,11 +1532,21 @@ export function LauncherClient({ simulatorEnabled }: LauncherClientProps) {
                 decks={recentDecks}
                 loadingDecks={loadingRecentDecks}
                 isLoading={isLoading}
+                hasMoreDecks={hasMoreDecks}
+                loadingMoreDecks={loadingMoreDecks}
+                onLoadMoreDecks={() => void handleLoadMoreDecks()}
                 preferences={preferences}
                 preferencesError={preferencesError}
                 onSetPreferencesError={setPreferencesError}
                 onApplyPreferences={handleApplyPreferences}
                 onReopenDeck={(saved) => void handleReopenSavedDeck(saved)}
+                onEditDeck={(saved) =>
+                  void handleReopenSavedDeck(saved, { openEditor: true })
+                }
+                onDuplicateDeck={(saved) => void handleDuplicateSavedDeck(saved)}
+                onDownloadDeck={(saved, format) =>
+                  void handleDownloadSavedDeck(saved, format)
+                }
                 onDeleteDeck={(deckId) => void handleDeleteSavedDeck(deckId)}
                 renderDeckExtra={deckLibrary.renderDeckExtra}
               />

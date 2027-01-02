@@ -58,3 +58,15 @@ export function getArenaAnnouncement(
   }
   return counter;
 }
+
+/** Screen-reader text for the student scoreboard; omits rank until calculated. */
+export function getStudentScoreboardAnnouncement(
+  rank: number | null | undefined,
+  scoreText: string,
+  t: MessagesDictionary,
+): string {
+  if (typeof rank === "number" && Number.isFinite(rank) && rank > 0) {
+    return formatMessage(t.a11y.studentScoreboard, { rank, score: scoreText });
+  }
+  return formatMessage(t.a11y.studentScoreboardNoRank, { score: scoreText });
+}

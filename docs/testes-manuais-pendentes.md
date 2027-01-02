@@ -1,5 +1,7 @@
 # Checklist de Testes Manuais Pendentes — AulaPlay
 
+> **Lista de 2026-12-27, desatualizada.** O roteiro completo (CT01 a CT76), os ambientes e os resultados estão em [`SDD/2026-12-25_chore-validacao-manual-das-features.md`](../SDD/2026-12-25_chore-validacao-manual-das-features.md).
+
 Atualizado em: 2026-12-27  
 Fontes: [`SDD/DONE/2026-12-24_feat-chave-de-ia-por-escola.md`](../SDD/DONE/2026-12-24_feat-chave-de-ia-por-escola.md) e [`SDD/2026-12-25_chore-validacao-manual-das-features.md`](../SDD/2026-12-25_chore-validacao-manual-das-features.md).
 

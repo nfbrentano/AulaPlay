@@ -288,6 +288,7 @@ export function sanitizeWebhookSummaryPayload(
       totalAnswers: stat.totalAnswers,
       correctAnswers: stat.correctAnswers,
       accuracyPercent: stat.accuracyPercent,
+      ...(stat.optionCounts ? { optionCounts: stat.optionCounts } : {}),
     })),
     ...(summary.teamRankings
       ? {

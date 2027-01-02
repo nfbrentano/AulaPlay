@@ -36,6 +36,7 @@ export interface SchoolRecord {
   name: string;
   active: boolean;
   monthlyAiLimitUses?: number | null;
+  enforceMonthlyAiHardLimit?: boolean;
   allowAiRasterImages?: boolean;
   monthlyAiImageLimit?: number | null;
   aiRasterModel?: GeminiImageModelId;
@@ -96,6 +97,7 @@ export async function listSchoolsForAdmin(): Promise<SchoolRecord[]> {
         name?: string;
         active?: boolean;
         monthlyAiLimitUses?: unknown;
+        enforceMonthlyAiHardLimit?: unknown;
         allowAiRasterImages?: unknown;
         monthlyAiImageLimit?: unknown;
         aiRasterModel?: unknown;
@@ -121,6 +123,7 @@ export async function listSchoolsForAdmin(): Promise<SchoolRecord[]> {
         name: data.name ?? item.id,
         active: data.active !== false,
         monthlyAiLimitUses,
+        enforceMonthlyAiHardLimit: data.enforceMonthlyAiHardLimit === true,
         allowAiRasterImages: data.allowAiRasterImages === true,
         monthlyAiImageLimit,
         aiRasterModel: normalizeAiRasterModel(data.aiRasterModel),
@@ -227,12 +230,14 @@ export async function setSchoolAiSettings(
   schoolId: string,
   settings: {
     monthlyAiLimitUses: number | null;
+    enforceMonthlyAiHardLimit?: boolean;
     allowAiRasterImages: boolean;
     monthlyAiImageLimit: number | null;
     aiRasterModel: GeminiImageModelId;
   },
 ): Promise<{
   monthlyAiLimitUses: number | null;
+  enforceMonthlyAiHardLimit: boolean;
   allowAiRasterImages: boolean;
   monthlyAiImageLimit: number | null;
   aiRasterModel: GeminiImageModelId;
@@ -240,6 +245,7 @@ export async function setSchoolAiSettings(
   const monthlyAiLimitUses = normalizeMonthlyAiLimitUses(
     settings.monthlyAiLimitUses,
   );
+  const enforceMonthlyAiHardLimit = Boolean(settings.enforceMonthlyAiHardLimit);
   const monthlyAiImageLimit = normalizeMonthlyAiLimitUses(
     settings.monthlyAiImageLimit,
   );
@@ -248,6 +254,7 @@ export async function setSchoolAiSettings(
 
   await updateDoc(doc(getFirebaseDb(), "schools", schoolId), {
     monthlyAiLimitUses,
+    enforceMonthlyAiHardLimit,
     allowAiRasterImages,
     monthlyAiImageLimit,
     aiRasterModel,
@@ -255,6 +262,7 @@ export async function setSchoolAiSettings(
   });
   return {
     monthlyAiLimitUses,
+    enforceMonthlyAiHardLimit,
     allowAiRasterImages,
     monthlyAiImageLimit,
     aiRasterModel,

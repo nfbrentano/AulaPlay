@@ -10,6 +10,7 @@ import {
   LoadingState,
   RotateCcwIcon,
 } from "@/components/ui";
+import { shouldUseServerAiProxy } from "@/lib/ai-proxy-client";
 import { formatMessage } from "@/lib/i18n";
 import {
   DEFAULT_GEMINI_IMAGE_MODEL,
@@ -56,6 +57,7 @@ export function AdminSchoolsPanel({
   const [editingLimit, setEditingLimit] = useState<{
     id: string;
     value: string;
+    enforceMonthlyAiHardLimit: boolean;
     allowAiRasterImages: boolean;
     monthlyAiImageLimit: string;
     aiRasterModel: GeminiImageModelId;
@@ -129,6 +131,7 @@ export function AdminSchoolsPanel({
     const {
       id,
       value,
+      enforceMonthlyAiHardLimit,
       allowAiRasterImages,
       monthlyAiImageLimit,
       aiRasterModel,
@@ -146,6 +149,7 @@ export function AdminSchoolsPanel({
     void run(async () => {
       const saved = await setSchoolAiSettings(id, {
         monthlyAiLimitUses: parsedLimit,
+        enforceMonthlyAiHardLimit,
         allowAiRasterImages,
         monthlyAiImageLimit: parsedImageLimit,
         aiRasterModel,
@@ -323,6 +327,28 @@ export function AdminSchoolsPanel({
                       )}
                     </Field>
 
+                    {shouldUseServerAiProxy() && (
+                      <label className="flex items-start gap-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                        <input
+                          type="checkbox"
+                          checked={editingLimit.enforceMonthlyAiHardLimit}
+                          onChange={(e) =>
+                            setEditingLimit({
+                              ...editingLimit,
+                              enforceMonthlyAiHardLimit: e.target.checked,
+                            })
+                          }
+                          className="mt-0.5 h-4 w-4 accent-indigo-600"
+                        />
+                        <span>
+                          {t.adminSchools.enforceHardLimitLabel}
+                          <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
+                            {t.adminSchools.enforceHardLimitHint}
+                          </span>
+                        </span>
+                      </label>
+                    )}
+
                     <label className="flex items-start gap-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       <input
                         type="checkbox"
@@ -428,6 +454,9 @@ export function AdminSchoolsPanel({
                           {formatMessage(t.adminSchools.monthlyLimitBadge, {
                             limit: school.monthlyAiLimitUses,
                           })}
+                          {school.enforceMonthlyAiHardLimit
+                            ? ` · ${t.adminSchools.hardLimitActiveBadge}`
+                            : ""}
                         </p>
                       ) : null}
                       {school.allowAiRasterImages ? (
@@ -455,6 +484,8 @@ export function AdminSchoolsPanel({
                             value: school.monthlyAiLimitUses
                               ? String(school.monthlyAiLimitUses)
                               : "",
+                            enforceMonthlyAiHardLimit:
+                              school.enforceMonthlyAiHardLimit === true,
                             allowAiRasterImages:
                               school.allowAiRasterImages === true,
                             monthlyAiImageLimit: school.monthlyAiImageLimit

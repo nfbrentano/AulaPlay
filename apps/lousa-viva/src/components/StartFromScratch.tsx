@@ -9,17 +9,20 @@ import { createBlankMatch } from "@/lib/blank-match";
 import { buildClientSessionId } from "@/lib/client-ingest";
 import { GRADE_LEVELS, gradeOptionLabel, saveLastGrade } from "@/lib/grade-levels";
 import { requestOpenEditor, saveMatchState } from "@/lib/match-storage";
+import { getSubjectSuggestions } from "@/lib/subject-suggestions";
 
-/** "Create from scratch": title and year, then the lobby with the editor open. */
+/** "Create from scratch": title, subject and year, then the lobby with the editor open. */
 export function StartFromScratch() {
   const router = useRouter();
   const { user, loading } = useAuth();
   const { locale, t } = useLocale();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
+  const [subject, setSubject] = useState("");
   const [grade, setGrade] = useState("");
   const [titleError, setTitleError] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const subjectSuggestions = getSubjectSuggestions(locale);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -33,6 +36,7 @@ export function StartFromScratch() {
       createBlankMatch({
         sessionId,
         title,
+        subject,
         grade,
         ownerUid: user?.uid ?? null,
       }),
@@ -79,6 +83,7 @@ export function StartFromScratch() {
           <Field
             label={t.launcher.scratchTitleLabel}
             error={titleError ? t.launcher.scratchTitleError : undefined}
+            className="sm:col-span-2"
           >
             {(control) => (
               <input
@@ -94,6 +99,26 @@ export function StartFromScratch() {
                   setTitleError(false);
                 }}
               />
+            )}
+          </Field>
+          <Field label={t.launcher.scratchSubjectLabel}>
+            {(control) => (
+              <>
+                <input
+                  {...control}
+                  type="text"
+                  maxLength={80}
+                  list="scratch-subject-suggestions"
+                  placeholder={t.launcher.scratchSubjectPlaceholder}
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                />
+                <datalist id="scratch-subject-suggestions">
+                  {subjectSuggestions.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
+              </>
             )}
           </Field>
           <Field label={t.launcher.scratchGradeLabel}>

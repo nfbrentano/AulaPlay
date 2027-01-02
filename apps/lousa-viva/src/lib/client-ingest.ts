@@ -59,6 +59,10 @@ import {
   type AiProviderId,
 } from "./ai-providers";
 import {
+  callServerAiProxy,
+  isServerManagedAiKey,
+} from "./ai-proxy-client";
+import {
   isPortableGameDeckShape,
   parseImportedGameDeckJson,
 } from "./deck-portability";
@@ -171,7 +175,11 @@ class AiUsageTracker {
   }
 
   flush(succeeded: boolean): void {
-    if (!this.teacherUid || (!succeeded && this.responseCount === 0)) {
+    if (
+      !this.teacherUid ||
+      isServerManagedAiKey(this.aiKey.apiKey) ||
+      (!succeeded && this.responseCount === 0)
+    ) {
       return;
     }
     void recordAiUsageWithRetry({
@@ -205,7 +213,7 @@ function flushEmbeddingTracker(
   tokens: number,
   model: string,
 ): void {
-  if (!aiKey?.apiKey || !teacherUid || tokens <= 0) return;
+  if (!aiKey?.apiKey || isServerManagedAiKey(aiKey.apiKey) || !teacherUid || tokens <= 0) return;
   void recordAiUsageWithRetry({
     usageId: buildAiUsageId(),
     month: getCurrentUsageMonth(),
@@ -1239,6 +1247,63 @@ async function attemptGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
   }
 }
 
+async function callServerProxyGenerateJson<T = GeminiQuizRawResponse>(params: {
+  action: "generate_content" | "nvidia_chat";
+  parts?: Array<
+    { text: string } | { inlineData: { mimeType: string; data: string } }
+  >;
+  promptText?: string;
+  usageType?: AiUsageType;
+  schoolId?: string | null;
+  signal?: AbortSignal;
+  onTokens?: (sample: TokenSample) => void;
+}): Promise<T> {
+  throwIfAborted(params.signal);
+  const res = await callServerAiProxy<{
+    text?: string;
+    error?: string;
+    code?: string;
+    reason?: AiServiceErrorReason;
+    model?: string;
+    usage?: { inputTokens?: number; outputTokens?: number };
+  }>(
+    {
+      action: params.action,
+      ...(params.usageType ? { usageType: params.usageType } : {}),
+      ...(params.schoolId ? { schoolId: params.schoolId } : {}),
+      ...(params.parts ? { parts: params.parts } : {}),
+      ...(params.promptText ? { promptText: params.promptText } : {}),
+    },
+    { signal: params.signal },
+  );
+
+  if (!res.ok) {
+    const safeDetail = res.data?.error
+      ? redactAiSecrets(String(res.data.error))
+      : `Erro HTTP ${res.status} ao consultar o serviço de IA.`;
+    const reason: AiServiceErrorReason =
+      res.data?.code === "quota_exceeded" || res.data?.reason === "quota_limit"
+        ? "quota_limit"
+        : res.data?.reason === "key" || res.status === 401 || res.status === 403
+          ? "key"
+          : "busy";
+    throw new AiServiceError(res.status, safeDetail, reason);
+  }
+
+  params.onTokens?.({
+    inputTokens: Number(res.data.usage?.inputTokens ?? 0),
+    outputTokens: Number(res.data.usage?.outputTokens ?? 0),
+    model: res.data.model,
+  });
+
+  const textResponse = String(res.data.text ?? "").trim();
+  try {
+    return JSON.parse(stripMarkdownJsonFence(textResponse)) as T;
+  } catch {
+    throw new Error("A resposta da IA não veio em JSON válido. Tente novamente.");
+  }
+}
+
 async function callGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
   parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
@@ -1246,11 +1311,23 @@ async function callGeminiGenerateContentJson<T = GeminiQuizRawResponse>(
   options: {
     apiKey: string;
     model: string;
+    usageType?: AiUsageType;
+    schoolId?: string | null;
     signal?: AbortSignal;
     onProgress?: (message: string) => void;
     onTokens?: (sample: TokenSample) => void;
   },
 ): Promise<T> {
+  if (isServerManagedAiKey(options.apiKey)) {
+    return callServerProxyGenerateJson<T>({
+      action: "generate_content",
+      parts,
+      usageType: options.usageType,
+      schoolId: options.schoolId,
+      signal: options.signal,
+      onTokens: options.onTokens,
+    });
+  }
   const candidates = buildCandidateGeminiModels(options.model);
   // Reported when the whole chain fails: it is about the teacher's own model,
   // while a later one may only say that a fallback no longer exists.
@@ -1302,11 +1379,23 @@ async function callNvidiaProxyTextJson<T = GeminiQuizRawResponse>(
   options: {
     apiKey: string;
     model: string;
+    usageType?: AiUsageType;
+    schoolId?: string | null;
     signal?: AbortSignal;
     onTokens?: (sample: TokenSample) => void;
   },
 ): Promise<T> {
   throwIfAborted(options.signal);
+  if (isServerManagedAiKey(options.apiKey)) {
+    return callServerProxyGenerateJson<T>({
+      action: "nvidia_chat",
+      promptText,
+      usageType: options.usageType,
+      schoolId: options.schoolId,
+      signal: options.signal,
+      onTokens: options.onTokens,
+    });
+  }
   const endpoint = resolveNvidiaProxyEndpoint(isStaticExportMode());
   if (!endpoint) {
     throw new Error(
@@ -1399,6 +1488,8 @@ async function callAiTextJson<T = GeminiQuizRawResponse>(
     apiKey: string;
     model: string;
     provider?: AiProviderId;
+    usageType?: AiUsageType;
+    schoolId?: string | null;
     signal?: AbortSignal;
     onProgress?: (message: string) => void;
     onTokens?: (sample: TokenSample) => void;
@@ -1408,6 +1499,8 @@ async function callAiTextJson<T = GeminiQuizRawResponse>(
     return callNvidiaProxyTextJson<T>(promptText, {
       apiKey: options.apiKey,
       model: options.model,
+      usageType: options.usageType,
+      schoolId: options.schoolId,
       signal: options.signal,
       onTokens: options.onTokens,
     });
@@ -1920,6 +2013,8 @@ export async function ingestSlideImagesWithKeyClient(
     parsed = await callGeminiGenerateContentJson(parts, {
       apiKey: options.apiKey,
       model: options.model,
+      usageType: "import_images",
+      schoolId: options.schoolId,
       onTokens: (sample) => tracker?.record(sample),
     });
 
@@ -2001,6 +2096,13 @@ export const DECK_TRANSLATION_BATCH_SIZE = 10;
 
 export const DECK_TRANSLATION_LANGUAGES = [
   {
+    code: "pt",
+    shortTag: "PT",
+    promptLabel: "português do Brasil (pt-BR)",
+    labelPt: "Português",
+    labelEn: "Portuguese",
+  },
+  {
     code: "en",
     shortTag: "EN",
     promptLabel: "inglês (English)",
@@ -2066,6 +2168,20 @@ export function resolveDeckTranslationLanguage(targetLanguage: string): {
   promptLabel: string;
 } {
   const normalized = targetLanguage.trim().toLowerCase();
+  if (
+    normalized === "pt" ||
+    normalized === "pt-br" ||
+    normalized === "pt_br" ||
+    normalized === "português" ||
+    normalized === "portugues" ||
+    normalized === "portuguese"
+  ) {
+    return {
+      code: "pt",
+      shortTag: "PT",
+      promptLabel: "português do Brasil (pt-BR)",
+    };
+  }
   if (
     normalized === "en" ||
     normalized === "en-us" ||

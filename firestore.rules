@@ -88,6 +88,7 @@ rules_version = '2';
 //   - nameKey: string (required, 1..240 chars; normalized name used to refuse duplicates)
 //   - active: bool (required)
 //   - monthlyAiLimitUses: int | null (optional/nullable, range 1..1000000; app warning threshold)
+//   - enforceMonthlyAiHardLimit: bool (optional; when true, server AI proxy blocks calls at 100% of monthlyAiLimitUses)
 //   - createdBy: string (required, immutable, must equal request.auth.uid on create)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - updatedAt: timestamp (required, must equal request.time on create and update)
@@ -275,6 +276,7 @@ rules_version = '2';
 //   - assignedToUid: string | null (optional/nullable, 1..128 chars when scope == 'teacher', null/omitted otherwise)
 //   - schoolId: string | null (optional/nullable, 1..80 chars when scope == 'school', null/omitted otherwise)
 //   - active: bool (required)
+//   - isFallback: bool (optional; marks a fallback key for server-side failover)
 //   - createdBy: string (required, immutable, 1..128 chars)
 //   - createdAt: timestamp (required, immutable, must equal request.time on create)
 //   - updatedAt: timestamp (required, must equal request.time on create and update)
@@ -489,6 +491,7 @@ service cloud.firestore {
           'nameKey',
           'active',
           'monthlyAiLimitUses',
+          'enforceMonthlyAiHardLimit',
           'allowAiRasterImages',
           'monthlyAiImageLimit',
           'aiRasterModel',
@@ -506,6 +509,8 @@ service cloud.firestore {
           (data.monthlyAiLimitUses is int &&
             data.monthlyAiLimitUses >= 1 &&
             data.monthlyAiLimitUses <= 1000000)) &&
+        (!('enforceMonthlyAiHardLimit' in data) ||
+          data.enforceMonthlyAiHardLimit is bool) &&
         (!('allowAiRasterImages' in data) ||
           data.allowAiRasterImages is bool) &&
         (!('monthlyAiImageLimit' in data) ||
@@ -534,6 +539,7 @@ service cloud.firestore {
           'assignedToUid',
           'schoolId',
           'active',
+          'isFallback',
           'createdBy',
           'createdAt',
           'updatedAt'
@@ -576,6 +582,7 @@ service cloud.firestore {
             (!('schoolId' in data) || data.schoolId == null))
         ) &&
         data.active is bool &&
+        (!('isFallback' in data) || data.isFallback is bool) &&
         data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;

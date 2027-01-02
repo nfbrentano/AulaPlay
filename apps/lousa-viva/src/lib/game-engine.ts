@@ -288,6 +288,37 @@ export interface QuestionOutcomeRecord {
   bnccCode?: string;
   totalAnswers: number;
   correctAnswers: number;
+  optionCounts?: Partial<Record<OptionId, number>>;
+}
+
+function buildOptionCountsFromValues(
+  chosenOptions: Iterable<OptionId | undefined>,
+): Partial<Record<OptionId, number>> | undefined {
+  const counts: Partial<Record<OptionId, number>> = {};
+  let hasAny = false;
+  for (const opt of chosenOptions) {
+    if (!opt) continue;
+    counts[opt] = (counts[opt] ?? 0) + 1;
+    hasAny = true;
+  }
+  return hasAny ? counts : undefined;
+}
+
+function mergeOptionCounts(
+  base: Partial<Record<OptionId, number>> | undefined,
+  extra: Partial<Record<OptionId, number>> | undefined,
+): Partial<Record<OptionId, number>> | undefined {
+  if (!base && !extra) return undefined;
+  const merged: Partial<Record<OptionId, number>> = { ...base };
+  if (extra) {
+    for (const [key, value] of Object.entries(extra)) {
+      if (typeof value === "number" && value > 0) {
+        const optId = key as OptionId;
+        merged[optId] = (merged[optId] ?? 0) + value;
+      }
+    }
+  }
+  return Object.keys(merged).length > 0 ? merged : undefined;
 }
 
 export interface MatchState {
@@ -408,6 +439,21 @@ export type GameAction =
   | { type: "REMOVE_OPTION"; questionId: string; optionId: OptionId }
   | { type: "DUPLICATE_QUESTION"; questionId: string }
   | { type: "DELETE_QUESTION"; questionId: string }
+  | {
+      type: "MOVE_QUESTION";
+      questionId: string;
+      direction: "up" | "down";
+    }
+  | {
+      type: "APPLY_TIME_TO_ALL";
+      timeLimitSeconds: TimeLimitSeconds;
+    }
+  | {
+      type: "UPDATE_METADATA";
+      title?: string;
+      subject?: string;
+      grade?: string;
+    }
   | { type: "SHUFFLE_QUESTIONS"; seedRandom?: () => number }
   | {
       type: "REPLACE_TRANSLATED_DECK";
@@ -1628,6 +1674,7 @@ function revealCurrentQuestion(state: MatchState): MatchState {
 
   let totalAnswers = 0;
   let correctAnswers = 0;
+  const chosenInRound: OptionId[] = [];
 
   const updatedTeams = state.teams.map((team) => {
     if (!competingIds.has(team.id)) {
@@ -1639,6 +1686,7 @@ function revealCurrentQuestion(state: MatchState): MatchState {
     }
 
     totalAnswers += 1;
+    chosenInRound.push(chosenOption);
     const isCorrect = chosenOption === question.correctOptionId;
     if (!isCorrect) {
       return { ...team, streak: 0 };
@@ -1695,6 +1743,7 @@ function revealCurrentQuestion(state: MatchState): MatchState {
     }
   }
 
+  const roundOptionCounts = buildOptionCountsFromValues(chosenInRound);
   const record: QuestionOutcomeRecord = {
     questionId: question.id,
     prompt: question.prompt,
@@ -1703,6 +1752,7 @@ function revealCurrentQuestion(state: MatchState): MatchState {
     ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
     totalAnswers,
     correctAnswers,
+    ...(roundOptionCounts ? { optionCounts: roundOptionCounts } : {}),
   };
 
   const existingRecordIdx =
@@ -1717,6 +1767,14 @@ function revealCurrentQuestion(state: MatchState): MatchState {
                 ...rec,
                 totalAnswers: rec.totalAnswers + totalAnswers,
                 correctAnswers: rec.correctAnswers + correctAnswers,
+                ...(mergeOptionCounts(rec.optionCounts, roundOptionCounts)
+                  ? {
+                      optionCounts: mergeOptionCounts(
+                        rec.optionCounts,
+                        roundOptionCounts,
+                      ),
+                    }
+                  : {}),
               }
             : rec,
         )
@@ -1777,6 +1835,9 @@ function resolveTugOfWarAttempt(
           }
         : { ...team, streak: 0 },
     );
+    const tugOptionCounts = buildOptionCountsFromValues(
+      Object.values(nextSelections),
+    );
     const record: QuestionOutcomeRecord = {
       questionId: question.id,
       prompt: question.prompt,
@@ -1785,6 +1846,7 @@ function resolveTugOfWarAttempt(
       ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
       totalAnswers: Object.keys(nextSelections).length,
       correctAnswers: 1,
+      ...(tugOptionCounts ? { optionCounts: tugOptionCounts } : {}),
     };
 
     return {
@@ -1810,6 +1872,9 @@ function resolveTugOfWarAttempt(
   );
 
   if (nextLocked.length >= state.teams.length) {
+    const tugOptionCounts = buildOptionCountsFromValues(
+      Object.values(nextSelections),
+    );
     const record: QuestionOutcomeRecord = {
       questionId: question.id,
       prompt: question.prompt,
@@ -1818,6 +1883,7 @@ function resolveTugOfWarAttempt(
       ...(question.bnccCode ? { bnccCode: question.bnccCode } : {}),
       totalAnswers: Object.keys(nextSelections).length,
       correctAnswers: 0,
+      ...(tugOptionCounts ? { optionCounts: tugOptionCounts } : {}),
     };
     return {
       ...state,
@@ -2130,6 +2196,52 @@ export function gameReducer(state: MatchState, action: GameAction): MatchState {
       return {
         ...state,
         questions: state.questions.filter((q) => q.id !== action.questionId),
+      };
+    }
+
+    case "MOVE_QUESTION": {
+      if (state.phase !== "LOBBY") return state;
+      const idx = state.questions.findIndex((q) => q.id === action.questionId);
+      if (idx < 0) return state;
+      const targetIdx = action.direction === "up" ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= state.questions.length) return state;
+      const next = [...state.questions];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved!);
+      return { ...state, questions: next };
+    }
+
+    case "APPLY_TIME_TO_ALL": {
+      if (state.phase !== "LOBBY") return state;
+      if (!ALLOWED_TIME_LIMITS.includes(action.timeLimitSeconds)) return state;
+      return {
+        ...state,
+        questions: state.questions.map((q) => ({
+          ...q,
+          timeLimitSeconds: action.timeLimitSeconds,
+        })),
+      };
+    }
+
+    case "UPDATE_METADATA": {
+      if (state.phase !== "LOBBY") return state;
+      const nextTitle =
+        action.title !== undefined
+          ? action.title.slice(0, 180)
+          : state.lessonTitle;
+      const nextSubject =
+        action.subject !== undefined
+          ? action.subject.trim().slice(0, 80) || undefined
+          : state.subject;
+      const nextGrade =
+        action.grade !== undefined
+          ? action.grade.trim().slice(0, 80) || undefined
+          : state.grade;
+      return {
+        ...state,
+        lessonTitle: nextTitle,
+        subject: nextSubject,
+        grade: nextGrade,
       };
     }
 
@@ -3943,6 +4055,7 @@ export function buildGameSessionSummary(
       totalAnswers,
       correctAnswers,
       accuracyPercent,
+      ...(rec?.optionCounts ? { optionCounts: rec.optionCounts } : {}),
     };
   });
 

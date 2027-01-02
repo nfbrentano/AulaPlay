@@ -13,6 +13,10 @@ import {
   recordAiUsageWithRetry,
   type AiUsageScopeType,
 } from "./ai-usage-firestore";
+import {
+  callServerAiProxy,
+  isServerManagedAiKey,
+} from "./ai-proxy-client";
 import type { ClientAiKey } from "./client-ingest";
 
 export const MAX_SVG_BYTES = 12 * 1024;
@@ -739,7 +743,7 @@ function recordImageUsage(params: {
   inputTokens: number;
   outputTokens: number;
 }) {
-  if (!params.teacherUid) return;
+  if (!params.teacherUid || isServerManagedAiKey(params.aiKey.apiKey)) return;
   void recordAiUsageWithRetry({
     usageId: buildAiUsageId(),
     month: getCurrentUsageMonth(),
@@ -781,89 +785,134 @@ export async function generateQuestionDiagramSvg(
   }
 
   const model = input.aiKey.model?.trim() || "gemini-3.5-flash-lite";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const doFetch = input.fetchImpl ?? fetch;
+  let text = "";
+  let promptTokens = 0;
+  let outTokens = 0;
+  let effectiveModel = model;
 
-  let res: Response;
-  try {
-    res = await doFetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": input.aiKey.apiKey.trim(),
+  if (isServerManagedAiKey(input.aiKey.apiKey)) {
+    const proxyRes = await callServerAiProxy<{
+      text?: string;
+      error?: string;
+      code?: string;
+      model?: string;
+      usage?: { inputTokens?: number; outputTokens?: number };
+    }>(
+      {
+        action: "generate_content",
+        usageType: "generate_diagram_svg",
+        schoolId: input.aiKey.schoolId ?? undefined,
+        parts: [{ text: buildDiagramSvgPrompt(input) }],
+        temperature: 0.35,
       },
-      signal: input.signal,
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: buildDiagramSvgPrompt(input) }],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.35,
+      { signal: input.signal, fetchImpl: input.fetchImpl },
+    );
+
+    if (!proxyRes.ok) {
+      const detail = proxyRes.data?.error
+        ? redactAiSecrets(String(proxyRes.data.error))
+        : "";
+      const code: AiImageErrorCode =
+        proxyRes.data?.code === "quota_exceeded" ||
+        isPaidTierOrQuotaError(proxyRes.status, detail)
+          ? "free_tier_or_quota"
+          : "network";
+      throw new AiImageGenerationError(
+        code,
+        detail || `Não foi possível gerar o diagrama (${proxyRes.status}).`,
+        proxyRes.status,
+      );
+    }
+
+    text = String(proxyRes.data.text ?? "").trim();
+    effectiveModel = proxyRes.data.model ?? model;
+    promptTokens = Number(proxyRes.data.usage?.inputTokens ?? 0);
+    outTokens = Number(proxyRes.data.usage?.outputTokens ?? 0);
+  } else {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const doFetch = input.fetchImpl ?? fetch;
+
+    let res: Response;
+    try {
+      res = await doFetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": input.aiKey.apiKey.trim(),
         },
-      }),
-    });
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") throw err;
-    throw new AiImageGenerationError(
-      "network",
-      "Falha de conexão ao gerar o diagrama SVG com IA.",
-    );
-  }
+        signal: input.signal,
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [{ text: buildDiagramSvgPrompt(input) }],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.35,
+          },
+        }),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") throw err;
+      throw new AiImageGenerationError(
+        "network",
+        "Falha de conexão ao gerar o diagrama SVG com IA.",
+      );
+    }
 
-  if (!res.ok) {
-    const detail = await parseErrorMessage(res, input.aiKey.apiKey);
-    const code: AiImageErrorCode = isPaidTierOrQuotaError(res.status, detail)
-      ? "free_tier_or_quota"
-      : "network";
-    throw new AiImageGenerationError(
-      code,
-      detail
-        ? `Não foi possível gerar o diagrama (${res.status}): ${detail}`
-        : `Não foi possível gerar o diagrama (${res.status}).`,
-      res.status,
-    );
-  }
+    if (!res.ok) {
+      const detail = await parseErrorMessage(res, input.aiKey.apiKey);
+      const code: AiImageErrorCode = isPaidTierOrQuotaError(res.status, detail)
+        ? "free_tier_or_quota"
+        : "network";
+      throw new AiImageGenerationError(
+        code,
+        detail
+          ? `Não foi possível gerar o diagrama (${res.status}): ${detail}`
+          : `Não foi possível gerar o diagrama (${res.status}).`,
+        res.status,
+      );
+    }
 
-  const rawJson = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-    usageMetadata?: {
-      promptTokenCount?: number;
-      candidatesTokenCount?: number;
-      thoughtsTokenCount?: number;
-      totalTokenCount?: number;
+    const rawJson = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        thoughtsTokenCount?: number;
+        totalTokenCount?: number;
+      };
     };
-  };
 
-  const promptTokens = Number(rawJson.usageMetadata?.promptTokenCount ?? 0);
-  const candTokens = Number(rawJson.usageMetadata?.candidatesTokenCount ?? 0);
-  const thoughtsTokens = Number(rawJson.usageMetadata?.thoughtsTokenCount ?? 0);
-  const totalTokens = Number(rawJson.usageMetadata?.totalTokenCount ?? 0);
-  const outTokens =
-    candTokens > 0 || thoughtsTokens > 0
-      ? candTokens + thoughtsTokens
-      : totalTokens > promptTokens
-        ? totalTokens - promptTokens
-        : 0;
+    promptTokens = Number(rawJson.usageMetadata?.promptTokenCount ?? 0);
+    const candTokens = Number(rawJson.usageMetadata?.candidatesTokenCount ?? 0);
+    const thoughtsTokens = Number(rawJson.usageMetadata?.thoughtsTokenCount ?? 0);
+    const totalTokens = Number(rawJson.usageMetadata?.totalTokenCount ?? 0);
+    outTokens =
+      candTokens > 0 || thoughtsTokens > 0
+        ? candTokens + thoughtsTokens
+        : totalTokens > promptTokens
+          ? totalTokens - promptTokens
+          : 0;
 
-  recordImageUsage({
-    aiKey: input.aiKey,
-    teacherUid: input.teacherUid,
-    usageType: "generate_diagram_svg",
-    model,
-    inputTokens: promptTokens,
-    outputTokens: outTokens,
-  });
+    recordImageUsage({
+      aiKey: input.aiKey,
+      teacherUid: input.teacherUid,
+      usageType: "generate_diagram_svg",
+      model,
+      inputTokens: promptTokens,
+      outputTokens: outTokens,
+    });
 
-  const text = (rawJson.candidates?.[0]?.content?.parts ?? [])
-    .map((p) => p.text ?? "")
-    .join("\n")
-    .trim();
+    text = (rawJson.candidates?.[0]?.content?.parts ?? [])
+      .map((p) => p.text ?? "")
+      .join("\n")
+      .trim();
+  }
 
   let parsed: { svg?: unknown; imageAlt?: unknown };
   try {
@@ -901,7 +950,7 @@ export async function generateQuestionDiagramSvg(
     imageUrl: sanitized.dataUrl,
     imageAlt,
     byteLength: sanitized.byteLength,
-    model,
+    model: effectiveModel,
     inputTokens: Math.max(0, Math.round(promptTokens)),
     outputTokens: Math.max(0, Math.round(outTokens)),
   };
@@ -1068,51 +1117,91 @@ export async function generateQuestionRasterImage(
   }
 
   const model = access.model;
-  const doFetch = input.fetchImpl ?? fetch;
+  let rawJson: unknown;
 
-  let res: Response;
-  try {
-    res = await doFetch(GEMINI_INTERACTIONS_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": input.aiKey.apiKey.trim(),
-        "Api-Revision": GEMINI_API_REVISION,
-      },
-      signal: input.signal,
-      body: JSON.stringify({
-        model,
+  if (isServerManagedAiKey(input.aiKey.apiKey)) {
+    const proxyRes = await callServerAiProxy<{
+      rawResponse?: unknown;
+      error?: string;
+      code?: string;
+    }>(
+      {
+        action: "generate_image_raster",
+        usageType: "generate_image_raster",
+        schoolId: input.aiKey.schoolId ?? undefined,
         input: buildRasterImagePrompt(input),
-        response_format: {
-          type: "image",
-          aspect_ratio: "4:3",
-          image_size: "1K",
+        aspectRatio: "4:3",
+        imageSize: "1K",
+      },
+      { signal: input.signal, fetchImpl: input.fetchImpl },
+    );
+
+    if (!proxyRes.ok) {
+      const detail = proxyRes.data?.error
+        ? redactAiSecrets(String(proxyRes.data.error))
+        : "";
+      const code: AiImageErrorCode =
+        proxyRes.status === 403 && proxyRes.data?.code === "access_denied"
+          ? "access_denied"
+          : proxyRes.data?.code === "quota_exceeded" ||
+              isPaidTierOrQuotaError(proxyRes.status, detail)
+            ? "free_tier_or_quota"
+            : "network";
+      throw new AiImageGenerationError(
+        code,
+        detail || `A chave atual não pôde gerar a ilustração (${proxyRes.status}).`,
+        proxyRes.status,
+      );
+    }
+    rawJson = proxyRes.data.rawResponse;
+  } else {
+    const doFetch = input.fetchImpl ?? fetch;
+
+    let res: Response;
+    try {
+      res = await doFetch(GEMINI_INTERACTIONS_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": input.aiKey.apiKey.trim(),
+          "Api-Revision": GEMINI_API_REVISION,
         },
-      }),
-    });
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") throw err;
-    throw new AiImageGenerationError(
-      "network",
-      "Falha de conexão ao gerar a ilustração com IA.",
-    );
+        signal: input.signal,
+        body: JSON.stringify({
+          model,
+          input: buildRasterImagePrompt(input),
+          response_format: {
+            type: "image",
+            aspect_ratio: "4:3",
+            image_size: "1K",
+          },
+        }),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") throw err;
+      throw new AiImageGenerationError(
+        "network",
+        "Falha de conexão ao gerar a ilustração com IA.",
+      );
+    }
+
+    if (!res.ok) {
+      const detail = await parseErrorMessage(res, input.aiKey.apiKey);
+      const code: AiImageErrorCode = isPaidTierOrQuotaError(res.status, detail)
+        ? "free_tier_or_quota"
+        : "network";
+      throw new AiImageGenerationError(
+        code,
+        detail
+          ? `A chave atual não pôde gerar a ilustração (${res.status}): ${detail}`
+          : `A chave atual não pôde gerar a ilustração (${res.status}).`,
+        res.status,
+      );
+    }
+
+    rawJson = (await res.json()) as unknown;
   }
 
-  if (!res.ok) {
-    const detail = await parseErrorMessage(res, input.aiKey.apiKey);
-    const code: AiImageErrorCode = isPaidTierOrQuotaError(res.status, detail)
-      ? "free_tier_or_quota"
-      : "network";
-    throw new AiImageGenerationError(
-      code,
-      detail
-        ? `A chave atual não pôde gerar a ilustração (${res.status}): ${detail}`
-        : `A chave atual não pôde gerar a ilustração (${res.status}).`,
-      res.status,
-    );
-  }
-
-  const rawJson = (await res.json()) as unknown;
   const extracted = extractRasterPayload(rawJson);
   if (!extracted) {
     throw new AiImageGenerationError(

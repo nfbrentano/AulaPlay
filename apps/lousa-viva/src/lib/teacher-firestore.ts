@@ -248,27 +248,18 @@ export async function saveTeacherDeck(
   return true;
 }
 
-export async function listRecentTeacherDecks(
-  uid: string,
-  maxItems: number = MAX_RECENT_DECKS_LIMIT,
-): Promise<SavedTeacherDeck[]> {
-  if (!isFirebaseClientConfigured() || !uid) {
-    return [];
-  }
+export interface TeacherDecksPage {
+  items: SavedTeacherDeck[];
+  lastDoc: QueryDocumentSnapshot | null;
+  hasMore: boolean;
+}
 
-  const db = getFirebaseDb();
-  const safeLimit = Math.max(1, Math.min(MAX_RECENT_DECKS_LIMIT, maxItems));
-  const decksQuery = query(
-    collection(db, "teachers", uid, "decks"),
-    orderBy("updatedAt", "desc"),
-    limit(safeLimit),
-  );
-
-  const snap = await getDocs(decksQuery);
-  assertListReachedServer(snap);
+function parseSavedTeacherDeckDocs(
+  docs: readonly QueryDocumentSnapshot[],
+): SavedTeacherDeck[] {
   const items: SavedTeacherDeck[] = [];
 
-  for (const docSnap of snap.docs) {
+  for (const docSnap of docs) {
     const data = docSnap.data() as {
       deckId?: string;
       title?: string;
@@ -313,6 +304,67 @@ export async function listRecentTeacherDecks(
   }
 
   return items;
+}
+
+export async function listTeacherDecksPage(
+  uid: string,
+  options: {
+    pageSize?: number;
+    cursor?: QueryDocumentSnapshot | null;
+  } = {},
+): Promise<TeacherDecksPage> {
+  if (!isFirebaseClientConfigured() || !uid) {
+    return { items: [], lastDoc: null, hasMore: false };
+  }
+
+  const db = getFirebaseDb();
+  // One extra document tells whether there are more, and the security rules
+  // refuse lists above MAX_RECENT_DECKS_LIMIT.
+  const largestPage = MAX_RECENT_DECKS_LIMIT - 1;
+  const safeLimit = Math.max(
+    1,
+    Math.min(largestPage, options.pageSize ?? largestPage),
+  );
+  const constraints = [
+    orderBy("updatedAt", "desc"),
+    ...(options.cursor ? [startAfter(options.cursor)] : []),
+    limit(safeLimit + 1),
+  ];
+  const decksQuery = query(
+    collection(db, "teachers", uid, "decks"),
+    ...constraints,
+  );
+
+  const snap = await getDocs(decksQuery);
+  assertListReachedServer(snap);
+  const hasMore = snap.docs.length > safeLimit;
+  const pageDocs = hasMore ? snap.docs.slice(0, safeLimit) : snap.docs;
+  return {
+    items: parseSavedTeacherDeckDocs(pageDocs),
+    lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1]! : null,
+    hasMore,
+  };
+}
+
+export async function listRecentTeacherDecks(
+  uid: string,
+  maxItems: number = MAX_RECENT_DECKS_LIMIT,
+): Promise<SavedTeacherDeck[]> {
+  if (!isFirebaseClientConfigured() || !uid) {
+    return [];
+  }
+
+  const db = getFirebaseDb();
+  const safeLimit = Math.max(1, Math.min(MAX_RECENT_DECKS_LIMIT, maxItems));
+  const decksQuery = query(
+    collection(db, "teachers", uid, "decks"),
+    orderBy("updatedAt", "desc"),
+    limit(safeLimit),
+  );
+
+  const snap = await getDocs(decksQuery);
+  assertListReachedServer(snap);
+  return parseSavedTeacherDeckDocs(snap.docs);
 }
 
 export async function deleteTeacherDeck(

@@ -167,6 +167,8 @@ export class IndexedDbFactPersistence implements FactStorePersistence {
 
 export const browserFactPersistence = new IndexedDbFactPersistence();
 
+import { callServerAiProxy, isServerManagedAiKey } from "./ai-proxy-client";
+
 export function createClientFactStore(options: {
   apiKey?: string | null;
   useRemoteEmbeddings?: boolean;
@@ -175,9 +177,53 @@ export function createClientFactStore(options: {
   const cleanKey = options.apiKey?.trim();
   const embedder =
     options.useRemoteEmbeddings && cleanKey
-      ? new GeminiRestEmbeddingProvider({
-          apiKey: cleanKey,
-          onUsage: options.onEmbeddingUsage,
+      ? isServerManagedAiKey(cleanKey)
+        ? {
+            modelName: "gemini-embedding-2",
+            async embedDocuments(
+              inputs: ReadonlyArray<{ title?: string; text: string }>,
+              signal?: AbortSignal,
+            ) {
+              if (inputs.length === 0) return [];
+              const res = await callServerAiProxy<{
+                embeddings?: number[][];
+                usage?: { inputTokens?: number };
+              }>(
+                {
+                  action: "batch_embed_contents",
+                  embeddingModel: "models/gemini-embedding-2",
+                  texts: inputs.map((item) =>
+                    item.title ? `${item.title}\n${item.text}` : item.text,
+                  ),
+                },
+                { signal },
+              );
+              if (!res.ok) {
+                throw new Error(`Embedding proxy HTTP ${res.status}`);
+              }
+              return res.data.embeddings ?? [];
+            },
+            async embedQuery(text: string, signal?: AbortSignal) {
+              const res = await callServerAiProxy<{
+                embedding?: number[];
+                usage?: { inputTokens?: number };
+              }>(
+                {
+                  action: "embed_content",
+                  embeddingModel: "models/gemini-embedding-2",
+                  text,
+                },
+                { signal },
+              );
+              if (!res.ok) {
+                throw new Error(`Embedding proxy HTTP ${res.status}`);
+              }
+              return res.data.embedding ?? [];
+            },
+          }
+        : new GeminiRestEmbeddingProvider({
+            apiKey: cleanKey,
+            onUsage: options.onEmbeddingUsage,
         })
       : null;
 

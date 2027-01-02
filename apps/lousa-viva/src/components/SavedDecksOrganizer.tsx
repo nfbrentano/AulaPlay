@@ -28,6 +28,7 @@ import {
   StarIcon,
 } from "@/components/ui";
 import { formatMessage } from "@/lib/i18n";
+import { filterSavedDecks } from "@/lib/subject-suggestions";
 import type { SavedTeacherDeck } from "@/lib/teacher-firestore";
 import {
   createFolder,
@@ -47,6 +48,9 @@ interface SavedDecksOrganizerProps {
   decks: SavedTeacherDeck[];
   loadingDecks: boolean;
   isLoading: boolean;
+  hasMoreDecks?: boolean;
+  loadingMoreDecks?: boolean;
+  onLoadMoreDecks?: () => void;
   preferences: TeacherPreferences;
   preferencesError: string | null;
   onSetPreferencesError: (message: string | null) => void;
@@ -55,6 +59,9 @@ interface SavedDecksOrganizerProps {
     errorFallback: string,
   ) => Promise<boolean>;
   onReopenDeck: (saved: SavedTeacherDeck) => void;
+  onEditDeck?: (saved: SavedTeacherDeck) => void;
+  onDuplicateDeck?: (saved: SavedTeacherDeck) => void;
+  onDownloadDeck?: (saved: SavedTeacherDeck, format: "pptx" | "pdf") => void;
   onDeleteDeck: (deckId: string) => void;
   renderDeckExtra?: (saved: SavedTeacherDeck) => ReactNode;
 }
@@ -63,15 +70,22 @@ export function SavedDecksOrganizer({
   decks,
   loadingDecks,
   isLoading,
+  hasMoreDecks = false,
+  loadingMoreDecks = false,
+  onLoadMoreDecks,
   preferences,
   preferencesError,
   onSetPreferencesError,
   onApplyPreferences,
   onReopenDeck,
+  onEditDeck,
+  onDuplicateDeck,
+  onDownloadDeck,
   onDeleteDeck,
   renderDeckExtra,
 }: SavedDecksOrganizerProps) {
   const { t } = useLocale();
+  const [searchQuery, setSearchQuery] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{
     kind: "deck" | "folder";
     id: string;
@@ -95,9 +109,27 @@ export function SavedDecksOrganizer({
   const renameInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLElement>(null);
 
+  const filteredDecks = useMemo(
+    () => filterSavedDecks(decks, searchQuery),
+    [decks, searchQuery],
+  );
+  const hasSearchQuery = searchQuery.trim().length > 0;
+  const loadMoreControl = hasMoreDecks && onLoadMoreDecks && (
+    <div className="flex justify-center pt-2">
+      <GameButton
+        variant="secondary"
+        size="sm"
+        loading={loadingMoreDecks}
+        disabled={isLoading || loadingMoreDecks}
+        onClick={onLoadMoreDecks}
+      >
+        {loadingMoreDecks ? t.decks.loadingMoreBtn : t.decks.loadMoreBtn}
+      </GameButton>
+    </div>
+  );
   const partitioned = useMemo(
-    () => partitionDecksByPreferences(decks, preferences),
-    [decks, preferences],
+    () => partitionDecksByPreferences(filteredDecks, preferences),
+    [filteredDecks, preferences],
   );
   const knownDeckIds = useMemo(
     () => new Set(decks.map((d) => d.deckId)),
@@ -442,6 +474,68 @@ export function SavedDecksOrganizer({
                 })}
                 className="absolute right-0 z-20 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900"
               >
+                {onEditDeck && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuKey(null);
+                      setMoveSubmenuOpen(false);
+                      onEditDeck(saved);
+                    }}
+                    className="flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+                  >
+                    {t.decks.editDeckBtn}
+                  </button>
+                )}
+                {onDuplicateDeck && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuKey(null);
+                      setMoveSubmenuOpen(false);
+                      onDuplicateDeck(saved);
+                    }}
+                    className="flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+                  >
+                    {t.decks.duplicateDeckBtn}
+                  </button>
+                )}
+                {onDownloadDeck && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMenuKey(null);
+                        setMoveSubmenuOpen(false);
+                        onDownloadDeck(saved, "pptx");
+                      }}
+                      className="flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      {t.decks.exportPptxBtn}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMenuKey(null);
+                        setMoveSubmenuOpen(false);
+                        onDownloadDeck(saved, "pdf");
+                      }}
+                      className="flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      {t.decks.exportPdfBtn}
+                    </button>
+                  </>
+                )}
+                {(onEditDeck || onDuplicateDeck || onDownloadDeck) && (
+                  <div
+                    role="separator"
+                    className="my-1 border-t border-slate-200 dark:border-slate-700"
+                  />
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -543,6 +637,22 @@ export function SavedDecksOrganizer({
         </div>
       </div>
 
+      {decks.length > 0 && (
+        <div className="mt-3">
+          <Field label={t.decks.searchAria} labelHidden>
+            {(control) => (
+              <input
+                {...control}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.decks.searchPlaceholder}
+              />
+            )}
+          </Field>
+        </div>
+      )}
+
       {creatingFolder && (
         <form
           onSubmit={handleCreateFolderSubmit}
@@ -608,6 +718,24 @@ export function SavedDecksOrganizer({
 
       {loadingDecks ? (
         <LoadingState layout="inline" label={t.decks.loadingDecks} />
+      ) : hasSearchQuery && filteredDecks.length === 0 ? (
+        <div className="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center dark:border-slate-700">
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+            {formatMessage(
+              hasMoreDecks ? t.decks.searchEmptyPartial : t.decks.searchEmpty,
+              { query: searchQuery.trim() },
+            )}
+          </p>
+          {loadMoreControl}
+          <GameButton
+            variant="ghost"
+            size="sm"
+            className="mt-2"
+            onClick={() => setSearchQuery("")}
+          >
+            {t.decks.clearSearchBtn}
+          </GameButton>
+        </div>
       ) : (
         <div className="mt-4 space-y-5">
           {hasFavorites && (
@@ -816,6 +944,7 @@ export function SavedDecksOrganizer({
               )
             )}
           </div>
+          {loadMoreControl}
         </div>
       )}
       <ConfirmDialog

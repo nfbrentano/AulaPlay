@@ -75,6 +75,26 @@ export function createAiProxyHandler(deps: AiProxyDependencies = {}) {
     }
 
     const clientApiKey = body.apiKey?.trim() || "";
+    const bearerToken = extractBearerToken(request);
+    if (!bearerToken) {
+      return NextResponse.json(
+        {
+          error:
+            "Autenticação obrigatória para usar o proxy de IA do servidor.",
+        },
+        { status: 401 },
+      );
+    }
+
+    const verify = deps.verifyToken ?? verifyFirebaseToken;
+    const verifiedUser = await verify(bearerToken);
+    if (!verifiedUser) {
+      return NextResponse.json(
+        { error: "Token de autenticação inválido ou expirado." },
+        { status: 401 },
+      );
+    }
+
     let apiKey = clientApiKey;
 
     if (!clientApiKey) {
@@ -86,26 +106,6 @@ export function createAiProxyHandler(deps: AiProxyDependencies = {}) {
               "Chave NVIDIA NIM ausente. Configure no painel /admin ou na variável NVIDIA_API_KEY.",
           },
           { status: 400 },
-        );
-      }
-
-      const bearerToken = extractBearerToken(request);
-      if (!bearerToken) {
-        return NextResponse.json(
-          {
-            error:
-              "Autenticação obrigatória para usar o proxy de IA do servidor.",
-          },
-          { status: 401 },
-        );
-      }
-
-      const verify = deps.verifyToken ?? verifyFirebaseToken;
-      const verifiedUser = await verify(bearerToken);
-      if (!verifiedUser) {
-        return NextResponse.json(
-          { error: "Token de autenticação inválido ou expirado." },
-          { status: 401 },
         );
       }
 
